@@ -171,9 +171,10 @@ before upgrading, then use `--check` in CI until it passes. It reads:
   PHPUnit 11 or Pest 3, and competitor packages;
 - the PHP files under `app/`, `src/`, and `tests/`, for string literals naming
   a v2 flat Laravel key (`config('gesso.spec_base_path')`,
-  `config()->set('gesso.skip_response_codes', …)`). Setting one throws when
-  that test runs, and reading one returns `null`. Keys built at runtime
-  (`config('gesso.' . $key)`) are not found.
+  `config()->set('gesso.skip_response_codes', …)`). A key a test sets makes
+  Gesso throw once it reads its configuration in that test; a key that is
+  never set reads as `null`. Keys built at runtime (`config('gesso.' . $key)`)
+  and keys inside comments are not reported.
 
 The old-to-new mapping is the same table the runtime uses to reject a v2
 setting, so the command and the error message cannot disagree. Values written

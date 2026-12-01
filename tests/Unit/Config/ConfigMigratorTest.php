@@ -208,6 +208,7 @@ final class ConfigMigratorTest extends TestCase
             config()->set('gesso.skip_response_codes', []);
             $base = config("gesso.spec_base_path") . Config::get('gesso.spec.base_path');
             Config::set(['gesso.auto_assert' => false, 'gesso.route_parity.excluded_route_names' => []]);
+            // was config('gesso.default_spec'); 'see gesso.max_errors' is prose
             PHP);
         file_put_contents($this->dir . '/app/Helper.php', "<?php\nreturn config('gesso.auto_inject_dummy_bearer');\n");
 
@@ -215,7 +216,7 @@ final class ConfigMigratorTest extends TestCase
 
         $this->assertNull($result['config']);
         $this->assertSame([
-            ['app/Helper.php', 2, "use gesso.laravel.auto_inject_dummy_credentials = 'bearer'"],
+            ['app/Helper.php', 2, "use gesso.laravel.auto_inject_dummy_credentials: 'bearer' where this was true"],
             ['tests/Feature/ApiTest.php', 2, 'use gesso.validation.skip_response_codes'],
             ['tests/Feature/ApiTest.php', 3, 'use gesso.spec.base_path'],
             ['tests/Feature/ApiTest.php', 4, 'use gesso.laravel.auto_assert'],
