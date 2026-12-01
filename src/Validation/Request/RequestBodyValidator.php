@@ -25,6 +25,7 @@ use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\SchemaViolation;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_column;
@@ -47,6 +48,8 @@ use function str_starts_with;
  */
 final class RequestBodyValidator
 {
+    private const NO_SEQUENTIAL_WIRE_TYPE = 'no sequential media type was given as the request Content-Type, so the raw stream was not read';
+
     /**
      * How many readings of one body the validator will enumerate. Each
      * unresolved part multiplies the count, and a form with more than a
@@ -182,7 +185,19 @@ final class RequestBodyValidator
                     }
 
                     if (isset($content[$matchedKey]['itemSchema'])) {
-                        return self::unsupportedItemSchemaResult($normalizedType, $matchedKey);
+                        $kind = SequentialBodyDecoder::kind($normalizedType);
+                        if ($kind === null || $version !== OpenApiVersion::V3_2) {
+                            return self::unsupportedItemSchemaResult(
+                                $normalizedType,
+                                $matchedKey,
+                                $kind === null ? 'no item decoder exists for this media type' : 'the document is not OpenAPI 3.2',
+                            );
+                        }
+
+                        /** @var array<string, mixed> $mediaTypeSpec */
+                        $mediaTypeSpec = $content[$matchedKey];
+
+                        return $this->validateSequentialBody($kind, $matchedKey, $mediaTypeSpec, $requestBody, $version, $discriminatorContext, $jsonSchemaDialect, $scope);
                     }
 
                     // Form bodies are the one non-JSON family this engine can
@@ -265,7 +280,7 @@ final class RequestBodyValidator
         if ($jsonContentType === null) {
             foreach ($content as $mediaType => $mediaTypeSpec) {
                 if (isset($mediaTypeSpec['itemSchema'])) {
-                    return self::unsupportedItemSchemaResult((string) $mediaType, (string) $mediaType);
+                    return self::unsupportedItemSchemaResult((string) $mediaType, (string) $mediaType, self::NO_SEQUENTIAL_WIRE_TYPE);
                 }
             }
 
@@ -274,7 +289,7 @@ final class RequestBodyValidator
 
         if (!isset($content[$jsonContentType]['schema'])) {
             if (isset($content[$jsonContentType]['itemSchema'])) {
-                return self::unsupportedItemSchemaResult($jsonContentType, $jsonContentType);
+                return self::unsupportedItemSchemaResult($jsonContentType, $jsonContentType, self::NO_SEQUENTIAL_WIRE_TYPE);
             }
 
             return new RequestBodyValidationResult([], matchedContentType: $jsonContentType);
@@ -643,17 +658,73 @@ final class RequestBodyValidator
 
     private static function unsupportedItemSchemaResult(
         string $mediaType,
-        ?string $matchedContentType = null,
+        string $matchedContentType,
+        string $cause,
     ): RequestBodyValidationResult {
         return new RequestBodyValidationResult(
             [],
             sprintf(
-                "request Content-Type '%s' uses OpenAPI 3.2 itemSchema streaming semantics; "
-                . 'stream items cannot be validated from the buffered request body and were explicitly skipped',
+                "request Content-Type '%s' uses OpenAPI 3.2 itemSchema streaming semantics, "
+                . 'but its items were not validated: %s',
                 $mediaType,
+                $cause,
             ),
             $matchedContentType,
         );
+    }
+
+    /**
+     * Validate each item of an OpenAPI 3.2 sequential body against the media
+     * type's `itemSchema`, and the item array against a sibling `schema`.
+     * Only a raw stream string can be decoded; anything else is a skip.
+     *
+     * @param array<string, mixed> $mediaTypeSpec
+     */
+    private function validateSequentialBody(
+        string $kind,
+        string $matchedKey,
+        array $mediaTypeSpec,
+        DecodedBody $requestBody,
+        OpenApiVersion $version,
+        ?DiscriminatorContext $discriminatorContext,
+        ?string $jsonSchemaDialect,
+        ?string $scope,
+    ): RequestBodyValidationResult {
+        // The required case was already rejected before this point.
+        if (!$requestBody->present) {
+            return new RequestBodyValidationResult([], matchedContentType: $matchedKey);
+        }
+        if (!is_string($requestBody->value)) {
+            return new RequestBodyValidationResult([], sprintf(
+                "request Content-Type matched spec media type '%s', but the stream body was not available as a "
+                . 'raw string, so its itemSchema was not applied',
+                $matchedKey,
+            ), $matchedKey);
+        }
+
+        /** @var array<string, mixed> $itemSchema */
+        $itemSchema = $mediaTypeSpec['itemSchema'];
+        /** @var null|array<string, mixed> $schema */
+        $schema = $mediaTypeSpec['schema'] ?? null;
+        $convert = static fn(array $node): Closure => static fn(): mixed => ObjectConverter::convert(
+            OpenApiSchemaConverter::convert($node, $version, SchemaContext::Request, $discriminatorContext, $jsonSchemaDialect),
+        );
+
+        $violations = SequentialBodyDecoder::validate(
+            $this->runner,
+            $requestBody->value,
+            $kind,
+            self::schemaLocation($scope, $matchedKey . '#itemSchema', $version, $discriminatorContext, $jsonSchemaDialect),
+            $convert($itemSchema),
+            self::schemaLocation($scope, $matchedKey . '#schema', $version, $discriminatorContext, $jsonSchemaDialect),
+            $schema === null ? null : $convert($schema),
+        );
+        $errors = [];
+        foreach ($violations as $violation) {
+            $errors[] = "[{$violation->displayPath()}] {$violation->message}";
+        }
+
+        return new RequestBodyValidationResult($errors, matchedContentType: $matchedKey, violations: $violations);
     }
 
     /**

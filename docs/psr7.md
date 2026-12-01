@@ -142,7 +142,9 @@ A non-seekable JSON stream cannot be read and then restored through the
 The adapter therefore returns a failure without reading it. Buffer or decorate
 the body with a seekable/caching stream before validation when the application
 uses a one-pass stream. This also applies when a form request needs raw bytes
-because no parsed fields are available. A read or JSON parse failure produces
+because no parsed fields are available, and to every `application/jsonl`,
+`application/x-ndjson`, `*json-seq`, and `text/event-stream` body, which the
+adapter reads by its Content-Type for OpenAPI 3.2 `itemSchema` validation. A read or JSON parse failure produces
 only a parse issue for that body, not a second empty-body or schema error.
 Other parameter/header/security violations remain visible, including when the
 request produced a documented 4xx response.

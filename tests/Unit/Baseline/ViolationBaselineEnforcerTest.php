@@ -164,6 +164,20 @@ class ViolationBaselineEnforcerTest extends TestCase
         $this->assertFalse($enforcer->suppressesResult('front', $result, 'GET', '/v1/pets'));
     }
 
+    /** A stream item that does not decode leaves the other items' verdicts real (#774). */
+    #[Test]
+    public function a_baselined_stream_item_parse_error_does_not_hide_another_item(): void
+    {
+        $baseline = new ViolationBaseline();
+        $baseline->add(new ViolationFingerprint('front', 'GET', '/logs', '200', 'application/jsonl', 'response.body', '/*', 'parse'));
+        $enforcer = new ViolationBaselineEnforcer($baseline);
+
+        $issue = static fn(string $pointer, string $keyword): ValidationIssue => new ValidationIssue('response.body', "[{$pointer}] bad", instancePath: $pointer, keyword: $keyword, method: 'GET', path: '/logs', statusCode: '200', contentType: 'application/jsonl');
+        $result = OpenApiValidationResult::failure(['[/0] bad', '[/1/id] bad'], '/logs', '200', 'application/jsonl', [$issue('/0', 'parse'), $issue('/1/id', 'type')]);
+
+        $this->assertFalse($enforcer->suppressesResult('front', $result, 'GET', '/logs'));
+    }
+
     #[Test]
     public function suppresses_a_baselined_decode_failure_via_its_null_context_fingerprint(): void
     {

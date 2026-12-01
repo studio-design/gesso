@@ -17,9 +17,11 @@ use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
+use Studio\Gesso\ValidationIssue;
 
 use function array_filter;
 use function array_map;
+use function array_slice;
 use function array_values;
 use function count;
 use function implode;
@@ -69,6 +71,15 @@ class OpenApiResponseValidatorTest extends TestCase
         yield '2XX matches 299' => [299, '2XX'];
         yield '3XX matches 399' => [399, '3XX'];
         yield '4XX matches 499' => [499, '4XX'];
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function provideA_sequential_body_with_one_bad_item_fails_and_names_itCases(): iterable
+    {
+        yield 'jsonl' => ['application/jsonl', "{\"level\":\"info\",\"message\":\"a\"}\n{\"level\":\"error\",\"code\":\"x\"}\n", '/1/code'];
+        yield 'ndjson' => ['application/x-ndjson', "{\"level\":\"info\",\"message\":\"a\"}\n{\"level\":\"info\"}\n", '/1'];
+        yield 'json-seq' => ['application/json-seq', "\x1E{\"level\":\"error\",\"code\":1}\n\x1E{\"level\":\"error\",\"code\":1.5}\n", '/1/code'];
+        yield '+json-seq' => ['application/geo+json-seq; charset=utf-8', "\x1E{\"level\":\"info\"}\n", '/0'];
     }
 
     #[Test]
@@ -407,8 +418,9 @@ class OpenApiResponseValidatorTest extends TestCase
         $this->assertFalse($invalidFallback->isValid());
     }
 
+    /** The first block sets no data, so it is no event; the second lacks `event`. */
     #[Test]
-    public function openapi_32_item_schema_response_is_explicitly_skipped(): void
+    public function openapi_32_item_schema_response_validates_each_event(): void
     {
         $result = $this->validator->validate(
             'openapi-3.2',
@@ -419,10 +431,50 @@ class OpenApiResponseValidatorTest extends TestCase
             'text/event-stream',
         );
 
-        $this->assertTrue($result->isValid(), $result->errorMessage());
-        $this->assertTrue($result->isSkipped());
-        $this->assertStringContainsString('itemSchema', $result->skipReason() ?? '');
+        $this->assertFalse($result->isValid());
+        $this->assertSame('/0', $result->issues()[0]->instancePath);
         $this->assertSame('text/event-stream', $result->matchedContentType());
+
+        $header = $this->validator->validate('openapi-3.2', 'GET', '/v1/events', 200, "event: updated\ndata: {}\n\n");
+        $this->assertTrue($header->isSkipped(), 'without a sequential Content-Type the raw stream is not read');
+        $this->assertStringContainsString('itemSchema', $header->skipReason() ?? '');
+    }
+
+    #[Test]
+    #[DataProvider('provideA_sequential_body_with_one_bad_item_fails_and_names_itCases')]
+    public function a_sequential_body_with_one_bad_item_fails_and_names_it(string $contentType, string $body, string $pointer): void
+    {
+        $result = $this->validator->validate('item-schema-streams-3.2', 'GET', '/logs', 200, $body, $contentType);
+
+        $this->assertFalse($result->isValid());
+        $this->assertFalse($result->isSkipped());
+        $this->assertSame($pointer, $result->issues()[0]->instancePath);
+    }
+
+    #[Test]
+    public function sequential_bodies_reach_a_verdict(): void
+    {
+        $validate = fn(string $path, string $body, ?string $contentType): OpenApiValidationResult => $this->validator->validate('item-schema-streams-3.2', 'GET', $path, 200, $body, $contentType);
+        $entry = "{\"level\":\"info\",\"message\":\"a\"}\n";
+
+        $valid = $validate('/logs', $entry . $entry, 'application/jsonl');
+        $this->assertTrue($valid->isValid(), $valid->errorMessage());
+        $this->assertFalse($valid->isSkipped());
+        $this->assertTrue($validate('/logs', '', 'application/jsonl')->isValid(), 'an empty stream has no items');
+        $this->assertTrue($validate('/events', "event: a\ndata: x\nretry: 5\n\n", 'text/event-stream')->isValid());
+        $this->assertSame('application/*', $validate('/any', $entry, 'application/jsonl')->matchedContentType());
+
+        $parse = $validate('/logs', "{bad\n{\"level\":\"error\",\"code\":\"x\"}\n", 'application/jsonl');
+        $this->assertSame([['/0', 'parse'], ['/1/code', 'type']], array_slice(array_map(
+            static fn(ValidationIssue $issue): array => [$issue->instancePath, $issue->keyword],
+            $parse->issues(),
+        ), 0, 2), 'an undecodable item does not hide the others');
+
+        $tooMany = $validate('/excerpt', $entry . $entry . $entry, 'application/jsonl');
+        $this->assertSame([''], array_map(static fn(ValidationIssue $issue): ?string => $issue->instancePath, $tooMany->issues()), 'the sibling schema judges the item array');
+
+        $this->assertTrue($validate('/logs', $entry, 'multipart/mixed')->isSkipped());
+        $this->assertTrue($this->validator->validate('item-schema-streams-3.2', 'GET', '/logs', 200, ['level' => 'info'], 'application/jsonl')->isSkipped(), 'a decoded body is not a raw stream');
     }
 
     #[Test]

@@ -14,7 +14,9 @@ use JsonException;
 use stdClass;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 
+use function addcslashes;
 use function array_is_list;
 use function array_keys;
 use function array_map;
@@ -893,7 +895,13 @@ final class StubRenderer
             ? "// Taken from the spec's example; replace it with what your application returns."
             : '// TODO: replace with the response your application returns.';
         $lines[] = '$response = new Response(';
-        $lines[] = '    ' . $this->literal($noContent ? '' : $this->encode($tuple['example'])) . ',';
+        // A stream example is the serialized body; JSON-encoding it would quote it.
+        $raw = is_string($tuple['example']) && SequentialBodyDecoder::kind(ContentTypeMatcher::normalizeMediaType($tuple['wire_content_type'])) !== null;
+        $lines[] = '    ' . match (true) {
+            $noContent => $this->literal(''),
+            $raw => $this->literal($tuple['example']),
+            default => $this->literal($this->encode($tuple['example'])),
+        } . ',';
         $lines[] = '    ' . $tuple['status_code'] . ',';
         $lines[] = '    ' . ($noContent ? '[]' : $this->literal(['Content-Type' => $tuple['wire_content_type']], 1)) . ',';
         $lines[] = ');';
@@ -1026,6 +1034,12 @@ final class StubRenderer
             return '(object) ' . $this->literal((array) $value, $depth);
         }
         if (!is_array($value)) {
+            // A string with control characters is one escaped line: a physical
+            // line break would let the generated file's indentation into it.
+            if (is_string($value) && preg_match('/[\x00-\x1F]/', $value) === 1) {
+                return '"' . addcslashes($value, "\0..\37\"\\\$") . '"';
+            }
+
             return is_string($value) || is_int($value) || is_float($value) || is_bool($value) || $value === null
                 ? var_export($value, true)
                 : 'null';

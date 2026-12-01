@@ -14,6 +14,7 @@ use stdClass;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\OpenApiRequestValidator;
+use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Request\SecurityValidator;
 
@@ -153,21 +154,20 @@ class OpenApiRequestValidatorTest extends TestCase
     }
 
     #[Test]
-    public function openapi_32_item_schema_request_is_explicitly_skipped(): void
+    public function openapi_32_item_schema_request_validates_each_event(): void
     {
-        $result = $this->validator->validate(
-            'openapi-3.2',
-            'GET',
-            '/v1/events',
-            [],
-            [],
-            "event: updated\n\ndata: {}\n\n",
-            'text/event-stream',
-        );
+        $validate = fn(mixed $body, ?string $contentType): OpenApiValidationResult => $this->validator->validate('item-schema-streams-3.2', 'POST', '/events', [], [], $body, $contentType);
 
-        $this->assertTrue($result->isValid(), $result->errorMessage());
-        $this->assertTrue($result->isSkipped());
-        $this->assertStringContainsString('itemSchema', $result->skipReason() ?? '');
+        $bad = $validate("event: a\ndata: x\n\ndata: y\n\n", 'text/event-stream');
+        $this->assertFalse($bad->isValid());
+        $this->assertSame('/1', $bad->issues()[0]->instancePath);
+        $this->assertTrue($validate("event: a\ndata: x\n\n", 'text/event-stream')->isValid());
+        $this->assertStringContainsString('empty', $validate(null, 'text/event-stream')->errorMessage(), 'a required body is still required');
+        $this->assertTrue($validate(['event' => 'a'], 'text/event-stream')->isSkipped(), 'a decoded body is not a raw stream');
+
+        $legacy = $this->validator->validate('openapi-3.2', 'GET', '/v1/events', [], [], "event: updated\ndata: {}\n\n", null);
+        $this->assertTrue($legacy->isSkipped(), 'without a sequential Content-Type the raw stream is not read');
+        $this->assertStringContainsString('itemSchema', $legacy->skipReason() ?? '');
     }
 
     #[Test]

@@ -76,7 +76,8 @@ enum ResponseSchemaResolutionOutcome
 
     /**
      * The matched media type uses OpenAPI 3.2 `itemSchema` streaming
-     * semantics; stream items cannot be resolved to one buffered schema.
+     * semantics. With a `sequentialKind` the items are validated one by one
+     * from the raw body; without one they are skipped with a reason.
      */
     case ItemSchemaStreaming;
 }

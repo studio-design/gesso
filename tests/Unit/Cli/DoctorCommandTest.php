@@ -1486,25 +1486,80 @@ class DoctorCommandTest extends TestCase
         $this->assertFalse($result->isValid());
     }
 
+    /** A 3.2 sequential key the runtime decodes is enforced, so doctor stays quiet (#774). */
     #[Test]
-    public function reports_an_item_schema_streaming_response(): void
+    public function an_item_schema_stream_the_runtime_decodes_is_not_reported(): void
     {
-        $this->assertSkippedFeature(
-            $this->responseSpec(['text/event-stream' => ['itemSchema' => ['type' => 'object']]], '3.2.0'),
-            ['text/event-stream', 'GET /pets response 200', 'itemSchema'],
-        );
+        $content = ['text/event-stream' => ['itemSchema' => ['type' => 'object', 'required' => ['event']]]];
+        $operation = ['requestBody' => ['content' => ['application/jsonl' => ['itemSchema' => ['type' => 'object']]]]];
+        foreach ([$this->responseSpec($content, '3.2.0'), $this->operationSpec($operation, '3.2.0', 'post')] as $spec) {
+            $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+            $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+            $this->assertSame([], $report['issues']);
+        }
 
-        $this->assertTrue($this->runtimeResponse('data: x', 'text/event-stream')->isSkipped());
+        $this->writeSpec('parity.json', (string) json_encode($this->responseSpec($content, '3.2.0'), JSON_THROW_ON_ERROR));
+        OpenApiSpecLoader::configure($this->workDir);
+        $this->assertFalse($this->runtimeResponse("data: x\n\n", 'text/event-stream')->isValid());
     }
 
     #[Test]
-    public function reports_an_item_schema_streaming_request_body(): void
+    public function reports_an_item_schema_stream_the_runtime_skips(): void
     {
-        $operation = ['requestBody' => ['content' => ['application/jsonl' => ['itemSchema' => ['type' => 'object']]]]];
-        $this->assertSkippedFeature($this->operationSpec($operation, '3.2.0', 'post'), ['application/jsonl', 'POST /pets request body', 'itemSchema']);
+        $this->assertSkippedFeature(
+            $this->responseSpec(['multipart/mixed' => ['itemSchema' => ['type' => 'object']]], '3.2.0'),
+            ['multipart/mixed', 'GET /pets response 200', 'items are not decoded'],
+        );
+        $this->assertTrue($this->runtimeResponse('--b--', 'multipart/mixed; boundary=b')->isSkipped());
 
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], '1', 'application/jsonl');
+        $this->assertSkippedFeature(
+            $this->responseSpec(['application/jsonl; charset=utf-8' => ['itemSchema' => ['type' => 'object']]], '3.2.0'),
+            ['application/jsonl; charset=utf-8', 'itemSchema'],
+        );
+
+        $operation = ['requestBody' => ['content' => ['application/json' => ['itemSchema' => ['type' => 'object']]]]];
+        $this->assertSkippedFeature($this->operationSpec($operation, '3.2.0', 'post'), ['application/json', 'POST /pets request body', 'itemSchema']);
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], '1', 'application/json');
         $this->assertTrue($result->isSkipped());
+    }
+
+    #[Test]
+    public function a_range_key_with_item_schema_names_the_bodies_it_validates(): void
+    {
+        $this->assertSkippedFeature(
+            $this->responseSpec(['application/*' => ['itemSchema' => ['type' => 'object']]], '3.2.0'),
+            ['application/*', 'only from a JSON Lines'],
+        );
+    }
+
+    #[Test]
+    public function an_item_schema_key_inside_an_example_is_data(): void
+    {
+        $spec = $this->responseSpec(['application/json' => [
+            'schema' => ['type' => 'object'],
+            'example' => ['itemSchema' => ['$schema' => 'https://example.test/unknown-dialect']],
+        ]], '3.2.0');
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([], $report['issues']);
+
+        // A header named `x-…` is a map entry, not an extension.
+        $spec = $this->operationSpec(['responses' => ['200' => ['description' => 'ok', 'headers' => [
+            'x-trace-id' => ['schema' => ['$schema' => 'https://example.test/unknown-dialect', 'type' => 'string']],
+        ]]]], '3.2.0');
+        $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+    }
+
+    #[Test]
+    public function an_unsupported_inline_item_schema_dialect_is_an_error(): void
+    {
+        $spec = $this->responseSpec(['application/jsonl' => ['itemSchema' => ['$schema' => 'https://example.test/unknown-dialect', 'type' => 'object']]], '3.2.0');
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $this->assertSame('error', $report['issues'][0]['severity']);
     }
 
     #[Test]

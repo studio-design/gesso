@@ -44,6 +44,11 @@ final readonly class SchemaViolation
         return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $actual, $this->expected, $this->truncated);
     }
 
+    public function withInstancePath(string $instancePath): self
+    {
+        return new self($instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, $this->truncated);
+    }
+
     public function asTruncated(): self
     {
         return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, true);

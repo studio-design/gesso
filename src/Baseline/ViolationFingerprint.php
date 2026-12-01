@@ -148,7 +148,9 @@ final readonly class ViolationFingerprint
     {
         $categories = [];
         foreach ($issues as $issue) {
-            if ($issue->keyword === self::KEYWORD_PARSE) {
+            // A `parse` issue with a pointer is one stream item (#774): the
+            // rest of the body was still validated, so its siblings are real.
+            if ($issue->keyword === self::KEYWORD_PARSE && $issue->instancePath === null) {
                 $categories[$issue->category] = true;
             }
         }

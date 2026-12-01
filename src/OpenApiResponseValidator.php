@@ -402,38 +402,42 @@ final class OpenApiResponseValidator
         $errors = array_map(static fn(ValidationIssue $issue): string => $issue->message, $issues);
 
         if ($errors === []) {
-            // A form response arrives as the raw urlencoded string; the
-            // trackers observe the parsed fields the schema judged instead.
-            $observedBody = $resolution->outcome === ResponseSchemaResolutionOutcome::FormSchema
-                ? $bodyResult->formData
-                : $body->value;
+            // The strict trackers read the media type `schema` against a decoded
+            // body; a stream body is raw text, so it is not observed.
+            if ($resolution->outcome !== ResponseSchemaResolutionOutcome::ItemSchemaStreaming) {
+                // A form response arrives as the raw urlencoded string; the
+                // trackers observe the parsed fields the schema judged instead.
+                $observedBody = $resolution->outcome === ResponseSchemaResolutionOutcome::FormSchema
+                    ? $bodyResult->formData
+                    : $body->value;
 
-            // Strict-required recording happens on the validated success path
-            // so that conformance-failing or skipped responses do not
-            // contribute to the "field appeared in every response" intersection.
-            // Each method returns before walking the body when its tracker is
-            // not recording (both strict modes off under the extension).
-            $this->maybeRecordStrictRequired(
-                $specName,
-                $method,
-                $matchedPath,
-                $statusCodeStr,
-                $bodyResult->matchedContentType,
-                // The strict-required walker observes the decoded body value;
-                // an absent body carries `null` (issues #246 / #248).
-                $observedBody,
-            );
-            $this->maybeRecordStrictAdditionalProperties(
-                $responseSpec,
-                $specName,
-                $method,
-                $matchedPath,
-                $statusCodeStr,
-                $bodyResult->matchedContentType,
-                $observedBody,
-                $version,
-                $jsonSchemaDialect,
-            );
+                // Strict-required recording happens on the validated success path
+                // so that conformance-failing or skipped responses do not
+                // contribute to the "field appeared in every response" intersection.
+                // Each method returns before walking the body when its tracker is
+                // not recording (both strict modes off under the extension).
+                $this->maybeRecordStrictRequired(
+                    $specName,
+                    $method,
+                    $matchedPath,
+                    $statusCodeStr,
+                    $bodyResult->matchedContentType,
+                    // The strict-required walker observes the decoded body value;
+                    // an absent body carries `null` (issues #246 / #248).
+                    $observedBody,
+                );
+                $this->maybeRecordStrictAdditionalProperties(
+                    $responseSpec,
+                    $specName,
+                    $method,
+                    $matchedPath,
+                    $statusCodeStr,
+                    $bodyResult->matchedContentType,
+                    $observedBody,
+                    $version,
+                    $jsonSchemaDialect,
+                );
+            }
 
             return OpenApiValidationResult::success(
                 $matchedPath,
@@ -655,15 +659,19 @@ final class OpenApiResponseValidator
                 [],
                 $resolution->contentType,
             ),
-            // Deliberately unvalidated bodies (non-JSON schema, OAS 3.2
-            // itemSchema streaming) carry the skip reason so the
-            // orchestrator surfaces a Skipped result, not a clean pass.
-            ResponseSchemaResolutionOutcome::NonJsonSchema,
-            ResponseSchemaResolutionOutcome::ItemSchemaStreaming => new ResponseBodyValidationResult(
+            // Deliberately unvalidated bodies (non-JSON schema, an OAS 3.2
+            // itemSchema stream whose items cannot be decoded) carry the skip
+            // reason so the orchestrator surfaces a Skipped result, not a clean pass.
+            ResponseSchemaResolutionOutcome::NonJsonSchema => new ResponseBodyValidationResult(
                 [],
                 $resolution->contentType,
                 $resolution->skipReason,
             ),
+            ResponseSchemaResolutionOutcome::ItemSchemaStreaming => $resolution->sequentialKind === null
+                ? new ResponseBodyValidationResult([], $resolution->contentType, $resolution->skipReason)
+                : ($bodyDecodeFailed
+                    ? new ResponseBodyValidationResult([], $resolution->contentType, 'body could not be decoded')
+                    : $this->validateResolvedBody($specName, $method, $matchedPath, $statusCode, $resolution, $responseBody)),
             ResponseSchemaResolutionOutcome::Resolved,
             ResponseSchemaResolutionOutcome::FormSchema => $bodyDecodeFailed
                 ? new ResponseBodyValidationResult([], $resolution->contentType, 'body could not be decoded')

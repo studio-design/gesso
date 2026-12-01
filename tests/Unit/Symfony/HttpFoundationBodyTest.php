@@ -122,4 +122,15 @@ final class HttpFoundationBodyTest extends TestCase
         $this->assertSame('', HttpFoundationBody::json('', 'application/x-www-form-urlencoded')->value);
         $this->assertFalse(HttpFoundationBody::json('plain', 'text/plain')->present);
     }
+
+    #[Test]
+    public function a_sequential_stream_is_passed_through_raw(): void
+    {
+        // Issue #774: the body validators decode the items themselves.
+        $this->assertSame("data: x\n\n", HttpFoundationBody::json("data: x\n\n", 'text/event-stream')->value);
+        $this->assertSame('', HttpFoundationBody::json('', 'application/jsonl')->value);
+        $request = Request::create('/', 'POST', server: ['CONTENT_TYPE' => 'application/x-ndjson'], content: "{}\n");
+        $this->assertSame("{}\n", HttpFoundationBody::request($request, 'application/x-ndjson')->value);
+        $this->assertFalse(HttpFoundationBody::request(Request::create('/', 'POST'), 'application/x-ndjson')->present);
+    }
 }
