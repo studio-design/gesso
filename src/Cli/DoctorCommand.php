@@ -112,6 +112,9 @@ final class DoctorCommand
     public const EXIT_DIAGNOSTIC_FAILURE = self::EXIT_FAILURE;
     private const USAGE_PREFIX = '[OpenAPI Doctor]';
 
+    // A range validates the items of a sequential Content-Type it matches (#774).
+    private const RANGE_ITEM_SCHEMA = 'decodes `itemSchema` items only from a JSON Lines, JSON text sequence or server-sent events body';
+
     /** @param null|callable(string): void $stdoutWriter */
     public function __construct(
         private mixed $stdoutWriter = null,
@@ -779,7 +782,9 @@ final class DoctorCommand
             } elseif (in_array($mediaType, $jsonKeys, true)) {
                 // A JSON key validates `schema`; `itemSchema` alone is skipped.
                 if (!$hasSchema && isset($mediaTypeSpec['itemSchema'])) {
-                    $reason = 'uses `itemSchema` on a media type whose items are not decoded';
+                    $reason = $version === OpenApiVersion::V3_2 && str_contains($normalized, '*')
+                        ? self::RANGE_ITEM_SCHEMA
+                        : 'uses `itemSchema` on a media type whose items are not decoded';
                 } elseif ($hasSchema && str_contains($normalized, '*')) {
                     // `application/*` validates JSON bodies only; a non-JSON
                     // body it matches is Skipped like any non-JSON schema.
@@ -788,11 +793,13 @@ final class DoctorCommand
             } elseif (isset($mediaTypeSpec['itemSchema'])) {
                 // The runtime decodes the items of an exactly matched 3.2
                 // sequential key; a key with parameters is never matched.
-                if ($version !== OpenApiVersion::V3_2 || SequentialBodyDecoder::kind(strtolower($mediaType)) === null) {
-                    $reason = $version === OpenApiVersion::V3_2
-                        ? 'uses `itemSchema` on a media type whose items are not decoded'
-                        : 'uses `itemSchema`, which is validated in OpenAPI 3.2 documents only';
-                }
+                $reason = match (true) {
+                    $version !== OpenApiVersion::V3_2 => 'uses `itemSchema`, which is validated in OpenAPI 3.2 documents only',
+                    SequentialBodyDecoder::kind(strtolower($mediaType)) !== null => null,
+                    // A range validates the items of a sequential Content-Type it matches.
+                    str_contains($normalized, '*') => self::RANGE_ITEM_SCHEMA,
+                    default => 'uses `itemSchema` on a media type whose items are not decoded',
+                };
             } elseif ($hasSchema) {
                 if ($response && $normalized === FormBodyDecoder::MULTIPART) {
                     $reason = 'is a multipart response, which is not reassembled into parts and is not validated';
@@ -927,6 +934,11 @@ final class DoctorCommand
                     }
                 }
 
+                continue;
+            }
+            // Example values and extensions are data: a key named `schema` or
+            // `itemSchema` inside them is not a Schema Object.
+            if ($key === 'example' || $key === 'examples' || str_starts_with((string) $key, 'x-')) {
                 continue;
             }
             $this->walkForSchemas($value, $version, $dialect, $discriminator, is_string($key) ? $key : null);

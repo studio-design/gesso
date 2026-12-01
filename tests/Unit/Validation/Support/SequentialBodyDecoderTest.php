@@ -64,6 +64,7 @@ final class SequentialBodyDecoderTest extends TestCase
         $this->assertSame([2, 3], array_keys($decoded['errors']));
 
         $this->assertSame([0], array_keys(SequentialBodyDecoder::decode("{}\n\x1E{}\n", SequentialBodyDecoder::JSON_SEQ)['errors']));
+        $this->assertSame([0], array_keys(SequentialBodyDecoder::decode("\x1E\n\x1E{}\n", SequentialBodyDecoder::JSON_SEQ)['errors']), 'a whitespace-only record is broken, not skipped');
         $this->assertSame(['items' => [123], 'errors' => []], SequentialBodyDecoder::decode("\x1E123\n", SequentialBodyDecoder::JSON_SEQ), 'a scalar followed by whitespace is complete');
     }
 

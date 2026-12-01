@@ -6,12 +6,14 @@ namespace Studio\Gesso\Stubs;
 
 use stdClass;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Request\RequestBodyValidator;
 use Studio\Gesso\Validation\Response\ResponseStatusTargetEnumerator;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 
 use function array_filter;
 use function array_key_exists;
@@ -70,6 +72,9 @@ final class StubGenerator
      */
     public const TRACKED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'QUERY'];
 
+    /** OpenAPI 3.2 only: whether `itemSchema` items of a sequential body are validated. */
+    private bool $decodesStreams = false;
+
     /**
      * Read `(method, path, status, content-type) => response_state` out of a
      * `schema_version: 3` coverage document. Unknown or malformed rows are
@@ -114,6 +119,7 @@ final class StubGenerator
      */
     public function plan(array $spec, ?array $states): array
     {
+        $this->decodesStreams = OpenApiVersion::fromSpec($spec) === OpenApiVersion::V3_2;
         /** @var array<string, mixed> $paths */
         $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
         $plans = [];
@@ -321,12 +327,15 @@ final class StubGenerator
      *
      * @param array<string, mixed> $media the declared media type entry
      */
-    private static function skipNotice(string $wireContentType, array $media, bool $forRequest = false): ?string
+    private function skipNotice(string $wireContentType, array $media, bool $forRequest = false): ?string
     {
         $subject = $forRequest ? 'this request body' : 'this response';
-        $itemSchema = 'the spec declares `itemSchema` here; stream items are validated only from a raw stream body '
-            . '(OpenAPI 3.2), so ' . $subject . ' validates as Skipped until the test supplies one';
         $normalized = ContentTypeMatcher::normalizeMediaType($wireContentType);
+        $itemSchema = $this->decodesStreams && SequentialBodyDecoder::kind($normalized) !== null
+            ? 'the spec declares `itemSchema` here; stream items are validated only from a raw stream body, so '
+                . $subject . ' validates as Skipped until the test supplies one'
+            : 'the spec declares `itemSchema` here, and its items are validated only for a JSON Lines, JSON text '
+                . 'sequence or server-sent events body in an OpenAPI 3.2 document, so ' . $subject . ' can only validate as Skipped';
 
         if (ContentTypeMatcher::isJsonContentType($normalized)) {
             // The JSON route reads `schema` first and only falls back to the
@@ -461,7 +470,7 @@ final class StubGenerator
             },
             'skip_notice' => $wireContentType === null || $contentType === OpenApiCoverageTracker::ANY_CONTENT_TYPE
                 ? null
-                : self::skipNotice($wireContentType, $media),
+                : $this->skipNotice($wireContentType, $media),
             'example' => $hasExample ? $example : $this->bodyPlaceholder($media),
             'has_example' => $hasExample,
         ];
@@ -589,7 +598,7 @@ final class StubGenerator
                 'content_type' => $key,
                 'wire_content_type' => $wire,
                 'body' => $hasExample ? $example : (FormBodyDecoder::isFormMediaType($wire) ? [] : $this->bodyPlaceholder($media)),
-                'skip_notice' => self::skipNotice($wire, $media, forRequest: true),
+                'skip_notice' => $this->skipNotice($wire, $media, forRequest: true),
             ];
         }
 

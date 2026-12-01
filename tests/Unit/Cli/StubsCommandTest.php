@@ -1000,8 +1000,8 @@ class StubsCommandTest extends TestCase
         // satisfies — so the stub would otherwise read as finished while
         // coverage keeps reporting the tuple as skipped, never validated.
         $this->assertStringContainsString(
-            'the spec declares `itemSchema` here; stream items are validated only from a raw stream body '
-            . '(OpenAPI 3.2), so this response validates as Skipped until the test supplies one',
+            'the spec declares `itemSchema` here, and its items are validated only for a JSON Lines, JSON text '
+            . 'sequence or server-sent events body in an OpenAPI 3.2 document, so this response can only validate as Skipped',
             $this->unwrapComments((string) file_get_contents($this->workDir . '/out/GetEventsTest.php')),
         );
 
@@ -1010,6 +1010,28 @@ class StubsCommandTest extends TestCase
         $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))
             ->validate('streaming', 'GET', '/events', 200, ['a' => 1], 'application/jsonl');
         $this->assertTrue($result->isSkipped());
+    }
+
+    #[Test]
+    public function a_symfony_stub_sends_a_stream_example_raw(): void
+    {
+        file_put_contents($this->workDir . '/stream32.json', json_encode([
+            'openapi' => '3.2.0',
+            'info' => ['title' => 'stream32', 'version' => '1.0.0'],
+            'paths' => ['/logs' => ['get' => ['responses' => ['200' => ['description' => 'ok', 'content' => [
+                'application/jsonl' => ['itemSchema' => ['type' => 'object', 'required' => ['id']], 'example' => "{\"id\":1}\n{\"id\":2}\n"],
+            ]]]]]],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->command()->run(StubsCommand::parseArgv([
+            '--spec=' . $this->workDir . '/stream32.json',
+            '--adapter=symfony',
+            '--output-dir=' . $this->workDir . '/out',
+        ]));
+        $code = (string) file_get_contents($this->workDir . '/out/GetLogsTest.php');
+
+        $this->assertStringContainsString('"{\\"id\\":1}\\n{\\"id\\":2}\\n",', $code);
+        $this->assertStringNotContainsString('can only validate as Skipped', $this->unwrapComments($code));
     }
 
     #[Test]

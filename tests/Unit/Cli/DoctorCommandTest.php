@@ -1524,6 +1524,28 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_range_key_with_item_schema_names_the_bodies_it_validates(): void
+    {
+        $this->assertSkippedFeature(
+            $this->responseSpec(['application/*' => ['itemSchema' => ['type' => 'object']]], '3.2.0'),
+            ['application/*', 'only from a JSON Lines'],
+        );
+    }
+
+    #[Test]
+    public function an_item_schema_key_inside_an_example_is_data(): void
+    {
+        $spec = $this->responseSpec(['application/json' => [
+            'schema' => ['type' => 'object'],
+            'example' => ['itemSchema' => ['$schema' => 'https://example.test/unknown-dialect']],
+        ]], '3.2.0');
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([], $report['issues']);
+    }
+
+    #[Test]
     public function an_unsupported_inline_item_schema_dialect_is_an_error(): void
     {
         $spec = $this->responseSpec(['application/jsonl' => ['itemSchema' => ['$schema' => 'https://example.test/unknown-dialect', 'type' => 'object']]], '3.2.0');

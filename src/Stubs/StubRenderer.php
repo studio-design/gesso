@@ -14,7 +14,9 @@ use JsonException;
 use stdClass;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 
+use function addcslashes;
 use function array_is_list;
 use function array_keys;
 use function array_map;
@@ -893,7 +895,14 @@ final class StubRenderer
             ? "// Taken from the spec's example; replace it with what your application returns."
             : '// TODO: replace with the response your application returns.';
         $lines[] = '$response = new Response(';
-        $lines[] = '    ' . $this->literal($noContent ? '' : $this->encode($tuple['example'])) . ',';
+        // A stream example is the serialized body; JSON-encoding it would quote it.
+        $raw = is_string($tuple['example']) && SequentialBodyDecoder::kind(ContentTypeMatcher::normalizeMediaType($tuple['wire_content_type'])) !== null;
+        $lines[] = '    ' . match (true) {
+            $noContent => $this->literal(''),
+            // One line, escapes intact: the stub's indentation must not enter the body.
+            $raw => '"' . addcslashes($tuple['example'], "\0..\37\"\\\$") . '"',
+            default => $this->literal($this->encode($tuple['example'])),
+        } . ',';
         $lines[] = '    ' . $tuple['status_code'] . ',';
         $lines[] = '    ' . ($noContent ? '[]' : $this->literal(['Content-Type' => $tuple['wire_content_type']], 1)) . ',';
         $lines[] = ');';

@@ -168,7 +168,8 @@ final class SequentialBodyDecoder
             $errors[$index++] = 'a JSON text sequence must start with RS (0x1E)';
         }
         foreach ($segments as $segment) {
-            if (trim($segment, self::JSON_WHITESPACE) === '') {
+            // Only consecutive RS octets are skipped; whitespace alone is a broken record.
+            if ($segment === '') {
                 continue;
             }
 
