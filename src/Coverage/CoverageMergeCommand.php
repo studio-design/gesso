@@ -338,12 +338,12 @@ final class CoverageMergeCommand
      *
      * @param 'html'|'json'|'junit'|'markdown'|'text' $format
      *
-     * @return array{string, Closure(array<string, CoverageResult>, array<string, SdkExerciseCoverageResult>): string}
+     * @return array{string, Closure(array<string, CoverageResult>, array<string, SdkExerciseCoverageResult>, bool): string}
      */
     private static function primaryRenderer(string $format, ConsoleOutput $console): array
     {
         return $format === 'text'
-            ? ['console', static fn(array $r, array $s): string => ConsoleCoverageRenderer::render($r, $console, $s)]
+            ? ['console', static fn(array $r, array $s, bool $show): string => ConsoleCoverageRenderer::render($r, $console, $show ? $s : [])]
             : CoverageReportWriter::renderer($format);
     }
 
@@ -1035,17 +1035,18 @@ final class CoverageMergeCommand
         }
 
         [$label, $render] = self::primaryRenderer($format, $consoleOutput);
+        $showSdk = CoverageReportWriter::showsSdkExercise($results, $sdkResults, $minSdkExercisePct !== null);
         $this->writeStdout($outputFile === null
             ? ($format === 'json'
-                ? self::escapeJsonControls($render($results, $sdkResults))
-                : self::terminalSafe($render($results, $sdkResults)))
-            : self::terminalSafe(ConsoleCoverageRenderer::render($results, $consoleOutput, $sdkResults)));
+                ? self::escapeJsonControls($render($results, $sdkResults, $showSdk))
+                : self::terminalSafe($render($results, $sdkResults, $showSdk)))
+            : self::terminalSafe(ConsoleCoverageRenderer::render($results, $consoleOutput, $showSdk ? $sdkResults : [])));
 
-        $writeFailures = $writer->writeReports($results, $sdkResults, $outputFile, $junitOutput, $jsonOutput, $htmlOutput, [$label, $render]);
+        $writeFailures = $writer->writeReports($results, $sdkResults, $showSdk, $outputFile, $junitOutput, $jsonOutput, $htmlOutput, [$label, $render]);
         if ($writeFailures > 0) {
             $this->ioFailed = true;
         }
-        $writer->appendGithubStepSummary($results, $sdkResults, $githubSummaryPath);
+        $writer->appendGithubStepSummary($results, $sdkResults, $showSdk, $githubSummaryPath);
 
         $httpThresholdUnavailable = $results === [] && ($minEndpointPct !== null || $minResponsePct !== null);
         if ($httpThresholdUnavailable) {

@@ -1679,6 +1679,42 @@ class CoverageMergeCommandTest extends TestCase
     }
 
     #[Test]
+    public function merge_hides_sdk_exercise_from_stdout_when_no_worker_used_the_harness(): void
+    {
+        $coverage = new OpenApiCoverageTracker();
+        $coverage->recordResponseOn('sdk-exercise-coverage', 'GET', '/pets', '200', 'application/json', schemaValidated: true);
+        CoverageSidecarWriter::write($this->sidecarDir, '1', CoverageSidecarEnvelope::build(
+            coverageState: $coverage->exportStateOn(),
+            strictRequiredState: (new StrictRequiredTracker())->exportStateOn(),
+            strictAdditionalPropertiesState: (new StrictAdditionalPropertiesTracker())->exportStateOn(),
+            sdkExerciseState: (new SdkExerciseCoverageTracker())->exportStateOn(),
+        ));
+        $jsonPath = dirname($this->sidecarDir) . '/sdk-unused.json';
+        $stdout = '';
+        $command = new CoverageMergeCommand(
+            stdoutWriter: static function (string $message) use (&$stdout): void {
+                $stdout .= $message;
+            },
+        );
+
+        $exit = $command->run([
+            'sidecar_dir' => $this->sidecarDir,
+            'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+            'specs' => ['sdk-exercise-coverage'],
+            'json_output' => $jsonPath,
+            'cleanup' => true,
+        ]);
+
+        /** @var array<string, mixed> $payload */
+        $payload = json_decode((string) file_get_contents($jsonPath), true);
+        @unlink($jsonPath);
+        $this->assertSame(0, $exit);
+        $this->assertStringContainsString('[sdk-exercise-coverage] endpoints:', $stdout);
+        $this->assertStringNotContainsString('SDK', $stdout);
+        $this->assertSame(5, $payload['aggregate']['sdk_exercise']['response_total']);
+    }
+
+    #[Test]
     public function merges_sdk_exercise_observations_into_json_v3_output(): void
     {
         $this->writeSdkSidecar('1', [

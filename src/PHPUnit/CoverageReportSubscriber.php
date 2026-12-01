@@ -236,9 +236,10 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             return;
         }
 
-        echo ConsoleCoverageRenderer::render($results, $this->consoleOutput, $sdkResults);
+        $showSdk = CoverageReportWriter::showsSdkExercise($results, $sdkResults, $this->minSdkExerciseCoverage !== null);
+        echo ConsoleCoverageRenderer::render($results, $this->consoleOutput, $showSdk ? $sdkResults : []);
 
-        $this->writeReports($results, $sdkResults);
+        $this->writeReports($results, $sdkResults, $showSdk);
 
         $this->writeBaselineFile();
 
@@ -944,7 +945,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      * @param array<string, CoverageResult> $results
      * @param array<string, SdkExerciseCoverageResult> $sdkResults
      */
-    private function writeReports(array $results, array $sdkResults): void
+    private function writeReports(array $results, array $sdkResults, bool $showSdk): void
     {
         if ($this->partialRun !== null) {
             $this->emitPartialRunSkipWarning($this->partialRun);
@@ -958,8 +959,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         }
 
         $writer = $this->reportWriter();
-        $writer->writeReports($results, $sdkResults, $this->outputFile, $this->junitOutput, $this->jsonOutput, $this->htmlOutput);
-        $writer->appendGithubStepSummary($results, $sdkResults, $this->githubSummaryPath);
+        $writer->writeReports($results, $sdkResults, $showSdk, $this->outputFile, $this->junitOutput, $this->jsonOutput, $this->htmlOutput);
+        $writer->appendGithubStepSummary($results, $sdkResults, $showSdk, $this->githubSummaryPath);
     }
 
     /**

@@ -151,7 +151,12 @@ throws: coverage answers whether the boundary was exercised, while the thrown
 exception or round-trip mismatch remains a normal test failure.
 
 The console, Markdown, HTML, JUnit, and JSON coverage reports show exercised
-and unexercised SDK response schemas. See the
+and unexercised SDK response schemas. The console, Markdown, HTML, and JUnit
+reports include the SDK section only when the run recorded at least one SDK
+exercise observation, an `sdk_exercise` threshold is configured, or the run
+recorded no HTTP coverage (the SDK section is then the whole report), so a suite
+that never uses the harness does not see a permanent 0%. The JSON report always
+carries the SDK figures. See the
 [coverage threshold gate](coverage.md#coverage-threshold-gate) to enforce a
 minimum percentage.
 
