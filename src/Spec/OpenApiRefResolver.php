@@ -98,6 +98,7 @@ final class OpenApiRefResolver
         'callbacks',
         'pathItems',
         'paths',
+        'webhooks',
         'definitions',
     ];
 

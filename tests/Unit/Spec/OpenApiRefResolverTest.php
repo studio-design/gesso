@@ -12,6 +12,7 @@ use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Internal\OpenApiDocumentShapeNormalizer;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 
+use function array_keys;
 use function get_object_vars;
 use function json_encode;
 use function memory_get_usage;
@@ -1445,6 +1446,24 @@ class OpenApiRefResolverTest extends TestCase
             ['summary' => 'shared', 'value' => 'real'],
             $resolved['paths']['/pets']['get']['parameters'][0]['examples']['Foo'],
         );
+    }
+
+    /** Webhook names are names, not the opaque keywords they may be spelled like (#828). */
+    #[Test]
+    public function resolves_ref_under_webhooks_named_like_opaque_keywords(): void
+    {
+        $pathItem = ['$ref' => '#/components/pathItems/Pet'];
+        $spec = [
+            'openapi' => '3.1.0',
+            'webhooks' => ['newPet' => $pathItem, 'default' => $pathItem, 'example' => $pathItem, 'enum' => $pathItem, 'const' => $pathItem],
+            'components' => ['pathItems' => ['Pet' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]]]],
+        ];
+
+        $resolved = OpenApiRefResolver::resolve($spec);
+
+        foreach (['newPet', 'default', 'example', 'enum', 'const'] as $name) {
+            $this->assertSame(['post'], array_keys($resolved['webhooks'][$name]), $name);
+        }
     }
 
     #[Test]
