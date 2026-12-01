@@ -7,6 +7,7 @@ namespace Studio\Gesso\Config;
 use const DIRECTORY_SEPARATOR;
 use const JSON_THROW_ON_ERROR;
 use const PATHINFO_FILENAME;
+use const T_CONSTANT_ENCAPSED_STRING;
 
 use DOMDocument;
 use DOMElement;
@@ -59,6 +60,7 @@ use function strlen;
 use function strpos;
 use function substr;
 use function substr_count;
+use function token_get_all;
 use function trim;
 use function var_export;
 
@@ -166,6 +168,7 @@ final class ConfigMigrator
         $migrator->scanCompetitors($composer);
         $migrator->readExistingGessoPhp();
         $migrator->scanLaravelConfig();
+        $migrator->scanLaravelConfigUsages();
         $migrator->scanPhpunitFiles();
         $migrator->scanLegacySpellings();
 
@@ -697,6 +700,39 @@ final class ConfigMigrator
             $this->warnings[] = 'config/gesso.php calls env() or other functions; the proposal holds their current values as literals. Re-wrap any value that must stay environment-driven by hand, for example getenv(\'X\') ?: \'default\' (env() is not available when PHPUnit reads gesso.php).';
         }
         $this->addLayer($file, $values);
+    }
+
+    /**
+     * `'gesso.<flat key>'` literals in the project's PHP code. A test that
+     * sets one throws only when it runs; a read returns null, since the
+     * `gesso` namespace now mirrors `gesso.php`. Keys built at runtime
+     * (`'gesso.' . $key`) cannot be found here.
+     */
+    private function scanLaravelConfigUsages(): void
+    {
+        $keys = implode('|', array_map(static fn(string $key): string => preg_quote($key, '/'), array_keys(LaravelConfig::REMOVED)));
+        foreach (['app', 'src', 'tests'] as $directory) {
+            foreach ($this->phpFiles($directory) as $relative => $lines) {
+                // Tokens, so a key quoted in a comment or inside a longer string is not a finding.
+                foreach (token_get_all(implode("\n", $lines)) as $token) {
+                    if (!is_array($token) || $token[0] !== T_CONSTANT_ENCAPSED_STRING ||
+                        preg_match('/^([\'"])gesso\.(' . $keys . ')((?:\.[\w.]+)?)\1$/', $token[1], $m) !== 1) {
+                        continue;
+                    }
+                    [, , $key, $member] = $m;
+                    $this->finding(
+                        'laravel-config',
+                        $relative,
+                        $token[2],
+                        sprintf("flat key 'gesso.%s%s' was removed in Gesso 3.0.", $key, $member),
+                        $key === 'auto_inject_dummy_bearer'
+                            // v2 `true` means 'bearer' only; `false` means unset.
+                            ? "use gesso.laravel.auto_inject_dummy_credentials: 'bearer' where this was true"
+                            : sprintf('use gesso.%s%s', LaravelConfig::REMOVED[$key], $member),
+                    );
+                }
+            }
+        }
     }
 
     private function scanPhpunitFiles(): void

@@ -168,7 +168,13 @@ before upgrading, then use `--check` in CI until it passes. It reads:
   as it did in v2.9, and each override is reported as a warning;
 - `composer.json`, `composer.lock`, `.github/workflows/*.yml`, and `Makefile`,
   for removed CLI flags, v2 environment variables and Artisan command names,
-  PHPUnit 11 or Pest 3, and competitor packages.
+  PHPUnit 11 or Pest 3, and competitor packages;
+- the PHP files under `app/`, `src/`, and `tests/`, for string literals naming
+  a v2 flat Laravel key (`config('gesso.spec_base_path')`,
+  `config()->set('gesso.skip_response_codes', …)`). A key a test sets makes
+  Gesso throw once it reads its configuration in that test; a key that is
+  never set reads as `null`. Keys built at runtime (`config('gesso.' . $key)`)
+  and keys inside comments are not reported.
 
 The old-to-new mapping is the same table the runtime uses to reject a v2
 setting, so the command and the error message cannot disagree. Values written
@@ -196,8 +202,8 @@ command can read it. Use `--write --force` instead.
 
 The command never edits `phpunit.xml`, `config/gesso.php`, scripts, or test
 code. The report lists each remaining edit with its file and line: the
-`<parameter>` to delete, the flag or environment variable to rename, and the
-competitor call to replace. The first entry is step 0 when the project is on
+`<parameter>` to delete, the flag or environment variable to rename, the flat
+`gesso.` key to rename, and the competitor call to replace. The first entry is step 0 when the project is on
 PHPUnit 11 or Pest 3, which Gesso 3 does not support:
 
 ```bash
