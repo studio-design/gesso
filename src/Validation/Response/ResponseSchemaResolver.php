@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Studio\Gesso\Validation\Response;
 
 use LogicException;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
+use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -58,6 +60,9 @@ final class ResponseSchemaResolver
     /** @var array<string, OpenApiPathMatcher> */
     private array $pathMatchers = [];
 
+    /** @var array<string, OpenApiPathItems> */
+    private array $pathItems = [];
+
     /**
      * Stage 0: load the spec, match the path, and resolve the operation —
      * without inspecting its `responses` map. This is also the request
@@ -67,13 +72,32 @@ final class ResponseSchemaResolver
      * Spec-loading failures (unknown name, undecodable document) throw the
      * loader's usual exceptions; everything below that surfaces as a
      * structured outcome.
+     *
+     * With a `$target`, the Path Item is the webhook or callback it names and
+     * `$requestPath` is not matched; the resolution's matched path is the
+     * target's address and it carries no path variables.
      */
-    public function locateOperation(string $specName, string $method, string $requestPath): ResponseOperationResolution
+    public function locateOperation(string $specName, string $method, string $requestPath, ?OpenApiPathItem $target = null): ResponseOperationResolution
     {
         $spec = OpenApiSpecLoader::load($specName);
 
         $version = OpenApiVersion::fromSpec($spec);
         $jsonSchemaDialect = OpenApiSchemaDialect::fromSpec($spec, $version);
+
+        if ($target !== null) {
+            $address = $target->address();
+            $pathItems = $this->pathItems[$specName] ??= OpenApiPathItems::of($spec);
+            $entry = $pathItems->entries[$address] ?? null;
+            if ($entry === null) {
+                $miss = $pathItems->explainMiss($spec, $target, $specName, $method);
+
+                return $miss['malformed']
+                    ? ResponseOperationResolution::malformedSpec($specName, $method, $miss['message'], $address)
+                    : ResponseOperationResolution::pathNotFound($specName, $method, $miss['message']);
+            }
+
+            return $this->locateInPathItem($specName, $method, $address, $entry['label'], $entry['pathItem'], [], $spec, $version, $jsonSchemaDialect);
+        }
 
         // The root `paths` must decode to a JSON object; a scalar, `null`, or
         // a JSON list is a malformed spec ({@see MalformedSpecNode}).
@@ -115,55 +139,7 @@ final class ResponseSchemaResolver
         // malformed, exactly like a scalar path item (issue #259).
         $pathSpec = $spec['paths'][$matchedPath] ?? null;
 
-        if (MalformedSpecNode::isMalformed($pathSpec)) {
-            return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
-                "Malformed 'paths[\"%s\"]' for %s %s in '%s' spec: expected object, got %s.",
-                $matchedPath,
-                $method,
-                $matchedPath,
-                $specName,
-                MalformedSpecNode::describe($pathSpec),
-            ), $matchedPath);
-        }
-
-        /** @var array<string, mixed> $pathSpec */
-        $resolvedOperation = OpenApiOperationResolver::resolve($pathSpec, $method);
-        if (!$resolvedOperation['found']) {
-            return ResponseOperationResolution::methodNotDefined(
-                $specName,
-                $method,
-                PathDiagnosticsFormatter::methodNotDefined($specName, $method, $matchedPath, $spec),
-                $matchedPath,
-            );
-        }
-
-        $operation = $resolvedOperation['operation'];
-        $operationLocation = $resolvedOperation['location'];
-
-        if (MalformedSpecNode::isMalformed($operation)) {
-            return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
-                "Malformed 'paths[\"%s\"].%s' for %s %s in '%s' spec: expected object, got %s.",
-                $matchedPath,
-                $operationLocation,
-                $method,
-                $matchedPath,
-                $specName,
-                MalformedSpecNode::describe($operation),
-            ), $matchedPath);
-        }
-
-        /** @var array<string, mixed> $operation */
-        return ResponseOperationResolution::resolved(
-            $specName,
-            $method,
-            $matchedPath,
-            $spec,
-            $version,
-            $jsonSchemaDialect,
-            $matched['variables'],
-            $pathSpec,
-            $operation,
-        );
+        return $this->locateInPathItem($specName, $method, $matchedPath, sprintf('paths["%s"]', $matchedPath), $pathSpec, $matched['variables'], $spec, $version, $jsonSchemaDialect);
     }
 
     /**
@@ -172,9 +148,9 @@ final class ResponseSchemaResolver
      * `responses` leniently (its skip-downgrade) and must not gain a failure
      * mode (ADR 0004 reduction rule).
      */
-    public function resolveOperation(string $specName, string $method, string $requestPath): ResponseOperationResolution
+    public function resolveOperation(string $specName, string $method, string $requestPath, ?OpenApiPathItem $target = null): ResponseOperationResolution
     {
-        $located = $this->locateOperation($specName, $method, $requestPath);
+        $located = $this->locateOperation($specName, $method, $requestPath, $target);
         if ($located->outcome !== ResponseSchemaResolutionOutcome::Resolved) {
             return $located;
         }
@@ -201,8 +177,8 @@ final class ResponseSchemaResolver
 
         if (MalformedSpecNode::isMalformed($responses)) {
             return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
-                "Malformed 'paths[\"%s\"].%s.responses' for %s %s in '%s' spec: expected object, got %s.",
-                $matchedPath,
+                "Malformed '%s.%s.responses' for %s %s in '%s' spec: expected object, got %s.",
+                $target === null ? sprintf('paths["%s"]', $matchedPath) : ($this->pathItems[$specName]->entries[$matchedPath]['label'] ?? $matchedPath),
                 OpenApiOperationResolver::resolve($located->pathSpec, $method)['location'],
                 $method,
                 $matchedPath,
@@ -536,8 +512,9 @@ final class ResponseSchemaResolver
         string $requestPath,
         int $statusCode,
         ?string $responseContentType = null,
+        ?OpenApiPathItem $target = null,
     ): ResponseSchemaResolution {
-        $operation = $this->resolveOperation($specName, $method, $requestPath);
+        $operation = $this->resolveOperation($specName, $method, $requestPath, $target);
         if ($operation->outcome !== ResponseSchemaResolutionOutcome::Resolved) {
             return ResponseSchemaResolution::fromOperationFailure($operation);
         }
@@ -552,6 +529,76 @@ final class ResponseSchemaResolver
             . 'but its items were not validated: %s',
             $actualMediaType,
             $cause,
+        );
+    }
+
+    /**
+     * The Path-Item half of stage 0, shared by `paths` matching and targets.
+     * `$label` names the Path Item in malformed-node diagnostics
+     * (`paths["/pets"]`, `webhooks["newPet"]`).
+     *
+     * @param array<string, mixed> $spec
+     * @param array<string, string> $pathVariables
+     */
+    private function locateInPathItem(
+        string $specName,
+        string $method,
+        string $matchedPath,
+        string $label,
+        mixed $pathSpec,
+        array $pathVariables,
+        array $spec,
+        OpenApiVersion $version,
+        string $jsonSchemaDialect,
+    ): ResponseOperationResolution {
+        if (MalformedSpecNode::isMalformed($pathSpec)) {
+            return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
+                "Malformed '%s' for %s %s in '%s' spec: expected object, got %s.",
+                $label,
+                $method,
+                $matchedPath,
+                $specName,
+                MalformedSpecNode::describe($pathSpec),
+            ), $matchedPath);
+        }
+
+        /** @var array<string, mixed> $pathSpec */
+        $resolvedOperation = OpenApiOperationResolver::resolve($pathSpec, $method);
+        if (!$resolvedOperation['found']) {
+            return ResponseOperationResolution::methodNotDefined(
+                $specName,
+                $method,
+                PathDiagnosticsFormatter::methodNotDefined($specName, $method, $matchedPath, $pathSpec),
+                $matchedPath,
+            );
+        }
+
+        $operation = $resolvedOperation['operation'];
+        $operationLocation = $resolvedOperation['location'];
+
+        if (MalformedSpecNode::isMalformed($operation)) {
+            return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
+                "Malformed '%s.%s' for %s %s in '%s' spec: expected object, got %s.",
+                $label,
+                $operationLocation,
+                $method,
+                $matchedPath,
+                $specName,
+                MalformedSpecNode::describe($operation),
+            ), $matchedPath);
+        }
+
+        /** @var array<string, mixed> $operation */
+        return ResponseOperationResolution::resolved(
+            $specName,
+            $method,
+            $matchedPath,
+            $spec,
+            $version,
+            $jsonSchemaDialect,
+            $pathVariables,
+            $pathSpec,
+            $operation,
         );
     }
 }

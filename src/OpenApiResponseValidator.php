@@ -100,6 +100,7 @@ final class OpenApiResponseValidator
      *                                                      or to a single string). When null, header validation is skipped
      *                                                      entirely; pass `[]` to validate against a spec that requires
      *                                                      headers but the response sent none.
+     * @param null|OpenApiPathItem $target validate against this webhook or callback Path Item instead of matching `$requestPath`; the result's matched path is {@see OpenApiPathItem::address()}
      */
     public function validate(
         string $specName,
@@ -109,6 +110,7 @@ final class OpenApiResponseValidator
         mixed $responseBody,
         ?string $responseContentType = null,
         ?array $responseHeaders = null,
+        ?OpenApiPathItem $target = null,
     ): OpenApiValidationResult {
         $result = $this->validateWithoutRecording(
             $specName,
@@ -118,6 +120,7 @@ final class OpenApiResponseValidator
             $responseBody,
             $responseContentType,
             $responseHeaders,
+            target: $target,
         );
 
         // Issue #535: the validator records its own coverage observation, so
@@ -166,6 +169,7 @@ final class OpenApiResponseValidator
         ?string $responseContentType = null,
         ?array $responseHeaders = null,
         bool $bodyDecodeFailed = false,
+        ?OpenApiPathItem $target = null,
     ): OpenApiValidationResult {
         // The `mixed` body parameter is kept for backward compatibility.
         // Framework adapters now pass a DecodedBody envelope directly; legacy
@@ -178,7 +182,7 @@ final class OpenApiResponseValidator
         // response-schema consumer through {@see ResponseSchemaResolver}
         // (issue #442). The resolver formats the failure diagnostics; this
         // validator only maps each outcome onto its historical result shape.
-        $operationResolution = $this->schemaResolver->resolveOperation($specName, $method, $requestPath);
+        $operationResolution = $this->schemaResolver->resolveOperation($specName, $method, $requestPath, $target);
 
         if ($operationResolution->outcome !== ResponseSchemaResolutionOutcome::Resolved) {
             $message = (string) $operationResolution->message;

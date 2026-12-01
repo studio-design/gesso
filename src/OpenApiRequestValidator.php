@@ -127,6 +127,7 @@ final class OpenApiRequestValidator
      *                           `DecodedBody::present(null)` explicitly.
      * @param null|int $responseStatusCode optional response status the request produced; enables the documented-4xx downgrade when set
      * @param null|string $rawQueryString the request's percent-encoded query string as sent on the wire (e.g. `role=owner%2Cadmin,member`). Optional: when supplied, non-exploded query styles (`form` + `explode: false`, `pipeDelimited`, `spaceDelimited`) are split before percent-decoding. For `form` this keeps a `%2C` inside a value data; the `pipeDelimited` / `spaceDelimited` delimiters cannot be represented inside a value (OAS Appendix E leaves that undefined) — both their encoded and literal forms split. The raw value is only consulted when it decodes to the parsed value in `$queryParams`. Without it the decoded value is split as a best effort.
+     * @param null|OpenApiPathItem $target validate against this webhook or callback Path Item instead of matching `$requestPath`; the result's matched path is {@see OpenApiPathItem::address()}
      */
     public function validate(
         string $specName,
@@ -139,6 +140,7 @@ final class OpenApiRequestValidator
         array $cookies = [],
         ?int $responseStatusCode = null,
         ?string $rawQueryString = null,
+        ?OpenApiPathItem $target = null,
     ): OpenApiValidationResult {
         $result = $this->validateWithoutRecording(
             $specName,
@@ -151,6 +153,7 @@ final class OpenApiRequestValidator
             $cookies,
             $responseStatusCode,
             $rawQueryString,
+            target: $target,
         );
 
         // Issue #535: request coverage is recorded here, mirroring the
@@ -194,6 +197,7 @@ final class OpenApiRequestValidator
         ?string $rawQueryString = null,
         bool $bodyDecodeFailed = false,
         ?DeferredBodyPresence $bodyPresence = null,
+        ?OpenApiPathItem $target = null,
     ): OpenApiValidationResult {
         // The `mixed` body parameter is kept for backward compatibility.
         // Framework adapters now pass a DecodedBody envelope directly; legacy
@@ -201,7 +205,7 @@ final class OpenApiRequestValidator
         // (a plain `null` becomes an absent body — see {@see DecodedBody}).
         $body = DecodedBody::fromLegacy($requestBody);
 
-        $resolution = $this->operationResolver->locateOperation($specName, $method, $requestPath);
+        $resolution = $this->operationResolver->locateOperation($specName, $method, $requestPath, $target);
 
         if ($resolution->outcome !== ResponseSchemaResolutionOutcome::Resolved) {
             $message = (string) $resolution->message;

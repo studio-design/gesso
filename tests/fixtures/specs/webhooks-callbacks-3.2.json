@@ -1,0 +1,49 @@
+{
+  "openapi": "3.2.0",
+  "info": {
+    "title": "Callback on a custom method",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/files": {
+      "additionalOperations": {
+        "COPY": {
+          "responses": {
+            "202": {
+              "description": "Copy started"
+            }
+          },
+          "callbacks": {
+            "onCopied": {
+              "{$request.header.X-Callback}": {
+                "post": {
+                  "requestBody": {
+                    "required": true,
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "type": "object",
+                          "required": ["copied"],
+                          "properties": {
+                            "copied": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "responses": {
+                    "200": {
+                      "description": "Received"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
