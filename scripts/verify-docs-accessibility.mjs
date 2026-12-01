@@ -55,8 +55,8 @@ const assertDeclaration = (declarations, property, expected, context) => {
 const docsIndex = await readFile('docs/index.md', 'utf8')
 const documentationStyles = await readFile('docs/.vitepress/theme/style.css', 'utf8')
 
-if (!/^layout: home$/mu.test(docsIndex) || !/^markdownStyles: false$/mu.test(docsIndex)) {
-  throw new Error('The documentation homepage must use the home layout without Markdown styles')
+if (!/^layout: home$/mu.test(docsIndex)) {
+  throw new Error('The documentation homepage must use the home layout')
 }
 
 const printStyles = blockAfter(documentationStyles, '@media print')
@@ -82,7 +82,7 @@ assertDeclaration(
 assertDeclaration(
   declarationsFor(printStyles, 'html.dark .vp-doc div[class*="language-"] pre'),
   'color',
-  'var(--tombo-ink)',
+  'var(--g-ink)',
   'VitePress preformatted print styles'
 )
 assertDeclaration(
@@ -94,13 +94,13 @@ assertDeclaration(
 assertDeclaration(
   declarationsFor(printStyles, 'html.dark .vp-doc div[class*="language-"] code'),
   'color',
-  'var(--tombo-ink)',
+  'var(--g-ink)',
   'VitePress code print styles'
 )
 assertDeclaration(
   declarationsFor(printStyles, 'html.dark .vp-code span'),
   'color',
-  'var(--shiki-light, var(--tombo-ink))',
+  'var(--shiki-light, var(--g-ink))',
   'Shiki token print styles'
 )
 
@@ -108,21 +108,37 @@ const distDirectory = 'docs/.vitepress/dist'
 const home = await readFile(join(distDirectory, 'index.html'), 'utf8')
 const documentationPage = await readFile(join(distDirectory, 'coverage.html'), 'utf8')
 const footerFrameClasses = (html) => {
-  const classAttribute = html.match(/<div class="([^"]*tombo-site-footer-frame[^"]*)">/u)?.[1]
+  const classAttribute = html.match(/<div class="([^"]*gesso-site-footer-frame[^"]*)">/u)?.[1]
 
   return new Set(classAttribute?.split(/\s+/u) ?? [])
 }
 
-if (!home.includes('<footer class="tombo-site-footer tombo-shell"')) {
+if (!home.includes('<footer class="gesso-site-footer"')) {
   throw new Error('The documentation homepage does not expose its site footer as a footer landmark')
 }
 
-if (!footerFrameClasses(home).has('tombo-site-footer-frame') || footerFrameClasses(home).has('has-sidebar')) {
+if (!footerFrameClasses(home).has('gesso-site-footer-frame') || footerFrameClasses(home).has('has-sidebar')) {
   throw new Error('The documentation homepage footer must remain aligned to the page shell')
 }
 
 if (!footerFrameClasses(documentationPage).has('has-sidebar')) {
   throw new Error('Documentation page footers must account for the desktop sidebar')
+}
+
+// The home layout renders no <main> of its own; docs/index.md supplies it.
+if ((home.match(/<main\b/gu) ?? []).length !== 1) {
+  throw new Error('The documentation homepage must expose exactly one main landmark')
+}
+
+// https://llmstxt.org/: each page links its Markdown copy and the llms.txt covering it.
+for (const [name, html] of [['index.html', home], ['coverage.html', documentationPage]]) {
+  if (!/<link rel="alternate" type="text\/markdown" href="[^"]+\.md">/u.test(html)) {
+    throw new Error(`${name} does not link its Markdown copy with rel="alternate"`)
+  }
+
+  if (!/<link rel="describedby" href="[^"]+llms\.txt">/u.test(html)) {
+    throw new Error(`${name} does not link llms.txt with rel="describedby"`)
+  }
 }
 
 const hasDualThemeShikiTokens = documentationPage.includes('class="shiki shiki-themes') &&
@@ -141,7 +157,7 @@ for (const entry of await readdir(distDirectory, { recursive: true })) {
   }
 
   const html = await readFile(join(distDirectory, entry), 'utf8')
-  const labels = [...html.matchAll(/class="tombo-table-wrap"[^>]*aria-label="([^"]+)"/gu)]
+  const labels = [...html.matchAll(/class="gesso-table-wrap"[^>]*aria-label="([^"]+)"/gu)]
     .map((match) => match[1])
 
   if (new Set(labels).size !== labels.length) {

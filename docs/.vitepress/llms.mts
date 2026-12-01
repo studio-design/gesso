@@ -13,13 +13,20 @@ import type { DefaultTheme, SiteConfig } from 'vitepress'
 // llms.txt lists that major's pages. The Pages deploy serves `.md` as text/markdown.
 const sourceBase = 'https://studio-design.github.io/gesso/'
 
-// Sidebar `/setup` → …/gesso/setup.md; `/adr/` → …/gesso/adr/index.md. The
-// home page is a Vue component shell, so its entry stays on the HTML page.
+// Sidebar `/setup` → …/gesso/setup.md; `/adr/` → …/gesso/adr/index.md;
+// `/` → …/gesso/index.md.
 const markdownUrl = (link: string) =>
-  link === '/' ? sourceBase : `${sourceBase}${link.slice(1).replace(/\/$/, '/index')}.md`
+  link === '/' ? `${sourceBase}index.md` : `${sourceBase}${link.slice(1).replace(/\/$/, '/index')}.md`
 
 const sidebarLinks = (items: DefaultTheme.SidebarItem[]): string[] =>
   items.flatMap((item) => [...(item.link ? [item.link] : []), ...sidebarLinks(item.items ?? [])])
+
+// Nav dropdowns also hold links to other majors and GitHub; only site pages count.
+const navLinks = (items: DefaultTheme.NavItem[]): string[] =>
+  items.flatMap((item) => [
+    ...('link' in item && item.link.startsWith('/') ? [item.link] : []),
+    ...('items' in item ? navLinks(item.items as DefaultTheme.NavItem[]) : [])
+  ])
 
 export async function emitMarkdown(config: SiteConfig<DefaultTheme.Config>): Promise<void> {
   const { srcDir, outDir } = config
@@ -34,7 +41,7 @@ export async function emitMarkdown(config: SiteConfig<DefaultTheme.Config>): Pro
 
   const { sidebar = [], nav = [] } = config.site.themeConfig
   const expected = new Set(
-    [...sidebarLinks(sidebar as DefaultTheme.SidebarItem[]), ...nav.flatMap((item) => ('link' in item ? [item.link] : []))]
+    [...sidebarLinks(sidebar as DefaultTheme.SidebarItem[]), ...navLinks(nav)]
       .map(markdownUrl)
   )
   const index = await readFile(join(srcDir, 'public/llms.txt'), 'utf8')

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
-const expectedVersion = process.env.DOCS_VERSION ?? 'next'
+const expectedVersion = process.env.DOCS_VERSION ?? '3.x'
 const html = await readFile('docs/.vitepress/dist/index.html', 'utf8')
 
 if (!html.includes(`Documentation version: <strong>${expectedVersion}</strong>`)) {
