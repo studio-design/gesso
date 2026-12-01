@@ -10,6 +10,39 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [3.0.0-beta.2](https://github.com/studio-design/gesso/compare/v3.0.0-beta.1...v3.0.0-beta.2) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **laravel:** drop the unused validator-cache statics and resetValidatorCache() ([#799](https://github.com/studio-design/gesso/issues/799))
+
+### Features
+
+* **cli:** report flat laravel config keys in php code from config:migrate ([#825](https://github.com/studio-design/gesso/issues/825)) ([8b8420d](https://github.com/studio-design/gesso/commit/8b8420da615774cc920bc7303fea23bb5819d3d9))
+* **doctor:** warn about enum components that no operation references ([#808](https://github.com/studio-design/gesso/issues/808)) ([e56cfed](https://github.com/studio-design/gesso/commit/e56cfed3c6a58c029e17259bb4f08f2075c60479))
+* **validation:** deserialize simple, label, matrix, and object parameter styles ([#810](https://github.com/studio-design/gesso/issues/810)) ([12cd05c](https://github.com/studio-design/gesso/commit/12cd05cd4d4258481dc9a2bc79168c93f55696c8))
+* **validation:** mark failures that max_errors may have cut ([#801](https://github.com/studio-design/gesso/issues/801)) ([0fae53d](https://github.com/studio-design/gesso/commit/0fae53d6252b8323960762acadd11e3915ed748d))
+* **validation:** validate cookie parameters ([#813](https://github.com/studio-design/gesso/issues/813)) ([7a26f7f](https://github.com/studio-design/gesso/commit/7a26f7f8bdb0b5d47c3f4b03454710831d02e1c8))
+* **validation:** validate parameters declared with content ([#814](https://github.com/studio-design/gesso/issues/814)) ([ddf2d09](https://github.com/studio-design/gesso/commit/ddf2d09ae00086c943e4c9f87de905883cf7dda7))
+* **validation:** validate streaming itemSchema bodies ([#827](https://github.com/studio-design/gesso/issues/827)) ([cb5db70](https://github.com/studio-design/gesso/commit/cb5db7060ba6c997ba8c5970d67113cc3d391e0d))
+* **validation:** validate webhooks and callbacks ([#831](https://github.com/studio-design/gesso/issues/831)) ([f86941c](https://github.com/studio-design/gesso/commit/f86941c2e6a4d25174e3bf60a18547108906889f))
+
+
+### Bug Fixes
+
+* **cli:** report the installed version in tag form ([#802](https://github.com/studio-design/gesso/issues/802)) ([de1cc84](https://github.com/studio-design/gesso/commit/de1cc849bed4d2e6373ca34b58b6e119653f3f7c))
+* **psr7:** restore the body cursor outside finally ([#824](https://github.com/studio-design/gesso/issues/824)) ([84f627b](https://github.com/studio-design/gesso/commit/84f627b7d8de8266418b6a9bf5b95cc4cec3f4fe))
+* **rector:** replace the stubbed StaticCallToNewRector in the v3 set ([#823](https://github.com/studio-design/gesso/issues/823)) ([9704c11](https://github.com/studio-design/gesso/commit/9704c1100b30981c97fe1b679e8444ecb523d908))
+* **spec:** enforce readOnly/writeOnly through property allOf ([#815](https://github.com/studio-design/gesso/issues/815)) ([947da9c](https://github.com/studio-design/gesso/commit/947da9cce3184e3a34602249c9b9ff3a962ec9a2))
+* **spec:** resolve $id-scoped references in place ([#816](https://github.com/studio-design/gesso/issues/816)) ([dd1aa7b](https://github.com/studio-design/gesso/commit/dd1aa7b7d0f8f411eb668f101ecb3418225ab6b8))
+* **spec:** resolve $ref under webhooks named like opaque keywords ([#829](https://github.com/studio-design/gesso/issues/829)) ([ef61920](https://github.com/studio-design/gesso/commit/ef61920d98bb7afe8a3e4a02b6b843c6ff153ef7))
+
+
+### Code Refactoring
+
+* **laravel:** drop the unused validator-cache statics and resetValidatorCache() ([#799](https://github.com/studio-design/gesso/issues/799)) ([d5fcda2](https://github.com/studio-design/gesso/commit/d5fcda2e4a10816cd6f4c231774862fd5fa8226e))
+
 ## [3.0.0-beta.1](https://github.com/studio-design/gesso/compare/v2.9.0...v3.0.0-beta.1) (2026-11-14)
 
 
