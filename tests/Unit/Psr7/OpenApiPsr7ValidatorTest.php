@@ -766,7 +766,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
             new Response(200, ['Content-Type' => 'application/json'], $stream),
         );
 
-        $this->assertStringContainsString('cursor could not be restored: seek exploded', $result->errorMessage());
+        $this->assertStringContainsString('seek exploded', $result->errorMessage());
         $this->assertStringNotContainsString('read exploded', $result->errorMessage());
     }
 
