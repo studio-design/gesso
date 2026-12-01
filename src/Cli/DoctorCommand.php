@@ -38,6 +38,7 @@ use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\Internal\UnreferencedEnumScanner;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
+use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
@@ -531,7 +532,6 @@ final class DoctorCommand
             $this->inspectExamples($spec, $raw, $version, $dialect, $label, $issues);
             $this->inspectUnreferencedEnums($spec, $raw, $path, $label, $issues);
             $this->inspectSkippedFeatures($spec, $label, $acknowledgedSchemes, $issues);
-            $this->inspectWebhooks($spec, $label, $issues);
 
             $specResults[] = [
                 'path' => $path,
@@ -575,81 +575,114 @@ final class DoctorCommand
         // key as "nothing to match", so only a node that is present with the
         // wrong type is a structure error.
         $optional = $version !== OpenApiVersion::V3_0;
+        $counts = [0, 0];
 
-        if ($optional && !array_key_exists('paths', $spec)) {
-            return [0, 0];
-        }
+        // A document without `paths` may still describe webhooks, so the
+        // absent key only skips this half.
+        if (!$optional || array_key_exists('paths', $spec)) {
+            $paths = $spec['paths'] ?? null;
+            if (MalformedSpecNode::isMalformed($paths)) {
+                $issues[] = $this->issue('error', 'structure', $label, sprintf('`paths` must be an object, got %s.', MalformedSpecNode::describe($paths)), null);
 
-        $paths = $spec['paths'] ?? null;
-        if (MalformedSpecNode::isMalformed($paths)) {
-            $issues[] = $this->issue('error', 'structure', $label, sprintf('`paths` must be an object, got %s.', MalformedSpecNode::describe($paths)), null);
-
-            return [0, 0];
-        }
-
-        $operationCount = 0;
-        $responseCount = 0;
-        foreach ($paths as $path => $pathItem) {
-            // Runtime compiles every `paths` key into one matcher, so a template
-            // the matcher rejects breaks validation for the whole spec.
-            try {
-                new OpenApiPathMatcher([(string) $path]);
-            } catch (InvalidArgumentException $e) {
-                $issues[] = $this->issue('error', 'structure', $label, $e->getMessage(), 'Put a literal between adjacent placeholders (`{a}-{b}`) and give each placeholder a unique name.');
+                return $counts;
             }
-            if (MalformedSpecNode::isMalformed($pathItem)) {
-                $issues[] = $this->issue('error', 'structure', $label, sprintf('Path `%s` must be an object, got %s.', (string) $path, MalformedSpecNode::describe($pathItem)), null);
+
+            foreach ($paths as $path => $pathItem) {
+                // Runtime compiles every `paths` key into one matcher, so a template
+                // the matcher rejects breaks validation for the whole spec.
+                try {
+                    new OpenApiPathMatcher([(string) $path]);
+                } catch (InvalidArgumentException $e) {
+                    $issues[] = $this->issue('error', 'structure', $label, $e->getMessage(), 'Put a literal between adjacent placeholders (`{a}-{b}`) and give each placeholder a unique name.');
+                }
+                if (MalformedSpecNode::isMalformed($pathItem)) {
+                    $issues[] = $this->issue('error', 'structure', $label, sprintf('Path `%s` must be an object, got %s.', (string) $path, MalformedSpecNode::describe($pathItem)), null);
+
+                    continue;
+                }
+                $this->inspectPathItem((string) $path, $pathItem, false, $optional, $version, $label, $issues, $counts);
+            }
+        }
+
+        // Webhooks and callback expressions validate through a target, so
+        // they are inspected with the same rules under their address.
+        $pathItems = OpenApiPathItems::of($spec);
+        foreach ($pathItems->defects as $defect) {
+            $issues[] = $this->issue('error', 'structure', $label, sprintf('`%s` must be an object, got %s.', $defect['label'], MalformedSpecNode::describe($defect['node'])), null);
+        }
+        foreach ($pathItems->entries as $address => $entry) {
+            $this->inspectPathItem($address, $entry['pathItem'], true, $optional, $version, $label, $issues, $counts);
+        }
+        if (!$optional && array_key_exists('webhooks', $spec)) {
+            $issues[] = $this->issue('skipped', 'feature', $label, '`webhooks` is an OpenAPI 3.1 field; the webhooks of this OpenAPI 3.0 document are not validated.', 'Declare `openapi: 3.1.0` or later to validate them.');
+        }
+
+        return $counts;
+    }
+
+    /**
+     * The per-Path-Item structure checks, for a `paths` template or the
+     * address of a webhook / callback Path Item (`$target`).
+     *
+     * @param array<array-key, mixed> $pathItem
+     * @param list<DoctorIssue> $issues
+     * @param array{0: int, 1: int} $counts operations and responses counted so far
+     */
+    private function inspectPathItem(
+        string $path,
+        array $pathItem,
+        bool $target,
+        bool $optional,
+        OpenApiVersion $version,
+        string $label,
+        array &$issues,
+        array &$counts,
+    ): void {
+        foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {
+            $operation = $declared['operation'];
+            if (MalformedSpecNode::isMalformed($operation)) {
+                $issues[] = $this->issue('error', 'structure', $label, sprintf('Operation `%s %s` must be an object, got %s.', $declared['method'], $path, MalformedSpecNode::describe($operation)), null);
 
                 continue;
             }
-            foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {
-                $operation = $declared['operation'];
-                if (MalformedSpecNode::isMalformed($operation)) {
-                    $issues[] = $this->issue('error', 'structure', $label, sprintf('Operation `%s %s` must be an object, got %s.', $declared['method'], (string) $path, MalformedSpecNode::describe($operation)), null);
+            $counts[0]++;
+            $requestStructureValid = true;
+            foreach (BodyStructureInspector::request($operation) as $defect) {
+                $issues[] = $this->malformedStructureIssue($label, $declared['method'], $path, $defect['location'], $defect['node']);
+                $requestStructureValid = false;
+            }
+            $this->inspectUnenforcedRequest($declared['method'], $path, $pathItem, $operation, $requestStructureValid, $target, $version, $label, $issues);
+            if ($optional && !array_key_exists('responses', $operation)) {
+                continue;
+            }
 
+            $responses = $operation['responses'] ?? null;
+            if (MalformedSpecNode::isMalformed($responses)) {
+                $issues[] = $this->issue(
+                    'error',
+                    'structure',
+                    $label,
+                    sprintf('Operation `%s %s` has an invalid `responses` object: got %s.', $declared['method'], $path, MalformedSpecNode::describe($responses)),
+                    null,
+                );
+
+                continue;
+            }
+
+            foreach ($responses as $status => $response) {
+                // Specification extensions are legal on a Responses Object
+                // and are skipped at runtime; inspecting them would report
+                // a structure error against a valid document.
+                if (str_starts_with((string) $status, 'x-')) {
                     continue;
                 }
-                $operationCount++;
-                $requestStructureValid = true;
-                foreach (BodyStructureInspector::request($operation) as $defect) {
-                    $issues[] = $this->malformedStructureIssue($label, $declared['method'], (string) $path, $defect['location'], $defect['node']);
-                    $requestStructureValid = false;
-                }
-                $this->inspectUnenforcedRequest($declared['method'], (string) $path, $pathItem, $operation, $requestStructureValid, $version, $label, $issues);
-                if ($optional && !array_key_exists('responses', $operation)) {
-                    continue;
-                }
-
-                $responses = $operation['responses'] ?? null;
-                if (MalformedSpecNode::isMalformed($responses)) {
-                    $issues[] = $this->issue(
-                        'error',
-                        'structure',
-                        $label,
-                        sprintf('Operation `%s %s` has an invalid `responses` object: got %s.', $declared['method'], (string) $path, MalformedSpecNode::describe($responses)),
-                        null,
-                    );
-
-                    continue;
-                }
-
-                foreach ($responses as $status => $response) {
-                    // Specification extensions are legal on a Responses Object
-                    // and are skipped at runtime; inspecting them would report
-                    // a structure error against a valid document.
-                    if (str_starts_with((string) $status, 'x-')) {
-                        continue;
-                    }
-                    if ($this->inspectResponseDefinition($response, $declared['method'], (string) $path, (string) $status, $label, $issues, $version === OpenApiVersion::V3_2)) {
-                        $responseCount++;
-                        /** @var array<string, mixed> $response */
-                        $this->inspectUnenforcedContent($response['content'] ?? null, true, sprintf('%s %s response %s', $declared['method'], (string) $path, (string) $status), $version, $label, $issues);
-                    }
+                if ($this->inspectResponseDefinition($response, $declared['method'], $path, (string) $status, $label, $issues, $version === OpenApiVersion::V3_2)) {
+                    $counts[1]++;
+                    /** @var array<string, mixed> $response */
+                    $this->inspectUnenforcedContent($response['content'] ?? null, true, sprintf('%s %s response %s', $declared['method'], $path, (string) $status), $version, $label, $issues);
                 }
             }
         }
-
-        return [$operationCount, $responseCount];
     }
 
     /**
@@ -701,8 +734,9 @@ final class DoctorCommand
      * media types it skips. Parameters are merged by the runtime collector so
      * path-level overrides resolve exactly as they do during validation.
      *
-     * @param array<string, mixed> $pathItem
-     * @param array<string, mixed> $operation
+     * @param array<array-key, mixed> $pathItem
+     * @param array<array-key, mixed> $operation
+     * @param bool $target the Path Item is a webhook or callback, reached through a target
      * @param list<DoctorIssue> $issues
      */
     private function inspectUnenforcedRequest(
@@ -711,6 +745,7 @@ final class DoctorCommand
         array $pathItem,
         array $operation,
         bool $requestStructureValid,
+        bool $target,
         OpenApiVersion $version,
         string $label,
         array &$issues,
@@ -722,6 +757,21 @@ final class DoctorCommand
         }
         foreach ($collected->parameters as $parameter) {
             $location = sprintf('%s.%s', (string) $parameter['in'], (string) $parameter['name']);
+            if ($target && $parameter['in'] === 'path') {
+                // OAS 3.1.1 Parameter Object: a path parameter's name MUST
+                // correspond to a template expression in its Paths Object
+                // key. A webhook or callback has none, so runtime validation
+                // fails every request on the uncaptured value.
+                $issues[] = $this->issue(
+                    'error',
+                    'structure',
+                    $label,
+                    sprintf('Parameter `%s` for %s %s is a path parameter, but a webhook or callback Path Item has no path template to fill it.', $location, $method, $path),
+                    'Move the value to a header, query, or body field, or remove the parameter.',
+                );
+
+                continue;
+            }
             $content = ParameterContent::of($parameter);
             if ($parameter['in'] !== 'querystring' && $content !== null && $content[1] !== null && !ParameterContent::isJson($content[0])) {
                 // Mirrors ParameterContent::skipReasons(): only a JSON media
@@ -736,13 +786,15 @@ final class DoctorCommand
             }
         }
 
-        $callbacks = $operation['callbacks'] ?? null;
+        // Callbacks under `paths` are inspected as their own Path Items; a
+        // callback of a webhook or callback operation has no target address.
+        $callbacks = $target ? ($operation['callbacks'] ?? null) : null;
         foreach (is_array($callbacks) ? $callbacks : [] as $name => $_callback) {
             $issues[] = $this->issue(
                 'skipped',
                 'feature',
                 $label,
-                sprintf('Callback `%s` on %s %s is not validated.', (string) $name, $method, $path),
+                sprintf('Callback `%s` on %s %s is nested in a webhook or callback and is not validated.', (string) $name, $method, $path),
                 null,
             );
         }
@@ -870,23 +922,6 @@ final class DoctorCommand
             );
             $issue['pointer'] = '/components/schemas/' . OpenApiRefResolver::escapePointerSegment($name);
             $issues[] = $issue;
-        }
-    }
-
-    /**
-     * Root `webhooks` are not addressable by request path, so runtime
-     * validation never reaches them.
-     *
-     * @param array<string, mixed> $spec
-     * @param list<DoctorIssue> $issues
-     */
-    private function inspectWebhooks(array $spec, string $label, array &$issues): void
-    {
-        if (!is_array($spec['webhooks'] ?? null)) {
-            return;
-        }
-        foreach ($spec['webhooks'] as $name => $_pathItem) {
-            $issues[] = $this->issue('skipped', 'feature', $label, sprintf('Webhook `%s` is not validated.', (string) $name), null);
         }
     }
 
