@@ -3,7 +3,9 @@ import { defineConfig } from 'vitepress'
 import { githubSlug } from './github-slug.mjs'
 import { emitMarkdown } from './llms.mts'
 
-const version = process.env.DOCS_VERSION ?? 'next'
+// The Pages deploy leaves DOCS_VERSION unset, so the fallback names the major
+// this branch publishes; PR CI sets `next` explicitly.
+const version = process.env.DOCS_VERSION ?? '3.x'
 const repository = process.env.GITHUB_REPOSITORY ?? 'studio-design/gesso'
 const repositoryName = repository.split('/').at(-1) ?? 'gesso'
 const base = process.env.DOCS_BASE ?? `/${repositoryName}/`
@@ -46,16 +48,18 @@ export default defineConfig({
     'Gesso — OpenAPI contract testing for PHP. Validate Laravel and Symfony HTTP requests and responses against your OpenAPI 3.x spec with PSR-7 adapters, coverage reports, and schema-driven fuzzing.',
   base,
   head: [
-    ['link', { rel: 'stylesheet', href: `${base}styles/tombo.css` }],
-    ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
-    ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
     [
       'link',
       {
-        rel: 'stylesheet',
-        href: 'https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@600;700&family=M+PLUS+2:wght@450;500;700&family=Martian+Mono:wdth,wght@75..112.5,400..600&display=swap'
+        rel: 'preload',
+        as: 'font',
+        type: 'font/woff2',
+        crossorigin: '',
+        href: `${base}fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2`
       }
     ],
+    // Without JavaScript the code-group tabs cannot switch, so show every panel.
+    ['noscript', {}, '<style>.vp-code-group .tabs{display:none}.vp-code-group div[class*="language-"]{display:block;margin-top:8px!important}</style>'],
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }],
     ['link', { rel: 'apple-touch-icon', sizes: '180x180', href: `${base}apple-touch-icon.png` }],
     ['meta', { property: 'og:image', content: socialPreviewUrl }],
@@ -99,6 +103,16 @@ export default defineConfig({
 
     if (!hasHeadEntry('meta', 'property', 'og:url')) {
       head.push(['meta', { property: 'og:url', content: canonical }])
+    }
+
+    // https://llmstxt.org/: point agents at the raw Markdown (mirrored by
+    // llms.mts) and at the llms.txt that covers this page.
+    if (!pageData.isNotFound && !hasHeadEntry('link', 'rel', 'alternate')) {
+      head.push(['link', { rel: 'alternate', type: 'text/markdown', href: `${siteUrl}${pageData.relativePath}` }])
+    }
+
+    if (!pageData.isNotFound && !hasHeadEntry('link', 'rel', 'describedby')) {
+      head.push(['link', { rel: 'describedby', href: `${siteUrl}llms.txt` }])
     }
 
     // Home: SoftwareApplication JSON-LD
@@ -215,14 +229,14 @@ export default defineConfig({
   buildEnd: emitMarkdown,
   vite: { define: { __DOCS_VERSION__: JSON.stringify(version) } },
   markdown: {
-    lineNumbers: true,
+    // The dark-panel code style of the previous theme put light Shiki tokens on
+    // a dark background; these two themes meet 4.5:1 on the panels in style.css.
+    theme: { light: 'github-light-default', dark: 'github-dark-default' },
     // Publish GitHub's anchors, not VitePress's, so one `#fragment` resolves
     // both here and on github.com. See docs/.vitepress/github-slug.mjs.
     anchor: { slugify: githubSlug },
     config(markdown) {
       markdown.renderer.rules.table_open = (tokens, index, options, _env, renderer) => {
-        tokens[index].attrJoin('class', 'tombo-table')
-
         let tableNumber = 1
         let heading = ''
 
@@ -248,7 +262,7 @@ export default defineConfig({
           : `Data table ${tableNumber}: ${heading}`
         const table = renderer.renderToken(tokens, index, options)
 
-        return `<div class="tombo-table-wrap" role="region" aria-label="${markdown.utils.escapeHtml(label)}" tabindex="0">\n${table}`
+        return `<div class="gesso-table-wrap" role="region" aria-label="${markdown.utils.escapeHtml(label)}" tabindex="0">\n${table}`
       }
 
       markdown.renderer.rules.table_close = (tokens, index, options, _env, renderer) => {
@@ -261,52 +275,112 @@ export default defineConfig({
   themeConfig: {
     logo: '/favicon.svg',
     search: { provider: 'local' },
+    outline: { level: [2, 3] },
+    externalLinkIcon: true,
+    // llms.mts expects every top-level nav `link` in llms.txt; links that are
+    // not documentation pages stay inside dropdowns.
     nav: [
-      { text: 'Quickstarts', link: '/quickstarts/core' },
-      { text: 'Guides', link: '/setup' },
-      { text: `Version: ${version}`, link: '/versioning' }
+      {
+        text: 'Quickstarts',
+        activeMatch: '^/quickstarts/',
+        items: [
+          { text: 'Laravel', link: '/quickstarts/laravel' },
+          { text: 'Symfony', link: '/quickstarts/symfony' },
+          { text: 'Pest', link: '/quickstarts/pest' },
+          { text: 'Core / PHPUnit', link: '/quickstarts/core' }
+        ]
+      },
+      { text: 'Setup', link: '/setup' },
+      {
+        text: 'Reference',
+        items: [
+          { text: 'CLI', link: '/cli' },
+          { text: 'Failure codes', link: '/failure-codes' },
+          { text: 'Supported features', link: '/supported-features' },
+          { text: 'API reference', link: '/api-reference' }
+        ]
+      },
+      {
+        text: version,
+        items: [
+          { text: '2.x (stable)', link: 'https://studio-design.github.io/gesso/', target: '_self' },
+          { text: '3.x (beta)', link: 'https://studio-design.github.io/gesso/3.x/', target: '_self' },
+          { text: 'Versioning policy', link: '/versioning' },
+          { text: 'Changelog', link: `${repositoryUrl}/blob/main/CHANGELOG.md` }
+        ]
+      }
     ],
     sidebar: [
       {
         text: 'Get started',
         items: [
           { text: 'Overview', link: '/' },
-          { text: 'Core / PHPUnit', link: '/quickstarts/core' },
           { text: 'Laravel', link: '/quickstarts/laravel' },
           { text: 'Symfony', link: '/quickstarts/symfony' },
-          { text: 'Pest', link: '/quickstarts/pest' }
+          { text: 'Pest', link: '/quickstarts/pest' },
+          { text: 'Core / PHPUnit', link: '/quickstarts/core' }
         ]
       },
       {
-        text: 'Guides',
+        text: 'Validate',
         items: [
-          { text: 'Doctor command', link: '/doctor' },
-          { text: 'Violation baseline', link: '/baseline' },
+          { text: 'Setup', link: '/setup' },
+          { text: 'Shared configuration', link: '/configuration' },
+          { text: 'PSR-7 validation', link: '/psr7' },
+          { text: 'Pest plugin', link: '/pest-plugin' },
+          { text: 'Symfony contract testing', link: '/contract-testing-symfony' },
+          { text: 'Consumer-side contract testing', link: '/consumer-side-contract-testing' },
+          { text: 'Doctor command', link: '/doctor' }
+        ]
+      },
+      {
+        text: 'Measure coverage',
+        items: [
+          { text: 'Coverage report', link: '/coverage' },
           { text: 'Coverage baseline', link: '/coverage-baseline' },
           { text: 'Spec patch coverage gate', link: '/coverage-gate' },
           { text: 'Test stub scaffolding', link: '/stubs' },
-          { text: 'PSR-7 validation', link: '/psr7' },
-          { text: 'Laravel route parity', link: '/laravel-route-parity' },
-          { text: 'Schema-driven fuzzing', link: '/fuzzing' },
-          { text: 'Named contract checks', link: '/contract-checks' },
-          { text: 'SDK response round trips', link: '/sdk-roundtrip' },
-          { text: 'Symfony contract testing', link: '/contract-testing-symfony' },
-          { text: 'Spec-driven vs consumer-driven', link: '/spec-driven-vs-consumer-driven' },
-          { text: 'Consumer-side contract testing', link: '/consumer-side-contract-testing' },
-          { text: 'PHP OpenAPI validation FAQ', link: '/php-openapi-validation-faq' }
-        ]
-      },
-      {
-        text: 'Recipes',
-        items: [
-          { text: 'GitHub Actions', link: '/recipes/github-actions' },
-          { text: 'Scramble + Laravel', link: '/recipes/scramble' },
-          { text: 'Fuzzing and drift checks', link: '/recipes/advanced-validation' },
+          { text: 'HTML report', link: '/coverage-html-output' },
           { text: 'Parallel test runners', link: '/parallel' }
         ]
       },
       {
+        text: 'Tighten the contract',
+        items: [
+          { text: 'Violation baseline', link: '/baseline' },
+          { text: 'Strict required', link: '/strict-required' },
+          { text: 'Strict additional properties', link: '/strict-additional-properties' },
+          { text: 'Enum drift', link: '/enum-drift' },
+          { text: 'Laravel route parity', link: '/laravel-route-parity' }
+        ]
+      },
+      {
+        text: 'Explore',
+        items: [
+          { text: 'Schema-driven fuzzing', link: '/fuzzing' },
+          { text: 'Named contract checks', link: '/contract-checks' },
+          { text: 'SDK response round trips', link: '/sdk-roundtrip' }
+        ]
+      },
+      {
+        text: 'CI and recipes',
+        items: [
+          { text: 'CI integration', link: '/ci' },
+          { text: 'GitHub Actions', link: '/recipes/github-actions' },
+          { text: 'Scramble + Laravel', link: '/recipes/scramble' },
+          { text: 'Fuzzing and drift checks', link: '/recipes/advanced-validation' }
+        ]
+      },
+      {
+        text: 'Concepts',
+        items: [
+          { text: 'Spec-driven vs consumer-driven', link: '/spec-driven-vs-consumer-driven' },
+          { text: 'PHP OpenAPI validation FAQ', link: '/php-openapi-validation-faq' }
+        ]
+      },
+      {
         text: 'Migration',
+        collapsed: true,
         items: [
           { text: 'Prepare for Gesso 3.0', link: '/migration/v3' },
           { text: 'Prepare for Gesso 2.0', link: '/migration/v2' },
@@ -317,14 +391,14 @@ export default defineConfig({
       {
         text: 'Reference',
         items: [
-          { text: 'Setup', link: '/setup' },
-          { text: 'Shared configuration', link: '/configuration' },
           { text: 'CLI reference', link: '/cli' },
           { text: 'Failure codes', link: '/failure-codes' },
-          { text: 'Coverage', link: '/coverage' },
           { text: 'Supported features', link: '/supported-features' },
           { text: 'Conformance', link: '/conformance' },
           { text: 'API reference', link: '/api-reference' },
+          { text: 'Coverage JSON schema', link: '/coverage-json-schema' },
+          { text: 'Validation JSON schema', link: '/validation-json-schema' },
+          { text: 'Versioning', link: '/versioning' },
           { text: 'Decision records', link: '/adr/' }
         ]
       }

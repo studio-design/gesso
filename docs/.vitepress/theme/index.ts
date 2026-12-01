@@ -1,13 +1,10 @@
 import type { Theme } from 'vitepress'
-import DefaultTheme from 'vitepress/theme'
+// The theme sets its own self-hosted fonts in style.css, so skip Inter.
+import DefaultTheme from 'vitepress/theme-without-fonts'
 import Layout from './Layout.vue'
-import TomboHome from './components/TomboHome.vue'
 import './style.css'
 
 export default {
   extends: DefaultTheme,
-  Layout,
-  enhanceApp({ app }) {
-    app.component('TomboHome', TomboHome)
-  }
+  Layout
 } satisfies Theme

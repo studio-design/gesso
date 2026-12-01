@@ -13,10 +13,10 @@ import type { DefaultTheme, SiteConfig } from 'vitepress'
 // llms.txt lists that major's pages. The Pages deploy serves `.md` as text/markdown.
 const sourceBase = 'https://studio-design.github.io/gesso/'
 
-// Sidebar `/setup` → …/gesso/setup.md; `/adr/` → …/gesso/adr/index.md. The
-// home page is a Vue component shell, so its entry stays on the HTML page.
+// Sidebar `/setup` → …/gesso/setup.md; `/adr/` → …/gesso/adr/index.md;
+// `/` → …/gesso/index.md.
 const markdownUrl = (link: string) =>
-  link === '/' ? sourceBase : `${sourceBase}${link.slice(1).replace(/\/$/, '/index')}.md`
+  link === '/' ? `${sourceBase}index.md` : `${sourceBase}${link.slice(1).replace(/\/$/, '/index')}.md`
 
 const sidebarLinks = (items: DefaultTheme.SidebarItem[]): string[] =>
   items.flatMap((item) => [...(item.link ? [item.link] : []), ...sidebarLinks(item.items ?? [])])

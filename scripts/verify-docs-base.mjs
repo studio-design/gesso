@@ -14,7 +14,7 @@ const expectedBrandAssets = [
   `href="${expectedBase}favicon.svg"`,
   `href="${expectedBase}apple-touch-icon.png"`,
   `content="${expectedSiteUrl}gesso-social-preview.png"`,
-  `src="${expectedBase}gesso-logo.png"`
+  `href="${expectedBase}fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2"`
 ]
 
 for (const asset of expectedBrandAssets) {
