@@ -20,6 +20,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [Pest plugin](https://studio-design.github.io/gesso/pest-plugin.md): custom Pest expectations that run the same validator pipeline as PHPUnit.
 - [Symfony contract testing](https://studio-design.github.io/gesso/contract-testing-symfony.md): full guide to spec-driven provider-side contract testing in a Symfony application.
 - [Consumer-side contract testing](https://studio-design.github.io/gesso/consumer-side-contract-testing.md): fake an external API from its OpenAPI document in `Http::fake()` or `MockHttpClient`, so fakes fail when the provider spec changes.
+- [Webhooks and callbacks](https://studio-design.github.io/gesso/webhooks-and-callbacks.md): validate the webhooks and callbacks a spec declares, received or sent, by naming the Path Item as a target.
 - [Doctor command](https://studio-design.github.io/gesso/doctor.md): preflight a local spec for load and enforcement problems before tests run.
 
 ## Measure coverage

@@ -11,8 +11,8 @@ use const SORT_NUMERIC;
 
 use InvalidArgumentException;
 use RuntimeException;
+use Studio\Gesso\Fuzz\BranchCompleteCaseGenerator;
 use Studio\Gesso\Fuzz\FuzzGenerationException;
-use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
 use Studio\Gesso\Fuzz\SchemaDataGenerator;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolutionOutcome;
@@ -66,6 +66,7 @@ final readonly class OpenApiFakeResponse
      * @param string $path spec template (`/v1/pets/{id}`) or a concrete request path
      * @param null|int $status wire status; null selects the lowest declared 2xx (`2XX` or `default` alone fake as 200)
      * @param null|string $contentType media type to fake; null selects the operation's JSON media type, else its first declared one
+     * @param null|OpenApiPathItem $target fake the response of this webhook or callback Path Item's operation; `$path` is then not matched
      *
      * @throws InvalidArgumentException the operation, status, or media type is not declared, or nothing can be faked for it
      * @throws RuntimeException the spec node is malformed (same diagnostics the response validator reports)
@@ -76,9 +77,10 @@ final readonly class OpenApiFakeResponse
         string $path,
         ?int $status = null,
         ?string $contentType = null,
+        ?OpenApiPathItem $target = null,
     ): self {
         $resolver = new ResponseSchemaResolver();
-        $operation = $resolver->resolveOperation($specName, $method, $path);
+        $operation = $resolver->resolveOperation($specName, $method, $path, $target);
 
         if ($operation->outcome === ResponseSchemaResolutionOutcome::MalformedSpec) {
             throw new RuntimeException((string) $operation->message);
@@ -148,9 +150,10 @@ final readonly class OpenApiFakeResponse
                 ));
             }
 
-            // Read cases[0] directly: iterating the cases would record SDK
-            // exercise coverage, and building a fake exercises nothing.
-            $body = OpenApiResponseExplorer::explore($specName, $method, $path, $status, $contentType, 0)->cases[0]->body;
+            // The response explorer's first case, generated directly: the
+            // explorer would record SDK exercise coverage when iterated, and
+            // building a fake exercises nothing.
+            $body = BranchCompleteCaseGenerator::generate($resolution->convertedSchema(), 0)[0]->value;
         }
 
         $headers = self::declaredHeaders($responseSpec, $version, $dialect, $method, $matchedPath);

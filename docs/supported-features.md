@@ -121,8 +121,17 @@ multi-step chains checked for `use_after_free` and
 `ensure_resource_availability`. Request and response validation ignore them.
 See [Follow response links](fuzzing.md#follow-response-links).
 
+## Webhooks and callbacks
+
+Root `webhooks` (OpenAPI 3.1+) and operation `callbacks` are validated when a
+test names the Path Item as a target (`OpenApiPathItem::webhook()` /
+`OpenApiPathItem::callback()`): request, response, headers, and security work
+as for any operation. Request paths never reach them, callback runtime
+expressions are not evaluated, and callbacks nested in a webhook or callback
+are not addressable. See [Webhooks and callbacks](webhooks-and-callbacks.md).
+
 ## Spec features not consulted
-Webhooks (3.1+), Callbacks, Server URL templating (`servers` with `variables`; their base paths take part in request-path matching, with each variable's `default` — see [Server base paths](setup.md#server-base-paths)), Examples (`example` / `examples`, including 3.2 `dataValue` / `serializedValue` — not used for fuzzing or validation), 3.2 tag hierarchy (`summary` / `parent` / `kind`), `externalDocs`, and vendor extensions (`x-*` keys, ignored harmlessly). OAuth2 device authorization and other OAuth/OpenID schemes remain on the existing `[security]` warning path.
+Server URL templating (`servers` with `variables`; their base paths take part in request-path matching, with each variable's `default` — see [Server base paths](setup.md#server-base-paths)), Examples (`example` / `examples`, including 3.2 `dataValue` / `serializedValue` — not used for fuzzing or validation), 3.2 tag hierarchy (`summary` / `parent` / `kind`), `externalDocs`, and vendor extensions (`x-*` keys, ignored harmlessly). OAuth2 device authorization and other OAuth/OpenID schemes remain on the existing `[security]` warning path.
 
 ## Diagnostic channels (`E_USER_WARNING` and `E_USER_DEPRECATED`)
 

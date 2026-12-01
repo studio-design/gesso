@@ -82,7 +82,7 @@ blocks sharing the same `reproduce_command`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `path` | `string \| null` | Matched spec path template (e.g. `/v1/pets/{petId}`), or `null` when no path matched. |
+| `path` | `string \| null` | Matched spec path template (e.g. `/v1/pets/{petId}`), or the address of the webhook or callback Path Item the validation targeted (e.g. `#/webhooks/newPet`, see [Webhooks and callbacks](webhooks-and-callbacks.md#addresses)); `null` when no path matched. |
 | `status_code` | `string \| null` | Spec response key (`"200"`, `"5XX"`, `"default"`) or the literal status for skipped responses; `null` for request-side results and unresolved lookups. |
 | `content_type` | `string \| null` | Spec media-type key (spec author's casing) the body was checked against; `null` when no body lookup occurred. |
 
@@ -106,7 +106,7 @@ Each entry serialises one `ValidationIssue` field-for-field (snake_case). The
 | `expected` | `string \| null` | JSON encoding of the failing keyword's value (`"\"string\""`, `"[\"id\",\"name\"]"`, `"8"`), cut the same way. `null` when that value is a subschema (`oneOf`, `items`, …) and on issues that are not schema violations. |
 | `parameter` | `string \| null` | Name of the spec object a non-body issue is about: the request parameter (`request.parameter.*`), response header (`response.header`), or security scheme (`request.security`). `null` for body issues and for errors not attributable to one named object (structural spec errors, error-boundary captures). |
 | `method` | `string \| null` | HTTP method of the validated operation. |
-| `path` | `string \| null` | Matched spec path template. |
+| `path` | `string \| null` | Matched spec path template, or a webhook / callback address. |
 | `status_code` | `string \| null` | Spec response key. Always `null` on request-side issues. |
 | `content_type` | `string \| null` | Resolved spec media-type key. Set only on body issues and on the `response.content_type` note (where it is still the key the body was validated against — the undeclared Content-Type that triggered the note appears in `message`). |
 

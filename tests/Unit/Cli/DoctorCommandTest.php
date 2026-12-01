@@ -16,6 +16,7 @@ use ReflectionMethod;
 use Studio\Gesso\Cli\DoctorCommand;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
@@ -49,6 +50,7 @@ use function proc_open;
 use function proc_terminate;
 use function realpath;
 use function rmdir;
+use function str_contains;
 use function stream_socket_get_name;
 use function stream_socket_server;
 use function substr_count;
@@ -928,14 +930,15 @@ class DoctorCommandTest extends TestCase
         // OAI/learn.openapis.org and previously failed the doctor outright.
         $cases = [
             // webhook-example: describes only `webhooks`, no `paths` at all.
-            ['3.1.0', ['webhooks' => ['newPet' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]]]], 0],
+            // The webhook is inspected and counted like any operation.
+            ['3.1.0', ['webhooks' => ['newPet' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]]]], 1, 1],
             // non-oauth-scopes: an operation carrying only `security`.
-            ['3.1.0', ['paths' => ['/users' => ['get' => ['security' => [['bearerAuth' => ['read:users']]]]]]], 1],
+            ['3.1.0', ['paths' => ['/users' => ['get' => ['security' => [['bearerAuth' => ['read:users']]]]]]], 1, 0],
             // 3.2-tags-example: operations carrying only `tags` / `summary`.
-            ['3.2.0', ['paths' => ['/flights' => ['get' => ['tags' => ['flights']]]]], 1],
+            ['3.2.0', ['paths' => ['/flights' => ['get' => ['tags' => ['flights']]]]], 1, 0],
         ];
 
-        foreach ($cases as $index => [$openapi, $document, $expectedOperations]) {
+        foreach ($cases as $index => [$openapi, $document, $expectedOperations, $expectedResponses]) {
             $spec = $this->writeSpec("optional-{$index}.json", (string) json_encode(
                 ['openapi' => $openapi, 'info' => ['title' => 'Test', 'version' => '1']] + $document,
                 JSON_THROW_ON_ERROR,
@@ -943,11 +946,9 @@ class DoctorCommandTest extends TestCase
             $report = $this->runJsonDoctor($spec, $exit);
 
             $this->assertSame(DoctorCommand::EXIT_OK, $exit, "case {$index}");
-            // The webhook itself is reported as a skipped feature, never as a
-            // structure error.
-            $this->assertNotContains('error', array_column($report['issues'], 'severity'), "case {$index}");
+            $this->assertSame([], $report['issues'], "case {$index}");
             $this->assertSame($expectedOperations, $report['summary']['operations'], "case {$index}");
-            $this->assertSame(0, $report['summary']['responses'], "case {$index}");
+            $this->assertSame($expectedResponses, $report['summary']['responses'], "case {$index}");
         }
     }
 
@@ -1626,15 +1627,133 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
-    public function reports_webhooks_and_callbacks_runtime_validation_never_reaches(): void
+    public function inspects_and_counts_webhooks_and_callbacks_as_operations(): void
     {
-        $spec = $this->operationSpec(['callbacks' => ['onEvent' => ['{$request.body#/url}' => [
-            'post' => ['responses' => ['200' => ['description' => 'ok']]],
-        ]]]]);
+        $spec = $this->operationSpec(['callbacks' => ['onEvent' => [
+            '{$request.body#/url}' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]],
+            'x-note' => 'not an expression',
+        ]]]);
+        $spec['webhooks'] = ['newPet' => ['post' => ['responses' => ['200' => ['description' => 'ok'], '400' => ['description' => 'bad']]]]];
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([], $report['issues']);
+        $this->assertSame(3, $report['summary']['operations']);
+        $this->assertSame(4, $report['summary']['responses']);
+    }
+
+    #[Test]
+    public function a_paths_extension_is_not_searched_for_callbacks(): void
+    {
+        $spec = $this->operationSpec([]);
+        $spec['paths']['x-metadata'] = ['post' => ['callbacks' => 'disabled']];
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertNotContains('error', array_column($report['issues'], 'severity'));
+    }
+
+    #[Test]
+    public function a_scalar_additional_operations_on_a_webhook_is_an_error_in_doctor_and_runtime(): void
+    {
+        $spec = $this->operationSpec([], '3.2.0');
+        $spec['webhooks'] = ['w' => ['additionalOperations' => 42]];
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $this->assertSame([['error', 'structure']], array_map(static fn(array $issue): array => [$issue['severity'], $issue['category']], $report['issues']));
+        $this->assertStringContainsString('#/webhooks/w', $report['issues'][0]['message']);
+
+        OpenApiSpecLoader::configure($this->workDir);
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'COPY', '/', [], [], null, target: OpenApiPathItem::webhook('w'));
+        $this->assertSame('request.spec', $result->issues()[0]->category);
+    }
+
+    #[Test]
+    public function a_malformed_paths_does_not_stop_webhook_inspection(): void
+    {
+        $spec = ['openapi' => '3.1.0', 'info' => ['title' => 'Test', 'version' => '1'], 'paths' => null, 'webhooks' => [
+            'ok' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]],
+            'bad' => 'not a path item',
+        ]];
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $messages = array_column($report['issues'], 'message');
+        $this->assertContains('`paths` must be an object, got null.', $messages);
+        $this->assertContains('`webhooks["bad"]` must be an object, got string.', $messages);
+        $this->assertSame(1, $report['summary']['operations']);
+    }
+
+    #[Test]
+    public function a_nested_callback_is_the_one_callback_reported_as_skipped(): void
+    {
+        $spec = $this->operationSpec([]);
+        $spec['webhooks'] = ['newPet' => ['post' => [
+            'responses' => ['200' => ['description' => 'ok']],
+            'callbacks' => ['inner' => ['{$request.body#/url}' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]]]],
+        ]]];
+
+        $this->assertSkippedFeature($spec, ['inner', 'POST #/webhooks/newPet', 'nested']);
+    }
+
+    #[Test]
+    public function webhooks_in_an_openapi_3_0_document_are_reported_as_skipped(): void
+    {
+        $spec = $this->operationSpec([], '3.0.3');
         $spec['webhooks'] = ['newPet' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]]];
 
-        $messages = $this->assertSkippedFeature($spec, ['onEvent', 'GET /pets'], count: 2);
-        $this->assertStringContainsString('newPet', $messages[1]);
+        $this->assertSkippedFeature($spec, ['`webhooks`', 'OpenAPI 3.0']);
+    }
+
+    #[Test]
+    public function a_path_parameter_under_a_webhook_is_a_structure_error_and_fails_at_runtime(): void
+    {
+        $report = $this->runJsonDoctor(__DIR__ . '/../../fixtures/specs/webhooks-callbacks-3.1.json', $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $errors = array_values(array_filter($report['issues'], static fn(array $issue): bool => $issue['severity'] === 'error'));
+        $this->assertCount(1, $errors);
+        $this->assertSame('structure', $errors[0]['category']);
+        $this->assertStringContainsString('`path.id` for POST #/webhooks/withPathParameter', $errors[0]['message']);
+        // The nested callback on webhook `nested` is the one skipped feature.
+        $skipped = array_values(array_filter($report['issues'], static fn(array $issue): bool => $issue['severity'] === 'skipped'));
+        $this->assertCount(1, $skipped);
+        $this->assertStringContainsString('POST #/webhooks/nested', $skipped[0]['message']);
+
+        OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('webhooks-callbacks-3.1', 'POST', '/', [], [], null, target: OpenApiPathItem::webhook('withPathParameter'));
+        $this->assertSame('request.parameter.path', $result->issues()[0]->category);
+    }
+
+    #[Test]
+    public function every_malformed_webhook_or_callback_node_is_an_error_in_doctor_and_runtime(): void
+    {
+        $report = $this->runJsonDoctor(__DIR__ . '/../../fixtures/specs/webhooks-callbacks-malformed.json', $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $messages = array_column(array_filter($report['issues'], static fn(array $issue): bool => $issue['severity'] === 'error' && $issue['category'] === 'structure'), 'message');
+        OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
+        $validator = new OpenApiRequestValidator();
+
+        foreach ([
+            'webhooks["scalarItem"]' => OpenApiPathItem::webhook('scalarItem'),
+            'POST #/webhooks/scalarOperation' => OpenApiPathItem::webhook('scalarOperation'),
+            'paths["/scalar-callbacks"].post.callbacks' => OpenApiPathItem::callback('POST', '/scalar-callbacks', 'onEvent', 'e'),
+            'paths["/scalar-callback"].post.callbacks["onEvent"]' => OpenApiPathItem::callback('POST', '/scalar-callback', 'onEvent', 'e'),
+            'paths["/scalar-expression"].post.callbacks["onEvent"]["{$request.body#/url}"]' => OpenApiPathItem::callback('POST', '/scalar-expression', 'onEvent', '{$request.body#/url}'),
+        ] as $fragment => $target) {
+            $this->assertCount(1, array_filter($messages, static fn(string $message): bool => str_contains($message, $fragment)), $fragment);
+            $result = $validator->validateWithoutRecording('webhooks-callbacks-malformed', 'POST', '/', [], [], null, target: $target);
+            $this->assertSame('request.spec', $result->issues()[0]->category, $fragment);
+        }
+        $this->assertCount(5, $messages);
+
+        $list = $this->runJsonDoctor(__DIR__ . '/../../fixtures/specs/webhooks-list-malformed.json', $exit);
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $this->assertSame('`webhooks` must be an object, got list.', $list['issues'][0]['message']);
+        OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
+        $this->assertSame('request.spec', $validator->validateWithoutRecording('webhooks-list-malformed', 'POST', '/', [], [], null, target: OpenApiPathItem::webhook('0'))->issues()[0]->category);
     }
 
     #[Test]

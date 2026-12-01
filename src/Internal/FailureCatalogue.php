@@ -390,7 +390,7 @@ final class FailureCatalogue
         ],
         'GSO308' => [
             'title' => 'Spec feature is not validated',
-            'summary' => 'Doctor reports a feature Gesso skips (for example webhooks or an unvalidatable security scheme). This is reported as `skipped`, not as an error.',
+            'summary' => 'Doctor reports a feature Gesso skips (for example a callback nested in a webhook, `webhooks` in an OpenAPI 3.0 document, or an unvalidatable security scheme). This is reported as `skipped`, not as an error.',
             'causes' => ['The spec uses a feature outside what runtime validation checks.'],
             'fix' => ['See the supported-features page. For security schemes, acknowledge them in `validation.acknowledged_unvalidatable_schemes`.'],
             'do_not' => 'Do not read a clean doctor run as proof that skipped features are tested.',

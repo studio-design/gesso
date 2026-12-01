@@ -11,6 +11,7 @@ use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
@@ -99,6 +100,9 @@ trait OpenApiAssertions
      *                                         {@see self::openApiSkipResponseCodes()} in a one-off validator for
      *                                         this call only; an empty array reuses the cached validator
      *                                         unchanged.
+     * @param null|OpenApiPathItem $target validate against this webhook or callback Path Item
+     *                                     instead of the operation the path matches; without a
+     *                                     request, `method:` alone is then enough
      */
     public function assertOpenApiResponse(
         Response $response,
@@ -106,15 +110,21 @@ trait OpenApiAssertions
         ?string $method = null,
         ?string $path = null,
         array $extraSkipResponseCodes = [],
+        ?OpenApiPathItem $target = null,
     ): void {
         if ($request === null) {
-            if ($method === null || $path === null) {
-                CleanTraceAssert::fail('assertOpenApiResponse() needs the request, or both method: and path:.');
+            if ($method === null || ($path === null && $target === null)) {
+                CleanTraceAssert::fail($target === null
+                    ? 'assertOpenApiResponse() needs the request, or both method: and path:.'
+                    : 'assertOpenApiResponse() needs the request, or method:, to validate against a target.');
             }
-            $request = Request::create($path, $method);
+            $request = Request::create($path ?? '/', $method);
         }
         $method = $this->resolveSymfonyHttpMethod($request);
-        $path = $request->getPathInfo();
+        $requestPath = $request->getPathInfo();
+        // Baseline fingerprints and the failure header name the target; the
+        // reproduce command keeps the real URL.
+        $path = $target?->address() ?? $requestPath;
         $specName = $this->resolveSymfonyOpenApiSpec();
 
         $content = $response->getContent();
@@ -150,11 +160,12 @@ trait OpenApiAssertions
         $result = $validator->validate(
             $specName,
             $method->value,
-            $path,
+            $requestPath,
             $response->getStatusCode(),
             $decodedBody,
             $contentType !== '' ? $contentType : null,
             $response->headers->all(),
+            $target,
         );
 
         // Coverage recording happens inside OpenApiResponseValidator
@@ -181,13 +192,18 @@ trait OpenApiAssertions
      * documented-4xx escape hatch that lets "send invalid input → assert 422"
      * tests keep passing. {@see self::assertOpenApiExchange()}
      * forwards the response status automatically.
+     *
+     * With a `$target`, the request is validated against that webhook or
+     * callback Path Item instead of the operation its path matches.
      */
     public function assertOpenApiRequest(
         Request $request,
         ?int $responseStatusCode = null,
+        ?OpenApiPathItem $target = null,
     ): void {
         $method = $this->resolveSymfonyHttpMethod($request);
-        $path = $request->getPathInfo();
+        $requestPath = $request->getPathInfo();
+        $path = $target?->address() ?? $requestPath;
         $specName = $this->resolveSymfonyOpenApiSpec();
 
         $contentType = $request->headers->get('Content-Type') ?? '';
@@ -211,7 +227,7 @@ trait OpenApiAssertions
         $result = $this->symfonyRequestValidator()->validate(
             $specName,
             $method->value,
-            $path,
+            $requestPath,
             $request->query->all(),
             $request->headers->all(),
             $decodedBody,
@@ -219,6 +235,7 @@ trait OpenApiAssertions
             $request->cookies->all(),
             $responseStatusCode,
             $rawQueryString,
+            $target,
         );
 
         // Coverage recording happens inside OpenApiRequestValidator
@@ -247,10 +264,12 @@ trait OpenApiAssertions
      *
      * @param string[] $extraSkipResponseCodes forwarded to
      *                                         {@see self::assertOpenApiResponse()}
+     * @param null|OpenApiPathItem $target validate both sides against this webhook or callback Path Item
      */
     public function assertOpenApiExchange(
         HttpKernelBrowser $client,
         array $extraSkipResponseCodes = [],
+        ?OpenApiPathItem $target = null,
     ): void {
         // getRequest() / getResponse() throw BadMethodCallException when no
         // request has been made yet. Convert it into a normal contract-test
@@ -268,8 +287,8 @@ trait OpenApiAssertions
             );
         }
 
-        $this->assertOpenApiRequest($request, $response->getStatusCode());
-        $this->assertOpenApiResponse($response, $request, extraSkipResponseCodes: $extraSkipResponseCodes);
+        $this->assertOpenApiRequest($request, $response->getStatusCode(), $target);
+        $this->assertOpenApiResponse($response, $request, extraSkipResponseCodes: $extraSkipResponseCodes, target: $target);
     }
 
     /**

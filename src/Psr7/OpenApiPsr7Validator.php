@@ -17,6 +17,7 @@ use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\WireQueryParser;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
@@ -76,10 +77,14 @@ final class OpenApiPsr7Validator
      * query/cookie parameters; a client RequestInterface is parsed from the
      * URI query and Cookie header, as is a server request whose cookie
      * parameters are empty.
+     *
+     * With a `$target`, the request is validated against that webhook or
+     * callback Path Item instead of the operation its path matches.
      */
     public function validateRequest(
         RequestInterface $request,
         ?int $responseStatusCode = null,
+        ?OpenApiPathItem $target = null,
     ): OpenApiValidationResult {
         $method = $request->getMethod();
         $path = self::requestPath($request);
@@ -120,6 +125,7 @@ final class OpenApiPsr7Validator
             $rawQueryString === '' ? null : $rawQueryString,
             bodyDecodeFailed: $decoded['errors'] !== [],
             bodyPresence: $decoded['presence'] ?? null,
+            target: $target,
         );
 
         $result = self::withAdapterErrors(
@@ -149,11 +155,13 @@ final class OpenApiPsr7Validator
     public function validateResponse(
         RequestInterface $request,
         ResponseInterface $response,
+        ?OpenApiPathItem $target = null,
     ): OpenApiValidationResult {
         return $this->validateResponseForOperation(
             $request->getMethod(),
             self::requestPath($request),
             $response,
+            $target,
         );
     }
 
@@ -164,6 +172,7 @@ final class OpenApiPsr7Validator
         string $method,
         string $requestPath,
         ResponseInterface $response,
+        ?OpenApiPathItem $target = null,
     ): OpenApiValidationResult {
         $contentType = self::contentType($response);
         $decoded = $this->decodeBody($response->getBody(), $contentType, 'Response');
@@ -180,6 +189,7 @@ final class OpenApiPsr7Validator
             $contentType,
             $response->getHeaders(),
             bodyDecodeFailed: $decoded['errors'] !== [],
+            target: $target,
         );
 
         $result = self::withAdapterErrors(
@@ -212,10 +222,11 @@ final class OpenApiPsr7Validator
     public function validateExchange(
         RequestInterface $request,
         ResponseInterface $response,
+        ?OpenApiPathItem $target = null,
     ): OpenApiPsr7ValidationResult {
         return new OpenApiPsr7ValidationResult(
-            $this->validateRequest($request, $response->getStatusCode()),
-            $this->validateResponse($request, $response),
+            $this->validateRequest($request, $response->getStatusCode(), $target),
+            $this->validateResponse($request, $response, $target),
         );
     }
 

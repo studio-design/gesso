@@ -48,6 +48,7 @@ use Studio\Gesso\Laravel\ExploresOpenApiEndpoint;
 use Studio\Gesso\Laravel\OpenApiHttpFake as LaravelOpenApiHttpFake;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\OpenApiFakeResponse;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
@@ -56,6 +57,7 @@ use Studio\Gesso\PHPUnit\AssertsNoEnumDrift;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\InvalidStrictRequiredConfigurationException;
 use Studio\Gesso\Psr7\OpenApiAssertions as Psr7OpenApiAssertions;
+use Studio\Gesso\Psr7\OpenApiPsr7Validator;
 use Studio\Gesso\Rector\GessoSetList;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\SchemaContext;
@@ -2062,6 +2064,20 @@ final class PublicApiBaselineTest extends TestCase
         $expected[OpenApiValidationResult::class]['methods']['isTruncated'] = $actual[OpenApiValidationResult::class]['methods']['isTruncated'];
         $expected[OpenApiValidationResult::class]['methods']['failure']['parameters'][] = $optional('truncated', 'bool', false);
         ksort($expected[OpenApiValidationResult::class]['methods']);
+
+        // #775: webhooks and callbacks validate against an OpenApiPathItem
+        // target (additive: one public class, one Laravel method, and an
+        // optional trailing `target` parameter on the validators; the PSR-7,
+        // Symfony, and fake signatures are taken from $actual above).
+        $expected[OpenApiPathItem::class] = $actual[OpenApiPathItem::class];
+        $target = $optional('target', '?' . OpenApiPathItem::class, null);
+        $expected[OpenApiRequestValidator::class]['methods']['validate']['parameters'][] = $target;
+        $expected[OpenApiResponseValidator::class]['methods']['validate']['parameters'][] = $target;
+        foreach (['validateRequest', 'validateResponse', 'validateResponseForOperation', 'validateExchange'] as $method) {
+            $expected[OpenApiPsr7Validator::class]['methods'][$method]['parameters'][] = $target;
+        }
+        $expected[ValidatesOpenApiSchema::class]['methods']['withOpenApiTarget'] = $actual[ValidatesOpenApiSchema::class]['methods']['withOpenApiTarget'];
+        ksort($expected[ValidatesOpenApiSchema::class]['methods']);
 
         ksort($expected);
 

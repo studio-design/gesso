@@ -14,6 +14,7 @@ use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiFakeResponse;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
@@ -41,6 +42,37 @@ final class OpenApiFakeResponseTest extends TestCase
         OpenApiCoverageTracker::reset();
         SdkExerciseCoverageTracker::resetCurrent();
         parent::tearDown();
+    }
+
+    #[Test]
+    public function a_target_fakes_the_callback_operation_and_generates_its_body(): void
+    {
+        $target = OpenApiPathItem::callback('POST', '/subscribe', 'onData', '{$request.query.callbackUrl}/data');
+
+        $fake = OpenApiFakeResponse::for('webhooks-callbacks-3.1', 'POST', '/ignored', target: $target);
+
+        $this->assertSame(200, $fake->status());
+        $this->assertSame('application/json', $fake->contentType());
+        $result = (new OpenApiResponseValidator(StrictRequiredTracker::current()))->validate(
+            'webhooks-callbacks-3.1',
+            'POST',
+            '/ignored',
+            $fake->status(),
+            DecodedBody::decodeJson($fake->content()),
+            $fake->contentType(),
+            target: $target,
+        );
+        $this->assertTrue($result->isValid(), $result->errorMessage());
+        $this->assertSame([], SdkExerciseCoverageTracker::current()->observationsForSpecOn('webhooks-callbacks-3.1'));
+    }
+
+    #[Test]
+    public function a_target_without_responses_keeps_the_no_2xx_error(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("No 2xx response is declared for POST #/webhooks/petDeleted in 'webhooks-callbacks-3.1' spec");
+
+        OpenApiFakeResponse::for('webhooks-callbacks-3.1', 'POST', '/', target: OpenApiPathItem::webhook('petDeleted'));
     }
 
     #[Test]

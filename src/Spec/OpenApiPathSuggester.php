@@ -142,6 +142,20 @@ final class OpenApiPathSuggester
             return [];
         }
 
+        /** @var array<string, mixed> $pathItem */
+        return self::methodsForPathItem($pathItem);
+    }
+
+    /**
+     * {@see self::methodsForPath()} for a Path Item already in hand — a
+     * webhook or callback Path Item is not under `paths`.
+     *
+     * @param array<string, mixed> $pathItem
+     *
+     * @return list<string>
+     */
+    public static function methodsForPathItem(array $pathItem): array
+    {
         $methods = [];
         foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {
             if (!is_array($declared['operation'])) {

@@ -55,3 +55,7 @@ To send a body a PHP array cannot express (the empty object `{}`), use
 Already generating your spec with Scramble? Follow the
 [Scramble integration recipe](../recipes/scramble.md) to validate generated
 contracts, cover 401/404/422 responses, and gate untested contract changes in CI.
+
+Receiving webhooks or callbacks from a provider? Name the Path Item with
+`$this->withOpenApiTarget(OpenApiPathItem::webhook('newPet'))` before the call;
+see [Webhooks and callbacks](../webhooks-and-callbacks.md).

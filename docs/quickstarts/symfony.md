@@ -67,3 +67,7 @@ composer test
 ```
 
 For a full application, call `assertOpenApiExchange($client)` after `KernelBrowser::request()`. Both forms record coverage.
+
+Receiving webhooks or callbacks? Each assertion takes
+`target: OpenApiPathItem::webhook('newPet')`; see
+[Webhooks and callbacks](../webhooks-and-callbacks.md).

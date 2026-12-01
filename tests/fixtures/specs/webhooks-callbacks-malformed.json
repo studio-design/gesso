@@ -1,0 +1,51 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Malformed webhooks and callbacks",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/scalar-callbacks": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "callbacks": "not a map"
+      }
+    },
+    "/scalar-callback": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "callbacks": {
+          "onEvent": 42
+        }
+      }
+    },
+    "/scalar-expression": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "callbacks": {
+          "onEvent": {
+            "{$request.body#/url}": true
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "scalarItem": "not a path item",
+    "scalarOperation": {
+      "post": "not an operation"
+    }
+  }
+}

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Strict;
 
+use Studio\Gesso\Spec\OpenApiOperationResolver;
+use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_filter;
@@ -99,8 +101,14 @@ final class StrictRequiredSchemaWalker
         string $statusKey,
         string $contentTypeKey,
     ): ?array {
-        $lowerMethod = strtolower($method);
-        $operation = $spec['paths'][$path][$lowerMethod] ?? null;
+        if (str_starts_with($path, '#')) {
+            // A webhook or callback address (OpenApiPathItem::address()).
+            $pathItem = OpenApiPathItems::of($spec)->entries[$path]['pathItem'] ?? null;
+            $resolved = $pathItem === null ? null : OpenApiOperationResolver::resolve($pathItem, $method);
+            $operation = $resolved !== null && $resolved['found'] ? $resolved['operation'] : null;
+        } else {
+            $operation = $spec['paths'][$path][strtolower($method)] ?? null;
+        }
         if (!is_array($operation)) {
             return null;
         }

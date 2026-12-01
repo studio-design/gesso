@@ -65,9 +65,13 @@ $result->errors();       // string[]
 $result->errorMessage(); // string (joined errors)
 $result->issues();       // list<ValidationIssue> (structured view of errors())
 $result->isTruncated();  // bool (true when maxErrors may have cut schema violations)
-$result->matchedPath();  // ?string (e.g., '/v1/pets/{petId}')
+$result->matchedPath();  // ?string (e.g., '/v1/pets/{petId}', or a target's address)
 $result->skipReason();   // ?string (non-null when skipped)
 ```
+
+The optional trailing `target` parameter (an [`OpenApiPathItem`](#openapipathitem))
+validates against a webhook or callback Path Item instead of matching
+`requestPath`. `OpenApiRequestValidator::validate()` takes it too.
 
 `issues()` mirrors `errors()` one-to-one: each `ValidationIssue` carries the
 same `message` plus a stable `category` slug (e.g. `request.security`,
@@ -166,6 +170,22 @@ Use `validateRequest()`, `validateResponse()`, or
 [PSR-7 guide](psr7.md) for PHPUnit assertions, stream handling, and a PSR-15
 test integration recipe.
 
+## `OpenApiPathItem`
+
+Names a webhook or callback Path Item, which no request path reaches. Pass it
+as the trailing `target:` argument of `OpenApiRequestValidator::validate()`,
+`OpenApiResponseValidator::validate()`, every `OpenApiPsr7Validator` method,
+the PSR-7 and Symfony assertions, `OpenApiFakeResponse::for()`, and the
+`OpenApiHttpFake::respond()` fakes, or to Laravel's `withOpenApiTarget()`.
+
+| Member | Returns |
+|---|---|
+| `webhook(string $name)` | the Path Item at `webhooks[$name]` (OpenAPI 3.1+) |
+| `callback(string $parentMethod, string $parentPathTemplate, string $callback, string $expression)` | the Path Item at `$expression` in callback `$callback` of the operation `$parentMethod $parentPathTemplate`; the expression is not evaluated |
+| `address()` | `#` + the RFC 6901 pointer to the Path Item, e.g. `#/webhooks/newPet`; reported as the matched path |
+
+See [Webhooks and callbacks](webhooks-and-callbacks.md).
+
 ## `OpenApiFakeResponse`
 
 Builds one response for a consumer-side fake from a named spec: the declared
@@ -181,7 +201,7 @@ $fake = OpenApiFakeResponse::for('stripe', 'GET', '/v1/charges/{id}');
 
 | Member | Returns |
 |---|---|
-| `for(string $specName, string $method, string $path, ?int $status = null, ?string $contentType = null)` | the fake; `$path` may be a template or a concrete path, `null` status selects the lowest declared `2xx` |
+| `for(string $specName, string $method, string $path, ?int $status = null, ?string $contentType = null, ?OpenApiPathItem $target = null)` | the fake; `$path` may be a template or a concrete path, `null` status selects the lowest declared `2xx`; a `$target` fakes that webhook or callback operation instead of matching `$path` |
 | `status()` | `int` wire status |
 | `headers()` | `array<string, string>`, including `Content-Type` when there is a body |
 | `body()` | the decoded body, `null` for a response without content |

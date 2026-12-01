@@ -80,15 +80,15 @@ final class PathDiagnosticsFormatter
     }
 
     /**
-     * @param array<string, mixed> $spec
+     * @param array<string, mixed> $pathItem the matched Path Item
      */
     public static function methodNotDefined(
         string $specName,
         string $method,
         string $matchedPath,
-        array $spec,
+        array $pathItem,
     ): string {
-        $methods = OpenApiPathSuggester::methodsForPath($spec, $matchedPath);
+        $methods = OpenApiPathSuggester::methodsForPathItem($pathItem);
         $defined = $methods === [] ? '(none)' : implode(', ', $methods);
 
         return "Method {$method} not defined for path {$matchedPath} in '{$specName}' spec. Defined methods: {$defined}.";

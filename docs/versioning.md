@@ -58,6 +58,13 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   json-mode failure shape (one header line followed by the versioned JSON
   document; for the PSR-7 exchange assertion, one `[request]` / `[response]`
   labelled document per failing side).
+- The webhook and callback address format of `OpenApiPathItem::address()`:
+  `#` followed by the RFC 6901 JSON Pointer to the Path Item, escaping only `~`
+  and `/`, with a fixed parent method as its lower-case field name and any other
+  method under `additionalOperations` with its exact spelling. It is what
+  `matchedPath()`, `ValidationIssue::$path`, the validation JSON `path`, and
+  violation baseline entries hold for a target validation; changing it is
+  major.
 - The violation baseline file (`baseline_version` 1): the entry fields
   (`spec`, `method`, `path`, `status_code`, `content_type`, `category`,
   `parameter`, `instance_path`, `keyword`), the fingerprint composition those

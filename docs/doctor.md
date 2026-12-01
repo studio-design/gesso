@@ -52,7 +52,14 @@ report means what the test suite will actually enforce:
 - `multipart/form-data` responses with a `schema`;
 - JSON media-type keys that carry parameters (`application/json; charset=utf-8`):
   runtime validation matches JSON keys literally and never selects them;
-- operation `callbacks` and root `webhooks`, which no request path reaches.
+- callbacks nested in a webhook or callback operation, which no target
+  address reaches, and `webhooks` in an OpenAPI 3.0 document.
+
+Webhooks and callbacks under `paths` are inspected with the same structure
+checks as `paths` and counted in `operations` and `responses`; see
+[Webhooks and callbacks](webhooks-and-callbacks.md). An `in: path` parameter
+on one of them is a `structure` error: it has no path template to fill it, so
+every request fails at runtime.
 
 Media types are reported only when the surrounding body structure is valid;
 a malformed node is a `structure` error instead. These issues never change the

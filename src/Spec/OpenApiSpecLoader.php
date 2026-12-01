@@ -66,6 +66,9 @@ final class OpenApiSpecLoader
 
     /** @var array<string, array<string, list<string>>> spec name => its server base paths */
     private static array $serverBasePaths = [];
+
+    /** @var array<string, OpenApiPathItems> spec name => its webhook and callback Path Items */
+    private static array $pathItems = [];
     private static ?ClientInterface $httpClient = null;
     private static ?RequestFactoryInterface $requestFactory = null;
     private static bool $allowRemoteRefs = false;
@@ -329,6 +332,7 @@ final class OpenApiSpecLoader
         self::$cache = [];
         self::$objectEnums = [];
         self::$serverBasePaths = [];
+        self::$pathItems = [];
         OpenApiPathMatcher::clearShared();
         SchemaValidatorRunner::clearShared();
     }
@@ -345,6 +349,17 @@ final class OpenApiSpecLoader
     public static function serverBasePaths(string $specName): array
     {
         return self::$serverBasePaths[$specName] ??= OpenApiServerBasePaths::fromSpec(self::load($specName));
+    }
+
+    /**
+     * {@see OpenApiPathItems::of()} for a named spec, derived once per cached
+     * spec so a target never resolves against a spec the loader dropped.
+     *
+     * @internal
+     */
+    public static function pathItems(string $specName): OpenApiPathItems
+    {
+        return self::$pathItems[$specName] ??= OpenApiPathItems::of(self::load($specName));
     }
 
     /**

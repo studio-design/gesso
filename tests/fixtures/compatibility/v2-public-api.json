@@ -6778,6 +6778,15 @@
                         "by_reference": false,
                         "default": [],
                         "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
                     }
                 ]
             }
@@ -6921,6 +6930,27 @@
                         "type": "array|string|int",
                         "optional": true,
                         "variadic": true,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    }
+                ]
+            },
+            "withOpenApiTarget": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "static",
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "target",
+                        "type": "Studio\\Gesso\\OpenApiPathItem",
+                        "optional": false,
+                        "variadic": false,
                         "by_reference": false,
                         "default": {
                             "unavailable": true
@@ -8180,6 +8210,15 @@
                                 "unavailable": true
                             },
                             "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
                         }
                     ]
                 },
@@ -8272,6 +8311,37 @@
                             "variadic": false,
                             "by_reference": false,
                             "default": [],
+                            "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
+                        }
+                    ]
+                },
+                "withOpenApiTarget": {
+                    "visibility": "public",
+                    "static": false,
+                    "final": false,
+                    "abstract": false,
+                    "returns_reference": false,
+                    "return_type": "static",
+                    "attributes": [],
+                    "parameters": [
+                        {
+                            "name": "target",
+                            "type": "Studio\\Gesso\\OpenApiPathItem",
+                            "optional": false,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": {
+                                "unavailable": true
+                            },
                             "attributes": []
                         }
                     ]
@@ -8413,6 +8483,15 @@
                         "by_reference": false,
                         "default": null,
                         "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
                     }
                 ]
             },
@@ -8433,6 +8512,111 @@
                 "return_type": "int",
                 "attributes": [],
                 "parameters": []
+            }
+        }
+    },
+    "Studio\\Gesso\\OpenApiPathItem": {
+        "kind": "class",
+        "final": true,
+        "abstract": false,
+        "readonly": true,
+        "instantiable": false,
+        "constructor": {
+            "kind": "declared",
+            "visibility": "private"
+        },
+        "parent": null,
+        "interfaces": [],
+        "traits": [],
+        "attributes": [],
+        "backing_type": null,
+        "cases": [],
+        "constants": [],
+        "properties": [],
+        "methods": {
+            "address": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "string",
+                "attributes": [],
+                "parameters": []
+            },
+            "callback": {
+                "static": true,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "self",
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "parentMethod",
+                        "type": "string",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    },
+                    {
+                        "name": "parentPathTemplate",
+                        "type": "string",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    },
+                    {
+                        "name": "callback",
+                        "type": "string",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    },
+                    {
+                        "name": "expression",
+                        "type": "string",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    }
+                ]
+            },
+            "webhook": {
+                "static": true,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "self",
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "name",
+                        "type": "string",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    }
+                ]
             }
         }
     },
@@ -8597,6 +8781,15 @@
                         "by_reference": false,
                         "default": null,
                         "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
                     }
                 ]
             }
@@ -8739,6 +8932,15 @@
                     {
                         "name": "responseHeaders",
                         "type": "?array",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
                         "optional": true,
                         "variadic": false,
                         "by_reference": false,
@@ -9434,6 +9636,15 @@
                             "unavailable": true
                         },
                         "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
                     }
                 ]
             },
@@ -9459,6 +9670,15 @@
                     {
                         "name": "responseStatusCode",
                         "type": "?int",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
                         "optional": true,
                         "variadic": false,
                         "by_reference": false,
@@ -9507,6 +9727,15 @@
                     {
                         "name": "path",
                         "type": "?string",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
                         "optional": true,
                         "variadic": false,
                         "by_reference": false,
@@ -9575,6 +9804,15 @@
                                 "unavailable": true
                             },
                             "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
                         }
                     ]
                 },
@@ -9601,6 +9839,15 @@
                         {
                             "name": "responseStatusCode",
                             "type": "?int",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
                             "optional": true,
                             "variadic": false,
                             "by_reference": false,
@@ -9650,6 +9897,15 @@
                         {
                             "name": "path",
                             "type": "?string",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
                             "optional": true,
                             "variadic": false,
                             "by_reference": false,
@@ -10101,6 +10357,15 @@
                             "unavailable": true
                         },
                         "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
                     }
                 ]
             },
@@ -10126,6 +10391,15 @@
                     {
                         "name": "responseStatusCode",
                         "type": "?int",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
                         "optional": true,
                         "variadic": false,
                         "by_reference": false,
@@ -10162,6 +10436,15 @@
                         "default": {
                             "unavailable": true
                         },
+                        "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
                         "attributes": []
                     }
                 ]
@@ -10205,6 +10488,15 @@
                         "default": {
                             "unavailable": true
                         },
+                        "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
                         "attributes": []
                     }
                 ]
@@ -10784,6 +11076,15 @@
                         "by_reference": false,
                         "default": [],
                         "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
                     }
                 ]
             },
@@ -10809,6 +11110,15 @@
                     {
                         "name": "responseStatusCode",
                         "type": "?int",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
                         "optional": true,
                         "variadic": false,
                         "by_reference": false,
@@ -10871,6 +11181,15 @@
                         "by_reference": false,
                         "default": [],
                         "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
                     }
                 ]
             }
@@ -10932,6 +11251,15 @@
                             "by_reference": false,
                             "default": [],
                             "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
                         }
                     ]
                 },
@@ -10958,6 +11286,15 @@
                         {
                             "name": "responseStatusCode",
                             "type": "?int",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
                             "optional": true,
                             "variadic": false,
                             "by_reference": false,
@@ -11020,6 +11357,15 @@
                             "variadic": false,
                             "by_reference": false,
                             "default": [],
+                            "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
                             "attributes": []
                         }
                     ]
@@ -11446,6 +11792,15 @@
                         "variadic": false,
                         "by_reference": false,
                         "default": [],
+                        "attributes": []
+                    },
+                    {
+                        "name": "target",
+                        "type": "?Studio\\Gesso\\OpenApiPathItem",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
                         "attributes": []
                     }
                 ]
