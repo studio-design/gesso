@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
 use Rector\Renaming\Rector\Name\RenameClassRector;
-use Rector\Transform\Rector\StaticCall\StaticCallToNewRector;
-use Rector\Transform\ValueObject\StaticCallToNew;
+use Studio\Gesso\Rector\Rule\EnumBindingExceptionForBindingToNewRector;
 use Studio\Gesso\Rector\Rule\HasAnyCoverageToCurrentTrackerRector;
 use Studio\Gesso\Rector\Rule\RemovedTraitHelperCallRector;
 use Studio\Gesso\Rector\Rule\RemoveEnumBasePathArgumentRector;
@@ -25,10 +24,7 @@ return static function (RectorConfig $rectorConfig): void {
         'Studio\Gesso\Fuzz\OpenApiContractChecks' => 'Studio\Gesso\Contract\OpenApiContractChecks',
     ]);
 
-    $rectorConfig->ruleWithConfiguration(StaticCallToNewRector::class, [
-        new StaticCallToNew('Studio\Gesso\Exception\EnumBindingException', 'forBinding'),
-    ]);
-
+    $rectorConfig->rule(EnumBindingExceptionForBindingToNewRector::class);
     $rectorConfig->rule(HasAnyCoverageToCurrentTrackerRector::class);
     $rectorConfig->rule(RemoveEnumBasePathArgumentRector::class);
     $rectorConfig->rule(RemovedTraitHelperCallRector::class);
