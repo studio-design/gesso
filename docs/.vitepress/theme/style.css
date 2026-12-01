@@ -425,6 +425,8 @@ pre {
      pushing the links off the left edge. */
   flex-wrap: wrap;
   justify-content: flex-end;
+  /* Outside .vp-doc, so it would inherit VitePress's 24px body line-height. */
+  line-height: 1.5;
   gap: 1rem;
   margin-bottom: 0.5rem;
   font-size: var(--g-text-sm);
