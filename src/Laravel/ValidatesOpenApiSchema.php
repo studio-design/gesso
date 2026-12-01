@@ -127,8 +127,17 @@ trait ValidatesOpenApiSchema
     private bool $expectInvalidNextRequest = false;
     private bool $expectInvalidNextResponse = false;
 
-    /** @internal Set by withOpenApiTarget(), consumed by the next HTTP call. */
+    /** @internal Set by withOpenApiTarget(), bound to the next request createTestRequest() builds. */
     private ?OpenApiPathItem $nextOpenApiTarget = null;
+
+    /**
+     * @internal Targets bound to the request they were set for, so a
+     * followed redirect's own request never takes one, and a call that threw
+     * before its response leaves none behind.
+     *
+     * @var null|WeakMap<Request, OpenApiPathItem>
+     */
+    private ?WeakMap $openApiTargetsByRequest = null;
 
     // While an expected-invalid side runs, assertLaravelOpenApiResult()
     // records the result here instead of asserting it.
@@ -432,6 +441,12 @@ trait ValidatesOpenApiSchema
         $this->requestsBeforeDispatch ??= new WeakMap();
         $this->requestsBeforeDispatch[$request] = clone $request;
 
+        if ($this->nextOpenApiTarget !== null) {
+            $this->openApiTargetsByRequest ??= new WeakMap();
+            $this->openApiTargetsByRequest[$request] = $this->nextOpenApiTarget;
+            $this->nextOpenApiTarget = null;
+        }
+
         return $request;
     }
 
@@ -458,8 +473,11 @@ trait ValidatesOpenApiSchema
         $method = $validationRequest !== null ? HttpMethod::tryFrom(strtoupper($validationRequest->getMethod())) : null;
         $path = $validationRequest?->getPathInfo();
 
-        $target = $this->nextOpenApiTarget;
-        $this->nextOpenApiTarget = null;
+        $target = null;
+        if ($request !== null && $this->openApiTargetsByRequest !== null && isset($this->openApiTargetsByRequest[$request])) {
+            $target = $this->openApiTargetsByRequest[$request];
+            unset($this->openApiTargetsByRequest[$request]);
+        }
         if ($target !== null) {
             $this->validateOpenApiTargetDispatch($testResponse, $validationRequest, $method, $response->getStatusCode(), $target);
 

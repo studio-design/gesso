@@ -9,6 +9,7 @@ use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
@@ -116,6 +117,31 @@ class WithOpenApiTargetIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function a_followed_redirect_does_not_take_the_target_of_the_original_request(): void
+    {
+        $this->withOpenApiTarget(OpenApiPathItem::webhook('newPet'))
+            ->followingRedirects()
+            ->postJson('/receiver/redirect', ['id' => 1, 'name' => 'Rex'], self::HEADERS)
+            ->assertOk();
+    }
+
+    #[Test]
+    public function a_target_of_a_call_that_threw_does_not_leak_into_the_next_call(): void
+    {
+        $this->withoutExceptionHandling();
+
+        try {
+            $this->withOpenApiTarget(OpenApiPathItem::webhook('newPet'))->postJson('/receiver/boom', []);
+            $this->fail('The route should have thrown.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('boom', $e->getMessage());
+        }
+
+        // Auto validation is off and no target was set for this call.
+        $this->postJson('/receiver/pets', [])->assertOk();
+    }
+
+    #[Test]
     public function a_callback_target_validates_the_callback_operation(): void
     {
         $target = OpenApiPathItem::callback('POST', '/subscribe', 'onData', '{$request.query.callbackUrl}/data');
@@ -139,6 +165,9 @@ class WithOpenApiTargetIntegrationTest extends TestCase
             ['X-Ack' => '1'],
         ));
         Route::post('/receiver/data', static fn() => response()->json(['ack' => true]));
+        Route::post('/receiver/redirect', static fn() => redirect('/receiver/done'));
+        Route::get('/receiver/done', static fn() => response()->json(['received' => true], 200, ['X-Ack' => '1']));
+        Route::post('/receiver/boom', static fn() => throw new RuntimeException('boom'));
     }
 
     private function autoValidate(bool $on): void

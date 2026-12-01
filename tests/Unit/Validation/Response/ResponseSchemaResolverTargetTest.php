@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Validation\Response;
 
+use const JSON_THROW_ON_ERROR;
+
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -11,6 +13,15 @@ use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolutionOutcome;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolver;
+
+use function bin2hex;
+use function file_put_contents;
+use function json_encode;
+use function mkdir;
+use function random_bytes;
+use function rmdir;
+use function sys_get_temp_dir;
+use function unlink;
 
 class ResponseSchemaResolverTargetTest extends TestCase
 {
@@ -105,6 +116,28 @@ class ResponseSchemaResolverTargetTest extends TestCase
     }
 
     #[Test]
+    public function a_reconfigured_spec_does_not_resolve_webhooks_of_the_previous_one(): void
+    {
+        $before = $this->specDirectory(['gone' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]]]);
+        $after = $this->specDirectory(['kept' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]]]);
+        $resolver = new ResponseSchemaResolver();
+
+        try {
+            OpenApiSpecLoader::configure($before);
+            $this->assertSame(ResponseSchemaResolutionOutcome::Resolved, $resolver->locateOperation('hooks', 'POST', '/', OpenApiPathItem::webhook('gone'))->outcome);
+
+            OpenApiSpecLoader::configure($after);
+            $this->assertSame(ResponseSchemaResolutionOutcome::PathNotFound, $resolver->locateOperation('hooks', 'POST', '/', OpenApiPathItem::webhook('gone'))->outcome);
+            $this->assertSame(ResponseSchemaResolutionOutcome::Resolved, $resolver->locateOperation('hooks', 'POST', '/', OpenApiPathItem::webhook('kept'))->outcome);
+        } finally {
+            foreach ([$before, $after] as $directory) {
+                unlink($directory . '/hooks.json');
+                rmdir($directory);
+            }
+        }
+    }
+
+    #[Test]
     public function a_missing_child_method_lists_the_target_path_item_methods(): void
     {
         $resolution = (new ResponseSchemaResolver())->locateOperation('webhooks-callbacks-3.1', 'GET', '/', OpenApiPathItem::webhook('newPet'));
@@ -114,5 +147,21 @@ class ResponseSchemaResolverTargetTest extends TestCase
             "Method GET not defined for path #/webhooks/newPet in 'webhooks-callbacks-3.1' spec. Defined methods: POST.",
             $resolution->message,
         );
+    }
+
+    /**
+     * @param array<string, mixed> $webhooks
+     */
+    private function specDirectory(array $webhooks): string
+    {
+        $directory = sys_get_temp_dir() . '/gesso-targets-' . bin2hex(random_bytes(6));
+        mkdir($directory);
+        file_put_contents($directory . '/hooks.json', (string) json_encode([
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'Hooks', 'version' => '1'],
+            'webhooks' => $webhooks,
+        ], JSON_THROW_ON_ERROR));
+
+        return $directory;
     }
 }

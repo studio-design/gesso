@@ -85,6 +85,19 @@ class OpenApiPathItemsTest extends TestCase
     }
 
     #[Test]
+    public function paths_extensions_are_not_path_items_but_webhook_names_are_never_filtered(): void
+    {
+        $items = OpenApiPathItems::of([
+            'openapi' => '3.1.0',
+            'paths' => ['x-metadata' => ['post' => ['callbacks' => 'disabled']]],
+            'webhooks' => ['x-internal' => ['post' => []]],
+        ]);
+
+        $this->assertSame([], $items->defects);
+        $this->assertSame(['#/webhooks/x-internal'], array_keys($items->entries));
+    }
+
+    #[Test]
     public function webhooks_declared_as_a_list_are_one_defect(): void
     {
         $items = OpenApiPathItems::of(OpenApiSpecLoader::load('webhooks-list-malformed'));

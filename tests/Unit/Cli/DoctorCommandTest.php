@@ -1643,6 +1643,49 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_paths_extension_is_not_searched_for_callbacks(): void
+    {
+        $spec = $this->operationSpec([]);
+        $spec['paths']['x-metadata'] = ['post' => ['callbacks' => 'disabled']];
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertNotContains('error', array_column($report['issues'], 'severity'));
+    }
+
+    #[Test]
+    public function a_scalar_additional_operations_on_a_webhook_is_an_error_in_doctor_and_runtime(): void
+    {
+        $spec = $this->operationSpec([], '3.2.0');
+        $spec['webhooks'] = ['w' => ['additionalOperations' => 42]];
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $this->assertSame([['error', 'structure']], array_map(static fn(array $issue): array => [$issue['severity'], $issue['category']], $report['issues']));
+        $this->assertStringContainsString('#/webhooks/w', $report['issues'][0]['message']);
+
+        OpenApiSpecLoader::configure($this->workDir);
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'COPY', '/', [], [], null, target: OpenApiPathItem::webhook('w'));
+        $this->assertSame('request.spec', $result->issues()[0]->category);
+    }
+
+    #[Test]
+    public function a_malformed_paths_does_not_stop_webhook_inspection(): void
+    {
+        $spec = ['openapi' => '3.1.0', 'info' => ['title' => 'Test', 'version' => '1'], 'paths' => null, 'webhooks' => [
+            'ok' => ['post' => ['responses' => ['200' => ['description' => 'ok']]]],
+            'bad' => 'not a path item',
+        ]];
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $messages = array_column($report['issues'], 'message');
+        $this->assertContains('`paths` must be an object, got null.', $messages);
+        $this->assertContains('`webhooks["bad"]` must be an object, got string.', $messages);
+        $this->assertSame(1, $report['summary']['operations']);
+    }
+
+    #[Test]
     public function a_nested_callback_is_the_one_callback_reported_as_skipped(): void
     {
         $spec = $this->operationSpec([]);

@@ -72,7 +72,9 @@ final readonly class OpenApiPathItems
         }
 
         foreach ($paths as $path => $pathItem) {
-            if (MalformedSpecNode::isMalformed($pathItem)) {
+            // A `paths` key starting with `x-` is a Specification Extension
+            // holding arbitrary data, not a Path Item.
+            if (str_starts_with((string) $path, 'x-') || MalformedSpecNode::isMalformed($pathItem)) {
                 continue;
             }
             foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {

@@ -9,7 +9,6 @@ use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
-use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -60,9 +59,6 @@ final class ResponseSchemaResolver
     /** @var array<string, OpenApiPathMatcher> */
     private array $pathMatchers = [];
 
-    /** @var array<string, OpenApiPathItems> */
-    private array $pathItems = [];
-
     /**
      * Stage 0: load the spec, match the path, and resolve the operation —
      * without inspecting its `responses` map. This is also the request
@@ -86,7 +82,8 @@ final class ResponseSchemaResolver
 
         if ($target !== null) {
             $address = $target->address();
-            $pathItems = $this->pathItems[$specName] ??= OpenApiPathItems::of($spec);
+            // Owned by the loader, so it is dropped with the spec it indexes.
+            $pathItems = OpenApiSpecLoader::pathItems($specName);
             $entry = $pathItems->entries[$address] ?? null;
             if ($entry === null) {
                 $miss = $pathItems->explainMiss($spec, $target, $specName, $method);
@@ -178,7 +175,7 @@ final class ResponseSchemaResolver
         if (MalformedSpecNode::isMalformed($responses)) {
             return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
                 "Malformed '%s.%s.responses' for %s %s in '%s' spec: expected object, got %s.",
-                $target === null ? sprintf('paths["%s"]', $matchedPath) : ($this->pathItems[$specName]->entries[$matchedPath]['label'] ?? $matchedPath),
+                $target === null ? sprintf('paths["%s"]', $matchedPath) : (OpenApiSpecLoader::pathItems($specName)->entries[$matchedPath]['label'] ?? $matchedPath),
                 OpenApiOperationResolver::resolve($located->pathSpec, $method)['location'],
                 $method,
                 $matchedPath,

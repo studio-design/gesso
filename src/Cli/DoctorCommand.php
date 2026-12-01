@@ -581,10 +581,11 @@ final class DoctorCommand
         // absent key only skips this half.
         if (!$optional || array_key_exists('paths', $spec)) {
             $paths = $spec['paths'] ?? null;
+            // A malformed `paths` stops only this loop: webhook targets do not
+            // go through `paths` at runtime.
             if (MalformedSpecNode::isMalformed($paths)) {
                 $issues[] = $this->issue('error', 'structure', $label, sprintf('`paths` must be an object, got %s.', MalformedSpecNode::describe($paths)), null);
-
-                return $counts;
+                $paths = [];
             }
 
             foreach ($paths as $path => $pathItem) {
@@ -638,6 +639,12 @@ final class DoctorCommand
         array &$issues,
         array &$counts,
     ): void {
+        // A target with a custom method resolves a present-but-malformed
+        // `additionalOperations` as a malformed node
+        // (OpenApiOperationResolver::resolve()); declaredOperations() skips it.
+        if ($target && array_key_exists('additionalOperations', $pathItem) && MalformedSpecNode::isMalformed($pathItem['additionalOperations'])) {
+            $issues[] = $this->issue('error', 'structure', $label, sprintf('`additionalOperations` of `%s` must be an object, got %s.', $path, MalformedSpecNode::describe($pathItem['additionalOperations'])), null);
+        }
         foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {
             $operation = $declared['operation'];
             if (MalformedSpecNode::isMalformed($operation)) {
