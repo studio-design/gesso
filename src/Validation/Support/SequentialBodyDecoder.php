@@ -164,7 +164,8 @@ final class SequentialBodyDecoder
         $items = [];
         $errors = [];
         $index = 0;
-        if (trim($head, self::JSON_WHITESPACE) !== '') {
+        // RFC 7464 §2.1: a record starts with RS; nothing may precede the first one.
+        if ($head !== '') {
             $errors[$index++] = 'a JSON text sequence must start with RS (0x1E)';
         }
         foreach ($segments as $segment) {

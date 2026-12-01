@@ -899,8 +899,7 @@ final class StubRenderer
         $raw = is_string($tuple['example']) && SequentialBodyDecoder::kind(ContentTypeMatcher::normalizeMediaType($tuple['wire_content_type'])) !== null;
         $lines[] = '    ' . match (true) {
             $noContent => $this->literal(''),
-            // One line, escapes intact: the stub's indentation must not enter the body.
-            $raw => '"' . addcslashes($tuple['example'], "\0..\37\"\\\$") . '"',
+            $raw => $this->literal($tuple['example']),
             default => $this->literal($this->encode($tuple['example'])),
         } . ',';
         $lines[] = '    ' . $tuple['status_code'] . ',';
@@ -1035,6 +1034,12 @@ final class StubRenderer
             return '(object) ' . $this->literal((array) $value, $depth);
         }
         if (!is_array($value)) {
+            // A string with control characters is one escaped line: a physical
+            // line break would let the generated file's indentation into it.
+            if (is_string($value) && preg_match('/[\x00-\x1F]/', $value) === 1) {
+                return '"' . addcslashes($value, "\0..\37\"\\\$") . '"';
+            }
+
             return is_string($value) || is_int($value) || is_float($value) || is_bool($value) || $value === null
                 ? var_export($value, true)
                 : 'null';

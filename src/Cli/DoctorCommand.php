@@ -936,9 +936,9 @@ final class DoctorCommand
 
                 continue;
             }
-            // Example values and extensions are data: a key named `schema` or
-            // `itemSchema` inside them is not a Schema Object.
-            if ($key === 'example' || $key === 'examples' || str_starts_with((string) $key, 'x-')) {
+            // Example values are data: a key named `schema` or `itemSchema`
+            // inside them is not a Schema Object.
+            if ($key === 'example' || $key === 'examples') {
                 continue;
             }
             $this->walkForSchemas($value, $version, $dialect, $discriminator, is_string($key) ? $key : null);

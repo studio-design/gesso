@@ -1543,6 +1543,13 @@ class DoctorCommandTest extends TestCase
 
         $this->assertSame(DoctorCommand::EXIT_OK, $exit);
         $this->assertSame([], $report['issues']);
+
+        // A header named `x-…` is a map entry, not an extension.
+        $spec = $this->operationSpec(['responses' => ['200' => ['description' => 'ok', 'headers' => [
+            'x-trace-id' => ['schema' => ['$schema' => 'https://example.test/unknown-dialect', 'type' => 'string']],
+        ]]]], '3.2.0');
+        $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
     }
 
     #[Test]

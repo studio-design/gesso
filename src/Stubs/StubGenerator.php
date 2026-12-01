@@ -331,7 +331,12 @@ final class StubGenerator
     {
         $subject = $forRequest ? 'this request body' : 'this response';
         $normalized = ContentTypeMatcher::normalizeMediaType($wireContentType);
-        $itemSchema = $this->decodesStreams && SequentialBodyDecoder::kind($normalized) !== null
+        $decodable = $this->decodesStreams && SequentialBodyDecoder::kind($normalized) !== null;
+        // A serialized stream example is the raw body the items are read from.
+        if ($decodable && is_string($media['example'] ?? null)) {
+            return null;
+        }
+        $itemSchema = $decodable
             ? 'the spec declares `itemSchema` here; stream items are validated only from a raw stream body, so '
                 . $subject . ' validates as Skipped until the test supplies one'
             : 'the spec declares `itemSchema` here, and its items are validated only for a JSON Lines, JSON text '

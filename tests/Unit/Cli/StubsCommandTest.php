@@ -1031,7 +1031,7 @@ class StubsCommandTest extends TestCase
         $code = (string) file_get_contents($this->workDir . '/out/GetLogsTest.php');
 
         $this->assertStringContainsString('"{\\"id\\":1}\\n{\\"id\\":2}\\n",', $code);
-        $this->assertStringNotContainsString('can only validate as Skipped', $this->unwrapComments($code));
+        $this->assertStringNotContainsString('itemSchema', $this->unwrapComments($code), 'the raw example gets a verdict');
     }
 
     #[Test]
