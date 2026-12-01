@@ -750,6 +750,27 @@ final class OpenApiPsr7ValidatorTest extends TestCase
     }
 
     #[Test]
+    public function a_failed_cursor_restore_outranks_a_failed_read(): void
+    {
+        $stream = $this->createMock(StreamInterface::class);
+        $stream->method('isReadable')->willReturn(true);
+        $stream->method('isSeekable')->willReturn(true);
+        $stream->method('getSize')->willReturn(null);
+        $stream->method('tell')->willReturn(7);
+        $stream->method('getContents')->willThrowException(new RuntimeException('read exploded'));
+        $stream->expects($this->once())->method('seek')->with(7)->willThrowException(new RuntimeException('seek exploded'));
+
+        $result = (new OpenApiPsr7Validator('unreadable-body'))->validateResponseForOperation(
+            'POST',
+            '/required',
+            new Response(200, ['Content-Type' => 'application/json'], $stream),
+        );
+
+        $this->assertStringContainsString('cursor could not be restored: seek exploded', $result->errorMessage());
+        $this->assertStringNotContainsString('read exploded', $result->errorMessage());
+    }
+
+    #[Test]
     public function opaque_probe_catches_third_party_throwables_and_only_reads_one_byte(): void
     {
         foreach ([null, new RuntimeException('read exploded'), new LogicException('read exploded'), new TypeError('read exploded')] as $failure) {

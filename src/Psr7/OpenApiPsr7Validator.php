@@ -448,6 +448,10 @@ final class OpenApiPsr7Validator
      */
     private function readBody(StreamInterface $stream, string $subject, bool $presenceOnly = false): array
     {
+        $position = null;
+        $content = null;
+        $failure = null;
+
         try {
             if ($stream->getSize() === 0) {
                 return ['content' => null, 'errors' => []];
@@ -468,18 +472,20 @@ final class OpenApiPsr7Validator
             $stream->rewind();
             $content = $presenceOnly ? $stream->read(1) : $stream->getContents();
         } catch (Throwable $e) {
-            return self::readFailure($subject, 'body stream could not be read: ' . $e->getMessage());
-        } finally {
-            if (isset($position)) {
-                try {
-                    $stream->seek($position);
-                } catch (Throwable $e) {
-                    return self::readFailure($subject, 'body stream cursor could not be restored: ' . $e->getMessage());
-                }
+            $failure = self::readFailure($subject, 'body stream could not be read: ' . $e->getMessage());
+        }
+
+        // Restore outside `finally`: returning from one is deprecated in PHP 8.6.
+        // A failed restore outranks a failed read, as the caller's cursor is lost.
+        if ($position !== null) {
+            try {
+                $stream->seek($position);
+            } catch (Throwable $e) {
+                return self::readFailure($subject, 'body stream cursor could not be restored: ' . $e->getMessage());
             }
         }
 
-        return ['content' => $content, 'errors' => []];
+        return $failure ?? ['content' => $content, 'errors' => []];
     }
 
     /**
