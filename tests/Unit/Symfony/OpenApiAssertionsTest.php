@@ -68,6 +68,20 @@ final class OpenApiAssertionsTest extends TestCase
     }
 
     #[Test]
+    #[OpenApiSpec('item-schema-streams-3.2')]
+    public function a_buffered_stream_response_with_a_bad_item_fails_and_names_it(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('[/1] The required properties (event) are missing');
+
+        $this->assertOpenApiResponse(
+            new Response("event: a\ndata: x\n\ndata: y\n\n", 200, ['Content-Type' => 'text/event-stream']),
+            method: 'GET',
+            path: '/events',
+        );
+    }
+
+    #[Test]
     public function a_response_validates_against_a_lowercase_method_and_a_path_template(): void
     {
         $this->expectException(AssertionFailedError::class);

@@ -302,6 +302,24 @@ parameter with neither. `gesso doctor` reports these as `structure` errors,
 and reports a `content` parameter as `skipped` only when its media type is not
 JSON.
 
+### Streaming `itemSchema` bodies are validated
+
+In an OpenAPI 3.2 document, a body whose Content-Type is `application/jsonl`,
+`application/x-ndjson`, `application/json-seq` (or a `+json-seq` type), or
+`text/event-stream` is now split into items and each item is validated against
+the media type's `itemSchema` ([#774](https://github.com/studio-design/gesso/issues/774)).
+v2 returned `Skipped`, which `isValid()` treats as valid, so a test whose stream
+carries a bad item now fails, naming the item first (`[/2/level] …`). Coverage
+records these rows as validated instead of skipped, so a coverage baseline
+entry for one can go stale, and `gesso doctor` no longer lists these media
+types as `skipped`.
+
+The PSR-7 adapter now reads a body of these media types, as it reads a JSON
+body: a non-seekable stream is a failure even when the operation declares no
+`itemSchema`. Wrap a one-pass stream in a seekable or caching stream. A body
+without a sequential Content-Type, a `multipart` item stream, and a 3.0 / 3.1
+document still return `Skipped`.
+
 ### `readOnly` / `writeOnly` apply through `allOf`
 
 A property whose `readOnly` / `writeOnly` marker sits in an `allOf` branch —

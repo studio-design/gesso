@@ -52,6 +52,7 @@ use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Studio\Gesso\Validation\Support\ParameterContent;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\Psr18Client;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -611,7 +612,7 @@ final class DoctorCommand
                     $issues[] = $this->malformedStructureIssue($label, $declared['method'], (string) $path, $defect['location'], $defect['node']);
                     $requestStructureValid = false;
                 }
-                $this->inspectUnenforcedRequest($declared['method'], (string) $path, $pathItem, $operation, $requestStructureValid, $label, $issues);
+                $this->inspectUnenforcedRequest($declared['method'], (string) $path, $pathItem, $operation, $requestStructureValid, $version, $label, $issues);
                 if ($optional && !array_key_exists('responses', $operation)) {
                     continue;
                 }
@@ -639,7 +640,7 @@ final class DoctorCommand
                     if ($this->inspectResponseDefinition($response, $declared['method'], (string) $path, (string) $status, $label, $issues, $version === OpenApiVersion::V3_2)) {
                         $responseCount++;
                         /** @var array<string, mixed> $response */
-                        $this->inspectUnenforcedContent($response['content'] ?? null, true, sprintf('%s %s response %s', $declared['method'], (string) $path, (string) $status), $label, $issues);
+                        $this->inspectUnenforcedContent($response['content'] ?? null, true, sprintf('%s %s response %s', $declared['method'], (string) $path, (string) $status), $version, $label, $issues);
                     }
                 }
             }
@@ -707,6 +708,7 @@ final class DoctorCommand
         array $pathItem,
         array $operation,
         bool $requestStructureValid,
+        OpenApiVersion $version,
         string $label,
         array &$issues,
     ): void {
@@ -743,7 +745,7 @@ final class DoctorCommand
         }
 
         if ($requestStructureValid && is_array($operation['requestBody'] ?? null)) {
-            $this->inspectUnenforcedContent($operation['requestBody']['content'] ?? null, false, sprintf('%s %s request body', $method, $path), $label, $issues);
+            $this->inspectUnenforcedContent($operation['requestBody']['content'] ?? null, false, sprintf('%s %s request body', $method, $path), $version, $label, $issues);
         }
     }
 
@@ -755,7 +757,7 @@ final class DoctorCommand
      *
      * @param list<DoctorIssue> $issues
      */
-    private function inspectUnenforcedContent(mixed $content, bool $response, string $where, string $label, array &$issues): void
+    private function inspectUnenforcedContent(mixed $content, bool $response, string $where, OpenApiVersion $version, string $label, array &$issues): void
     {
         if (!is_array($content)) {
             return;
@@ -777,14 +779,20 @@ final class DoctorCommand
             } elseif (in_array($mediaType, $jsonKeys, true)) {
                 // A JSON key validates `schema`; `itemSchema` alone is skipped.
                 if (!$hasSchema && isset($mediaTypeSpec['itemSchema'])) {
-                    $reason = 'uses `itemSchema` streaming, which is not validated';
+                    $reason = 'uses `itemSchema` on a media type whose items are not decoded';
                 } elseif ($hasSchema && str_contains($normalized, '*')) {
                     // `application/*` validates JSON bodies only; a non-JSON
                     // body it matches is Skipped like any non-JSON schema.
                     $reason = 'validates JSON bodies only; a non-JSON body it matches declares a schema the JSON Schema engine does not evaluate';
                 }
             } elseif (isset($mediaTypeSpec['itemSchema'])) {
-                $reason = 'uses `itemSchema` streaming, which is not validated';
+                // The runtime decodes the items of an exactly matched 3.2
+                // sequential key; a key with parameters is never matched.
+                if ($version !== OpenApiVersion::V3_2 || SequentialBodyDecoder::kind(strtolower($mediaType)) === null) {
+                    $reason = $version === OpenApiVersion::V3_2
+                        ? 'uses `itemSchema` on a media type whose items are not decoded'
+                        : 'uses `itemSchema`, which is validated in OpenAPI 3.2 documents only';
+                }
             } elseif ($hasSchema) {
                 if ($response && $normalized === FormBodyDecoder::MULTIPART) {
                     $reason = 'is a multipart response, which is not reassembled into parts and is not validated';
@@ -900,7 +908,7 @@ final class DoctorCommand
         DiscriminatorContext $discriminator,
         ?string $parentKey,
     ): void {
-        if ($parentKey === 'schema') {
+        if ($parentKey === 'schema' || $parentKey === 'itemSchema') {
             /** @var array<string, mixed> $node */
             OpenApiSchemaConverter::convert($node, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect);
 

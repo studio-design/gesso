@@ -26,6 +26,7 @@ use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DeferredBodyPresence;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\ParameterStyleDeserializer;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 use Studio\Gesso\ValidationIssue;
 use Throwable;
 
@@ -373,8 +374,10 @@ final class OpenApiPsr7Validator
             return $this->decodeBody($request->getBody(), $contentType, 'Request');
         }
         $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType ?? '');
+        $isForm = FormBodyDecoder::isFormMediaType($normalizedType);
 
-        if (!FormBodyDecoder::isFormMediaType($normalizedType)) {
+        // A sequential stream (OAS 3.2 itemSchema) is read raw below, like a form body.
+        if (!$isForm && SequentialBodyDecoder::kind($normalizedType) === null) {
             return [
                 'body' => DecodedBody::absent(),
                 'presence' => new DeferredBodyPresence(function () use ($request): bool {
@@ -405,7 +408,7 @@ final class OpenApiPsr7Validator
             ];
         }
 
-        if ($request instanceof ServerRequestInterface) {
+        if ($isForm && $request instanceof ServerRequestInterface) {
             /** @var mixed $parsed */
             $parsed = $request->getParsedBody();
             $uploaded = $request->getUploadedFiles();
@@ -496,9 +499,11 @@ final class OpenApiPsr7Validator
         ?string $contentType,
         string $subject,
     ): array {
-        // A raw urlencoded body is handed over as-is; the response validator
-        // parses it (issue #488). Request-side form bodies never get here.
-        $isForm = ContentTypeMatcher::normalizeMediaType($contentType ?? '') === FormBodyDecoder::URLENCODED;
+        // A raw urlencoded body or sequential stream is handed over as-is; the
+        // response validator parses it (issues #488, #774). Request-side form
+        // bodies never get here.
+        $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType ?? '');
+        $isForm = $normalizedType === FormBodyDecoder::URLENCODED || SequentialBodyDecoder::kind($normalizedType) !== null;
         if (!$isForm && !ContentTypeMatcher::isJsonOrUnspecified($contentType)) {
             return ['body' => DecodedBody::absent(), 'errors' => []];
         }
@@ -512,7 +517,7 @@ final class OpenApiPsr7Validator
         $content = $read['content'];
 
         // An empty urlencoded body is a form with no fields, not a missing
-        // one; the schema decides whether that is acceptable.
+        // one, and an empty stream has no items; the schema decides.
         if ($isForm) {
             return ['body' => DecodedBody::present($content ?? ''), 'errors' => []];
         }

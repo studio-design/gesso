@@ -18,6 +18,7 @@ use Studio\Gesso\Validation\Support\DiscriminatorEnforcement;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Studio\Gesso\Validation\Support\PathDiagnosticsFormatter;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 use Studio\Gesso\Validation\Support\SpecResponseKeyResolver;
 
 use function array_key_exists;
@@ -52,6 +53,8 @@ use function sprintf;
  */
 final class ResponseSchemaResolver
 {
+    private const NO_SEQUENTIAL_WIRE_TYPE = 'no sequential media type was given as the response Content-Type, so the raw stream was not read';
+
     /** @var array<string, OpenApiPathMatcher> */
     private array $pathMatchers = [];
 
@@ -355,12 +358,30 @@ final class ResponseSchemaResolver
                 $matchedKey = ContentTypeMatcher::findContentTypeKey($normalizedType, $content);
                 if ($matchedKey !== null) {
                     if (isset($content[$matchedKey]['itemSchema'])) {
+                        // Items are decoded by the wire type the adapters read the raw body by.
+                        $kind = SequentialBodyDecoder::kind($normalizedType);
+                        if ($kind !== null && $operation->version === OpenApiVersion::V3_2) {
+                            return ResponseSchemaResolution::decodableItemSchemaStreaming(
+                                $matchedPath,
+                                $matchedResponseKey,
+                                $matchedKey,
+                                $responseSpec,
+                                $kind,
+                                $operation->version,
+                                $operation->jsonSchemaDialect,
+                                new DiscriminatorContext($operation->spec, DiscriminatorEnforcement::isEnabled()),
+                            );
+                        }
+
                         return ResponseSchemaResolution::itemSchemaStreaming(
                             $matchedPath,
                             $matchedResponseKey,
                             $matchedKey,
                             $responseSpec,
-                            self::itemSchemaSkipReason($normalizedType),
+                            self::itemSchemaSkipReason(
+                                $normalizedType,
+                                $kind === null ? 'no item decoder exists for this media type' : 'the document is not OpenAPI 3.2',
+                            ),
                         );
                     }
 
@@ -451,7 +472,7 @@ final class ResponseSchemaResolver
                         $matchedResponseKey,
                         (string) $mediaType,
                         $responseSpec,
-                        self::itemSchemaSkipReason((string) $mediaType),
+                        self::itemSchemaSkipReason((string) $mediaType, self::NO_SEQUENTIAL_WIRE_TYPE),
                     );
                 }
             }
@@ -466,7 +487,7 @@ final class ResponseSchemaResolver
                     $matchedResponseKey,
                     $jsonContentType,
                     $responseSpec,
-                    self::itemSchemaSkipReason($jsonContentType),
+                    self::itemSchemaSkipReason($jsonContentType, self::NO_SEQUENTIAL_WIRE_TYPE),
                 );
             }
 
@@ -524,12 +545,13 @@ final class ResponseSchemaResolver
         return $this->resolveResponseSchema($operation, $statusCode, $responseContentType);
     }
 
-    private static function itemSchemaSkipReason(string $actualMediaType): string
+    private static function itemSchemaSkipReason(string $actualMediaType, string $cause): string
     {
         return sprintf(
-            "response Content-Type '%s' uses OpenAPI 3.2 itemSchema streaming semantics; "
-            . 'stream items cannot be validated from the buffered response body and were explicitly skipped',
+            "response Content-Type '%s' uses OpenAPI 3.2 itemSchema streaming semantics, "
+            . 'but its items were not validated: %s',
             $actualMediaType,
+            $cause,
         );
     }
 }

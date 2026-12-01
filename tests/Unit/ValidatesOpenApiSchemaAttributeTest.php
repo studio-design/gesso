@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit;
 
 use const JSON_THROW_ON_ERROR;
 
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Attribute\OpenApiSpec;
@@ -73,5 +74,17 @@ class ValidatesOpenApiSchemaAttributeTest extends TestCase
         // Verify coverage was recorded under the method-level spec name
         $covered = OpenApiCoverageTracker::getCovered();
         $this->assertArrayHasKey('petstore-3.1', $covered);
+    }
+
+    #[Test]
+    #[OpenApiSpec('item-schema-streams-3.2')]
+    public function a_buffered_stream_response_with_a_bad_item_fails_and_names_it(): void
+    {
+        $response = $this->makeTestResponse("{\"level\":\"info\",\"message\":\"a\"}\n{\"level\":\"info\"}\n", 200, ['Content-Type' => 'application/jsonl']);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('[/1]');
+
+        $this->assertOpenApiResponse($response, HttpMethod::GET, '/logs');
     }
 }

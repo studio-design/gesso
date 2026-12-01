@@ -41,8 +41,10 @@ report means what the test suite will actually enforce:
 
 - parameters declared with `content` whose media type is not JSON but declares a
   `schema`, except the OpenAPI 3.2 `in: querystring` parameter;
-- request or response media types using `itemSchema` streaming, unless a JSON
-  media type also declares `schema`;
+- request or response media types using `itemSchema` whose items are not
+  decoded: anything but an exact OpenAPI 3.2 `application/jsonl`,
+  `application/x-ndjson`, `*json-seq`, or `text/event-stream` key, unless a
+  JSON media type also declares `schema`;
 - non-JSON media types that declare a `schema`, except form request bodies
   (`application/x-www-form-urlencoded`, `multipart/form-data`) and
   `application/x-www-form-urlencoded` responses (an `application/*` range is

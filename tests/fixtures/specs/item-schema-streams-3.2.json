@@ -1,0 +1,118 @@
+{
+  "openapi": "3.2.0",
+  "info": {
+    "title": "OpenAPI 3.2 sequential media types with itemSchema",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/logs": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Log entries",
+            "content": {
+              "application/jsonl": {"itemSchema": {"$ref": "#/components/schemas/LogEntry"}},
+              "application/x-ndjson": {"itemSchema": {"$ref": "#/components/schemas/LogEntry"}},
+              "application/json-seq": {"itemSchema": {"$ref": "#/components/schemas/LogEntry"}},
+              "application/geo+json-seq": {"itemSchema": {"$ref": "#/components/schemas/LogEntry"}},
+              "multipart/mixed": {"itemSchema": {"$ref": "#/components/schemas/LogEntry"}}
+            }
+          }
+        }
+      }
+    },
+    "/excerpt": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "At most two entries",
+            "content": {
+              "application/jsonl": {
+                "schema": {"type": "array", "maxItems": 2},
+                "itemSchema": {"$ref": "#/components/schemas/LogEntry"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/any": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "A range key",
+            "content": {
+              "application/*": {"itemSchema": {"$ref": "#/components/schemas/LogEntry"}}
+            }
+          }
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Server-sent events",
+            "content": {
+              "text/event-stream": {"itemSchema": {"$ref": "#/components/schemas/Event"}}
+            }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/event-stream": {"itemSchema": {"$ref": "#/components/schemas/Event"}}
+          }
+        },
+        "responses": {
+          "204": {"description": "Accepted"}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LogEntry": {
+        "oneOf": [
+          {"$ref": "#/components/schemas/Info"},
+          {"$ref": "#/components/schemas/Error"}
+        ],
+        "discriminator": {
+          "propertyName": "level",
+          "mapping": {
+            "info": "#/components/schemas/Info",
+            "error": "#/components/schemas/Error"
+          }
+        }
+      },
+      "Info": {
+        "type": "object",
+        "required": ["level", "message"],
+        "properties": {
+          "level": {"type": "string"},
+          "message": {"type": "string"}
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["level", "code"],
+        "properties": {
+          "level": {"type": "string"},
+          "code": {"type": "integer"}
+        }
+      },
+      "Event": {
+        "type": "object",
+        "required": ["data", "event"],
+        "properties": {
+          "data": {"type": "string"},
+          "event": {"type": "string"},
+          "id": {"type": "string"},
+          "retry": {"type": "integer", "minimum": 0}
+        }
+      }
+    }
+  }
+}

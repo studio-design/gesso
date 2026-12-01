@@ -411,13 +411,16 @@ class ResponseSchemaResolverTest extends TestCase
         $withContentType = $this->resolver->resolve('openapi-3.2', 'GET', '/v1/events', 200, 'text/event-stream');
         $this->assertSame(ResponseSchemaResolutionOutcome::ItemSchemaStreaming, $withContentType->outcome);
         $this->assertSame('text/event-stream', $withContentType->contentType);
-        $this->assertStringContainsString('itemSchema streaming', (string) $withContentType->skipReason);
+        $this->assertNull($withContentType->skipReason);
+        $this->assertSame('sse', $withContentType->sequentialKind);
 
         // Without an actual Content-Type, the streaming media type is still
         // detected by the no-JSON-key scan and stays a loud outcome.
         $withoutContentType = $this->resolver->resolve('openapi-3.2', 'GET', '/v1/events', 200);
         $this->assertSame(ResponseSchemaResolutionOutcome::ItemSchemaStreaming, $withoutContentType->outcome);
         $this->assertSame('text/event-stream', $withoutContentType->contentType);
+        $this->assertNull($withoutContentType->sequentialKind);
+        $this->assertStringContainsString('items were not validated', (string) $withoutContentType->skipReason);
     }
 
     #[Test]

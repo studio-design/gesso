@@ -29,7 +29,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   fallback `unknown`). New categories may be added in minor releases;
   renaming or removing one is major. `instancePath` / `keyword` are populated
   on schema violations — for body issues the pointer is into the validated
-  body, for parameter / response-header issues into the named value — and
+  body (for an OpenAPI 3.2 stream body it starts with the item index, and a
+  `parse` issue there carries one), for parameter / response-header issues into the named value — and
   `keyword` additionally carries synthetic violation kinds (`required` for a
   missing required parameter / header / credential, `format` for a present
   but unusable credential); both are `null` for structural and

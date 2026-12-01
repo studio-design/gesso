@@ -304,6 +304,7 @@ final class OpenApiResponseSpecExploration
             ResponseSchemaResolutionOutcome::NoJsonContent => 'the response declares no JSON-compatible content type',
             ResponseSchemaResolutionOutcome::MissingSchema => 'the selected response media type declares no schema',
             ResponseSchemaResolutionOutcome::FormSchema => 'form response bodies are validated but not synthesized',
+            ResponseSchemaResolutionOutcome::ItemSchemaStreaming => 'the response uses itemSchema streaming semantics',
             default => 'the response schema could not be resolved',
         };
 

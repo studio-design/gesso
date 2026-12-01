@@ -456,6 +456,29 @@ final class OpenApiPsr7ValidatorTest extends TestCase
     }
 
     #[Test]
+    public function reads_a_sequential_stream_raw_and_restores_the_cursor(): void
+    {
+        $validator = new OpenApiPsr7Validator('item-schema-streams-3.2');
+        $stream = Utils::streamFor("{\"level\":\"info\",\"message\":\"a\"}\n{\"level\":\"info\"}\n");
+        $stream->seek(3);
+
+        $response = $validator->validateResponseForOperation('GET', '/logs', new Response(200, ['Content-Type' => 'application/jsonl'], $stream));
+        $this->assertFalse($response->isValid());
+        $this->assertSame('/1', $response->issues()[0]->instancePath);
+        $this->assertSame(3, $stream->tell());
+
+        $request = $validator->validateRequest(new Request('POST', 'https://example.test/events', ['Content-Type' => 'text/event-stream'], "event: a\ndata: x\n\n"));
+        $this->assertTrue($request->isValid(), implode(' | ', $request->errors()));
+        $this->assertFalse($request->isSkipped());
+
+        $noSeek = new NoSeekStream(Utils::streamFor("{\"level\":\"info\",\"message\":\"a\"}\n"));
+        $refused = $validator->validateResponseForOperation('GET', '/logs', new Response(200, ['Content-Type' => 'application/jsonl'], $noSeek));
+        $this->assertFalse($refused->isValid(), 'a one-pass stream is refused as a JSON body is');
+        $this->assertStringContainsString('not seekable', $refused->errorMessage());
+        $this->assertSame(0, $noSeek->tell());
+    }
+
+    #[Test]
     public function refuses_a_non_seekable_stream_without_consuming_it(): void
     {
         $stream = new NoSeekStream(Utils::streamFor('{"id":42}'));

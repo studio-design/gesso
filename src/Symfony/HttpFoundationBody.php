@@ -8,6 +8,7 @@ use JsonException;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 use Symfony\Component\HttpFoundation\Request;
 
 use function sprintf;
@@ -29,8 +30,13 @@ final class HttpFoundationBody
             return DecodedBody::decodeJson($content);
         }
 
+        $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType);
+        if (SequentialBodyDecoder::kind($normalizedType) !== null) {
+            return $content === '' ? DecodedBody::absent() : DecodedBody::present($content);
+        }
+
         $fields = HttpFoundationFormBody::fields($request);
-        if (FormBodyDecoder::isFormMediaType(ContentTypeMatcher::normalizeMediaType($contentType))) {
+        if (FormBodyDecoder::isFormMediaType($normalizedType)) {
             if ($fields !== null) {
                 return DecodedBody::present($fields);
             }
@@ -46,7 +52,7 @@ final class HttpFoundationBody
     }
 
     /**
-     * Decode JSON and pass a raw urlencoded body through for the response
+     * Decode JSON and pass a raw urlencoded body or sequential stream through for the response
      * validator to parse (issue #488); content negotiation handles every
      * other non-JSON type.
      *
@@ -54,9 +60,10 @@ final class HttpFoundationBody
      */
     public static function json(string $content, string $contentType): DecodedBody
     {
-        if (ContentTypeMatcher::normalizeMediaType($contentType) === FormBodyDecoder::URLENCODED) {
+        $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType);
+        if ($normalizedType === FormBodyDecoder::URLENCODED || SequentialBodyDecoder::kind($normalizedType) !== null) {
             // An empty urlencoded body is a form with no fields, not a
-            // missing one; the schema decides whether that is acceptable.
+            // missing one, and an empty stream has no items; the schema decides.
             return DecodedBody::present($content);
         }
 

@@ -13,6 +13,7 @@ use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\SchemaViolation;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function is_array;
@@ -53,6 +54,10 @@ final class ResponseBodyValidator
         DecodedBody $responseBody,
         ?string $scope = null,
     ): ResponseBodyValidationResult {
+        if ($resolution->sequentialKind !== null) {
+            return $this->validateSequentialBody($resolution, $resolution->sequentialKind, $responseBody, $scope);
+        }
+
         $jsonContentType = $resolution->contentType;
         $schema = $resolution->schema;
         $isForm = $resolution->outcome === ResponseSchemaResolutionOutcome::FormSchema;
@@ -162,6 +167,52 @@ final class ResponseBodyValidator
         }
 
         return new ResponseBodyValidationResult($errors, $contentType, violations: $violations, formData: $dataObject);
+    }
+
+    /**
+     * Validate each item of an OpenAPI 3.2 sequential body against the media
+     * type's `itemSchema`, and the item array against a sibling `schema`.
+     * The adapters hand over the raw stream text; a direct caller that passes
+     * anything else gets a skip, as a form body does.
+     */
+    private function validateSequentialBody(
+        ResponseSchemaResolution $resolution,
+        string $kind,
+        DecodedBody $responseBody,
+        ?string $scope,
+    ): ResponseBodyValidationResult {
+        $contentType = (string) $resolution->contentType;
+        $raw = $responseBody->present ? $responseBody->value : '';
+        if (!is_string($raw)) {
+            return new ResponseBodyValidationResult([], $contentType, sprintf(
+                "response Content-Type matched spec media type '%s', but the stream body was not available as a "
+                . 'raw string, so its itemSchema was not applied',
+                $contentType,
+            ));
+        }
+
+        /** @var array<string, mixed> $media */
+        $media = $resolution->responseSpec['content'][$contentType] ?? [];
+        /** @var array<string, mixed> $itemSchema */
+        $itemSchema = $media['itemSchema'];
+        /** @var null|array<string, mixed> $schema */
+        $schema = $media['schema'] ?? null;
+
+        $violations = SequentialBodyDecoder::validate(
+            $this->runner,
+            $raw,
+            $kind,
+            $scope === null ? null : $resolution->schemaLocation($scope, 'itemSchema'),
+            static fn(): mixed => ObjectConverter::convert($resolution->convert($itemSchema)),
+            $scope === null ? null : $resolution->schemaLocation($scope),
+            $schema === null ? null : static fn(): mixed => ObjectConverter::convert($resolution->convert($schema)),
+        );
+        $errors = [];
+        foreach ($violations as $violation) {
+            $errors[] = "[{$violation->displayPath()}] {$violation->message}";
+        }
+
+        return new ResponseBodyValidationResult($errors, $contentType, violations: $violations);
     }
 
     /**

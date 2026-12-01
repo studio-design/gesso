@@ -194,8 +194,8 @@ Everything the spec pins down is filled in:
   reached for, and `*/*` is only matched after every `<type>/*` sibling, so a
   document ranging over `application/*` and `text/*` gets something like
   `image/…` for its full wildcard.
-- **Bodies only a skip can reach.** OpenAPI 3.2 `itemSchema` streaming cannot
-  be checked from a buffered body, and a non-JSON media type carrying a
+- **Bodies only a skip can reach.** OpenAPI 3.2 `itemSchema` items are checked
+  only from a raw stream body, which the stub's placeholder is not, and a non-JSON media type carrying a
   `schema` is a contract this JSON Schema engine does not evaluate. Both still
   get a stub — it exercises the endpoint and moves the tuple off `uncovered` —
   but with a `TODO` saying the assertion can only ever pass as Skipped, because

@@ -309,7 +309,8 @@ final class StubGenerator
      * this the test would read as finished while the coverage document keeps
      * reporting the tuple as skipped rather than validated. Both cases are
      * properties of the spec, not of the stub: OpenAPI 3.2 `itemSchema`
-     * streaming cannot be checked from a buffered body, and a non-JSON media
+     * items are checked only from a raw stream body, which the stub's
+     * placeholder is not, and a non-JSON media
      * type carrying a `schema` is a contract this JSON Schema engine does not
      * evaluate — the exceptions being a form request body, which
      * {@see RequestBodyValidator} still checks field by field, and an
@@ -323,8 +324,8 @@ final class StubGenerator
     private static function skipNotice(string $wireContentType, array $media, bool $forRequest = false): ?string
     {
         $subject = $forRequest ? 'this request body' : 'this response';
-        $itemSchema = 'the spec declares `itemSchema` here, and stream items cannot be validated '
-            . 'from a buffered body, so ' . $subject . ' can only validate as Skipped';
+        $itemSchema = 'the spec declares `itemSchema` here; stream items are validated only from a raw stream body '
+            . '(OpenAPI 3.2), so ' . $subject . ' validates as Skipped until the test supplies one';
         $normalized = ContentTypeMatcher::normalizeMediaType($wireContentType);
 
         if (ContentTypeMatcher::isJsonContentType($normalized)) {

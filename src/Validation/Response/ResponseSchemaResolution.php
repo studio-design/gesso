@@ -11,6 +11,7 @@ use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
+use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 
 use function serialize;
 use function sprintf;
@@ -28,6 +29,8 @@ use function sprintf;
  *    `ItemSchemaStreaming`).
  *  - `skipReason` is set on `NonJsonSchema` / `ItemSchemaStreaming` only:
  *    the media type matched but its schema is deliberately not evaluated.
+ *    An `ItemSchemaStreaming` resolution whose items can be decoded carries
+ *    `sequentialKind` ({@see SequentialBodyDecoder::kind()}) instead.
  *  - `responseSpec` is the raw `responses[<statusKey>]` node, available once
  *    the entry resolved as an object (content-level outcomes and later).
  *  - `schema` is the raw media-type `schema` node on `Resolved` / `FormSchema` only;
@@ -64,6 +67,7 @@ final readonly class ResponseSchemaResolution
         private ?string $jsonSchemaDialect,
         private ?DiscriminatorContext $discriminatorContext,
         public ?string $contentTypeNote = null,
+        public ?string $sequentialKind = null,
     ) {}
 
     /**
@@ -204,6 +208,39 @@ final readonly class ResponseSchemaResolution
     }
 
     /**
+     * An OpenAPI 3.2 `itemSchema` stream whose items {@see SequentialBodyDecoder}
+     * decodes: the item schema and any sibling `schema` are read from
+     * `responseSpec['content'][$contentType]` and lowered by {@see convert()}.
+     *
+     * @param array<string, mixed> $responseSpec
+     */
+    public static function decodableItemSchemaStreaming(
+        string $matchedPath,
+        string $statusKey,
+        string $contentType,
+        array $responseSpec,
+        string $sequentialKind,
+        OpenApiVersion $version,
+        string $jsonSchemaDialect,
+        DiscriminatorContext $discriminatorContext,
+    ): self {
+        return new self(
+            ResponseSchemaResolutionOutcome::ItemSchemaStreaming,
+            $matchedPath,
+            $statusKey,
+            $contentType,
+            message: null,
+            skipReason: null,
+            responseSpec: $responseSpec,
+            schema: null,
+            version: $version,
+            jsonSchemaDialect: $jsonSchemaDialect,
+            discriminatorContext: $discriminatorContext,
+            sequentialKind: $sequentialKind,
+        );
+    }
+
+    /**
      * @param array<string, mixed> $responseSpec
      * @param array<string, mixed> $schema
      */
@@ -263,7 +300,7 @@ final readonly class ResponseSchemaResolution
         );
     }
 
-    /** The OpenAPI version selected at resolution time; set on `Resolved` / `FormSchema`. */
+    /** The OpenAPI version selected at resolution time; set on `Resolved` / `FormSchema` and a decodable stream. */
     public function version(): ?OpenApiVersion
     {
         return $this->version;
@@ -292,8 +329,25 @@ final readonly class ResponseSchemaResolution
             ));
         }
 
+        return $this->convert($this->schema);
+    }
+
+    /**
+     * Convert one schema of the matched media type (the `schema`, or a
+     * stream's `itemSchema`) with the context selected at resolution time.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, mixed>
+     */
+    public function convert(array $schema): array
+    {
+        if ($this->version === null) {
+            throw new LogicException(sprintf('convert() needs a resolution that carries a schema context; got %s.', $this->outcome->name));
+        }
+
         return OpenApiSchemaConverter::convert(
-            $this->schema,
+            $schema,
             $this->version,
             SchemaContext::Response,
             $this->discriminatorContext,
@@ -304,15 +358,17 @@ final readonly class ResponseSchemaResolution
     /**
      * Where the schema sits and everything else {@see convertedSchema()}
      * reads, for {@see SchemaValidatorRunner::validateAt()}. `$scope` names
-     * the operation in the loader-cached spec this resolution came from.
+     * the operation in the loader-cached spec this resolution came from;
+     * `$field` the media type field holding the schema.
      */
-    public function schemaLocation(string $scope): string
+    public function schemaLocation(string $scope, string $field = 'schema'): string
     {
         return serialize([
             $scope,
             'response-body',
             $this->statusKey,
             $this->contentType,
+            $field,
             $this->version,
             $this->jsonSchemaDialect,
             $this->discriminatorContext?->enforce,

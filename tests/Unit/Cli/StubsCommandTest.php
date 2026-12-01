@@ -1000,8 +1000,8 @@ class StubsCommandTest extends TestCase
         // satisfies — so the stub would otherwise read as finished while
         // coverage keeps reporting the tuple as skipped, never validated.
         $this->assertStringContainsString(
-            'the spec declares `itemSchema` here, and stream items cannot be validated '
-            . 'from a buffered body, so this response can only validate as Skipped',
+            'the spec declares `itemSchema` here; stream items are validated only from a raw stream body '
+            . '(OpenAPI 3.2), so this response validates as Skipped until the test supplies one',
             $this->unwrapComments((string) file_get_contents($this->workDir . '/out/GetEventsTest.php')),
         );
 
