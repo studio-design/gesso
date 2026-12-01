@@ -59,6 +59,12 @@ export default defineConfig({
     'Gesso — OpenAPI contract testing for PHP. Validate Laravel and Symfony HTTP requests and responses against your OpenAPI 3.x spec with PSR-7 adapters, coverage reports, and schema-driven fuzzing.',
   base,
   head: [
+    // Tell the browser both schemes are supported before CSS loads, so the
+    // initial canvas follows the OS instead of flashing white in dark mode.
+    ['meta', { name: 'color-scheme', content: 'light dark' }],
+    // Opt into the OS text size (Chrome 146+); other browsers ignore it. The
+    // theme sizes text in rem and leaves the root font size to the browser.
+    ['meta', { name: 'text-scale', content: 'scale' }],
     [
       'link',
       {

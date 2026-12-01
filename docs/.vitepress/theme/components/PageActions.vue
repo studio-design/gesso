@@ -8,6 +8,27 @@ const { page } = useData()
 const markdownUrl = computed(() => withBase(`/${page.value.relativePath}`))
 const canCopy = ref(false)
 const status = ref('')
+let clearTimer: ReturnType<typeof setTimeout> | undefined
+let lastMessage = ''
+
+// The status line is the visible feedback and the live region. Clear it first
+// so a repeat is announced, and drop the old timer so it cannot cut the new
+// message short. VoiceOver skips a message equal to the previous one, so a
+// repeat gets a trailing no-break space, which is not read aloud.
+function report(message: string): void {
+  clearTimeout(clearTimer)
+  status.value = ''
+  if (message === lastMessage) {
+    message += ' '
+  }
+  lastMessage = message
+  requestAnimationFrame(() => {
+    status.value = message
+  })
+  clearTimer = setTimeout(() => {
+    status.value = ''
+  }, 4000)
+}
 
 onMounted(() => {
   canCopy.value = typeof navigator !== 'undefined' && 'clipboard' in navigator
@@ -33,14 +54,10 @@ async function copy(): Promise<void> {
       await navigator.clipboard.writeText(await text)
     }
 
-    status.value = 'Copied'
+    report('Copied')
   } catch {
-    status.value = 'Could not copy. Open the Markdown link instead.'
+    report('Could not copy. Open the Markdown link instead.')
   }
-
-  setTimeout(() => {
-    status.value = ''
-  }, 4000)
 }
 </script>
 

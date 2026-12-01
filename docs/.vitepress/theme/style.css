@@ -94,7 +94,12 @@
   --vp-code-copy-code-bg: var(--g-soft);
 
   --vp-home-hero-name-color: var(--g-ink);
-  --vp-layout-top-height: 32px;
+  /* rem, so the banner grows with its text when the user scales text up. */
+  --vp-layout-top-height: 2rem;
+
+  /* VitePress only sets `color-scheme: dark` on html.dark; without this a
+     light page under a dark OS would get dark scrollbars and controls. */
+  color-scheme: light;
 }
 
 .dark {
@@ -123,6 +128,9 @@
 /* Base */
 
 html {
+  /* VitePress pins the root at 16px, which blocks the user's text size
+     setting and <meta name="text-scale">; hand it back to the browser. */
+  font-size: revert;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -130,6 +138,17 @@ body {
   background: var(--g-ground);
   color: var(--g-ink);
   font-feature-settings: normal;
+}
+
+/* Scale the fallback font to the web font's x-height so text keeps its size
+   while the woff2 loads (font-display: swap). Set per family, because the
+   computed ratio is inherited, not re-read from the code font. */
+body,
+code,
+kbd,
+samp,
+pre {
+  font-size-adjust: from-font;
 }
 
 :focus-visible {
@@ -156,7 +175,7 @@ pre {
   z-index: var(--vp-z-index-layout-top);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 0.5rem;
   height: var(--vp-layout-top-height);
   padding: 0 16px;
@@ -164,7 +183,10 @@ pre {
   border-bottom: 1px solid var(--g-line);
   background: var(--g-soft);
   color: var(--g-ink-2);
-  font-size: var(--g-text-sm);
+  /* One line by design (VitePress offsets the page by its height), so on a
+     narrow screen with scaled-up text cap the size by width instead of
+     clipping the version name. */
+  font-size: clamp(0.625rem, 3.6vw, var(--g-text-sm));
   line-height: 1;
   white-space: nowrap;
 }
@@ -240,6 +262,23 @@ pre {
   line-height: 1.2;
   letter-spacing: -0.01em;
   text-wrap: balance;
+}
+
+.vp-doc h2,
+.vp-doc h3 {
+  text-wrap: balance;
+}
+
+/* VitePress sets paragraph line-height in px; inherit the unitless 1.7 so
+   lines do not overlap when the text is scaled up. */
+.vp-doc :is(p, .custom-block p) {
+  line-height: inherit;
+}
+
+/* Avoid one-word last lines in running text (Chromium, Safari; others ignore). */
+.vp-doc p,
+.vp-doc li {
+  text-wrap: pretty;
 }
 
 .vp-doc h2 {
@@ -424,7 +463,8 @@ pre {
 
 .home-hero h1 {
   margin: 0 0 1rem;
-  font-size: clamp(2.5rem, 1.6rem + 3vw, 3.5rem);
+  /* The 2rem floor keeps "OpenAPI" on one line at 200% text on a phone. */
+  font-size: clamp(2rem, 1.6rem + 3vw, 3.5rem);
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.02em;
