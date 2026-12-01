@@ -65,18 +65,19 @@ final readonly class OpenApiPathItems
         }
 
         $paths = $spec['paths'] ?? null;
-        if (!is_array($paths) || MalformedSpecNode::isMalformed($paths)) {
+        // A malformed `paths`, Path Item, or operation is reported where it
+        // is matched; its callbacks are simply not reachable.
+        if (MalformedSpecNode::isMalformed($paths)) {
             return new self($entries, $defects);
         }
 
         foreach ($paths as $path => $pathItem) {
-            if (!is_array($pathItem) || MalformedSpecNode::isMalformed($pathItem)) {
+            if (MalformedSpecNode::isMalformed($pathItem)) {
                 continue;
             }
-            /** @var array<string, mixed> $pathItem */
             foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {
                 $operation = $declared['operation'];
-                if (!is_array($operation) || MalformedSpecNode::isMalformed($operation) || !array_key_exists('callbacks', $operation)) {
+                if (MalformedSpecNode::isMalformed($operation) || !array_key_exists('callbacks', $operation)) {
                     continue;
                 }
                 $segments = ['paths', (string) $path, ...self::operationSegments($declared['location'], $declared['method']), 'callbacks'];

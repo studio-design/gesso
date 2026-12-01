@@ -20,6 +20,7 @@ use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
@@ -125,6 +126,9 @@ trait ValidatesOpenApiSchema
     // the next HTTP call, like the skip flags.
     private bool $expectInvalidNextRequest = false;
     private bool $expectInvalidNextResponse = false;
+
+    /** @internal Set by withOpenApiTarget(), consumed by the next HTTP call. */
+    private ?OpenApiPathItem $nextOpenApiTarget = null;
 
     // While an expected-invalid side runs, assertLaravelOpenApiResult()
     // records the result here instead of asserting it.
@@ -297,6 +301,20 @@ trait ValidatesOpenApiSchema
     }
 
     /**
+     * Validates the next HTTP call's request and response against a webhook
+     * or callback Path Item instead of the operation the request path
+     * matches. Both sides run whether or not `auto_validate_request` /
+     * `auto_assert` is on; `withoutRequestValidation()` and
+     * `withoutResponseValidation()` still drop a side. Applies to one call.
+     */
+    public function withOpenApiTarget(OpenApiPathItem $target): static
+    {
+        $this->nextOpenApiTarget = $target;
+
+        return $this;
+    }
+
+    /**
      * Asserts that the next HTTP call's request violates the spec, and fails
      * the test when it matches. Runs whether or not `auto_validate_request`
      * is on, and ignores `skip_request_validation_response_codes`, so a
@@ -439,6 +457,14 @@ trait ValidatesOpenApiSchema
 
         $method = $validationRequest !== null ? HttpMethod::tryFrom(strtoupper($validationRequest->getMethod())) : null;
         $path = $validationRequest?->getPathInfo();
+
+        $target = $this->nextOpenApiTarget;
+        $this->nextOpenApiTarget = null;
+        if ($target !== null) {
+            $this->validateOpenApiTargetDispatch($testResponse, $validationRequest, $method, $response->getStatusCode(), $target);
+
+            return $testResponse;
+        }
 
         // Request-side runs first so that the skipNextRequestValidation flag is
         // consumed at the HTTP boundary before the response hook gets a chance
@@ -593,15 +619,63 @@ trait ValidatesOpenApiSchema
     }
 
     /**
+     * The dispatch {@see self::withOpenApiTarget()} named: an explicit
+     * opt-in, so the `auto_*` switches and `#[SkipOpenApi]` do not gate it,
+     * while the per-call flags still apply and are consumed here.
+     *
+     * @internal Laravel dispatch plumbing.
+     */
+    private function validateOpenApiTargetDispatch(
+        TestResponse $response,
+        ?Request $request,
+        ?HttpMethod $method,
+        int $statusCode,
+        OpenApiPathItem $target,
+    ): void {
+        $skipRequest = $this->skipNextRequestValidation;
+        $skipResponse = $this->skipNextResponseValidation;
+        $extraSkipCodes = $this->skipNextResponseCodes;
+        $expectInvalidRequest = $this->expectInvalidNextRequest;
+        $expectInvalidResponse = $this->expectInvalidNextResponse;
+        $this->skipNextRequestValidation = false;
+        $this->skipNextResponseValidation = false;
+        $this->skipNextResponseCodes = [];
+        $this->expectInvalidNextRequest = false;
+        $this->expectInvalidNextResponse = false;
+
+        if ($request === null || $method === null) {
+            CleanTraceAssert::fail(sprintf(
+                'withOpenApiTarget() needs a dispatched request with one of the HTTP methods %s; got %s.',
+                HttpMethod::listOfValues(),
+                var_export($request?->getMethod(), true),
+            ));
+        }
+
+        if ($expectInvalidRequest) {
+            $this->assertInvalid('request', fn() => $this->runRequestAssertion($request, $method, null, null, $target));
+        } elseif (!$skipRequest) {
+            $this->runRequestAssertion($request, $method, null, $statusCode, $target);
+        }
+
+        if ($expectInvalidResponse) {
+            $this->assertInvalid('response', fn() => $this->validateOpenApiResponse($response, $method, $request->getPathInfo(), $extraSkipCodes, $target));
+        } elseif (!$skipResponse) {
+            $this->validateOpenApiResponse($response, $method, $request->getPathInfo(), $extraSkipCodes, $target);
+        }
+    }
+
+    /**
      * @param string[] $extraSkipResponseCodes Additional skip patterns for
      *                                         this call only; populated by maybeAutoAssertOpenApiSchema().
      *                                         Empty for explicit user calls.
+     * @param null|OpenApiPathItem $target set by {@see self::withOpenApiTarget()}
      */
     private function validateOpenApiResponse(
         TestResponse $response,
         ?HttpMethod $method = null,
         ?string $path = null,
         array $extraSkipResponseCodes = [],
+        ?OpenApiPathItem $target = null,
     ): void {
         $skipAttribute = $this->findSkipOpenApiAttribute();
         if ($skipAttribute !== null) {
@@ -619,6 +693,9 @@ trait ValidatesOpenApiSchema
 
         $resolvedMethod = $method !== null ? $method->value : app('request')->getMethod();
         $resolvedPath = $path ?? app('request')->getPathInfo();
+        // Baseline fingerprints and the failure header name the target; the
+        // reproduce command keeps the real URL.
+        $label = $target?->address() ?? $resolvedPath;
 
         $specName = $this->resolveOpenApiSpec();
         if ($specName === '') {
@@ -629,7 +706,7 @@ trait ValidatesOpenApiSchema
         // response against a different spec (or a different method/path on
         // the same spec) still runs — auto-assert's no-op only applies to
         // exact repeats.
-        $signature = $specName . ':' . $resolvedMethod . ' ' . $resolvedPath;
+        $signature = $specName . ':' . $resolvedMethod . ' ' . $label;
 
         if (self::isAlreadyValidated($response, $signature)) {
             return;
@@ -653,7 +730,7 @@ trait ValidatesOpenApiSchema
             fn(): DecodedBody => $this->extractJsonBody($content, $contentType),
             $specName,
             $resolvedMethod,
-            $resolvedPath,
+            $label,
             'response.body',
             $decodeFailureDemoted,
         );
@@ -668,6 +745,7 @@ trait ValidatesOpenApiSchema
             // HeaderNormalizer is idempotent; HeaderBag's already-lower-cased
             // keys pass through unchanged.
             $response->headers->all(),
+            $target,
         );
 
         // Coverage recording happens inside OpenApiResponseValidator
@@ -679,8 +757,8 @@ trait ValidatesOpenApiSchema
             $result,
             $specName,
             $resolvedMethod,
-            $resolvedPath,
-            "OpenAPI schema validation failed for {$resolvedMethod} {$resolvedPath} (spec: {$specName})",
+            $label,
+            "OpenAPI schema validation failed for {$resolvedMethod} {$label} (spec: {$specName})",
             fn(): string => $this->responseReproduceCommand($resolvedMethod, $resolvedPath),
             $decodeFailureDemoted ? 'response.body' : null,
         );
@@ -708,12 +786,16 @@ trait ValidatesOpenApiSchema
      *
      * Shared implementation for the auto-validate hook and the explicit
      * `runOpenApiRequestAssertion()` public bridge.
+     *
+     * @param null|OpenApiPathItem $target set by {@see self::withOpenApiTarget()};
+     *                                     dummy credentials are not injected for it
      */
     private function runRequestAssertion(
         Request $request,
         HttpMethod $method,
         ?string $path,
         ?int $responseStatusCode,
+        ?OpenApiPathItem $target = null,
     ): void {
         $specName = $this->resolveOpenApiSpec();
         if ($specName === '') {
@@ -722,6 +804,7 @@ trait ValidatesOpenApiSchema
 
         $resolvedMethod = $method->value;
         $resolvedPath = $path ?? $request->getPathInfo();
+        $label = $target?->address() ?? $resolvedPath;
 
         /** @var array<string, mixed> $queryParams */
         $queryParams = $request->query->all();
@@ -737,12 +820,15 @@ trait ValidatesOpenApiSchema
             fn(): DecodedBody => $this->extractRequestBody($request, $contentType),
             $specName,
             $resolvedMethod,
-            $resolvedPath,
+            $label,
             'request.body',
             $decodeFailureDemoted,
         );
 
-        foreach ($this->resolveAutoInjectCredentials($specName, $resolvedMethod, $resolvedPath, $headers, $cookies, $queryParams) as $credential) {
+        $credentials = $target === null
+            ? $this->resolveAutoInjectCredentials($specName, $resolvedMethod, $resolvedPath, $headers, $cookies, $queryParams)
+            : [];
+        foreach ($credentials as $credential) {
             if ($credential['kind'] === 'bearer') {
                 // Lower-case the key so it round-trips through
                 // HeaderNormalizer::normalize() the same way Symfony's
@@ -787,6 +873,7 @@ trait ValidatesOpenApiSchema
             $cookies,
             $responseStatusCode,
             $rawQueryString,
+            $target,
         );
 
         // Coverage recording happens inside OpenApiRequestValidator
@@ -796,8 +883,8 @@ trait ValidatesOpenApiSchema
             $result,
             $specName,
             $resolvedMethod,
-            $resolvedPath,
-            "OpenAPI request validation failed for {$resolvedMethod} {$resolvedPath} (spec: {$specName})",
+            $label,
+            "OpenAPI request validation failed for {$resolvedMethod} {$label} (spec: {$specName})",
             fn(): string => $this->requestReproduceCommand($request),
             $decodeFailureDemoted ? 'request.body' : null,
         );

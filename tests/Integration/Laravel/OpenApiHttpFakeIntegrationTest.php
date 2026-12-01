@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Studio\Gesso\Attribute\OpenApiSpec;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Laravel\OpenApiHttpFake;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\Psr7\OpenApiAssertions;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
@@ -65,6 +66,21 @@ class OpenApiHttpFakeIntegrationTest extends TestCase
         $this->assertSame(404, $response->status());
         $this->assertSame('application/problem+json', $response->header('Content-Type'));
         $this->assertSame('Pet not found', $response->json('title'));
+    }
+
+    #[Test]
+    public function a_target_fakes_a_webhook_subscriber(): void
+    {
+        $target = OpenApiPathItem::callback('POST', '/subscribe', 'onData', '{$request.query.callbackUrl}/data');
+        Http::fake(OpenApiHttpFake::respond('webhooks-callbacks-3.1', target: $target));
+
+        $response = Http::post('https://subscriber.example/cb/data', ['value' => 1.5]);
+        $this->assertSame(200, $response->status());
+        $this->assertIsBool($response->json('ack'));
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('OpenAPI fake rejected outgoing request POST /cb/data (spec: webhooks-callbacks-3.1)');
+        Http::post('https://subscriber.example/cb/data', ['value' => 'x']);
     }
 
     #[Test]

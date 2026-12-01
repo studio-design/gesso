@@ -14,6 +14,7 @@ use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\FailureOutput;
 use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiFakeResponse;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
@@ -54,15 +55,16 @@ final class OpenApiHttpFake
      * Cookies are read from the `Cookie` request header.
      *
      * @param string $specName named spec of the external API, loaded like any other spec
-     * @param array<string, int> $statuses `'METHOD /spec/{template}'` => status to answer with (default: the lowest declared 2xx)
+     * @param array<string, int> $statuses `'METHOD /spec/{template}'` => status to answer with (default: the lowest declared 2xx); with a `$target`, `'METHOD ' . $target->address()`
+     * @param null|OpenApiPathItem $target validate every outgoing request against this webhook or callback Path Item (with the request's own method) and answer from it
      *
      * @return Closure(string, string, array<string, mixed>): MockResponse
      */
-    public static function respond(string $specName, array $statuses = []): Closure
+    public static function respond(string $specName, array $statuses = [], ?OpenApiPathItem $target = null): Closure
     {
         $validator = new OpenApiRequestValidator();
 
-        return static function (string $method, string $url, array $options) use ($specName, $statuses, $validator): MockResponse {
+        return static function (string $method, string $url, array $options) use ($specName, $statuses, $target, $validator): MockResponse {
             $path = parse_url($url, PHP_URL_PATH);
             $path = is_string($path) && $path !== '' ? $path : '/';
             $rawQuery = parse_url($url, PHP_URL_QUERY);
@@ -91,7 +93,7 @@ final class OpenApiHttpFake
             }
 
             $result = $decodeError === null
-                ? $validator->validate($specName, $method, $path, $query, $headers, $decoded, $contentType, ParameterStyleDeserializer::parseCookieHeader($headers['cookie'] ?? []), null, $rawQuery)
+                ? $validator->validate($specName, $method, $path, $query, $headers, $decoded, $contentType, ParameterStyleDeserializer::parseCookieHeader($headers['cookie'] ?? []), null, $rawQuery, $target)
                 : OpenApiValidationResult::failure([$decodeError]);
             if (!$result->isValid()) {
                 CleanTraceAssert::fail(FailureOutput::compose(
@@ -106,6 +108,7 @@ final class OpenApiHttpFake
                 $method,
                 $path,
                 $statuses[$method . ' ' . ($result->matchedPath() ?? $path)] ?? null,
+                target: $target,
             );
 
             return new MockResponse($fake->content(), [

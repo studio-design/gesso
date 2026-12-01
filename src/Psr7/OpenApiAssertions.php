@@ -12,6 +12,7 @@ use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\FailureOutput;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
@@ -36,20 +37,26 @@ trait OpenApiAssertions
     private ?OpenApiPsr7Validator $cachedPsr7Validator = null;
     private ?string $cachedPsr7SpecName = null;
 
+    /**
+     * With a `$target`, the request is validated against that webhook or
+     * callback Path Item instead of the operation its path matches.
+     */
     public function assertOpenApiRequest(
         RequestInterface $request,
         ?int $responseStatusCode = null,
+        ?OpenApiPathItem $target = null,
     ): void {
-        $result = $this->psr7Validator()->validateRequest($request, $responseStatusCode);
+        $result = $this->psr7Validator()->validateRequest($request, $responseStatusCode, $target);
+        $path = $target?->address() ?? ($request->getUri()->getPath() ?: '/');
 
         $this->assertPsr7Result(
             $result,
             $request->getMethod(),
-            $request->getUri()->getPath() ?: '/',
+            $path,
             sprintf(
                 'OpenAPI PSR-7 request validation failed for %s %s',
                 $request->getMethod(),
-                $request->getUri()->getPath() ?: '/',
+                $path,
             ),
             fn(): string => $this->psr7ReproduceCommand($request),
         );
@@ -58,51 +65,63 @@ trait OpenApiAssertions
     /**
      * Validates the response against the operation of `$request`, or of
      * `$method` and `$path` (a request path, not a path template) when no
-     * request is given.
+     * request is given. With a `$target` (a webhook or callback Path Item)
+     * the path is not matched, so `method:` alone stands in for the request.
      */
     public function assertOpenApiResponse(
         ResponseInterface $response,
         ?RequestInterface $request = null,
         ?string $method = null,
         ?string $path = null,
+        ?OpenApiPathItem $target = null,
     ): void {
         if ($request === null) {
-            if ($method === null || $path === null) {
-                CleanTraceAssert::fail('assertOpenApiResponse() needs the request, or both method: and path:.');
+            if ($method === null || ($path === null && $target === null)) {
+                CleanTraceAssert::fail($target === null
+                    ? 'assertOpenApiResponse() needs the request, or both method: and path:.'
+                    : 'assertOpenApiResponse() needs the request, or method:, to validate against a target.');
             }
-            $result = $this->psr7Validator()->validateResponseForOperation($method, $path, $response);
+            $requestPath = $path ?? '/';
+            $result = $this->psr7Validator()->validateResponseForOperation($method, $requestPath, $response, $target);
+            $label = $target?->address() ?? $requestPath;
 
             $this->assertPsr7Result(
                 $result,
                 $method,
-                $path,
-                sprintf('OpenAPI PSR-7 response validation failed for %s %s', $method, $path),
-                static fn(): string => CurlCommandFormatter::format($method, $path, [], null, null),
+                $label,
+                sprintf('OpenAPI PSR-7 response validation failed for %s %s', $method, $label),
+                static fn(): string => CurlCommandFormatter::format($method, $requestPath, [], null, null),
             );
 
             return;
         }
 
-        $result = $this->psr7Validator()->validateResponse($request, $response);
+        $result = $this->psr7Validator()->validateResponse($request, $response, $target);
+        $label = $target?->address() ?? ($request->getUri()->getPath() ?: '/');
 
         $this->assertPsr7Result(
             $result,
             $request->getMethod(),
-            $request->getUri()->getPath() ?: '/',
+            $label,
             sprintf(
                 'OpenAPI PSR-7 response validation failed for %s %s',
                 $request->getMethod(),
-                $request->getUri()->getPath() ?: '/',
+                $label,
             ),
             fn(): string => $this->psr7ReproduceCommand($request),
         );
     }
 
+    /**
+     * With a `$target`, both sides are validated against that webhook or
+     * callback Path Item instead of the operation the request path matches.
+     */
     public function assertOpenApiExchange(
         RequestInterface $request,
         ResponseInterface $response,
+        ?OpenApiPathItem $target = null,
     ): void {
-        $result = $this->psr7Validator()->validateExchange($request, $response);
+        $result = $this->psr7Validator()->validateExchange($request, $response, $target);
 
         if ($result->isValid()) {
             CleanTraceAssert::assertTrue(true, '');
@@ -113,7 +132,7 @@ trait OpenApiAssertions
         $collector = ViolationBaselineCollector::current();
         if ($collector !== null) {
             $method = $request->getMethod();
-            $path = $request->getUri()->getPath() ?: '/';
+            $path = $target?->address() ?? ($request->getUri()->getPath() ?: '/');
             foreach ([$result->requestResult(), $result->responseResult()] as $sideResult) {
                 if (!$sideResult->isValid()) {
                     $collector->recordResult((string) $this->cachedPsr7SpecName, $sideResult, $method, $path);
@@ -127,7 +146,7 @@ trait OpenApiAssertions
         $enforcer = ViolationBaselineEnforcer::current();
         if ($enforcer !== null) {
             $method = $request->getMethod();
-            $path = $request->getUri()->getPath() ?: '/';
+            $path = $target?->address() ?? ($request->getUri()->getPath() ?: '/');
             // Every failing side is checked — no short-circuit — so hits are
             // marked on baselined sides even when another side fails loud.
             $allSuppressed = true;
@@ -150,7 +169,7 @@ trait OpenApiAssertions
             sprintf(
                 'OpenAPI PSR-7 exchange validation failed for %s %s (spec: %s)',
                 $request->getMethod(),
-                $request->getUri()->getPath() ?: '/',
+                $target?->address() ?? ($request->getUri()->getPath() ?: '/'),
                 $this->cachedPsr7SpecName,
             ),
             ['request' => $result->requestResult(), 'response' => $result->responseResult()],

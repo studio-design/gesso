@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Symfony;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Symfony\OpenApiHttpFake;
@@ -152,5 +154,43 @@ final class OpenApiHttpFakeTest extends TestCase
 
         $this->assertSame(204, $response->getStatusCode());
         $this->assertSame('', $response->getContent(false));
+    }
+
+    #[Test]
+    public function a_target_validates_outgoing_deliveries_and_answers_from_the_webhook(): void
+    {
+        $target = OpenApiPathItem::webhook('newPet');
+        $client = new MockHttpClient(OpenApiHttpFake::respond('webhooks-callbacks-3.1', target: $target));
+        $headers = ['X-Signature' => 'sha256=abc', 'X-Api-Key' => 'k'];
+
+        $response = $client->request('POST', 'https://subscriber.example/hooks', ['json' => ['id' => 1, 'name' => 'Rex'], 'headers' => $headers]);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(['received' => true], $response->toArray());
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('OpenAPI fake rejected outgoing request POST /hooks (spec: webhooks-callbacks-3.1)');
+        $client->request('POST', 'https://subscriber.example/hooks', ['json' => ['id' => 'one'], 'headers' => $headers]);
+    }
+
+    #[Test]
+    public function a_target_status_override_is_keyed_by_the_address(): void
+    {
+        $target = OpenApiPathItem::webhook('newPet');
+        $client = new MockHttpClient(OpenApiHttpFake::respond('webhooks-callbacks-3.1', ['POST #/webhooks/newPet' => 500], $target));
+
+        $response = $client->request('POST', 'https://subscriber.example/hooks', ['json' => ['id' => 1, 'name' => 'Rex'], 'headers' => ['X-Signature' => 'sha256=abc', 'X-Api-Key' => 'k']]);
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertArrayHasKey('error', $response->toArray(false));
+    }
+
+    #[Test]
+    public function a_target_without_responses_cannot_be_faked(): void
+    {
+        $client = new MockHttpClient(OpenApiHttpFake::respond('webhooks-callbacks-3.1', target: OpenApiPathItem::webhook('petDeleted')));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('No 2xx response is declared for POST #/webhooks/petDeleted');
+        $client->request('POST', 'https://subscriber.example/hooks', ['json' => ['id' => 1]]);
     }
 }
