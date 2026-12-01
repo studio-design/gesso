@@ -119,13 +119,14 @@ export default defineConfig({
     }
 
     // https://llmstxt.org/: point agents at the raw Markdown (mirrored by
-    // llms.mts) and at the llms.txt that covers this page.
+    // llms.mts) and at the llms.txt that covers this page. Base-relative, so a
+    // preview links its own build rather than the published major.
     if (!pageData.isNotFound && !hasHeadEntry('link', 'rel', 'alternate')) {
-      head.push(['link', { rel: 'alternate', type: 'text/markdown', href: `${siteUrl}${pageData.relativePath}` }])
+      head.push(['link', { rel: 'alternate', type: 'text/markdown', href: `${base}${pageData.relativePath}` }])
     }
 
     if (!pageData.isNotFound && !hasHeadEntry('link', 'rel', 'describedby')) {
-      head.push(['link', { rel: 'describedby', href: `${siteUrl}llms.txt` }])
+      head.push(['link', { rel: 'describedby', href: `${base}llms.txt` }])
     }
 
     // Home: SoftwareApplication JSON-LD

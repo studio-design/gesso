@@ -21,6 +21,13 @@ const markdownUrl = (link: string) =>
 const sidebarLinks = (items: DefaultTheme.SidebarItem[]): string[] =>
   items.flatMap((item) => [...(item.link ? [item.link] : []), ...sidebarLinks(item.items ?? [])])
 
+// Nav dropdowns also hold links to other majors and GitHub; only site pages count.
+const navLinks = (items: DefaultTheme.NavItem[]): string[] =>
+  items.flatMap((item) => [
+    ...('link' in item && item.link.startsWith('/') ? [item.link] : []),
+    ...('items' in item ? navLinks(item.items as DefaultTheme.NavItem[]) : [])
+  ])
+
 export async function emitMarkdown(config: SiteConfig<DefaultTheme.Config>): Promise<void> {
   const { srcDir, outDir } = config
   const siteUrl = new URL(config.site.base, sourceBase).toString()
@@ -34,7 +41,7 @@ export async function emitMarkdown(config: SiteConfig<DefaultTheme.Config>): Pro
 
   const { sidebar = [], nav = [] } = config.site.themeConfig
   const expected = new Set(
-    [...sidebarLinks(sidebar as DefaultTheme.SidebarItem[]), ...nav.flatMap((item) => ('link' in item ? [item.link] : []))]
+    [...sidebarLinks(sidebar as DefaultTheme.SidebarItem[]), ...navLinks(nav)]
       .map(markdownUrl)
   )
   const index = await readFile(join(srcDir, 'public/llms.txt'), 'utf8')

@@ -25,7 +25,7 @@ Requires PHP 8.3 or later. MIT licensed. Runs in your test suite only.
    composer require --dev "studio-design/gesso:^3.0@beta"
    ```
 
-2. Point `gesso.php` at your spec as the quickstart shows, then assert a response in a test you already have.
+2. Point `gesso.php` at your spec and register the PHPUnit extension in `phpunit.xml` as your [quickstart](#pick-your-test-stack) shows, then assert a response in a test you already have.
 
    ::: code-group
    ```php [Laravel]

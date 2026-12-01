@@ -389,8 +389,10 @@ pre {
   color: var(--g-ink-2);
 }
 
+/* Keep the live region in the accessibility tree while empty, so screen
+   readers announce the text inserted into it. */
 .page-actions-status:empty {
-  display: none;
+  position: absolute;
 }
 
 .vp-code-group input:focus-visible + label {
