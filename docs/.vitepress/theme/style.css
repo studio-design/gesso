@@ -94,8 +94,14 @@
   --vp-code-copy-code-bg: var(--g-soft);
 
   --vp-home-hero-name-color: var(--g-ink);
-  /* rem, so the banner grows with its text when the user scales text up. */
-  --vp-layout-top-height: 2rem;
+  /* Fixed chrome like the VitePress nav (px, so OS text scaling leaves it
+     alone); scrollOffset in config.mts adds this height. */
+  --vp-layout-top-height: 32px;
+
+  /* VitePress sizes reading text in these blocks in px; use rem so it follows
+     the user's text size like the rest of the page. */
+  --vp-custom-block-font-size: var(--g-text-ui);
+  --vp-custom-block-code-font-size: var(--g-text-sm);
 
   /* VitePress only sets `color-scheme: dark` on html.dark; without this a
      light page under a dark OS would get dark scrollbars and controls. */
@@ -183,10 +189,8 @@ pre {
   border-bottom: 1px solid var(--g-line);
   background: var(--g-soft);
   color: var(--g-ink-2);
-  /* One line by design (VitePress offsets the page by its height), so on a
-     narrow screen with scaled-up text cap the size by width instead of
-     clipping the version name. */
-  font-size: clamp(0.625rem, 3.6vw, var(--g-text-sm));
+  /* px to fit the fixed 32px bar, as the VitePress nav does. */
+  font-size: 13px;
   line-height: 1;
   white-space: nowrap;
 }
@@ -273,6 +277,19 @@ pre {
    lines do not overlap when the text is scaled up. */
 .vp-doc :is(p, .custom-block p) {
   line-height: inherit;
+}
+
+.vp-doc h4 {
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+.vp-doc blockquote > p {
+  font-size: 1rem;
+}
+
+.vp-doc td {
+  font-size: var(--g-text-ui);
 }
 
 /* Avoid one-word last lines in running text (Chromium, Safari; others ignore). */

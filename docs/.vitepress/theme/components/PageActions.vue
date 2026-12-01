@@ -9,6 +9,7 @@ const markdownUrl = computed(() => withBase(`/${page.value.relativePath}`))
 const canCopy = ref(false)
 const status = ref('')
 let clearTimer: ReturnType<typeof setTimeout> | undefined
+let frame = 0
 let lastMessage = ''
 
 // The status line is the visible feedback and the live region. Clear it first
@@ -17,17 +18,20 @@ let lastMessage = ''
 // repeat gets a trailing no-break space, which is not read aloud.
 function report(message: string): void {
   clearTimeout(clearTimer)
+  cancelAnimationFrame(frame)
   status.value = ''
   if (message === lastMessage) {
     message += ' '
   }
   lastMessage = message
-  requestAnimationFrame(() => {
+  // Frames pause in a background tab; start the timer only once the message
+  // is shown, so it cannot fire first and leave the message up for good.
+  frame = requestAnimationFrame(() => {
     status.value = message
+    clearTimer = setTimeout(() => {
+      status.value = ''
+    }, 4000)
   })
-  clearTimer = setTimeout(() => {
-    status.value = ''
-  }, 4000)
 }
 
 onMounted(() => {
