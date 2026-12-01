@@ -25,7 +25,7 @@ Requires PHP 8.3 or later. MIT licensed. Runs in your test suite only.
    composer require --dev "studio-design/gesso:^3.0@beta"
    ```
 
-2. Point `gesso.php` at your spec and register the PHPUnit extension in `phpunit.xml` as your [quickstart](#pick-your-test-stack) shows, then assert a response in a test you already have.
+2. Set up `gesso.php` and the PHPUnit extension per your [quickstart](#pick-your-test-stack), then assert a response.
 
    ::: code-group
    ```php [Laravel]
@@ -87,12 +87,21 @@ Each quickstart ends with one passing contract assertion and a coverage report.
 
 </div>
 
+<div class="home-closing">
+<div>
+
 ## Moving to Gesso
 
 Coming from Spectator, league/openapi-psr7-validator, or osteel? Read [From other validators](migration/from-other-validators.md). Upgrading from Gesso 2? Read [Prepare for Gesso 3.0](migration/v3.md).
 
+</div>
+<div>
+
 ## For AI agents
 
 Every page is also served as Markdown: add `.md` to its URL, or `index.md` to a URL ending in `/`. [llms.txt](https://studio-design.github.io/gesso/3.x/llms.txt) indexes this documentation and [llms-full.txt](https://studio-design.github.io/gesso/3.x/llms-full.txt) contains all of it in one file. This page is [index.md](https://studio-design.github.io/gesso/3.x/index.md).
+
+</div>
+</div>
 
 </main>

@@ -607,13 +607,20 @@ pre {
 
 @media (min-width: 960px) {
   .VPHome .vp-doc {
-    padding: 0 48px 96px;
+    padding: 0 48px 72px;
   }
 
+  /* The steps run taller than the copy; centre the copy against them so the
+     left column does not leave a hole under the buttons. */
   .home-hero {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
     gap: 64px;
     padding-top: 72px;
+  }
+
+  .home-closing {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .home-stacks ul {
@@ -625,8 +632,27 @@ pre {
   }
 }
 
+/* The home content sets its own bottom padding; drop the default theme's
+   extra 96–128px so the page does not trail off before the footer. The
+   theme's rule is scoped (.VPHome[data-v-…]), hence the longer selector. */
+.VPContent.is-home .VPHome {
+  margin-bottom: 0;
+}
+
+/* Two short closing notes share one row instead of two full sections. */
+.home-closing {
+  display: grid;
+  gap: 32px 64px;
+  margin-top: 96px;
+}
+
+.VPHome .vp-doc .home-closing h2 {
+  margin-top: 0;
+}
+
 @media (max-width: 640px) {
-  .VPHome .vp-doc h2 {
+  .VPHome .vp-doc h2,
+  .home-closing {
     margin-top: 48px;
   }
 }
@@ -666,9 +692,10 @@ pre {
     padding-inline: 48px;
   }
 
-  /* Align with the home content column. */
+  /* Align the rule and text with the home content column. */
   .gesso-site-footer-frame:not(.has-sidebar) .gesso-site-footer {
-    max-width: 1152px;
+    max-width: 1056px;
+    padding-inline: 0;
   }
 }
 
