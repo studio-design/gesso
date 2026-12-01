@@ -304,8 +304,12 @@ pre {
   overflow-x: auto;
 }
 
+/* The named, focusable wrapper is the one that scrolls, so arrow keys reach
+   every column; VitePress would otherwise scroll the table itself. */
 .gesso-table-wrap table {
+  display: table;
   margin: 0;
+  overflow: visible;
 }
 
 .vp-doc th {
@@ -379,13 +383,20 @@ pre {
   color: var(--g-brand);
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.page-actions-status {
+  display: inline-flex;
+  align-items: center;
+  color: var(--g-ink-2);
+}
+
+.page-actions-status:empty {
+  display: none;
+}
+
+.vp-code-group input:focus-visible + label {
+  outline: 2px solid var(--g-brand);
+  outline-offset: -4px;
+  border-radius: 6px;
 }
 
 /* Home page */
@@ -682,7 +693,24 @@ pre {
 @media print {
   html.dark {
     color-scheme: light;
+    --g-ground: #ffffff;
+    --g-soft: #f1f0eb;
+    --g-elevated: #ffffff;
     --g-ink: #222222;
+    --g-ink-2: #4a4843;
+    --g-ink-3: #6b6862;
+    --g-line: #dad8d0;
+    --g-brand: #2337c6;
+    --g-brand-strong: #17268f;
+    --g-info-bg: #eef0fb;
+    --g-ok: #17703f;
+    --g-ok-bg: #e9f5ee;
+    --g-warn: #8a5a00;
+    --g-warn-bg: #fbf3e0;
+    --g-err: #b42318;
+    --g-err-bg: #fcedea;
+    --g-code-bg: #ffffff;
+    --g-inline-code-bg: #f1f0eb;
   }
 
   html.dark .vp-doc div[class*="language-"] {

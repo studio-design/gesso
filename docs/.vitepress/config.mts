@@ -13,6 +13,17 @@ const repositoryUrl = `https://github.com/${repository}`
 const siteUrl = new URL(base, 'https://studio-design.github.io').toString()
 const socialPreviewUrl = new URL('gesso-social-preview.png', siteUrl).toString()
 
+const noscriptCodeGroups = [
+  '.vp-code-group{display:flex;flex-direction:column}',
+  '.vp-code-group .tabs,.vp-code-group .blocks{display:contents}',
+  '.vp-code-group input{display:none}',
+  '.vp-code-group label{padding:12px 0 4px;font-weight:700}',
+  '.vp-code-group .blocks>div{display:block}',
+  // ponytail: covers groups of up to eight tabs; extend the range if one grows past that.
+  ...Array.from({ length: 8 }, (_, i) =>
+    `.vp-code-group label:nth-of-type(${i + 1}){order:${2 * i + 1}}.vp-code-group .blocks>div:nth-child(${i + 1}){order:${2 * i + 2}}`)
+].join('')
+
 // Anchors "Gesso" as a named software entity for engines that resolve entities
 // from JSON-LD, and disambiguates the package from the art-primer term.
 const homeStructuredData = {
@@ -58,8 +69,10 @@ export default defineConfig({
         href: `${base}fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2`
       }
     ],
-    // Without JavaScript the code-group tabs cannot switch, so show every panel.
-    ['noscript', {}, '<style>.vp-code-group .tabs{display:none}.vp-code-group div[class*="language-"]{display:block;margin-top:8px!important}</style>'],
+    // Without JavaScript the code-group tabs cannot switch, so show every panel
+    // under its own tab label: flatten tabs and panels into one column and
+    // interleave them with `order`.
+    ['noscript', {}, `<style>${noscriptCodeGroups}</style>`],
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }],
     ['link', { rel: 'apple-touch-icon', sizes: '180x180', href: `${base}apple-touch-icon.png` }],
     ['meta', { property: 'og:image', content: socialPreviewUrl }],
