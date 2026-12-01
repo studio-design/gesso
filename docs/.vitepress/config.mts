@@ -58,7 +58,16 @@ export default defineConfig({
   description:
     'Gesso — OpenAPI contract testing for PHP. Validate Laravel and Symfony HTTP requests and responses against your OpenAPI 3.x spec with PSR-7 adapters, coverage reports, and schema-driven fuzzing.',
   base,
+  // VitePress's default 134 covers nav + local nav; add the 32px version banner
+  // (--vp-layout-top-height) so a jumped-to heading is not hidden under them.
+  scrollOffset: 134 + 32,
   head: [
+    // Tell the browser both schemes are supported before CSS loads, so the
+    // initial canvas follows the OS instead of flashing white in dark mode.
+    ['meta', { name: 'color-scheme', content: 'light dark' }],
+    // Opt into the OS text size (Chrome 146+); other browsers ignore it. The
+    // theme sizes text in rem and leaves the root font size to the browser.
+    ['meta', { name: 'text-scale', content: 'scale' }],
     [
       'link',
       {
