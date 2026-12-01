@@ -40,7 +40,8 @@ To migrate: run `vendor/bin/gesso config:migrate --write`, which writes the
 and lists every other edit (see [`docs/cli.md`](docs/cli.md#migrate-a-configuration-configmigrate)),
 or `vendor/bin/gesso doctor --spec=… --emit-config > gesso.php` (or move each value by hand using the table), delete the extension's
 `<parameter>` elements except `config`, delete `config/gesso.php`, rename
-`config('gesso.…')` lookups and overrides in your tests, and run
+`config('gesso.…')` lookups and overrides in your tests (`config:migrate`
+lists the literal ones under `app/`, `src/`, and `tests/`), and run
 `php artisan config:clear`. Values written as comma-separated phpunit.xml
 strings become PHP lists; booleans follow the one truth table in
 [`docs/configuration.md`](docs/configuration.md).

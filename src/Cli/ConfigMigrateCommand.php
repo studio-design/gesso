@@ -77,7 +77,8 @@ final class ConfigMigrateCommand
             Reads, from the current directory: the Gesso extension parameters in
             phpunit.xml / phpunit.dist.xml / phpunit.xml.dist, a published v2
             config/gesso.php, an existing gesso.php, composer.json / composer.lock,
-            .github/workflows/*.yml and Makefile. Nothing but gesso.php is written.
+            .github/workflows/*.yml, Makefile, and flat gesso.<key> literals in the
+            PHP files under app/, src/ and tests/. Nothing but gesso.php is written.
 
             Options:
               --write              Write the proposal to ./gesso.php instead of printing it.
