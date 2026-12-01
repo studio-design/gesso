@@ -353,6 +353,7 @@ export default defineConfig({
           { text: 'Pest plugin', link: '/pest-plugin' },
           { text: 'Symfony contract testing', link: '/contract-testing-symfony' },
           { text: 'Consumer-side contract testing', link: '/consumer-side-contract-testing' },
+          { text: 'Webhooks and callbacks', link: '/webhooks-and-callbacks' },
           { text: 'Doctor command', link: '/doctor' }
         ]
       },

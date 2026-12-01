@@ -320,6 +320,27 @@ body: a non-seekable stream is a failure even when the operation declares no
 without a sequential Content-Type, a `multipart` item stream, and a 3.0 / 3.1
 document still return `Skipped`.
 
+### Webhooks and callbacks are validated
+
+Root `webhooks` and operation `callbacks` can now be validated: a test names
+the Path Item with `OpenApiPathItem::webhook()` or `OpenApiPathItem::callback()`
+and passes it as `target:` (Laravel: `withOpenApiTarget()`), see
+[`docs/webhooks-and-callbacks.md`](docs/webhooks-and-callbacks.md)
+([#775](https://github.com/studio-design/gesso/issues/775)). A suite that
+passes no target validates exactly as before, but three things change around it:
+
+- `gesso doctor` inspects webhooks and callbacks like `paths`. Its `operations`
+  and `responses` counts grow, the `skipped` line it printed for each webhook
+  and callback is gone, and a malformed webhook or callback node is a
+  `structure` error. A callback nested in a webhook or callback, and `webhooks`
+  in an OpenAPI 3.0 document, are still reported as `skipped`.
+- An `in: path` parameter on a webhook or callback operation is a doctor
+  `structure` error, and a request validated against that target fails: a
+  webhook or callback has no path template to fill it.
+- For a target validation, `matchedPath()`, `ValidationIssue::$path`, and the
+  validation JSON `path` hold the target's address (`#/webhooks/newPet`)
+  instead of a path template. The JSON `schema_version` stays 1.
+
 ### `readOnly` / `writeOnly` apply through `allOf`
 
 A property whose `readOnly` / `writeOnly` marker sits in an `allOf` branch —

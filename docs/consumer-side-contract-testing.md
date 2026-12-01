@@ -182,3 +182,6 @@ The path may be the spec template or a concrete path. See the
   requests.
 - Validated requests record request coverage for the external spec. It appears
   in the coverage report only when that spec is listed in `specs`.
+- The fakes answer operations under `paths`. To fake the receiver of a
+  webhook or callback your application sends, pass `target:`; see
+  [Webhooks and callbacks](webhooks-and-callbacks.md#sending-webhooks-and-callbacks).
