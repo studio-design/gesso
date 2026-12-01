@@ -232,6 +232,12 @@ pre {
   font-size: var(--g-text-ui);
 }
 
+/* The text is in rem, but VitePress fixes its line-height at 24px; keep the
+   same ratio so wrapped items do not overlap at larger text sizes. */
+.VPSidebarItem .item .text {
+  line-height: 1.7;
+}
+
 .VPSidebarItem.is-active > .item > .link > .text {
   font-weight: 600;
 }
@@ -415,6 +421,9 @@ pre {
 
 .page-actions {
   display: flex;
+  /* Scaled-up text on a phone: move the status to the next line instead of
+     pushing the links off the left edge. */
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 1rem;
   margin-bottom: 0.5rem;
