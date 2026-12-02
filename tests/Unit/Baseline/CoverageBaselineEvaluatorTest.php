@@ -18,6 +18,7 @@ use function count;
 
 /**
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
+ * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
  * @phpstan-import-type ResponseRow from OpenApiCoverageTracker
  */
 class CoverageBaselineEvaluatorTest extends TestCase
@@ -212,19 +213,7 @@ class CoverageBaselineEvaluatorTest extends TestCase
     /**
      * @param list<array{0: string, 1: string, 2: ResponseCoverageState}> $responses
      *
-     * @return array{
-     *     endpoint: string,
-     *     method: string,
-     *     path: string,
-     *     operationId: ?string,
-     *     state: EndpointCoverageState,
-     *     requestReached: bool,
-     *     responses: list<ResponseRow>,
-     *     coveredResponseCount: int,
-     *     skippedResponseCount: int,
-     *     totalResponseCount: int,
-     *     unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>,
-     * }
+     * @return EndpointSummary
      */
     private static function endpoint(string $method, string $path, array $responses): array
     {
@@ -258,6 +247,8 @@ class CoverageBaselineEvaluatorTest extends TestCase
             'skippedResponseCount' => $skipped,
             'totalResponseCount' => count($rows),
             'unexpectedObservations' => [],
+            'attributeSkips' => [],
+            'attributeSkippedRequestCount' => 0,
         ];
     }
 
@@ -289,6 +280,8 @@ class CoverageBaselineEvaluatorTest extends TestCase
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseTotal - $responseCovered - $responseSkipped,
+            'unmatchedAttributeSkips' => [],
+            'attributeSkippedRequests' => 0,
         ];
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Coverage;
 
 use const E_USER_WARNING;
+use const SORT_STRING;
 
 use InvalidArgumentException;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -13,8 +14,11 @@ use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 
+use function array_column;
+use function array_is_list;
 use function array_key_exists;
 use function array_keys;
+use function array_sum;
 use function count;
 use function explode;
 use function get_debug_type;
@@ -23,12 +27,14 @@ use function is_array;
 use function is_bool;
 use function is_int;
 use function is_string;
+use function ksort;
 use function preg_match;
 use function sprintf;
 use function str_starts_with;
 use function strcasecmp;
 use function strcmp;
 use function trigger_error;
+use function trim;
 use function usort;
 
 /**
@@ -61,7 +67,12 @@ use function usort;
  *     skippedResponseCount: int,
  *     totalResponseCount: int,
  *     unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>,
+ *     attributeSkips: list<AttributeSkipEntry>,
+ *     attributeSkippedRequestCount: int,
  * }
+ * @phpstan-type AttributeSkipEntry array{reason: ?string, requests: int}
+ * @phpstan-type AttributeSkipBucket array{operations: array<string, list<AttributeSkipEntry>>, unmatched: list<AttributeSkipEntry>}
+ * @phpstan-type AttributeSkipRow array{operation: ?string, reason: ?string, requests: int}
  * @phpstan-type CoverageResult array{
  *     endpoints: list<EndpointSummary>,
  *     endpointTotal: int,
@@ -73,6 +84,8 @@ use function usort;
  *     responseCovered: int,
  *     responseSkipped: int,
  *     responseUncovered: int,
+ *     unmatchedAttributeSkips: list<AttributeSkipEntry>,
+ *     attributeSkippedRequests: int,
  * }
  * @phpstan-type CoverageStatePayload array{
  *     version: int,
@@ -81,6 +94,7 @@ use function usort;
  *         requestSkipReason: ?string,
  *         responses: array<string, array{state: string, hits: int, skipReason: ?string}>,
  *     }>>,
+ *     attributeSkips?: array<string, AttributeSkipBucket>,
  * }
  * @phpstan-type CoverageReportEntry array{
  *     label: string,
@@ -131,6 +145,19 @@ final class OpenApiCoverageTracker
      * @var array<string, array<string, EndpointCoverage>>
      */
     private array $covered = [];
+
+    /**
+     * Issue #741: HTTP calls whose automatic validation `#[SkipOpenApi]`
+     * suppressed, per spec, per operation key (or the unmatched bucket), as
+     * a count per trimmed reason (`null` for none). Kept apart from
+     * {@see self::$covered} so a skip is never a coverage observation.
+     *
+     * @var array<string, AttributeSkipBucket>
+     */
+    private array $attributeSkips = [];
+
+    /** Imported states that carried no `attributeSkips` key (a pre-#741 writer). */
+    private int $statesWithoutAttributeSkips = 0;
 
     public function __construct() {}
 
@@ -247,6 +274,18 @@ final class OpenApiCoverageTracker
             $schemaValidated,
             $skipReason,
         );
+    }
+
+    /**
+     * Record one HTTP call whose automatic validation `#[SkipOpenApi]`
+     * suppressed (issue #741). A `null` method or path files it under the
+     * spec's unmatched bucket.
+     *
+     * @internal Called by the Laravel trait; the report fields are the contract.
+     */
+    public static function recordAttributeSkip(string $specName, ?string $method, ?string $path, string $reason): void
+    {
+        self::current()->recordAttributeSkipOn($specName, $method, $path, $reason);
     }
 
     /**
@@ -415,6 +454,67 @@ final class OpenApiCoverageTracker
     public function resetOn(): void
     {
         $this->covered = [];
+        $this->attributeSkips = [];
+        $this->statesWithoutAttributeSkips = 0;
+    }
+
+    /**
+     * Instance counterpart of {@see self::recordAttributeSkip()}. The reason
+     * is trimmed; an empty one is stored as `null`.
+     *
+     * @internal
+     */
+    public function recordAttributeSkipOn(string $specName, ?string $method, ?string $path, string $reason): void
+    {
+        $reason = trim($reason);
+        $this->attributeSkips[$specName] ??= ['operations' => [], 'unmatched' => []];
+        if ($method === null || $path === null) {
+            self::addAttributeSkip($this->attributeSkips[$specName]['unmatched'], $reason === '' ? null : $reason, 1);
+
+            return;
+        }
+        $key = self::endpointKey($method, $path);
+        $this->attributeSkips[$specName]['operations'][$key] ??= [];
+        self::addAttributeSkip($this->attributeSkips[$specName]['operations'][$key], $reason === '' ? null : $reason, 1);
+    }
+
+    /**
+     * Every recorded `#[SkipOpenApi]` skip of a spec, straight from the
+     * tracker: operations in key order, then the unmatched bucket
+     * (`operation: null`). For runs where no validation ran, so no
+     * {@see self::computeCoverageOn()} result carries them.
+     *
+     * @internal
+     *
+     * @return list<AttributeSkipRow>
+     */
+    public function attributeSkipRowsOn(string $specName): array
+    {
+        $bucket = $this->attributeSkips[$specName] ?? ['operations' => [], 'unmatched' => []];
+        $operations = $bucket['operations'];
+        ksort($operations, SORT_STRING);
+        $rows = [];
+        foreach ($operations as $operation => $entries) {
+            foreach (self::sortAttributeSkips($entries) as $entry) {
+                $rows[] = ['operation' => (string) $operation, 'reason' => $entry['reason'], 'requests' => $entry['requests']];
+            }
+        }
+        foreach (self::sortAttributeSkips($bucket['unmatched']) as $entry) {
+            $rows[] = ['operation' => null, 'reason' => $entry['reason'], 'requests' => $entry['requests']];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * How many imported states had no `attributeSkips` key, so the merged
+     * skip counts are a lower bound.
+     *
+     * @internal
+     */
+    public function importedStatesWithoutAttributeSkips(): int
+    {
+        return $this->statesWithoutAttributeSkips;
     }
 
     /**
@@ -445,7 +545,18 @@ final class OpenApiCoverageTracker
             $specs[$specName] = $specOut;
         }
 
-        return ['version' => self::STATE_FORMAT_VERSION, 'specs' => $specs];
+        $attributeSkips = [];
+        foreach ($this->attributeSkips as $specName => $bucket) {
+            $operations = [];
+            foreach ($bucket['operations'] as $operation => $entries) {
+                $operations[$operation] = self::sortAttributeSkips($entries);
+            }
+            $attributeSkips[$specName] = ['operations' => $operations, 'unmatched' => self::sortAttributeSkips($bucket['unmatched'])];
+        }
+
+        // Always written, also when empty, so the merge can tell "recorded
+        // none" from "written by a pre-#741 worker".
+        return ['version' => self::STATE_FORMAT_VERSION, 'specs' => $specs, 'attributeSkips' => $attributeSkips];
     }
 
     /**
@@ -458,6 +569,31 @@ final class OpenApiCoverageTracker
     public function importStateOn(array $state): void
     {
         $normalised = self::validateStatePayload($state);
+        $attributeSkips = array_key_exists('attributeSkips', $state)
+            ? self::normaliseAttributeSkips($state['attributeSkips'])
+            : null;
+
+        // Both passes above validated everything; nothing was applied yet.
+        if ($attributeSkips === null) {
+            $this->statesWithoutAttributeSkips++;
+        } else {
+            foreach ($attributeSkips as $specName => $bucket) {
+                $current = $this->attributeSkips[$specName] ?? ['operations' => [], 'unmatched' => []];
+                foreach ($bucket['operations'] as $operation => $entries) {
+                    $list = $current['operations'][$operation] ?? [];
+                    foreach ($entries as $entry) {
+                        self::addAttributeSkip($list, $entry['reason'], $entry['requests']);
+                    }
+                    $current['operations'][$operation] = $list;
+                }
+                $unmatched = $current['unmatched'];
+                foreach ($bucket['unmatched'] as $entry) {
+                    self::addAttributeSkip($unmatched, $entry['reason'], $entry['requests']);
+                }
+                $current['unmatched'] = $unmatched;
+                $this->attributeSkips[$specName] = $current;
+            }
+        }
         foreach ($normalised as $specName => $endpoints) {
             foreach ($endpoints as $endpointKey => $entry) {
                 // Same `wasRequestReached` gate as `recordRequestOn()` —
@@ -556,6 +692,11 @@ final class OpenApiCoverageTracker
         $responseSkipped = 0;
 
         $declaredEndpoints = self::collectDeclaredEndpoints($specName, $spec);
+        $skipBucket = $this->attributeSkips[$specName] ?? ['operations' => [], 'unmatched' => []];
+        // Skips under an operation key the live spec no longer declares fold
+        // into the unmatched bucket below.
+        $orphanSkips = $skipBucket['operations'];
+        $attributeSkippedRequests = 0;
 
         foreach ($declaredEndpoints as $declared) {
             $endpointKey = $declared['endpoint'];
@@ -595,6 +736,11 @@ final class OpenApiCoverageTracker
             $responseCovered += $coveredCount;
             $responseSkipped += $skippedCount;
 
+            $attributeSkips = self::sortAttributeSkips($skipBucket['operations'][$endpointKey] ?? []);
+            unset($orphanSkips[$endpointKey]);
+            $attributeSkipCount = (int) array_sum(array_column($attributeSkips, 'requests'));
+            $attributeSkippedRequests += $attributeSkipCount;
+
             $endpoints[] = [
                 'endpoint' => $endpointKey,
                 'method' => $declared['method'],
@@ -607,8 +753,19 @@ final class OpenApiCoverageTracker
                 'skippedResponseCount' => $skippedCount,
                 'totalResponseCount' => $totalCount,
                 'unexpectedObservations' => $unexpected,
+                'attributeSkips' => $attributeSkips,
+                'attributeSkippedRequestCount' => $attributeSkipCount,
             ];
         }
+
+        $unmatched = $skipBucket['unmatched'];
+        foreach ($orphanSkips as $entries) {
+            foreach ($entries as $entry) {
+                self::addAttributeSkip($unmatched, $entry['reason'], $entry['requests']);
+            }
+        }
+        $unmatched = self::sortAttributeSkips($unmatched);
+        $attributeSkippedRequests += (int) array_sum(array_column($unmatched, 'requests'));
 
         return [
             'endpoints' => $endpoints,
@@ -621,7 +778,107 @@ final class OpenApiCoverageTracker
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseTotal - $responseCovered - $responseSkipped,
+            'unmatchedAttributeSkips' => $unmatched,
+            'attributeSkippedRequests' => $attributeSkippedRequests,
         ];
+    }
+
+    /**
+     * Add `$requests` under `$reason`, matched by identity (`"0"` is a
+     * reason, `null` is none) rather than used as an array key.
+     *
+     * @param list<AttributeSkipEntry> $entries
+     */
+    private static function addAttributeSkip(array &$entries, ?string $reason, int $requests): void
+    {
+        foreach ($entries as $i => $entry) {
+            if ($entry['reason'] === $reason) {
+                $entries[$i]['requests'] += $requests;
+
+                return;
+            }
+        }
+        $entries[] = ['reason' => $reason, 'requests' => $requests];
+    }
+
+    /**
+     * By reason, `null` first, so worker split order cannot change output.
+     *
+     * @param list<AttributeSkipEntry> $entries
+     *
+     * @return list<AttributeSkipEntry>
+     */
+    private static function sortAttributeSkips(array $entries): array
+    {
+        usort($entries, static fn(array $a, array $b): int => match (true) {
+            $a['reason'] === $b['reason'] => 0,
+            $a['reason'] === null => -1,
+            $b['reason'] === null => 1,
+            default => strcmp($a['reason'], $b['reason']),
+        });
+
+        return $entries;
+    }
+
+    /**
+     * Validate a present `attributeSkips` value; anything malformed throws
+     * before the import mutates the tracker.
+     *
+     * @return array<string, AttributeSkipBucket>
+     */
+    private static function normaliseAttributeSkips(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            throw new InvalidArgumentException('invalid attributeSkips in coverage state payload: expected a map');
+        }
+        $out = [];
+        foreach ($raw as $specName => $bucket) {
+            if (!is_string($specName) || !is_array($bucket)) {
+                throw new InvalidArgumentException('invalid attributeSkips spec entry in coverage state payload');
+            }
+            $operations = $bucket['operations'] ?? [];
+            if (!is_array($operations)) {
+                throw new InvalidArgumentException('invalid attributeSkips operations in coverage state payload');
+            }
+            $normalisedOperations = [];
+            foreach ($operations as $operation => $entries) {
+                if (!is_string($operation)) {
+                    throw new InvalidArgumentException('invalid attributeSkips operation key in coverage state payload');
+                }
+                $normalisedOperations[$operation] = self::normaliseAttributeSkipEntries($entries);
+            }
+            $out[$specName] = [
+                'operations' => $normalisedOperations,
+                'unmatched' => self::normaliseAttributeSkipEntries($bucket['unmatched'] ?? []),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return list<AttributeSkipEntry>
+     */
+    private static function normaliseAttributeSkipEntries(mixed $entries): array
+    {
+        if (!is_array($entries) || !array_is_list($entries)) {
+            throw new InvalidArgumentException('invalid attributeSkips entry list in coverage state payload');
+        }
+        $out = [];
+        foreach ($entries as $entry) {
+            if (
+                !is_array($entry) ||
+                !array_key_exists('reason', $entry) ||
+                ($entry['reason'] !== null && !is_string($entry['reason'])) ||
+                !is_int($entry['requests'] ?? null) ||
+                $entry['requests'] < 0
+            ) {
+                throw new InvalidArgumentException('invalid attributeSkips entry in coverage state payload: expected {reason: string|null, requests: int >= 0}');
+            }
+            $out[] = ['reason' => $entry['reason'], 'requests' => $entry['requests']];
+        }
+
+        return $out;
     }
 
     /**

@@ -20,6 +20,7 @@ use function substr_count;
 
 /**
  * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
+ * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
  */
 class HtmlCoverageRendererTest extends TestCase
 {
@@ -498,9 +499,9 @@ class HtmlCoverageRendererTest extends TestCase
     }
 
     /**
-     * @param list<array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}> $endpoints
+     * @param list<EndpointSummary> $endpoints
      *
-     * @return array{endpoints: list<array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}>, endpointTotal: int, endpointFullyCovered: int, endpointPartial: int, endpointUncovered: int, endpointRequestOnly: int, responseTotal: int, responseCovered: int, responseSkipped: int, responseUncovered: int}
+     * @return CoverageResult
      */
     private static function coverage(
         array $endpoints,
@@ -525,6 +526,8 @@ class HtmlCoverageRendererTest extends TestCase
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseUncovered,
+            'unmatchedAttributeSkips' => [],
+            'attributeSkippedRequests' => 0,
         ];
     }
 
@@ -532,7 +535,7 @@ class HtmlCoverageRendererTest extends TestCase
      * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}> $responses
      * @param list<array{statusKey: string, contentTypeKey: string}> $unexpectedObservations
      *
-     * @return array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}
+     * @return EndpointSummary
      */
     private static function endpoint(
         string $endpoint,
@@ -559,6 +562,8 @@ class HtmlCoverageRendererTest extends TestCase
             'skippedResponseCount' => $skippedResponseCount,
             'totalResponseCount' => $totalResponseCount,
             'unexpectedObservations' => $unexpectedObservations,
+            'attributeSkips' => [],
+            'attributeSkippedRequestCount' => 0,
         ];
     }
 

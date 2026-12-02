@@ -48,7 +48,7 @@ class OpenApiCoverageTrackerStateSerializationTest extends TestCase
     {
         $state = $this->tracker->exportStateOn();
 
-        $this->assertSame(['version' => 1, 'specs' => []], $state);
+        $this->assertSame(['version' => 1, 'specs' => [], 'attributeSkips' => []], $state);
     }
 
     #[Test]
@@ -69,6 +69,7 @@ class OpenApiCoverageTrackerStateSerializationTest extends TestCase
                     ],
                 ],
             ],
+            'attributeSkips' => [],
         ], $state);
     }
 
@@ -103,6 +104,7 @@ class OpenApiCoverageTrackerStateSerializationTest extends TestCase
                     ],
                 ],
             ],
+            'attributeSkips' => [],
         ], $state);
     }
 
@@ -138,6 +140,7 @@ class OpenApiCoverageTrackerStateSerializationTest extends TestCase
                     ],
                 ],
             ],
+            'attributeSkips' => [],
         ], $state);
     }
 
@@ -806,5 +809,119 @@ class OpenApiCoverageTrackerStateSerializationTest extends TestCase
         // The two paths must agree on the final reconciled state — pinned
         // here so a future tweak to one branch and not the other is caught.
         $this->assertSame($sequential, $bulk);
+    }
+
+    #[Test]
+    public function attribute_skips_round_trip_through_json_with_reasons_zero_and_none(): void
+    {
+        $this->tracker->recordAttributeSkipOn('petstore-3.0', 'GET', '/v1/pets/{petId}', '0');
+        $this->tracker->recordAttributeSkipOn('petstore-3.0', 'GET', '/v1/pets/{petId}', '  ');
+        $this->tracker->recordAttributeSkipOn('petstore-3.0', 'GET', '/v1/pets/{petId}', ' legacy shape ');
+        $this->tracker->recordAttributeSkipOn('petstore-3.0', null, null, 'OAuth callback');
+
+        $state = $this->tracker->exportStateOn();
+        $this->assertSame([
+            'petstore-3.0' => [
+                'operations' => [
+                    'GET /v1/pets/{petId}' => [
+                        ['reason' => null, 'requests' => 1],
+                        ['reason' => '0', 'requests' => 1],
+                        ['reason' => 'legacy shape', 'requests' => 1],
+                    ],
+                ],
+                'unmatched' => [['reason' => 'OAuth callback', 'requests' => 1]],
+            ],
+        ], $state['attributeSkips'] ?? null);
+
+        $decoded = json_decode((string) json_encode($state, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($decoded);
+        $fresh = new OpenApiCoverageTracker();
+        $fresh->importStateOn($decoded);
+
+        $this->assertSame($state, $fresh->exportStateOn());
+        $this->assertSame(0, $fresh->importedStatesWithoutAttributeSkips());
+    }
+
+    #[Test]
+    public function imported_attribute_skips_sum_per_reason_in_a_fixed_order(): void
+    {
+        $a = new OpenApiCoverageTracker();
+        $a->recordAttributeSkipOn('petstore-3.0', 'GET', '/v1/pets', 'b');
+        $a->recordAttributeSkipOn('petstore-3.0', 'GET', '/v1/pets', '');
+        $b = new OpenApiCoverageTracker();
+        $b->recordAttributeSkipOn('petstore-3.0', 'GET', '/v1/pets', 'a');
+        $b->recordAttributeSkipOn('petstore-3.0', 'GET', '/v1/pets', 'b');
+
+        $ab = new OpenApiCoverageTracker();
+        $ab->importStateOn($a->exportStateOn());
+        $ab->importStateOn($b->exportStateOn());
+        $ba = new OpenApiCoverageTracker();
+        $ba->importStateOn($b->exportStateOn());
+        $ba->importStateOn($a->exportStateOn());
+
+        $expected = [
+            ['operation' => 'GET /v1/pets', 'reason' => null, 'requests' => 1],
+            ['operation' => 'GET /v1/pets', 'reason' => 'a', 'requests' => 1],
+            ['operation' => 'GET /v1/pets', 'reason' => 'b', 'requests' => 2],
+        ];
+        $this->assertSame($expected, $ab->attributeSkipRowsOn('petstore-3.0'));
+        $this->assertSame($expected, $ba->attributeSkipRowsOn('petstore-3.0'));
+        $this->assertSame($ab->exportStateOn(), $ba->exportStateOn());
+    }
+
+    #[Test]
+    public function a_state_without_the_attribute_skips_key_imports_and_is_counted(): void
+    {
+        $this->tracker->importStateOn(['version' => 1, 'specs' => ['petstore-3.0' => ['GET /v1/pets' => ['requestReached' => true]]]]);
+        $this->tracker->importStateOn(['version' => 1, 'specs' => [], 'attributeSkips' => []]);
+
+        $this->assertSame(1, $this->tracker->importedStatesWithoutAttributeSkips());
+        $this->assertArrayHasKey('GET /v1/pets', $this->tracker->getCoveredOn()['petstore-3.0']);
+    }
+
+    #[Test]
+    public function a_malformed_attribute_skip_entry_rejects_the_whole_state(): void
+    {
+        try {
+            $this->tracker->importStateOn([
+                'version' => 1,
+                'specs' => ['petstore-3.0' => ['GET /v1/pets' => ['requestReached' => true]]],
+                'attributeSkips' => ['petstore-3.0' => [
+                    'operations' => ['GET /v1/pets' => [['reason' => 'ok', 'requests' => 1]]],
+                    'unmatched' => [['reason' => null, 'requests' => 1], ['reason' => 7, 'requests' => 1]],
+                ]],
+            ]);
+            $this->fail('Expected the malformed entry to be rejected.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('invalid attributeSkips entry', $e->getMessage());
+        }
+
+        $this->assertSame([], $this->tracker->getCoveredOn());
+        $this->assertSame([], $this->tracker->attributeSkipRowsOn('petstore-3.0'));
+        $this->assertSame(0, $this->tracker->importedStatesWithoutAttributeSkips());
+    }
+
+    #[Test]
+    public function a_negative_request_count_is_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->tracker->importStateOn([
+            'version' => 1,
+            'specs' => [],
+            'attributeSkips' => ['petstore-3.0' => ['operations' => [], 'unmatched' => [['reason' => null, 'requests' => -1]]]],
+        ]);
+    }
+
+    #[Test]
+    public function a_skip_under_an_operation_the_spec_no_longer_declares_is_unmatched(): void
+    {
+        $this->tracker->recordAttributeSkipOn('petstore-3.0', 'GET', '/v1/gone', 'x');
+        $this->tracker->recordAttributeSkipOn('petstore-3.0', null, null, 'x');
+
+        $result = $this->tracker->computeCoverageOn('petstore-3.0');
+
+        $this->assertSame([['reason' => 'x', 'requests' => 2]], $result['unmatchedAttributeSkips']);
+        $this->assertSame(2, $result['attributeSkippedRequests']);
     }
 }
