@@ -212,6 +212,12 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $this->reportDeprecations();
 
         $results = $this->computeAllResults();
+        // Issue #741: when every HTTP call was skipped by #[SkipOpenApi], the
+        // reports still list the skips. Only rendering reads these; every
+        // gate below keeps reading $results.
+        $reportResults = $results === []
+            ? $this->reportWriter()->computeResults($this->specs, $this->coverageTracker, forReports: true)
+            : $results;
         $sdkResults = $this->computeAllSdkResults();
 
         // Free cached spec data now that coverage has been computed. The
@@ -221,11 +227,9 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             OpenApiSpecLoader::clearCache();
         }
 
-        if ($results === []) {
-            $this->reportAttributeSkipsWithoutResults();
-        }
-
         if ($results === [] && $sdkResults === []) {
+            // No report is rendered here, so skips are listed on STDERR.
+            $this->reportAttributeSkipsWithoutResults();
             // C2: a strict CI gate must not silently pass when zero contract
             // assertions ran. Pre-fix, this branch quietly returned 0 even
             // though the user had opted into fail-fast via min_*_coverage.
@@ -243,9 +247,9 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $showSdk = CoverageReportWriter::showsSdkExercise($results, $sdkResults, $this->minSdkExerciseCoverage !== null);
         // PHPUnit's progress line has no trailing newline; the other modes open with their own.
         echo ($this->consoleOutput === ConsoleOutput::SUMMARY ? "\n\n" : '')
-            . ConsoleCoverageRenderer::render($results, $this->consoleOutput, $showSdk ? $sdkResults : [], $this->thresholdGateStatus($results, $sdkResults));
+            . ConsoleCoverageRenderer::render($reportResults, $this->consoleOutput, $showSdk ? $sdkResults : [], $this->thresholdGateStatus($results, $sdkResults));
 
-        $this->writeReports($results, $sdkResults, $showSdk);
+        $this->writeReports($reportResults, $sdkResults, $showSdk);
 
         $this->writeBaselineFile();
 

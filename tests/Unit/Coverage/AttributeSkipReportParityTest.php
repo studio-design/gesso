@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Coverage;
 
+use const JSON_THROW_ON_ERROR;
+
 use Closure;
 use PHPUnit\Event\TestRunner\ExecutionFinished;
 use PHPUnit\Framework\Attributes\Test;
@@ -23,9 +25,11 @@ use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function dirname;
 use function file_exists;
+use function file_get_contents;
 use function glob;
 use function in_array;
 use function is_dir;
+use function json_decode;
 use function mkdir;
 use function ob_get_clean;
 use function ob_start;
@@ -63,7 +67,7 @@ final class AttributeSkipReportParityTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach ([$this->outputFile, ...(glob($this->sidecarDir . '/*.json') ?: [])] as $path) {
+        foreach ([$this->outputFile, $this->jsonFile(), ...(glob($this->sidecarDir . '/*.json') ?: [])] as $path) {
             if (file_exists($path)) {
                 @unlink($path);
             }
@@ -81,29 +85,45 @@ final class AttributeSkipReportParityTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * Every HTTP call was skipped. The SDK half still yields per-spec results,
+     * so the reports are written, and each of them must carry the skips.
+     */
     #[Test]
-    public function a_skip_only_run_lists_the_skips_in_both_paths(): void
+    public function a_skip_only_run_carries_the_skips_into_every_report_of_both_paths(): void
     {
-        $workers = [
-            static function (OpenApiCoverageTracker $t): void {
-                $t->recordAttributeSkipOn(self::SPEC, 'GET', '/v1/pets', '');
-            },
-            static function (OpenApiCoverageTracker $t): void {
-                $t->recordAttributeSkipOn(self::SPEC, 'GET', '/v1/pets', 'legacy shape');
-                $t->recordAttributeSkipOn(self::SPEC, null, null, 'OAuth callback');
-            },
-        ];
-        $expected = "[Gesso] NOTE: no contract validation ran, but 3 request(s) were skipped by #[SkipOpenApi]:\n"
-            . "[petstore-3.0] Skipped by #[SkipOpenApi]: 3 request(s)\n"
+        $block = "Skipped by #[SkipOpenApi]: 3 request(s)\n"
             . "  GET /v1/pets  x1  (no reason)\n"
             . "  GET /v1/pets  x1  legacy shape\n"
             . "  (no matching operation)  x1  OAuth callback\n";
 
-        [, $sequentialStderr] = $this->sequential($workers);
-        [, $mergeStderr] = $this->merge($workers);
+        foreach (['sequential', 'merge'] as $path) {
+            [$console] = $this->{$path}(self::skipOnlyWorkers());
+            $this->assertStringContainsString($block, $console, $path);
+            $this->assertStringContainsString('#### Skipped by #[SkipOpenApi]', (string) file_get_contents($this->outputFile), $path);
+            /** @var array{aggregate: array{attribute_skipped_requests: int}} $json */
+            $json = json_decode((string) file_get_contents($this->jsonFile()), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame(3, $json['aggregate']['attribute_skipped_requests'], $path);
+            $this->cleanOutputs();
 
-        $this->assertStringContainsString($expected, $sequentialStderr);
-        $this->assertStringContainsString($expected, $mergeStderr);
+            [$summary] = $this->{$path}(self::skipOnlyWorkers(), ConsoleOutput::SUMMARY);
+            $this->assertStringContainsString(', 3 requests skipped by #[SkipOpenApi], gate ', $summary, $path);
+            $this->cleanOutputs();
+        }
+    }
+
+    /**
+     * Skips are not HTTP validation: a configured HTTP threshold still reports
+     * GSO406, as it does for a run with no observation at all.
+     */
+    #[Test]
+    public function a_skip_only_run_still_reports_that_no_contract_coverage_was_recorded(): void
+    {
+        foreach (['sequential', 'merge'] as $path) {
+            [, $stderr] = $this->{$path}(self::skipOnlyWorkers(), minEndpointCoverage: 50.0);
+            $this->assertStringContainsString('[GSO406] no contract test coverage was recorded', $stderr, $path);
+            $this->cleanOutputs();
+        }
     }
 
     #[Test]
@@ -184,12 +204,40 @@ final class AttributeSkipReportParityTest extends TestCase
         $this->assertStringNotContainsString('#[SkipOpenApi]', $merged . $stderr);
     }
 
+    /** @return list<Closure(OpenApiCoverageTracker): void> */
+    private static function skipOnlyWorkers(): array
+    {
+        return [
+            static function (OpenApiCoverageTracker $t): void {
+                $t->recordAttributeSkipOn(self::SPEC, 'GET', '/v1/pets', '');
+            },
+            static function (OpenApiCoverageTracker $t): void {
+                $t->recordAttributeSkipOn(self::SPEC, 'GET', '/v1/pets', 'legacy shape');
+                $t->recordAttributeSkipOn(self::SPEC, null, null, 'OAuth callback');
+            },
+        ];
+    }
+
+    private function jsonFile(): string
+    {
+        return dirname($this->sidecarDir) . '/coverage.json';
+    }
+
+    private function cleanOutputs(): void
+    {
+        foreach ([$this->outputFile, $this->jsonFile(), ...(glob($this->sidecarDir . '/*.json') ?: [])] as $file) {
+            if (file_exists($file)) {
+                unlink($file);
+            }
+        }
+    }
+
     /**
      * @param list<Closure(OpenApiCoverageTracker): void> $workers
      *
      * @return array{string, string} stdout, stderr
      */
-    private function sequential(array $workers): array
+    private function sequential(array $workers, ConsoleOutput $mode = ConsoleOutput::DEFAULT, ?float $minEndpointCoverage = null): array
     {
         $tracker = new OpenApiCoverageTracker();
         foreach ($workers as $worker) {
@@ -198,13 +246,17 @@ final class AttributeSkipReportParityTest extends TestCase
         $stderr = '';
         $subscriber = new CoverageReportSubscriber(
             specs: [self::SPEC],
-            outputFile: null,
-            consoleOutput: ConsoleOutput::DEFAULT,
+            outputFile: $this->outputFile,
+            consoleOutput: $mode,
             githubSummaryPath: null,
             coverageTracker: $tracker,
             stderrWriter: static function (string $msg) use (&$stderr): void {
                 $stderr .= $msg;
             },
+            minEndpointCoverage: $minEndpointCoverage,
+            exitHandler: static function (): void {},
+            jsonOutput: $this->jsonFile(),
+            sdkExerciseCoverageTracker: new SdkExerciseCoverageTracker(),
         );
 
         ob_start();
@@ -220,7 +272,7 @@ final class AttributeSkipReportParityTest extends TestCase
      *
      * @return array{string, string} stdout, stderr
      */
-    private function merge(array $workers, array $olderWorkers = []): array
+    private function merge(array $workers, ConsoleOutput $mode = ConsoleOutput::DEFAULT, ?float $minEndpointCoverage = null, array $olderWorkers = []): array
     {
         foreach ($workers as $i => $worker) {
             $tracker = new OpenApiCoverageTracker();
@@ -252,6 +304,11 @@ final class AttributeSkipReportParityTest extends TestCase
             'spec_base_path' => __DIR__ . '/../../fixtures/specs',
             'specs' => [self::SPEC],
             'output_file' => $this->outputFile,
+            'json_output' => $this->jsonFile(),
+            'console_output' => $mode->value,
+            'github_step_summary' => '',
+            'min_endpoint_coverage' => $minEndpointCoverage,
+            'cleanup' => false,
         ]);
 
         return [$stdout, $stderr];
