@@ -57,11 +57,13 @@
     },
     "baseline": {
         "violations": null,
-        "coverage": null
+        "coverage": null,
+        "enum_bindings": null
     },
     "baseline_stale": {
         "violations": "note",
-        "coverage": "note"
+        "coverage": "note",
+        "enum_bindings": "note"
     },
     "enum_drift": {
         "enabled": false,

@@ -155,10 +155,12 @@ final class GessoConfig
         'baseline' => [
             'violations' => ['type' => 'path', 'default' => null],
             'coverage' => ['type' => 'path', 'default' => null],
+            'enum_bindings' => ['type' => 'path', 'default' => null],
         ],
         'baseline_stale' => [
             'violations' => ['type' => 'enum', 'values' => ['off', 'note', 'fail'], 'default' => 'note'],
             'coverage' => ['type' => 'enum', 'values' => ['off', 'note', 'fail'], 'default' => 'note'],
+            'enum_bindings' => ['type' => 'enum', 'values' => ['off', 'note', 'fail'], 'default' => 'note'],
         ],
         'enum_drift' => [
             'enabled' => ['type' => 'bool', 'default' => false],
