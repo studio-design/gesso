@@ -413,16 +413,16 @@ class ConsoleCoverageRendererTest extends TestCase
         ];
 
         $this->assertSame(
-            "\n\nGesso coverage: endpoints 1/4 (25%, 3 uncovered), responses 1/6 (16.7%, 4 uncovered, 1 skipped), gate failed\n",
+            "Gesso coverage: endpoints 1/4 (25%, 3 uncovered), responses 1/6 (16.7%, 4 uncovered, 1 skipped), gate failed\n",
             ConsoleCoverageRenderer::render($results, ConsoleOutput::SUMMARY, gate: 'failed'),
         );
     }
 
     #[Test]
-    public function summary_mode_appends_sdk_exercise_totals_when_shown(): void
+    public function summary_mode_says_http_was_not_recorded_instead_of_zero_totals(): void
     {
         $this->assertSame(
-            "\n\nGesso coverage: endpoints 0/0 (0%, 0 uncovered), responses 0/0 (0%, 0 uncovered, 0 skipped), SDK 1/2 (50%), gate off\n",
+            "Gesso coverage: HTTP not recorded, SDK 1/2 (50%), gate off\n",
             ConsoleCoverageRenderer::render([], ConsoleOutput::SUMMARY, ['front' => SdkExerciseCoverageResultFixture::result()]),
         );
     }

@@ -1180,7 +1180,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(CoverageMergeCommand::EXIT_OK, $exit);
-        $this->assertMatchesRegularExpression('/\A\n\nGesso coverage: endpoints \d+\/\d+ .*, gate passed\n\z/', $stdout);
+        $this->assertMatchesRegularExpression('/\AGesso coverage: endpoints \d+\/\d+ .*, gate passed\n\z/', $stdout);
     }
 
     #[Test]

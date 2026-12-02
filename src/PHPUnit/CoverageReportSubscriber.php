@@ -237,7 +237,9 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         }
 
         $showSdk = CoverageReportWriter::showsSdkExercise($results, $sdkResults, $this->minSdkExerciseCoverage !== null);
-        echo ConsoleCoverageRenderer::render($results, $this->consoleOutput, $showSdk ? $sdkResults : [], $this->thresholdGateStatus($results, $sdkResults));
+        // PHPUnit's progress line has no trailing newline; the other modes open with their own.
+        echo ($this->consoleOutput === ConsoleOutput::SUMMARY ? "\n\n" : '')
+            . ConsoleCoverageRenderer::render($results, $this->consoleOutput, $showSdk ? $sdkResults : [], $this->thresholdGateStatus($results, $sdkResults));
 
         $this->writeReports($results, $sdkResults, $showSdk);
 

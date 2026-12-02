@@ -53,7 +53,7 @@ final class ConsoleCoverageRenderer
         }
 
         if ($consoleOutput === ConsoleOutput::SUMMARY) {
-            return "\n\n" . self::renderSummary($results, $sdkResults, $gate) . "\n";
+            return self::renderSummary($results, $sdkResults, $gate) . "\n";
         }
 
         $output = "\n\n";
@@ -159,7 +159,8 @@ final class ConsoleCoverageRenderer
 
     /**
      * Issue #691: the whole report on one line, for coding agents. Totals are
-     * summed across specs, the way the threshold gate sums them.
+     * summed across specs, the way the threshold gate sums them. No HTTP
+     * results means no HTTP observation, not zero declared responses.
      *
      * @param array<string, CoverageResult> $results
      * @param array<string, SdkExerciseCoverageResult> $sdkResults
@@ -167,7 +168,7 @@ final class ConsoleCoverageRenderer
     private static function renderSummary(array $results, array $sdkResults, string $gate): string
     {
         $t = CoverageTotals::sum($results);
-        $line = sprintf(
+        $line = $results === [] ? 'Gesso coverage: HTTP not recorded' : sprintf(
             'Gesso coverage: endpoints %d/%d (%s%%, %d uncovered), responses %d/%d (%s%%, %d uncovered, %d skipped)',
             $t['endpointFullyCovered'],
             $t['endpointTotal'],

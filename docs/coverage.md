@@ -116,7 +116,8 @@ Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only 
 One line for the whole run, summed across specs, ending with the
 [threshold gate](#coverage-threshold-gate) status (`off`, `passed`, `failed`,
 or `skipped` on a partial run). `SDK` appears when the `SDK responses` line
-would:
+would, and a run that recorded no HTTP coverage says `HTTP not recorded` in
+place of the endpoint and response totals:
 
 ```
 Gesso coverage: endpoints 12/45 (26.7%, 25 uncovered), responses 38/120 (31.7%, 78 uncovered, 4 skipped), gate passed
