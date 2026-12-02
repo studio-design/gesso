@@ -22,6 +22,18 @@ use function trim;
 class CoverageThresholdEvaluatorTest extends TestCase
 {
     #[Test]
+    public function status_names_the_gate_outcome_for_the_summary_line(): void
+    {
+        $results = ['front' => self::counts(endpointFullyCovered: 8, endpointTotal: 10, responseCovered: 7, responseTotal: 10)];
+
+        $this->assertSame('off', CoverageThresholdEvaluator::status($results, [], null, null, null));
+        $this->assertSame('passed', CoverageThresholdEvaluator::status($results, [], 80.0, 70.0, null));
+        $this->assertSame('failed', CoverageThresholdEvaluator::status($results, [], 80.1, null, null));
+        $this->assertSame('failed', CoverageThresholdEvaluator::status([], ['front' => self::sdkCounts(1, 1)], null, 0.0, null));
+        $this->assertSame('passed', CoverageThresholdEvaluator::status([], ['front' => self::sdkCounts(1, 1)], null, null, 100.0));
+    }
+
+    #[Test]
     public function passes_when_both_thresholds_met(): void
     {
         $result = CoverageThresholdEvaluator::evaluate(

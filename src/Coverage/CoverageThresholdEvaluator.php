@@ -127,6 +127,36 @@ final class CoverageThresholdEvaluator
     }
 
     /**
+     * Issue #691: the gate's state in one word for the console summary line.
+     * HTTP thresholds over a run that recorded no HTTP coverage fail, as the
+     * callers' GSO406 check does.
+     *
+     * @param array<string, CoverageResult> $results
+     * @param array<string, SdkExerciseCoverageResult> $sdkResults
+     *
+     * @return 'failed'|'off'|'passed'
+     */
+    public static function status(
+        array $results,
+        array $sdkResults,
+        ?float $minEndpointPct,
+        ?float $minResponsePct,
+        ?float $minSdkExercisePct,
+    ): string {
+        $http = $minEndpointPct !== null || $minResponsePct !== null;
+        if (!$http && $minSdkExercisePct === null) {
+            return 'off';
+        }
+        if ($http && $results === []) {
+            return 'failed';
+        }
+
+        return self::evaluate($results, $sdkResults, $minEndpointPct, $minResponsePct, $minSdkExercisePct, false)['passed']
+            ? 'passed'
+            : 'failed';
+    }
+
+    /**
      * @return ThresholdLine
      */
     private static function buildLine(

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\ValidationOutput;
 
 use function getenv;
@@ -12,7 +13,8 @@ use function trim;
 
 /**
  * Whether the process runs under an AI coding agent, so the `auto`
- * validation output format can pick the compact `agent` shape.
+ * validation output format can pick the compact `agent` shape and an unset
+ * `coverage.console_report` the one-line `summary`.
  *
  * Detection is the environment-variable table of laravel/agent-detector
  * (the detector laravel/pao uses), vendored at commit
@@ -24,7 +26,7 @@ use function trim;
  * ponytail: static table, so a new agent needs a new entry; prefer
  * laravel/agent-detector when it is installed if the table starts to lag.
  *
- * @internal Implementation detail of {@see ValidationOutput}.
+ * @internal Implementation detail of {@see ValidationOutput} and {@see ConsoleOutput}.
  */
 final class AgentEnvironment
 {

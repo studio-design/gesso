@@ -9,7 +9,9 @@ use const STR_PAD_RIGHT;
 use Studio\Gesso\Internal\CoverageTotals;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 
+use function array_column;
 use function array_keys;
+use function array_sum;
 use function array_unique;
 use function sprintf;
 use function str_pad;
@@ -38,14 +40,20 @@ final class ConsoleCoverageRenderer
     /**
      * @param array<string, CoverageResult> $results
      * @param array<string, SdkExerciseCoverageResult> $sdkResults
+     * @param 'failed'|'off'|'passed'|'skipped' $gate threshold gate status, read only by the summary mode
      */
     public static function render(
         array $results,
         ConsoleOutput $consoleOutput = ConsoleOutput::DEFAULT,
         array $sdkResults = [],
+        string $gate = 'off',
     ): string {
         if ($results === [] && $sdkResults === []) {
             return '';
+        }
+
+        if ($consoleOutput === ConsoleOutput::SUMMARY) {
+            return self::renderSummary($results, $sdkResults, $gate) . "\n";
         }
 
         $output = "\n\n";
@@ -149,6 +157,38 @@ final class ConsoleCoverageRenderer
         ));
     }
 
+    /**
+     * Issue #691: the whole report on one line, for coding agents. Totals are
+     * summed across specs, the way the threshold gate sums them. No HTTP
+     * results means no HTTP observation, not zero declared responses.
+     *
+     * @param array<string, CoverageResult> $results
+     * @param array<string, SdkExerciseCoverageResult> $sdkResults
+     */
+    private static function renderSummary(array $results, array $sdkResults, string $gate): string
+    {
+        $t = CoverageTotals::sum($results);
+        $line = $results === [] ? 'Gesso coverage: HTTP not recorded' : sprintf(
+            'Gesso coverage: endpoints %d/%d (%s%%, %d uncovered), responses %d/%d (%s%%, %d uncovered, %d skipped)',
+            $t['endpointFullyCovered'],
+            $t['endpointTotal'],
+            CoverageTotals::percentage($t['endpointFullyCovered'], $t['endpointTotal']),
+            $t['endpointUncovered'],
+            $t['responseCovered'],
+            $t['responseTotal'],
+            CoverageTotals::percentage($t['responseCovered'], $t['responseTotal']),
+            $t['responseUncovered'],
+            $t['responseSkipped'],
+        );
+        if ($sdkResults !== []) {
+            $exercised = array_sum(array_column($sdkResults, 'responseExercised'));
+            $total = array_sum(array_column($sdkResults, 'responseTotal'));
+            $line .= sprintf(', SDK %d/%d (%s%%)', $exercised, $total, CoverageTotals::percentage($exercised, $total));
+        }
+
+        return $line . ', gate ' . $gate;
+    }
+
     /** @param SdkExerciseCoverageResult $result */
     private static function renderSdkResponses(array $result, ConsoleOutput $mode): string
     {
@@ -197,7 +237,7 @@ final class ConsoleCoverageRenderer
             // for active specs, and renders the same one-line-per-endpoint
             // shape as DEFAULT (inactive specs are collapsed upstream).
             $showSubRows = match ($mode) {
-                ConsoleOutput::DEFAULT, ConsoleOutput::ACTIVE_ONLY => false,
+                ConsoleOutput::DEFAULT, ConsoleOutput::ACTIVE_ONLY, ConsoleOutput::SUMMARY => false,
                 ConsoleOutput::ALL => true,
                 ConsoleOutput::UNCOVERED_ONLY => $endpoint['state'] !== EndpointCoverageState::AllCovered,
             };

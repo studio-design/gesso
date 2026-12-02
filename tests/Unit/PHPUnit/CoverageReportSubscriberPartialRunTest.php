@@ -108,6 +108,29 @@ class CoverageReportSubscriberPartialRunTest extends TestCase
     }
 
     #[Test]
+    public function summary_line_reports_the_threshold_gate_as_skipped_on_a_partial_run(): void
+    {
+        $this->recordOneEndpoint();
+
+        $subscriber = new CoverageReportSubscriber(
+            specs: ['petstore-3.0'],
+            outputFile: null,
+            consoleOutput: ConsoleOutput::SUMMARY,
+            githubSummaryPath: null,
+            stderrWriter: static fn(string $msg): null => null,
+            sidecarDir: $this->tmpDir,
+            minResponseCoverage: 100.0,
+            partialRun: $this->partial('--filter'),
+        );
+
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        $stdout = (string) ob_get_clean();
+
+        $this->assertMatchesRegularExpression('/\A\n\nGesso coverage: [^\n]*, gate skipped\n\z/', $stdout);
+    }
+
+    #[Test]
     public function partial_run_skips_junit_json_html_outputs_in_a_single_warning(): void
     {
         $this->recordOneEndpoint();
