@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\PHPUnit;
 
 use const DEBUG_BACKTRACE_IGNORE_ARGS;
+use const SORT_STRING;
 
 use InvalidArgumentException;
 use PHPUnit\Event\EventFacadeIsSealedException;
@@ -13,11 +14,13 @@ use PHPUnit\Runner\Extension\Facade;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use PHPUnit\TextUI\Configuration\Configuration;
 use ReflectionEnum;
+use RuntimeException;
 use Studio\Gesso\Attribute\BoundToOpenApiEnum;
 use Studio\Gesso\Baseline\BaselineFileFormat;
 use Studio\Gesso\Baseline\BaselineStaleMode;
 use Studio\Gesso\Baseline\CoverageBaseline;
 use Studio\Gesso\Baseline\CoverageBaselineFile;
+use Studio\Gesso\Baseline\EnumBindingBaselineFile;
 use Studio\Gesso\Baseline\InvalidBaselineConfigurationException;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
@@ -39,6 +42,7 @@ use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\EnumScanner;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\PartialRunDecision;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\Schema\EnumDriftReport;
@@ -58,6 +62,7 @@ use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
 
+use function array_diff_key;
 use function array_filter;
 use function array_slice;
 use function array_unshift;
@@ -70,12 +75,15 @@ use function explode;
 use function getcwd;
 use function getenv;
 use function implode;
+use function in_array;
 use function is_array;
 use function is_dir;
 use function is_string;
 use function is_writable;
+use function ksort;
 use function method_exists;
 use function mkdir;
+use function rtrim;
 use function sprintf;
 use function str_starts_with;
 use function strtolower;
@@ -207,7 +215,51 @@ final class OpenApiCoverageExtension implements Extension
             }
         }
 
-        self::runEnumDriftCheck($parameters, $githubSummaryPath, $specs);
+        // Issue #402: violation baseline generation. `baseline_file` names
+        // the committed baseline; the run only demotes failures when the
+        // user explicitly asked for a generation run via the environment
+        // variable, so a plain `vendor/bin/phpunit` never masks violations.
+        $baselineFile = self::resolveBaselineFileParameter($parameters, 'baseline_file');
+
+        // Issue #481: the coverage baseline is the set-based counterpart —
+        // same generation entry point, its own committed file.
+        $coverageBaselineFile = self::resolveBaselineFileParameter($parameters, 'coverage_baseline_file');
+
+        // Issue #661: the enum binding baseline is checked by the bootstrap
+        // enum drift scan below, so it resolves before the other two
+        // baselines' wiring.
+        $enumBindingBaselineFile = self::resolveBaselineFileParameter($parameters, 'enum_binding_baseline_file');
+        $enumBindingBaselineStaleMode = self::resolveBaselineStaleMode(
+            $parameters,
+            'enum_binding_baseline_stale',
+            'enum_bindings',
+            $enumBindingBaselineFile !== null,
+        );
+        if ($enumBindingBaselineFile !== null) {
+            self::guardEnumBindingBaselineFile($parameters, $enumBindingBaselineFile, $baselineFile, $coverageBaselineFile);
+        }
+
+        $generationRequested = BaselineFileFormat::generationRequested();
+
+        // The other two baselines refuse generation on a partial run; writing
+        // only the enum file would leave the three files from different runs.
+        $enumBindingGenerationRefusal = null;
+        if ($partialRun !== null && ($baselineFile !== null || $coverageBaselineFile !== null)) {
+            $enumBindingGenerationRefusal = sprintf(
+                'this is a partial run (%s), on which baseline.violations and baseline.coverage are not generated either',
+                $partialRun->reason,
+            );
+        }
+
+        self::runEnumDriftCheck(
+            $parameters,
+            $githubSummaryPath,
+            $specs,
+            $enumBindingBaselineFile,
+            $enumBindingBaselineStaleMode,
+            $generationRequested,
+            $enumBindingGenerationRefusal,
+        );
 
         $outputFile = null;
         if ($parameters->has('output_file')) {
@@ -256,44 +308,34 @@ final class OpenApiCoverageExtension implements Extension
             }
         }
 
-        // Issue #402: violation baseline generation. `baseline_file` names
-        // the committed baseline; the run only demotes failures when the
-        // user explicitly asked for a generation run via the environment
-        // variable, so a plain `vendor/bin/phpunit` never masks violations.
-        $baselineFile = self::resolveBaselineFileParameter($parameters, 'baseline_file');
-
-        // Issue #481: the coverage baseline is the set-based counterpart —
-        // same generation entry point, its own committed file.
-        $coverageBaselineFile = self::resolveBaselineFileParameter($parameters, 'coverage_baseline_file');
-
         // Resolve baseline_stale before any baseline wiring so a typo'd or
         // orphaned parameter aborts bootstrap first (fail-loud policy).
         $baselineStaleMode = self::resolveBaselineStaleMode(
             $parameters,
             'baseline_stale',
-            'baseline_file',
+            'violations',
             $baselineFile !== null,
         );
         $coverageBaselineStaleMode = self::resolveBaselineStaleMode(
             $parameters,
             'coverage_baseline_stale',
-            'coverage_baseline_file',
+            'coverage',
             $coverageBaselineFile !== null,
         );
 
-        $generationRequested = BaselineFileFormat::generationRequested();
-        if ($generationRequested && $baselineFile === null && $coverageBaselineFile === null) {
+        if ($generationRequested && $baselineFile === null && $coverageBaselineFile === null && $enumBindingBaselineFile === null) {
             // A generation run with nowhere to write would complete "green"
             // (all failures demoted) and then drop every recorded violation
             // on the floor — abort bootstrap instead.
             Diagnostics::stderr(
-                "[Gesso] FATAL: GESSO_BASELINE_GENERATE is set but neither `baseline.violations` nor `baseline.coverage` is configured.\n"
-                . "  Action: set `'baseline' => ['violations' => 'gesso-baseline.json']` (violations) and/or\n"
-                . "          `'baseline' => ['coverage' => 'gesso-coverage-baseline.json']` (coverage) in gesso.php.\n",
+                "[Gesso] FATAL: GESSO_BASELINE_GENERATE is set but none of `baseline.violations`, `baseline.coverage` and `baseline.enum_bindings` is configured.\n"
+                . "  Action: set `'baseline' => ['violations' => 'gesso-baseline.json']` (violations),\n"
+                . "          `'baseline' => ['coverage' => 'gesso-coverage-baseline.json']` (coverage) and/or\n"
+                . "          `'baseline' => ['enum_bindings' => 'gesso-enum-binding-baseline.json']` (enum bindings) in gesso.php.\n",
             );
 
             throw new InvalidBaselineConfigurationException(
-                'GESSO_BASELINE_GENERATE requires baseline.violations or baseline.coverage in gesso.php.',
+                'GESSO_BASELINE_GENERATE requires baseline.violations, baseline.coverage or baseline.enum_bindings in gesso.php.',
             );
         }
 
@@ -624,6 +666,36 @@ final class OpenApiCoverageExtension implements Extension
     }
 
     /**
+     * Issue #661: the enum binding baseline is checked by the enum drift
+     * scan, so it needs the scan on, and it must not share a file with
+     * another baseline (a generation run would overwrite one with the other).
+     */
+    private static function guardEnumBindingBaselineFile(
+        ExtensionParameters $parameters,
+        string $path,
+        ?string $violationsFile,
+        ?string $coverageFile,
+    ): void {
+        $reason = null;
+        if (!self::resolveBooleanFlag($parameters, 'enum_drift_enabled', false)) {
+            $reason = 'baseline.enum_bindings is set but enum_drift.enabled is false. The enum binding baseline is checked by the enum drift scan; '
+                . 'set `enum_drift.enabled` to true or remove `baseline.enum_bindings` in gesso.php.';
+        } elseif ($path === $violationsFile || $path === $coverageFile) {
+            $reason = sprintf(
+                'baseline.enum_bindings and baseline.%s both point at %s. Each baseline needs its own file; change one of them in gesso.php.',
+                $path === $violationsFile ? 'violations' : 'coverage',
+                $path,
+            );
+        }
+
+        if ($reason !== null) {
+            Diagnostics::stderr("[Gesso] FATAL: {$reason}\n");
+
+            throw new InvalidBaselineConfigurationException($reason);
+        }
+    }
+
+    /**
      * Issue #481: enforcement counterpart of the violation baseline's
      * bootstrap read. A typo'd path or a corrupted file must not silently
      * disable the gate.
@@ -646,16 +718,18 @@ final class OpenApiCoverageExtension implements Extension
     }
 
     /**
-     * Issue #402 / #481: read a `*_stale` parameter. Missing and empty values
-     * resolve to {@see BaselineStaleMode::Note}; unrecognised values and a
-     * stale mode without its baseline file (nothing to evaluate staleness
-     * against) are FATAL — silently dropping the parameter would defeat the
-     * opt-in fail-loud policy this extension enforces.
+     * Issue #402 / #481 / #661: read a `*_stale` parameter. Missing and empty
+     * values resolve to {@see BaselineStaleMode::Note}; unrecognised values
+     * and a stale mode without its baseline file (nothing to evaluate
+     * staleness against) are FATAL — silently dropping the parameter would
+     * defeat the opt-in fail-loud policy this extension enforces.
+     *
+     * @param string $kind the shared `baseline.*` / `baseline_stale.*` key, e.g. `coverage`
      */
     private static function resolveBaselineStaleMode(
         ExtensionParameters $parameters,
         string $name,
-        string $fileName,
+        string $kind,
         bool $hasBaselineFile,
     ): BaselineStaleMode {
         if (!$parameters->has($name)) {
@@ -663,7 +737,6 @@ final class OpenApiCoverageExtension implements Extension
         }
 
         if (!$hasBaselineFile) {
-            $kind = $fileName === 'baseline_file' ? 'violations' : 'coverage';
             $reason = sprintf(
                 'baseline_stale.%s is set but no `baseline.%s` is configured. '
                 . 'Stale evaluation needs a baseline to compare against; set `baseline.%s` or remove `baseline_stale.%s` in gesso.php.',
@@ -1113,10 +1186,22 @@ final class OpenApiCoverageExtension implements Extension
      * Runs after the spec eager-load loop so every spec is cached and
      * `OpenApiSpecLoader::getBasePath()` is configured.
      *
+     * Issue #661: with `$bindingBaselineFile` set, the same scan also writes
+     * the enum binding baseline (generation run) or checks the bindings
+     * against it (enforcement run).
+     *
      * @param list<string> $specs
+     * @param null|string $generationRefusal why a generation run must not write the enum binding baseline
      */
-    private static function runEnumDriftCheck(ExtensionParameters $parameters, ?string $githubSummaryPath, array $specs): void
-    {
+    private static function runEnumDriftCheck(
+        ExtensionParameters $parameters,
+        ?string $githubSummaryPath,
+        array $specs,
+        ?string $bindingBaselineFile,
+        BaselineStaleMode $bindingStaleMode,
+        bool $generationRequested,
+        ?string $generationRefusal,
+    ): void {
         if (!self::resolveBooleanFlag($parameters, 'enum_drift_enabled', false)) {
             return;
         }
@@ -1128,6 +1213,25 @@ final class OpenApiCoverageExtension implements Extension
         $slot = getenv('TEST_TOKEN');
         if ($slot !== false && trim($slot) !== '') {
             return;
+        }
+
+        // A generation run never reads the file it is about to replace, so a
+        // corrupt or missing one cannot block the run that would fix it.
+        $bindingBaseline = null;
+        if ($bindingBaselineFile !== null && !$generationRequested) {
+            try {
+                $bindingBaseline = EnumBindingBaselineFile::read($bindingBaselineFile);
+            } catch (InvalidArgumentException $e) {
+                Diagnostics::stderr(
+                    "[Gesso] FATAL: baseline.enum_bindings could not be loaded: {$e->getMessage()}\n"
+                    . "  Action: generate it with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`, fix the path, or remove `baseline.enum_bindings` from gesso.php.\n",
+                );
+
+                throw new InvalidBaselineConfigurationException(
+                    'baseline.enum_bindings could not be loaded: ' . $e->getMessage(),
+                    previous: $e,
+                );
+            }
         }
 
         $namespaces = [];
@@ -1176,6 +1280,29 @@ final class OpenApiCoverageExtension implements Extension
             throw $e;
         }
 
+        $drifting = array_values(array_filter(
+            $reports,
+            static fn(EnumDriftReport $r): bool => $r->hasDrift(),
+        ));
+
+        $current = [];
+        foreach ($reports as $report) {
+            $current[$report->enumFqcn] = $report->specPath;
+        }
+
+        // Issue #661: decided from this scan before anything is printed, so
+        // a strict drift failure never leaves a freshly written baseline.
+        [$gateMessage, $gateIsFatal] = match (true) {
+            $bindingBaselineFile === null => ['', false],
+            $generationRequested => self::writeEnumBindingBaseline(
+                $bindingBaselineFile,
+                $current,
+                $drifting !== [] && $failOnDrift ? 'enum drift fails this run (enum_drift.fail_on_drift)' : $generationRefusal,
+            ),
+            default => self::evaluateEnumBindingBaseline($bindingBaseline ?? [], $current, $fqcns, $bindingStaleMode),
+        };
+
+        $bindings = '';
         if ($reports === []) {
             // Common when a codebase has not bound any enum yet (must not
             // fail) or when `enum_drift.scan_namespaces` is typo'd (the
@@ -1187,33 +1314,128 @@ final class OpenApiCoverageExtension implements Extension
                 . 'and no components.schemas enum named after a class. '
                 . "Check enum_drift.scan_namespaces if you expected matches.\n",
             );
+        } else {
+            // Issue #661: list what bound, so a renamed component that silently
+            // drops a name binding shows up as a changed count.
+            $bindings = self::renderEnumBindings($reports, count($fqcns));
+            Diagnostics::stderr($bindings . "\n");
+        }
+
+        if ($gateMessage !== '') {
+            Diagnostics::stderr($gateMessage);
+        }
+
+        $driftMessage = '';
+        if ($drifting !== []) {
+            $driftMessage = EnumDriftAsserter::renderMessage($drifting, $failOnDrift);
+            Diagnostics::stderr($driftMessage . "\n");
+        }
+
+        // One step-summary block per run, titled by the most severe outcome.
+        $body = implode("\n\n", array_filter([$bindings, rtrim($gateMessage), $driftMessage], static fn(string $part): bool => $part !== ''));
+        if ($gateIsFatal) {
+            Diagnostics::appendGithubStepSummaryEnumBindingBaselineBlock($githubSummaryPath, $body);
+
+            throw new InvalidBaselineConfigurationException(rtrim($gateMessage));
+        }
+
+        if ($drifting !== []) {
+            Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, $body, isFatal: $failOnDrift);
+
+            if ($failOnDrift) {
+                throw new EnumDriftException($drifting, $driftMessage);
+            }
 
             return;
         }
 
-        // Issue #661: list what bound, so a renamed component that silently
-        // drops a name binding shows up as a changed count.
-        $bindings = self::renderEnumBindings($reports, count($fqcns));
-        Diagnostics::stderr($bindings . "\n");
+        if ($reports !== []) {
+            Diagnostics::appendGithubStepSummaryEnumBindingsBlock($githubSummaryPath, $body);
+        }
+    }
 
-        $drifting = array_values(array_filter(
-            $reports,
-            static fn(EnumDriftReport $r): bool => $r->hasDrift(),
-        ));
-
-        if ($drifting === []) {
-            Diagnostics::appendGithubStepSummaryEnumBindingsBlock($githubSummaryPath, $bindings);
-
-            return;
+    /**
+     * Issue #661: generation half of the enum binding baseline.
+     *
+     * @param array<string, string> $current enum FQCN => spec pointer, from this run's scan
+     * @param null|string $refusal why this run must not write the file
+     *
+     * @return array{string, bool} the stderr text, and whether it is fatal
+     */
+    private static function writeEnumBindingBaseline(string $path, array $current, ?string $refusal): array
+    {
+        if ($refusal !== null) {
+            return ["[Gesso] WARNING: enum binding baseline not written: {$refusal}.\n", false];
         }
 
-        $message = EnumDriftAsserter::renderMessage($drifting, $failOnDrift);
-        Diagnostics::stderr($message . "\n");
-        Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, $bindings . "\n\n" . $message, isFatal: $failOnDrift);
-
-        if ($failOnDrift) {
-            throw new EnumDriftException($drifting, $message);
+        try {
+            EnumBindingBaselineFile::write($path, $current);
+        } catch (RuntimeException $e) {
+            return ["[Gesso] FATAL: {$e->getMessage()}\n", true];
         }
+
+        return [sprintf("[Gesso] Enum binding baseline written: %d binding(s) → %s\n", count($current), $path), false];
+    }
+
+    /**
+     * Issue #661: enforcement half of the enum binding baseline. A listed
+     * binding that no longer holds is always fatal (GSO408) — that is the
+     * silent drop the baseline exists to catch; a binding missing from the
+     * file follows `baseline_stale.enum_bindings` (GSO409).
+     *
+     * @param array<string, string> $baseline enum FQCN => spec pointer, from the committed file
+     * @param array<string, string> $current enum FQCN => spec pointer, from this run's scan
+     * @param list<string> $scanned every enum the scan found, bound or not
+     *
+     * @return array{string, bool} the stderr text, and whether it is fatal
+     */
+    private static function evaluateEnumBindingBaseline(array $baseline, array $current, array $scanned, BaselineStaleMode $staleMode): array
+    {
+        $generateHint = 'GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit';
+        $message = '';
+
+        $lost = [];
+        foreach ($baseline as $enum => $specPath) {
+            $now = $current[$enum] ?? null;
+            if ($now === $specPath) {
+                continue;
+            }
+            $lost[] = sprintf('  - %s  ->  %s (%s)', $enum, $specPath, match (true) {
+                $now !== null => "now binds to {$now}",
+                in_array($enum, $scanned, true) => 'the enum is unbound now: no component of that name carries an "enum" array',
+                default => 'the enum was not found under enum_drift.scan_namespaces',
+            });
+        }
+        if ($lost !== []) {
+            $message .= sprintf(
+                "[Gesso] FATAL: %s %d enum binding(s) listed in the enum binding baseline no longer hold:\n%s\n"
+                . "  Action: restore or rename the component, or bind the enum with #[BoundToOpenApiEnum(component: '...')]. If the change is intended, regenerate the baseline with `%s`.\n",
+                FailureCatalogue::tag('GSO408'),
+                count($lost),
+                implode("\n", $lost),
+                $generateHint,
+            );
+        }
+
+        $unlisted = array_diff_key($current, $baseline);
+        ksort($unlisted, SORT_STRING);
+        $unlistedIsFatal = $unlisted !== [] && $staleMode === BaselineStaleMode::Fail;
+        if ($unlisted !== [] && $staleMode !== BaselineStaleMode::Off) {
+            $lines = [];
+            foreach ($unlisted as $enum => $specPath) {
+                $lines[] = sprintf('  - %s  ->  %s', $enum, $specPath);
+            }
+            $message .= sprintf(
+                "[Gesso] %s: %s %d bound enum(s) are not listed in the enum binding baseline:\n%s\n  Action: regenerate the baseline with `%s`.\n",
+                $unlistedIsFatal ? 'FATAL' : 'NOTE',
+                FailureCatalogue::tag('GSO409'),
+                count($unlisted),
+                implode("\n", $lines),
+                $generateHint,
+            );
+        }
+
+        return [$message, $lost !== [] || $unlistedIsFatal];
     }
 
     /**
