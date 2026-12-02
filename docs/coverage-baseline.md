@@ -149,15 +149,25 @@ uncovered response is then "known" and the run stays green.
 pull request with the file on the base branch as sets, and exits `1` with
 [`GSO407`](failure-codes.md#gso407) when the pull request's file lists an entry
 the base does not. Entries are compared after the same normalisation a test
-run applies, so reordering, duplicates and hand-edited method casing do not count as growth.
+run applies, so reordering and duplicates do not count as growth. `get` and `GET` compare
+equal only for the fixed HTTP methods; OpenAPI 3.2 `additionalOperations`
+methods are case-sensitive, so `copy` and `COPY` are different entries.
 Removed entries are counted, never a failure.
 
 ```yaml
+on:
+  pull_request:
+    # labeled / unlabeled re-run the job when the label changes.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+# ...
+
 - name: Baseline must not grow
   env:
     ALLOW: ${{ contains(github.event.pull_request.labels.*.name, 'baseline-growth') && '--allow-growth' || '' }}
+    BASE_SHA: ${{ github.event.pull_request.base.sha }}
   run: |
-    git fetch --no-tags origin "${{ github.base_ref }}"
+    git fetch --no-tags origin "${BASE_SHA}"
     if git cat-file -e "FETCH_HEAD:gesso-coverage-baseline.json" 2>/dev/null; then
       git show "FETCH_HEAD:gesso-coverage-baseline.json" > "${RUNNER_TEMP}/base.json"
     else
@@ -167,6 +177,11 @@ Removed entries are counted, never a failure.
       --base="${RUNNER_TEMP}/base.json" --head=gesso-coverage-baseline.json ${ALLOW}
 ```
 
+- The labels are read from the event that started the run. Without the
+  `labeled` and `unlabeled` types, adding or removing the label does not re-run
+  the job.
+- `BASE_SHA` is the base commit recorded in the event, not the moving tip of
+  the base branch, so re-running the job compares against the same commit.
 - A failed `git fetch` fails the step; it is not treated as a first adoption.
 - The `else` branch is for the pull request that introduces the baseline. An
   empty base makes every entry "added", so that pull request also exits `1`
