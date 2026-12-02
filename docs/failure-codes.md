@@ -34,6 +34,24 @@ How to fix:
 
 Do not match on the message text in CI; it is not a compatibility surface.
 
+### GSO002
+
+**`#[SkipOpenApi]` has no reason.** A test marked `#[SkipOpenApi]` without a `reason:` made an HTTP call whose automatic validation the attribute suppressed. It fails the test when `laravel.require_skip_reason` is `fail` and is a warning on STDERR under `warn`, the default.
+
+Emitted by the Laravel `ValidatesOpenApiSchema` trait (`laravel.require_skip_reason`).
+
+Common causes:
+
+- The attribute was added to get a failing test green without saying why.
+- The attribute predates the setting and was never given a reason.
+
+How to fix:
+
+- Add a reason, for example `#[SkipOpenApi(reason: 'OAuth callback, not in the spec')]`.
+- Or remove the attribute and fix the spec, the code, or baseline the violation.
+
+Do not set `laravel.require_skip_reason` to `off` to silence this.
+
 ## Request validation (GSO1xx)
 
 ### GSO101

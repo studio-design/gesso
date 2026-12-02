@@ -2,6 +2,7 @@
     "_comment": "Frozen v3 failure-code inventory. Codes are never removed or renumbered and the pairs below never change code; FailureCatalogueTest checks containment, so new codes need no edit here.",
     "codes": [
         "GSO001",
+        "GSO002",
         "GSO101",
         "GSO102",
         "GSO103",

@@ -222,6 +222,13 @@ the other two baselines, rather than an `enum_drift` leaf: the file records
 which component each enum binds to, not accepted drift, and the stale mode
 means what it means for the other baselines.
 
+Amendment, 2026-12-02: `laravel.require_skip_reason` (#741) is a new leaf
+with no v2 spelling: `off`, `warn` (the default), or `fail` for a
+`#[SkipOpenApi]` without a `reason:`. It sits under `laravel` because only the
+Laravel trait reads the attribute; under `validation` or `strict` a Symfony
+user could set `fail` and get nothing. It is not a `strict.*` leaf, whose
+leaves are run-level gates with `run` / `per_call` halves.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and
