@@ -289,7 +289,7 @@ Every later run checks the bindings against the file at bootstrap, before any te
 - [GSO408](failure-codes.md#gso408): a listed enum is unbound, binds to a different component, or was not found under `scan_namespaces`. It always fails the run with exit code 1, even with `fail_on_drift => false`. A rebind from `Color` to `ColorEnum` (the `Enum`-suffix name match) fails too; if it is intended, regenerate the file.
 - [GSO409](failure-codes.md#gso409): a bound enum is not in the file. `baseline_stale.enum_bindings` decides: `note` (default) prints it, `fail` fails the run, `off` says nothing. Such a binding is not protected until the file lists it.
 
-The gate's messages join the bindings list and any drift block in one `GITHUB_STEP_SUMMARY` block. A file that cannot be read or parsed (unknown `enum_binding_baseline_version`, unknown fields, an enum listed twice) is FATAL; a generation run never reads the old file, so regenerating fixes it.
+When the scan binds at least one enum, or when the gate fails, the gate's messages join the bindings list and any drift block in one `GITHUB_STEP_SUMMARY` block; otherwise they go to stderr only. A file that cannot be read or parsed (unknown `enum_binding_baseline_version`, unknown fields, an enum listed twice) is FATAL; a generation run never reads the old file, so regenerating fixes it.
 
 `spec_path` names a component, not a spec: with several specs in `spec.names`, moving a component between them is not a change. The file format, the two keys, and GSO408/GSO409 are covered by [semver](versioning.md#whats-covered-by-semver).
 
