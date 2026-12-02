@@ -205,6 +205,22 @@ class OpenApiSpecExplorerTest extends TestCase
     }
 
     #[Test]
+    public function skips_an_operation_whose_only_parameter_is_an_unconstrained_string(): void
+    {
+        $summary = OpenApiSpecExplorer::explore('fuzz-string-parameters', casesPerOperation: 1, seed: 7)
+            ->includeOperations(['onlyString'])
+            ->negativeCases([4])
+            ->dispatchUsing(static fn(): int => 400)
+            ->assertResponseUsing(static function (): void {})
+            ->assertResponses();
+
+        $this->assertSame(0, $summary->executedCases);
+        $this->assertCount(1, $summary->skips);
+        $this->assertSame('onlyString', $summary->skips[0]->operation->operationId);
+        $this->assertStringContainsString('no supported invalid mutation target', $summary->skips[0]->reason);
+    }
+
+    #[Test]
     public function whole_spec_plan_can_generate_explicitly_classified_negative_cases(): void
     {
         $seen = [];
