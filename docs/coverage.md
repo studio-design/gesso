@@ -171,7 +171,10 @@ Skipped by #[SkipOpenApi]: 4 request(s)
 - `active_only` treats a spec with skips as active.
 - The Markdown report adds a `Skipped by #[SkipOpenApi]` table per spec, and the
   [JSON report](coverage-json-schema.md) has the same counts.
-- When no contract validation ran at all, there is no report, so the run (and
+- When every HTTP call was skipped, the reports are still written with the
+  skips in them, but the skips are not coverage: the threshold gate, the
+  coverage baseline and `GSO406` treat the run as one that recorded no HTTP
+  coverage. If no report is written at all, the run (and
   `gesso coverage:merge`) prints the listing on STDERR instead:
   `[Gesso] NOTE: no contract validation ran, but N request(s) were skipped by #[SkipOpenApi]:`.
 
