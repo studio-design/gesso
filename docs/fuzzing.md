@@ -338,7 +338,7 @@ fuzz generator defect` diagnostic instead of sending invalid data to the API.
 
 | Strategy | Valid generation | Targeted invalid mutation |
 |---|---|---|
-| Scalars | `type`, `const`, `enum`, nullable branches | wrong type, const/enum miss |
+| Scalars | `type`, `const`, `enum`, nullable branches | wrong type (not for a string query, path, or header parameter: it travels as text, so a number is a valid string there), const/enum miss |
 | Strings | min/max length, common regex patterns (including anchored character classes with fixed or `+` quantifiers, FQDN labels with a fixed domain suffix, and phone-number alternations), Unicode code points, Faker-backed email/UUID/date/time/URI/host/IP formats | below/above length, pattern miss, invalid recognized format |
 | Numbers | inclusive/exclusive bounds and `multipleOf`, including OAS 3.0 boolean-exclusive lowering | outside/equal-exclusive bound, non-multiple |
 | Arrays | `items`, `prefixItems`, min/max items, `uniqueItems` | too few/many or duplicate items |
@@ -410,6 +410,9 @@ $this->exploreInvalidEndpoint(
 For a whole spec, add `->negativeCases([4])` before `dispatchUsing()` and
 inspect the same metadata in `assertResponseUsing()`. Each generated invalid
 case is self-checked to ensure it actually fails the complete schema.
+An operation with no invalid target, such as one whose only parameter is an
+unconstrained string query parameter, is reported as skipped by
+`negativeCases()`; `exploreInvalid()` throws `InvalidArgumentException` for it.
 
 `FailureReducer::reduce($case, $classify)` deterministically removes body
 members only while the callback returns the original non-empty classification.

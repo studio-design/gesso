@@ -22,6 +22,7 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_unique;
 use function count;
+use function is_array;
 use function json_decode;
 use function json_encode;
 use function parse_str;
@@ -453,6 +454,51 @@ class OpenApiEndpointExplorerTest extends TestCase
         $this->assertContains('body/token maxLength', $targets);
         $this->assertContains('body/token_type_hint enum', $targets);
         $this->assertNotContains('body/tags minItems', $targets);
+    }
+
+    #[Test]
+    public function every_invalid_parameter_case_is_rejected_on_the_wire(): void
+    {
+        // Issue #819: a parameter travels as text, so `42` for a string is the
+        // valid string "42". Only mutations that stay invalid on the wire count.
+        // `filter` requires two properties so removing one leaves it on the wire (#840).
+        $validator = new OpenApiRequestValidator();
+        $pageTypeCases = 0;
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/search/{scope}', [4], 60, seed: 7) as $case) {
+            if ($case->targetPointer === 'path' && $case->targetKeyword === 'required') {
+                continue; // #839: a removed path parameter goes out as the literal template.
+            }
+            $uri = $case->uri();
+            $path = parse_url($uri, PHP_URL_PATH);
+            $this->assertIsString($path);
+            $query = [];
+            parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+            $headers = [];
+            foreach ($case->headers as $name => $value) {
+                $headers[$name] = (string) $value;
+            }
+
+            $result = $validator->validate('fuzz-string-parameters', 'GET', $path, $query, $headers, null);
+            $this->assertFalse($result->isValid(), "{$uri} {$case->targetPointer} {$case->targetKeyword}");
+            $this->assertNotSame('/search/42', $path);
+            $this->assertNotSame('42', $query['search'] ?? null);
+            $this->assertNotSame('42', is_array($query['filter'] ?? null) ? $query['filter']['name'] ?? null : null);
+            $this->assertNotSame('42', $headers['X-Trace'] ?? null);
+            if (($query['page'] ?? null) === 'not-a-number') {
+                $pageTypeCases++;
+            }
+        }
+
+        $this->assertGreaterThan(0, $pageTypeCases, 'An integer query parameter keeps its type mutation.');
+    }
+
+    #[Test]
+    public function an_unconstrained_string_query_parameter_has_no_invalid_target(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('no supported invalid mutation target');
+
+        OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/only-string', [4], 1, seed: 7);
     }
 
     #[Test]

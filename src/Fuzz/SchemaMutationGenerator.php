@@ -36,10 +36,12 @@ final class SchemaMutationGenerator
 {
     /**
      * @param array<string, mixed> $schema
+     * @param bool $textOnWire the value is sent as text (a parameter, not a JSON body), so a
+     *                         number in place of a string arrives as a valid string
      *
      * @return list<SchemaMutation>
      */
-    public static function generate(array $schema, int $count, ?Generator $faker, int $iteration = 0): array
+    public static function generate(array $schema, int $count, ?Generator $faker, int $iteration = 0, bool $textOnWire = false): array
     {
         if ($count < 1) {
             throw new InvalidArgumentException(sprintf('Invalid mutation count must be >= 1, got %d.', $count));
@@ -47,7 +49,7 @@ final class SchemaMutationGenerator
 
         $valid = SchemaDataGenerator::generateOne($schema, $faker, $iteration);
         SchemaValueValidator::assertValid($valid, $schema, $iteration);
-        $candidates = self::candidates($schema, $valid, '');
+        $candidates = self::candidates($schema, $valid, '', $textOnWire);
         $invalid = [];
         foreach ($candidates as $candidate) {
             if (SchemaValueValidator::isValid($candidate->value, $schema)) {
@@ -75,7 +77,7 @@ final class SchemaMutationGenerator
      *
      * @return list<SchemaMutation>
      */
-    private static function candidates(array $schema, mixed $valid, string $pointer): array
+    private static function candidates(array $schema, mixed $valid, string $pointer, bool $textOnWire): array
     {
         $result = [];
         $type = $schema['type'] ?? null;
@@ -98,7 +100,7 @@ final class SchemaMutationGenerator
             );
         }
 
-        if (is_string($type) && !$hasExactValueConstraint) {
+        if (is_string($type) && !$hasExactValueConstraint && !($textOnWire && $type === 'string')) {
             $wrong = match ($type) {
                 'object' => 'not-an-object',
                 'array' => 'not-an-array',
@@ -213,7 +215,7 @@ final class SchemaMutationGenerator
                 if (!is_string($name) || !is_array($propertySchema) || !array_key_exists($name, $valid)) {
                     continue;
                 }
-                foreach (self::candidates($propertySchema, $valid[$name], $pointer . '/' . $name) as $nested) {
+                foreach (self::candidates($propertySchema, $valid[$name], $pointer . '/' . $name, $textOnWire) as $nested) {
                     $mutated = $valid;
                     $mutated[$name] = $nested->value;
                     $result[] = new SchemaMutation($mutated, $nested->keyword, $nested->pointer);
