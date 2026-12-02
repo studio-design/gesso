@@ -585,14 +585,23 @@ trait ValidatesOpenApiSchema
         $skipAttribute = $this->findSkipOpenApiAttribute();
         if ($skipAttribute !== null) {
             $this->attributeSkipNoted = true;
-            $message = $this->noteSkippedByAttribute($skipAttribute, $method, $path);
-            if ($message !== null) {
-                // The response hook that would consume these will not run.
-                $this->skipNextResponseValidation = false;
-                $this->skipNextResponseCodes = [];
-                $this->expectInvalidNextResponse = false;
-                $this->attributeSkipNoted = false;
-                CleanTraceAssert::fail($message);
+            $passed = false;
+
+            try {
+                $message = $this->noteSkippedByAttribute($skipAttribute, $method, $path);
+                if ($message !== null) {
+                    CleanTraceAssert::fail($message);
+                }
+                $passed = true;
+            } finally {
+                // A failure here (a missing reason, an invalid mode) means the
+                // response hook that would consume these will not run.
+                if (!$passed) {
+                    $this->skipNextResponseValidation = false;
+                    $this->skipNextResponseCodes = [];
+                    $this->expectInvalidNextResponse = false;
+                    $this->attributeSkipNoted = false;
+                }
             }
 
             return;
@@ -1225,9 +1234,16 @@ trait ValidatesOpenApiSchema
         }
 
         $paths = $spec['paths'] ?? null;
-        $matched = $method !== null && $path !== null && is_array($paths)
-            ? $this->findOperationForRequest($paths, $method, $path, OpenApiSpecLoader::serverBasePaths($specName))
-            : null;
+
+        try {
+            $matched = $method !== null && $path !== null && is_array($paths)
+                ? $this->findOperationForRequest($paths, $method, $path, OpenApiSpecLoader::serverBasePaths($specName))
+                : null;
+        } catch (InvalidArgumentException) {
+            // A path template the matcher cannot compile. The validator
+            // reports it when validation runs; a skip is only counted.
+            $matched = null;
+        }
 
         OpenApiCoverageTracker::recordAttributeSkip($specName, $matched === null ? null : $method, $matched['path'] ?? null, $reason);
     }
