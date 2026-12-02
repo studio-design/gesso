@@ -110,6 +110,7 @@ final class FailureCatalogue
 
     /** Where a code that is not an issue or doctor category is emitted. */
     private const SOURCES = [
+        'GSO002' => 'the Laravel `ValidatesOpenApiSchema` trait (`laravel.require_skip_reason`)',
         'GSO401' => '`gesso coverage:gate`',
         'GSO402' => 'the coverage threshold gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO403' => 'the coverage baseline (PHPUnit extension and `gesso coverage:merge`)',
@@ -130,6 +131,19 @@ final class FailureCatalogue
             'causes' => ['A custom integration calls `OpenApiValidationResult::failure()` without `issues:`.'],
             'fix' => ['Read the message for the actual problem.', 'If you own the integration, pass `ValidationIssue` objects so the failure gets a specific code.'],
             'do_not' => 'Do not match on the message text in CI; it is not a compatibility surface.',
+        ],
+        'GSO002' => [
+            'title' => '`#[SkipOpenApi]` has no reason',
+            'summary' => 'A test marked `#[SkipOpenApi]` without a `reason:` made an HTTP call whose automatic validation the attribute suppressed. It fails the test when `laravel.require_skip_reason` is `fail` and is a warning on STDERR under `warn`, the default.',
+            'causes' => [
+                'The attribute was added to get a failing test green without saying why.',
+                'The attribute predates the setting and was never given a reason.',
+            ],
+            'fix' => [
+                'Add a reason, for example `#[SkipOpenApi(reason: \'OAuth callback, not in the spec\')]`.',
+                'Or remove the attribute and fix the spec, the code, or baseline the violation.',
+            ],
+            'do_not' => 'Do not set `laravel.require_skip_reason` to `off` to silence this.',
         ],
         'GSO101' => [
             'title' => 'Request path is not in the spec',

@@ -215,6 +215,13 @@ of the explorers costs. The unit is in the name because a bare integer of
 memory says nothing about its scale, and megabytes are the scale the value is
 chosen at.
 
+Amendment, 2026-12-02: `laravel.require_skip_reason` (#741) is a new leaf
+with no v2 spelling: `off`, `warn` (the default), or `fail` for a
+`#[SkipOpenApi]` without a `reason:`. It sits under `laravel` because only the
+Laravel trait reads the attribute; under `validation` or `strict` a Symfony
+user could set `fail` and get nothing. It is not a `strict.*` leaf, whose
+leaves are run-level gates with `run` / `per_call` halves.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and
