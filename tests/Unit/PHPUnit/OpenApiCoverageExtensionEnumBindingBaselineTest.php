@@ -390,6 +390,31 @@ class OpenApiCoverageExtensionEnumBindingBaselineTest extends TestCase
     }
 
     #[Test]
+    public function a_file_shared_with_the_violation_baseline_is_fatal(): void
+    {
+        $path = $this->tempPath();
+
+        $this->assertThrows(InvalidBaselineConfigurationException::class, fn() => $this->setupExtension('Clean', $path, ['baseline_file' => $path]));
+
+        $this->assertStringContainsString("baseline.enum_bindings and baseline.violations both point at {$path}.", $this->capturedStderr());
+    }
+
+    #[Test]
+    public function a_partial_run_still_enforces_the_baseline(): void
+    {
+        // The scan does not depend on the tests PHPUnit selected.
+        $color = self::NS . 'ByName\\Color';
+
+        $this->assertThrows(InvalidBaselineConfigurationException::class, fn() => $this->setupExtension(
+            'ByName',
+            $this->baselineFile([$color => '#/components/schemas/Color']),
+            partialRun: PartialRunDecision::partial('--filter'),
+        ));
+
+        $this->assertStringContainsString('[GSO408]', $this->capturedStderr());
+    }
+
+    #[Test]
     public function generation_with_only_the_enum_binding_baseline_configured_is_allowed(): void
     {
         putenv('GESSO_BASELINE_GENERATE=1');
