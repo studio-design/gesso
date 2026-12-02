@@ -836,7 +836,11 @@ final class OpenApiCoverageTracker
             if (!is_string($specName) || !is_array($bucket)) {
                 throw new InvalidArgumentException('invalid attributeSkips spec entry in coverage state payload');
             }
-            $operations = $bucket['operations'] ?? [];
+            // Only the outer key may be absent; a present bucket is complete.
+            if (!array_key_exists('operations', $bucket) || !array_key_exists('unmatched', $bucket)) {
+                throw new InvalidArgumentException('invalid attributeSkips spec entry in coverage state payload: expected both "operations" and "unmatched"');
+            }
+            $operations = $bucket['operations'];
             if (!is_array($operations)) {
                 throw new InvalidArgumentException('invalid attributeSkips operations in coverage state payload');
             }
@@ -849,7 +853,7 @@ final class OpenApiCoverageTracker
             }
             $out[$specName] = [
                 'operations' => $normalisedOperations,
-                'unmatched' => self::normaliseAttributeSkipEntries($bucket['unmatched'] ?? []),
+                'unmatched' => self::normaliseAttributeSkipEntries($bucket['unmatched']),
             ];
         }
 

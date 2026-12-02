@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Unit\Coverage;
 use const JSON_THROW_ON_ERROR;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
@@ -41,6 +42,21 @@ class OpenApiCoverageTrackerStateSerializationTest extends TestCase
     {
         OpenApiSpecLoader::reset();
         parent::tearDown();
+    }
+
+    /**
+     * Only the outer `attributeSkips` key may be absent. A spec bucket that
+     * is present must carry both fields, so a truncated record is not read
+     * as "recorded none".
+     *
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideAn_incomplete_attribute_skip_bucket_rejects_the_whole_stateCases(): iterable
+    {
+        yield 'operations null' => [['operations' => null, 'unmatched' => []]];
+        yield 'unmatched null' => [['operations' => [], 'unmatched' => null]];
+        yield 'operations missing' => [['unmatched' => []]];
+        yield 'unmatched missing' => [['operations' => []]];
     }
 
     #[Test]
@@ -923,5 +939,25 @@ class OpenApiCoverageTrackerStateSerializationTest extends TestCase
 
         $this->assertSame([['reason' => 'x', 'requests' => 2]], $result['unmatchedAttributeSkips']);
         $this->assertSame(2, $result['attributeSkippedRequests']);
+    }
+
+    /** @param array<string, mixed> $bucket */
+    #[Test]
+    #[DataProvider('provideAn_incomplete_attribute_skip_bucket_rejects_the_whole_stateCases')]
+    public function an_incomplete_attribute_skip_bucket_rejects_the_whole_state(array $bucket): void
+    {
+        try {
+            $this->tracker->importStateOn([
+                'version' => 1,
+                'specs' => ['petstore-3.0' => ['GET /v1/pets' => ['requestReached' => true]]],
+                'attributeSkips' => ['petstore-3.0' => $bucket],
+            ]);
+            $this->fail('Expected the incomplete bucket to be rejected.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('attributeSkips', $e->getMessage());
+        }
+
+        $this->assertSame([], $this->tracker->getCoveredOn());
+        $this->assertSame(0, $this->tracker->importedStatesWithoutAttributeSkips());
     }
 }
