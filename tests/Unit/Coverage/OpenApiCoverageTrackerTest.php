@@ -875,6 +875,8 @@ class OpenApiCoverageTrackerTest extends TestCase
      *     skippedResponseCount: int,
      *     totalResponseCount: int,
      *     unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>,
+     *     attributeSkips: list<array{reason: ?string, requests: int}>,
+     *     attributeSkippedRequestCount: int,
      * }
      */
     private function endpointSummary(string $specName, string $endpointKey): array
