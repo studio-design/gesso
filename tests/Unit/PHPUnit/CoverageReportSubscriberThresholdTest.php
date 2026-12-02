@@ -446,6 +446,53 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     }
 
     #[Test]
+    public function sdk_exercise_is_hidden_from_human_reports_when_the_suite_never_used_the_harness(): void
+    {
+        OpenApiCoverageTracker::recordResponse(
+            'sdk-exercise-coverage',
+            'GET',
+            '/pets',
+            '200',
+            'application/json',
+            schemaValidated: true,
+        );
+        mkdir($this->tmpDir);
+        $paths = [
+            'markdown' => $this->tmpDir . '/coverage.md',
+            'junit' => $this->tmpDir . '/coverage.xml',
+            'json' => $this->tmpDir . '/coverage.json',
+            'html' => $this->tmpDir . '/coverage.html',
+            'summary' => $this->tmpDir . '/summary.md',
+        ];
+        $subscriber = new CoverageReportSubscriber(
+            specs: ['sdk-exercise-coverage'],
+            outputFile: $paths['markdown'],
+            consoleOutput: ConsoleOutput::DEFAULT,
+            githubSummaryPath: $paths['summary'],
+            junitOutput: $paths['junit'],
+            jsonOutput: $paths['json'],
+            htmlOutput: $paths['html'],
+            sdkExerciseCoverageTracker: new SdkExerciseCoverageTracker(),
+        );
+
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        $output = (string) ob_get_clean();
+
+        $this->assertStringContainsString('[sdk-exercise-coverage] endpoints:', $output);
+        $this->assertStringNotContainsString('SDK', $output);
+        foreach (['markdown', 'html', 'summary'] as $format) {
+            $this->assertStringNotContainsString('SDK', (string) file_get_contents($paths[$format]), $format);
+        }
+        $this->assertStringNotContainsString('UnexercisedSdkResponseSchema', (string) file_get_contents($paths['junit']));
+
+        // The JSON document stays the full record.
+        /** @var array{aggregate: array{sdk_exercise: array{response_total: int}}} $json */
+        $json = json_decode((string) file_get_contents($paths['json']), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(5, $json['aggregate']['sdk_exercise']['response_total']);
+    }
+
+    #[Test]
     public function sdk_reporting_survives_loader_reset_after_subscriber_construction(): void
     {
         $subscriber = new CoverageReportSubscriber(

@@ -20,7 +20,10 @@ SDK response exploration is reported separately as **SDK exercise coverage**.
 It measures whether eligible JSON response schemas were handed to a generated
 SDK decoder; it does not change HTTP validation coverage. A response can be
 covered by an HTTP contract assertion but remain unexercised by an SDK, or vice
-versa.
+versa. The `SDK responses` line, and its Markdown, HTML, and JUnit counterparts,
+appear only when the run recorded an SDK exercise observation, an
+`sdk_exercise` threshold is configured, or the run recorded no HTTP coverage;
+the JSON report always includes the SDK figures. See [SDK round-trip testing](sdk-roundtrip.md#sdk-exercise-coverage).
 
 - [Console modes](#console-modes)
 - [Coverage threshold gate](#coverage-threshold-gate)

@@ -49,16 +49,42 @@ final class CoverageReportWriter
      *
      * @param 'html'|'json'|'junit'|'markdown' $format
      *
-     * @return array{string, Closure(array<string, CoverageResult>, array<string, SdkExerciseCoverageResult>): string}
+     * @return array{string, Closure(array<string, CoverageResult>, array<string, SdkExerciseCoverageResult>, bool): string}
      */
     public static function renderer(string $format): array
     {
         return match ($format) {
-            'markdown' => ['Markdown', static fn(array $r, array $s): string => MarkdownCoverageRenderer::render($r, $s)],
-            'junit' => ['JUnit XML', static fn(array $r, array $s): string => JUnitCoverageRenderer::render($r, $s)],
-            'json' => ['JSON', static fn(array $r, array $s): string => JsonCoverageRenderer::render($r, sdkResults: $s)],
-            'html' => ['HTML', static fn(array $r, array $s): string => HtmlCoverageRenderer::render($r, $s)],
+            'markdown' => ['Markdown', static fn(array $r, array $s, bool $show): string => MarkdownCoverageRenderer::render($r, $show ? $s : [])],
+            'junit' => ['JUnit XML', static fn(array $r, array $s, bool $show): string => JUnitCoverageRenderer::render($r, $show ? $s : [])],
+            // JSON is the full record: it keeps the SDK figures whether or not they are shown.
+            'json' => ['JSON', static fn(array $r, array $s, bool $show): string => JsonCoverageRenderer::render($r, sdkResults: $s)],
+            'html' => ['HTML', static fn(array $r, array $s, bool $show): string => HtmlCoverageRenderer::render($r, $show ? $s : [])],
         };
+    }
+
+    /**
+     * Issue #792: a suite that never used the SDK round-trip harness would
+     * otherwise read a permanent "0% exercised" as something to fix, so the
+     * human-facing reports show SDK exercise only when the run recorded an
+     * SDK observation or an SDK gate is configured. A run without HTTP
+     * results keeps the SDK section: it is then the whole report, and hiding
+     * it would leave the configured outputs empty.
+     *
+     * @param array<string, CoverageResult> $results
+     * @param array<string, SdkExerciseCoverageResult> $sdkResults
+     */
+    public static function showsSdkExercise(array $results, array $sdkResults, bool $sdkGated): bool
+    {
+        if ($sdkGated || $results === []) {
+            return true;
+        }
+        foreach ($sdkResults as $result) {
+            if ($result['responseExercised'] > 0 || $result['unexpectedObservations'] !== []) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -70,14 +96,15 @@ final class CoverageReportWriter
      *
      * @param array<string, CoverageResult> $results
      * @param array<string, SdkExerciseCoverageResult> $sdkResults
-     * @param null|array{string, Closure(array<string, CoverageResult>, array<string, SdkExerciseCoverageResult>): string} $primary
-     *                                                                                                                              label + renderer for `$outputFile`; Markdown when null
+     * @param null|array{string, Closure(array<string, CoverageResult>, array<string, SdkExerciseCoverageResult>, bool): string} $primary
+     *                                                                                                                                    label + renderer for `$outputFile`; Markdown when null
      *
      * @return int Number of format outputs that failed to write
      */
     public function writeReports(
         array $results,
         array $sdkResults,
+        bool $showSdk,
         ?string $outputFile,
         ?string $junitOutput,
         ?string $jsonOutput,
@@ -98,7 +125,7 @@ final class CoverageReportWriter
             }
 
             try {
-                $rendered = $renderer($results, $sdkResults);
+                $rendered = $renderer($results, $sdkResults, $showSdk);
             } catch (Throwable $e) {
                 $this->diagnostic(sprintf('Failed to render %s report: %s', $label, $e->getMessage()));
                 $failures++;
@@ -144,13 +171,13 @@ final class CoverageReportWriter
      * @param array<string, CoverageResult> $results
      * @param array<string, SdkExerciseCoverageResult> $sdkResults
      */
-    public function appendGithubStepSummary(array $results, array $sdkResults, ?string $path): void
+    public function appendGithubStepSummary(array $results, array $sdkResults, bool $showSdk, ?string $path): void
     {
         if ($path === null) {
             return;
         }
 
-        $markdown = MarkdownCoverageRenderer::render($results, $sdkResults);
+        $markdown = MarkdownCoverageRenderer::render($results, $showSdk ? $sdkResults : []);
         if (@file_put_contents($path, $markdown . "\n", FILE_APPEND) === false) {
             ($this->stderr)("[OpenAPI Coverage] WARNING: Failed to append Markdown report to GITHUB_STEP_SUMMARY ({$path})\n");
         }
