@@ -103,6 +103,17 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   baselined, an uncovered response absent from the file fails the run, and
   entries that are covered now are reported per the stale mode. Unknown
   `coverage_baseline_version` values are rejected.
+- The enum binding baseline file (`enum_binding_baseline_version` 1): the
+  `bindings` entry fields (`enum`, the backed enum's class name, and
+  `spec_path`, the `#/components/schemas/Name` pointer it binds to), the
+  `baseline.enum_bindings` / `baseline_stale.enum_bindings` `gesso.php` keys
+  (same values as `baseline_stale.violations`), and `GESSO_BASELINE_GENERATE`
+  writing it. The enforcement semantics are part of the contract: at
+  bootstrap, a listed binding that no longer holds fails the run
+  (GSO408) whatever `enum_drift.fail_on_drift` says, and a bound enum missing
+  from the file is reported per the stale mode (GSO409). Unknown
+  `enum_binding_baseline_version` values, top-level keys, and entry fields are
+  rejected.
 - Named contract checks (`Studio\Gesso\Contract\`; the pre-2.7
   `Studio\Gesso\Fuzz\` spellings are deprecated aliases removed in v3.0):
   `ContractCheck` names and default expected statuses and status classes, the

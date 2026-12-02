@@ -215,6 +215,13 @@ of the explorers costs. The unit is in the name because a bare integer of
 memory says nothing about its scale, and megabytes are the scale the value is
 chosen at.
 
+Amendment, 2026-12-02: `baseline.enum_bindings` and
+`baseline_stale.enum_bindings` (#661) are new leaves with no v2 spelling. They
+join the existing `baseline` / `baseline_stale` keys, grouped by attribute like
+the other two baselines, rather than an `enum_drift` leaf: the file records
+which component each enum binds to, not accepted drift, and the stale mode
+means what it means for the other baselines.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and
