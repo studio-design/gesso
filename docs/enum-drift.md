@@ -191,6 +191,8 @@ The v2 `enum_drift_enabled`, `enum_drift_scan_namespaces`, and
 | `enum_drift.enabled` | `false` | Master opt-in. |
 | `enum_drift.scan_namespaces` | _none_ | List of PSR-4 namespace prefixes. Each prefix must match — directly or as a sub-namespace of — an entry in your `composer.json` `autoload.psr-4` map. |
 | `enum_drift.fail_on_drift` | `true` | `true` aborts the run with a `[OpenAPI Enum Drift] FATAL` block on stderr (and `GITHUB_STEP_SUMMARY` when set). `false` emits a `WARNING` block but lets PHPUnit continue. |
+| `baseline.enum_bindings` | _none_ | Path to the committed [binding baseline](#binding-baseline). Needs `enum_drift.enabled`. |
+| `baseline_stale.enum_bindings` | `note` | How a bound enum missing from the binding baseline is reported: `off`, `note`, or `fail`. Needs `baseline.enum_bindings`. |
 | _misconfiguration_ | _n/a_ | No namespaces configured, an unresolvable namespace prefix, a missing Composer `ClassLoader`, or any `EnumBindingException` raised by a discovered enum **always** produces a FATAL exit regardless of `enum_drift.fail_on_drift`. These are setup errors and would otherwise hide a real drift signal. |
 
 Discovery merges results from Composer's classmap (`getClassMap()`) and a recursive scan of each PSR-4-registered directory, deduplicating across both sources. Production deployments using `--optimize-autoloader` or `--classmap-authoritative` are covered by the classmap pass; default dev installs are covered by the PSR-4 directory walk. Every backed enum found is passed to `EnumDriftAsserter` together with the configured `specs`. Enums bound by attribute or by component name are checked, and backed enums that match neither are skipped. Pure enums, traits, abstract classes, and plain classes in the same directory are skipped too.
@@ -204,7 +206,7 @@ Every run that binds at least one enum first lists what it bound, on stderr and 
   App\Enums\OrderStatus  ->  #/components/schemas/OrderStatus
 ```
 
-An enum with a `#[BoundToOpenApiEnum]` attribute counts as "by attribute", and any other bound enum counts as "by name". "Unbound" is the number of scanned backed enums that matched nothing, so they were skipped. When you rename a component that an enum bound by name, that enum becomes unbound. Nothing fails, but the counts and the list change, and the change shows in the PR's step summary.
+An enum with a `#[BoundToOpenApiEnum]` attribute counts as "by attribute", and any other bound enum counts as "by name". "Unbound" is the number of scanned backed enums that matched nothing, so they were skipped. When you rename a component that an enum bound by name, that enum becomes unbound. Nothing fails, but the counts and the list change, and the change shows in the PR's step summary. To make it fail the run, commit a [binding baseline](#binding-baseline).
 
 A strict-mode (default) drift run then produces the same diagnostic block documented above:
 
@@ -235,6 +237,63 @@ PHPUnit exits normally in `WARNING` mode. **`failOnWarning="true"` and `failOnPh
 If `enum_drift.scan_namespaces` resolves but no bound enums are found (none has an attribute and none is named after a spec component), the extension emits one `[OpenAPI Enum Drift] NOTE:` line to stderr and continues. This surfaces typo'd namespaces ("`App\Enum`" vs "`App\Enums`") without failing codebases that are mid-migration.
 
 Under paratest or Pest `--parallel` the check runs once per run, in the process that starts it (paratest's master, Pest's orchestrator), so drift produces one stderr block and one `GITHUB_STEP_SUMMARY` block. Workers — processes with `TEST_TOKEN` set — skip the scan. A sequential run whose environment already sets `TEST_TOKEN` skips it as well; unset the variable, or use `GESSO_SIDECAR_TOKEN` for CI shards. See [Parallel test runners](parallel.md#notes).
+
+### Binding baseline
+
+The counts are easy to miss in review. To make a lost binding fail the run, commit the bindings as a baseline:
+
+```php
+// gesso.php
+return [
+    'enum_drift' => ['enabled' => true, 'scan_namespaces' => ['App\\Enums']],
+    'baseline' => ['enum_bindings' => 'gesso-enum-binding-baseline.json'],
+];
+```
+
+Generate the file with the same switch as the [violation](baseline.md) and [coverage](coverage-baseline.md) baselines, and commit it:
+
+```sh
+GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit
+```
+
+```text
+[Gesso] Enum binding baseline written: 3 binding(s) → /path/to/gesso-enum-binding-baseline.json
+```
+
+```json
+{
+    "enum_binding_baseline_version": 1,
+    "bindings": [
+        {
+            "enum": "App\\Enums\\Color",
+            "spec_path": "#/components/schemas/Color"
+        }
+    ]
+}
+```
+
+Entries are sorted by enum and carry no timestamps, so regenerating an unchanged codebase gives a byte-identical file. The file is written at bootstrap, from the scan above. A generation run writes nothing when strict drift fails it (fix the drift first), and on a partial run (`--filter`, a path argument, and so on) when `baseline.violations` or `baseline.coverage` is configured too, because those two are not generated on partial runs. With only the enum binding baseline configured, a partial run writes the full file: the scan reads every enum under `scan_namespaces` whatever PHPUnit selected.
+
+Every later run checks the bindings against the file at bootstrap, before any test runs:
+
+```text
+[Gesso] FATAL: [GSO408] 2 enum binding(s) listed in the enum binding baseline no longer hold:
+  - App\Enums\OrderStatus  ->  #/components/schemas/OrderStatus (the enum is unbound now: no component of that name carries an "enum" array)
+  - App\Enums\Color  ->  #/components/schemas/Color (now binds to #/components/schemas/ColorEnum)
+  Action: restore or rename the component, or bind the enum with #[BoundToOpenApiEnum(component: '...')]. If the change is intended, regenerate the baseline with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`.
+[Gesso] NOTE: [GSO409] 1 bound enum(s) are not listed in the enum binding baseline:
+  - App\Enums\NewThing  ->  #/components/schemas/NewThing
+  Action: regenerate the baseline with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`.
+```
+
+- [GSO408](failure-codes.md#gso408): a listed enum is unbound, binds to a different component, or was not found under `scan_namespaces`. It always fails the run with exit code 1, even with `fail_on_drift => false`. A rebind from `Color` to `ColorEnum` (the `Enum`-suffix name match) fails too; if it is intended, regenerate the file.
+- [GSO409](failure-codes.md#gso409): a bound enum is not in the file. `baseline_stale.enum_bindings` decides: `note` (default) prints it, `fail` fails the run, `off` says nothing. Such a binding is not protected until the file lists it.
+
+When the scan binds at least one enum, or when the gate fails, the gate's messages join the bindings list and any drift block in one `GITHUB_STEP_SUMMARY` block; otherwise they go to stderr only. A file that cannot be read or parsed (unknown `enum_binding_baseline_version`, unknown fields, an enum listed twice) is FATAL; a generation run never reads the old file, so regenerating fixes it.
+
+`spec_path` names a component, not a spec: with several specs in `spec.names`, moving a component between them is not a change. The file format, the two keys, and GSO408/GSO409 are covered by [semver](versioning.md#whats-covered-by-semver).
+
+Under paratest or Pest `--parallel`, the process that starts the run checks (and writes) the file once; workers skip it, and `gesso coverage:merge` is not involved. Each `GESSO_SIDECAR_TOKEN` shard checks it as a sequential run does, so generate the file from one job.
 
 ## Known limitations
 

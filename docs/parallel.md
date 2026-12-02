@@ -248,7 +248,9 @@ changing a sidecar shape or filename pattern.
   `GITHUB_STEP_SUMMARY` block; a strict drift there aborts the run before any
   worker starts. Workers (`TEST_TOKEN` set) skip the scan, and
   `gesso coverage:merge` plays no part. `GESSO_SIDECAR_TOKEN` shards are
-  separate jobs and each evaluates once, as a sequential run does. A
+  separate jobs and each evaluates once, as a sequential run does. The
+  [enum binding baseline](enum-drift.md#binding-baseline) follows the scan:
+  the starting process checks or writes it, so generate it from one job. A
   sequential run whose environment pre-sets `TEST_TOKEN` is treated as a
   worker and skips the scan too — unset `TEST_TOKEN`, or name shards with
   `GESSO_SIDECAR_TOKEN` instead.
