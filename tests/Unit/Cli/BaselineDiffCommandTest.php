@@ -22,6 +22,7 @@ use function json_decode;
 use function json_encode;
 use function mkdir;
 use function rmdir;
+use function symlink;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -365,11 +366,25 @@ class BaselineDiffCommandTest extends TestCase
         $this->write('head.json', 'violations', [self::VIOLATION]);
         $before = file_get_contents($this->workDir . '/head.json');
 
-        foreach (['base.json', 'head.json'] as $input) {
-            $this->assertSame(2, $this->diff(['--output-file=' . $this->workDir . '/' . $input]));
-            $this->assertStringContainsString('--output-file must not be the --base or --head file.', $this->stderr);
+        symlink($this->workDir . '/head.json', $this->workDir . '/link.json');
+
+        foreach (['base.json', 'head.json', './head.json', 'link.json'] as $input) {
+            $this->stderr = '';
+            $this->assertSame(2, $this->diff(['--output-file=' . $this->workDir . '/' . $input]), $input);
+            $this->assertStringContainsString('--output-file must not be the --base or --head file.', $this->stderr, $input);
         }
         $this->assertSame($before, file_get_contents($this->workDir . '/head.json'));
+    }
+
+    #[Test]
+    public function entry_fields_cannot_start_a_log_line(): void
+    {
+        $this->write('base.json', 'violations', []);
+        $this->write('head.json', 'violations', [self::entry('violations', ['keyword' => "type\n::error::x\x1b[2J"])]);
+
+        $this->assertSame(1, $this->diff());
+        $this->assertStringContainsString("keyword=type?::error::x?[2J\n", $this->stdout);
+        $this->assertStringNotContainsString("\n::error::", $this->stdout);
     }
 
     /** @param list<string> $args */
