@@ -782,7 +782,7 @@ How to fix:
 - Still part of the contract: reference the component from the operations that carry the value.
 - Dead: remove the component, and the `#[BoundToOpenApiEnum]` attribute that names it.
 
-Do not delete a component a backed enum still binds to without removing the binding: an attribute binding then fails with `ComponentNotFound`, and a name match silently stops checking.
+Do not delete a component a backed enum still binds to without removing the binding: an attribute binding then fails with `ComponentNotFound`, and a name match silently stops checking unless that binding is already recorded in `baseline.enum_bindings`.
 
 ## Coverage gates and merge (GSO4xx)
 
@@ -892,6 +892,41 @@ How to fix:
 - Register the extension and check `coverage.sidecar_dir`.
 
 Do not turn off `coverage.min_coverage.strict` to make this pass.
+
+### GSO408
+
+**Enum binding in the baseline no longer holds.** A backed enum listed in the enum binding baseline (`baseline.enum_bindings`) no longer binds to the component the file records: it is unbound, binds to another component, or is no longer under `enum_drift.scan_namespaces`. This fails the run whatever `enum_drift.fail_on_drift` says.
+
+Emitted by the enum binding baseline (PHPUnit extension, at bootstrap).
+
+Common causes:
+
+- The component was renamed or removed, so a name match silently stopped.
+- An `Enum`-suffixed component now matches instead of the recorded one.
+- The enum was moved, renamed, or deleted.
+
+How to fix:
+
+- Restore or rename the component, or bind the enum with `#[BoundToOpenApiEnum(component: ...)]`.
+- If the change is intended, regenerate the baseline with `GESSO_BASELINE_GENERATE=1`.
+
+Do not regenerate the baseline before checking that the enum should really stop being checked.
+
+### GSO409
+
+**Bound enum is not in the enum binding baseline.** A backed enum binds to a component but is not listed in the enum binding baseline, so losing that binding later would go unnoticed. Reported per `baseline_stale.enum_bindings`: a note by default, a failure with `fail`.
+
+Emitted by the enum binding baseline (PHPUnit extension, at bootstrap).
+
+Common causes:
+
+- A new enum or a new component name match since the baseline was generated.
+
+How to fix:
+
+- Regenerate the baseline with `GESSO_BASELINE_GENERATE=1` and commit it.
+
+Do not set `baseline_stale.enum_bindings` to `off` to hide new bindings.
 
 ## Strict contract gates (GSO5xx)
 

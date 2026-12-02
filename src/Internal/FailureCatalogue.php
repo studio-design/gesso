@@ -116,6 +116,8 @@ final class FailureCatalogue
         'GSO404' => 'the coverage baseline (PHPUnit extension and `gesso coverage:merge`)',
         'GSO405' => '`gesso coverage:merge`',
         'GSO406' => 'the coverage threshold gate and the coverage baseline (PHPUnit extension and `gesso coverage:merge`)',
+        'GSO408' => 'the enum binding baseline (PHPUnit extension, at bootstrap)',
+        'GSO409' => 'the enum binding baseline (PHPUnit extension, at bootstrap)',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
     ];
@@ -442,7 +444,7 @@ final class FailureCatalogue
             'summary' => 'A `components.schemas` entry with an `enum` array is not reached through `$ref` from any operation under `paths` or `webhooks`. This is reported as a `warning`: enum drift still binds a backed enum to the component, so it checks values against a schema the API does not use.',
             'causes' => ['The operations that used the enum were removed or now use another component.', 'The operations declare the values inline instead of referencing the component.'],
             'fix' => ['Still part of the contract: reference the component from the operations that carry the value.', 'Dead: remove the component, and the `#[BoundToOpenApiEnum]` attribute that names it.'],
-            'do_not' => 'Do not delete a component a backed enum still binds to without removing the binding: an attribute binding then fails with `ComponentNotFound`, and a name match silently stops checking.',
+            'do_not' => 'Do not delete a component a backed enum still binds to without removing the binding: an attribute binding then fails with `ComponentNotFound`, and a name match silently stops checking unless that binding is already recorded in `baseline.enum_bindings`.',
         ],
         'GSO401' => [
             'title' => 'Changed operation is not covered',
@@ -485,6 +487,20 @@ final class FailureCatalogue
             'causes' => ['The PHPUnit extension is not registered.', 'The workers wrote no sidecars, or the merge reads the wrong directory.', 'No test calls an assertion.'],
             'fix' => ['Register the extension and check `coverage.sidecar_dir`.'],
             'do_not' => 'Do not turn off `coverage.min_coverage.strict` to make this pass.',
+        ],
+        'GSO408' => [
+            'title' => 'Enum binding in the baseline no longer holds',
+            'summary' => 'A backed enum listed in the enum binding baseline (`baseline.enum_bindings`) no longer binds to the component the file records: it is unbound, binds to another component, or is no longer under `enum_drift.scan_namespaces`. This fails the run whatever `enum_drift.fail_on_drift` says.',
+            'causes' => ['The component was renamed or removed, so a name match silently stopped.', 'An `Enum`-suffixed component now matches instead of the recorded one.', 'The enum was moved, renamed, or deleted.'],
+            'fix' => ['Restore or rename the component, or bind the enum with `#[BoundToOpenApiEnum(component: ...)]`.', 'If the change is intended, regenerate the baseline with `GESSO_BASELINE_GENERATE=1`.'],
+            'do_not' => 'Do not regenerate the baseline before checking that the enum should really stop being checked.',
+        ],
+        'GSO409' => [
+            'title' => 'Bound enum is not in the enum binding baseline',
+            'summary' => 'A backed enum binds to a component but is not listed in the enum binding baseline, so losing that binding later would go unnoticed. Reported per `baseline_stale.enum_bindings`: a note by default, a failure with `fail`.',
+            'causes' => ['A new enum or a new component name match since the baseline was generated.'],
+            'fix' => ['Regenerate the baseline with `GESSO_BASELINE_GENERATE=1` and commit it.'],
+            'do_not' => 'Do not set `baseline_stale.enum_bindings` to `off` to hide new bindings.',
         ],
         'GSO501' => [
             'title' => 'Always-present response field is not required',
