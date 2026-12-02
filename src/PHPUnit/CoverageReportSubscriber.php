@@ -221,6 +221,10 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             OpenApiSpecLoader::clearCache();
         }
 
+        if ($results === []) {
+            $this->reportAttributeSkipsWithoutResults();
+        }
+
         if ($results === [] && $sdkResults === []) {
             // C2: a strict CI gate must not silently pass when zero contract
             // assertions ran. Pre-fix, this branch quietly returned 0 even
@@ -926,6 +930,22 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         }
 
         exit(1);
+    }
+
+    /**
+     * Issue #741: results stay `[]` when no validation ran, so the
+     * `#[SkipOpenApi]` skips are listed straight from the tracker instead.
+     */
+    private function reportAttributeSkipsWithoutResults(): void
+    {
+        $rows = [];
+        foreach ($this->specs as $spec) {
+            $rows[$spec] = $this->coverageTracker->attributeSkipRowsOn($spec);
+        }
+        $note = ConsoleCoverageRenderer::renderSkipOnlyNote($rows);
+        if ($note !== '') {
+            $this->writeStderr($note);
+        }
     }
 
     private function writeStderr(string $message): void
