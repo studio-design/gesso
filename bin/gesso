@@ -3,6 +3,7 @@
 
 declare(strict_types=1);
 
+use Studio\Gesso\Cli\BaselineDiffCommand;
 use Studio\Gesso\Cli\ConfigMigrateCommand;
 use Studio\Gesso\Cli\CoverageGateCommand;
 use Studio\Gesso\Cli\DoctorCommand;
@@ -46,6 +47,7 @@ $usage = <<<'USAGE'
       doctor           Check whether Gesso can load and enforce a contract.
       coverage:merge   Combine parallel-worker coverage sidecars.
       coverage:gate    Fail when a spec change touches an uncovered operation.
+      baseline:diff    Fail when a baseline file gained entries against a base.
       stubs            Write test stubs for the responses no test covers.
       config:migrate   Move v2 or competitor validator settings to gesso.php.
       explain          Explain a failure code such as GSO212.
@@ -90,6 +92,11 @@ if ($commandName === 'coverage:merge') {
 if ($commandName === 'coverage:gate') {
     $command = new CoverageGateCommand(invocation: 'gesso coverage:gate');
     exit($command->run(CoverageGateCommand::parseArgv($argv)));
+}
+
+if ($commandName === 'baseline:diff') {
+    $command = new BaselineDiffCommand(invocation: 'gesso baseline:diff');
+    exit($command->run(BaselineDiffCommand::parseArgv($argv)));
 }
 
 if ($commandName === 'stubs') {

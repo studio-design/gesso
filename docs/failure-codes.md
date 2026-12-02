@@ -10,7 +10,7 @@ the entry below in the terminal, and `--format=json` prints it for tools and age
 Codes are a compatibility surface ([versioning](versioning.md)). A code keeps its
 meaning for the whole major line and is never reused; new codes may appear in minor
 releases. Ranges group the codes: `GSO0xx` general, `GSO1xx` request validation,
-`GSO2xx` response validation, `GSO3xx` doctor, `GSO4xx` coverage gates and merge,
+`GSO2xx` response validation, `GSO3xx` doctor, `GSO4xx` coverage and baseline gates and merge,
 `GSO5xx` strict contract gates. `GSO6xx`-`GSO9xx` are reserved.
 
 Usage errors (exit code `2`) have no code: the message and the usage text say what to fix.
@@ -784,7 +784,7 @@ How to fix:
 
 Do not delete a component a backed enum still binds to without removing the binding: an attribute binding then fails with `ComponentNotFound`, and a name match silently stops checking unless that binding is already recorded in `baseline.enum_bindings`.
 
-## Coverage gates and merge (GSO4xx)
+## Coverage and baseline gates, merge (GSO4xx)
 
 ### GSO401
 
@@ -892,6 +892,25 @@ How to fix:
 - Register the extension and check `coverage.sidecar_dir`.
 
 Do not turn off `coverage.min_coverage.strict` to make this pass.
+
+### GSO407
+
+**Baseline gained entries.** `baseline:diff` found a violation or uncovered response in the baseline file that the base revision's file does not list.
+
+Emitted by `gesso baseline:diff`.
+
+Common causes:
+
+- The baseline was regenerated with `GESSO_BASELINE_GENERATE=1` to make a failing run pass.
+- An entry was added by hand.
+- A spec or path was renamed, so its entries have a new identity.
+
+How to fix:
+
+- Fix the violation, or cover the response with a test, and remove the entry.
+- If the growth is intended, ask a maintainer to approve it; the CI job then passes `--allow-growth`.
+
+Do not add `--allow-growth` to the CI command yourself, point `--base` at the head file, or remove the check to make this pass.
 
 ### GSO408
 
