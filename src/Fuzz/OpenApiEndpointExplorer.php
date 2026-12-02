@@ -138,7 +138,7 @@ final class OpenApiEndpointExplorer
                 }
 
                 try {
-                    foreach (SchemaMutationGenerator::generate($parameter['schema'], 100, $faker, $index) as $mutation) {
+                    foreach (SchemaMutationGenerator::generate($parameter['schema'], 100, $faker, $index, textOnWire: true) as $mutation) {
                         $targets[] = [
                             'location' => $parameter['in'],
                             'name' => $parameter['name'],
