@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\PHPUnit;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 
@@ -24,6 +25,7 @@ class ConsoleOutputTest extends TestCase
     protected function tearDown(): void
     {
         LegacyIdentity::resetEnvForTesting('GESSO_CONSOLE_OUTPUT');
+        AgentEnvironment::assume(false);
 
         parent::tearDown();
     }
@@ -62,6 +64,25 @@ class ConsoleOutputTest extends TestCase
     public function resolve_returns_active_only_from_parameter(): void
     {
         $this->assertSame(ConsoleOutput::ACTIVE_ONLY, ConsoleOutput::resolve('active_only'));
+    }
+
+    #[Test]
+    public function resolve_returns_summary_from_parameter(): void
+    {
+        $this->assertSame(ConsoleOutput::SUMMARY, ConsoleOutput::resolve('summary'));
+    }
+
+    #[Test]
+    public function resolve_selects_summary_under_an_agent_only_when_nothing_is_set(): void
+    {
+        AgentEnvironment::assume(true);
+
+        $this->assertSame(ConsoleOutput::SUMMARY, ConsoleOutput::resolve(null));
+        $this->assertSame(ConsoleOutput::DEFAULT, ConsoleOutput::resolve('default'));
+        $this->assertSame(ConsoleOutput::DEFAULT, ConsoleOutput::resolve('typo'));
+
+        putenv('GESSO_CONSOLE_OUTPUT=all');
+        $this->assertSame(ConsoleOutput::ALL, ConsoleOutput::resolve(null));
     }
 
     #[Test]

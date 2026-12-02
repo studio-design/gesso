@@ -147,7 +147,7 @@ final class GessoConfig
             ],
             'console_report' => [
                 'type' => 'enum',
-                'values' => ['default', 'all', 'uncovered_only', 'active_only'],
+                'values' => ['default', 'all', 'uncovered_only', 'active_only', 'summary'],
                 'default' => 'default',
             ],
             'sidecar_dir' => ['type' => 'path', 'default' => null],

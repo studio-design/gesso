@@ -147,7 +147,7 @@ require both Bearer and an API key.
 | `strict.additional_properties.run` / `.per_call` | [Strict additional properties](strict-additional-properties.md) gates |
 | `coverage.min_coverage.endpoint` / `.response` / `.sdk_exercise` / `.strict` | [Coverage thresholds](coverage.md#coverage-threshold-gate) |
 | `coverage.report_output.markdown` / `.json` / `.junit` / `.html` | Report files |
-| `coverage.console_report` | Console report rows |
+| `coverage.console_report` | [Console report](coverage.md#console-modes) rows; `summary` under a detected coding agent when unset |
 | `coverage.sidecar_dir` | [Parallel](parallel.md) sidecar directory |
 | `baseline.violations` / `baseline.coverage` | [Baseline](baseline.md) files |
 | `baseline_stale.violations` / `baseline_stale.coverage` | Stale-entry handling |

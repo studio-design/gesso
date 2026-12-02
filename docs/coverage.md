@@ -111,6 +111,21 @@ Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only 
   ...
 ```
 
+### `summary` mode
+
+One line for the whole run, summed across specs, ending with the
+[threshold gate](#coverage-threshold-gate) status (`off`, `passed`, `failed`,
+or `skipped` on a partial run). `SDK` appears when the `SDK responses` line
+would:
+
+```
+Gesso coverage: endpoints 12/45 (26.7%, 25 uncovered), responses 38/120 (31.7%, 78 uncovered, 4 skipped), gate passed
+```
+
+When `coverage.console_report` and `GESSO_CONSOLE_OUTPUT` are both unset and
+a [coding agent is detected](setup.md#agent-failure-output), `summary` is the
+mode; any explicit value wins.
+
 You can set the mode in `gesso.php`:
 
 ```php

@@ -386,6 +386,48 @@ class ConsoleCoverageRendererTest extends TestCase
     }
 
     #[Test]
+    public function summary_mode_renders_exactly_one_line_summed_across_specs(): void
+    {
+        $results = [
+            'front' => self::coverage(
+                endpoints: [
+                    self::endpoint('GET /v1/pets', 'all-covered', responses: [
+                        self::row('200', 'application/json', 'validated', hits: 3),
+                    ], coveredResponseCount: 1, totalResponseCount: 1),
+                ],
+                endpointTotal: 3,
+                endpointFullyCovered: 1,
+                endpointUncovered: 2,
+                responseTotal: 4,
+                responseCovered: 1,
+                responseUncovered: 3,
+            ),
+            'admin' => self::coverage(
+                endpoints: [],
+                endpointTotal: 1,
+                endpointUncovered: 1,
+                responseTotal: 2,
+                responseSkipped: 1,
+                responseUncovered: 1,
+            ),
+        ];
+
+        $this->assertSame(
+            "\n\nGesso coverage: endpoints 1/4 (25%, 3 uncovered), responses 1/6 (16.7%, 4 uncovered, 1 skipped), gate failed\n",
+            ConsoleCoverageRenderer::render($results, ConsoleOutput::SUMMARY, gate: 'failed'),
+        );
+    }
+
+    #[Test]
+    public function summary_mode_appends_sdk_exercise_totals_when_shown(): void
+    {
+        $this->assertSame(
+            "\n\nGesso coverage: endpoints 0/0 (0%, 0 uncovered), responses 0/0 (0%, 0 uncovered, 0 skipped), SDK 1/2 (50%), gate off\n",
+            ConsoleCoverageRenderer::render([], ConsoleOutput::SUMMARY, ['front' => SdkExerciseCoverageResultFixture::result()]),
+        );
+    }
+
+    #[Test]
     public function all_mode_renders_sdk_exercise_summary_rows_and_unexpected_observations(): void
     {
         $output = ConsoleCoverageRenderer::render(

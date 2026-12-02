@@ -268,7 +268,7 @@ final class CoverageMergeCommand
                                             self-contained.
               --github-step-summary=<path>  Append Markdown report to this file (also
                                             consults GITHUB_STEP_SUMMARY env var).
-              --console-report=<mode>       default | all | uncovered_only | active_only.
+              --console-report=<mode>       default | all | uncovered_only | active_only | summary.
               --min-coverage="endpoint=<pct>,response=<pct>,sdk_exercise=<pct>,strict"
                                             Coverage thresholds (0-100): fully-covered
                                             endpoints, (method, path, status, content-type)
@@ -337,13 +337,14 @@ final class CoverageMergeCommand
      * Label and renderer for the primary report: `text` is the console rendering.
      *
      * @param 'html'|'json'|'junit'|'markdown'|'text' $format
+     * @param 'failed'|'off'|'passed' $gate
      *
      * @return array{string, Closure(array<string, CoverageResult>, array<string, SdkExerciseCoverageResult>, bool): string}
      */
-    private static function primaryRenderer(string $format, ConsoleOutput $console): array
+    private static function primaryRenderer(string $format, ConsoleOutput $console, string $gate): array
     {
         return $format === 'text'
-            ? ['console', static fn(array $r, array $s, bool $show): string => ConsoleCoverageRenderer::render($r, $console, $show ? $s : [])]
+            ? ['console', static fn(array $r, array $s, bool $show): string => ConsoleCoverageRenderer::render($r, $console, $show ? $s : [], $gate)]
             : CoverageReportWriter::renderer($format);
     }
 
@@ -1034,13 +1035,14 @@ final class CoverageMergeCommand
             return $failed ? self::EXIT_FAILURE : self::EXIT_OK;
         }
 
-        [$label, $render] = self::primaryRenderer($format, $consoleOutput);
+        $gate = CoverageThresholdEvaluator::status($results, $sdkResults, $minEndpointPct, $minResponsePct, $minSdkExercisePct);
+        [$label, $render] = self::primaryRenderer($format, $consoleOutput, $gate);
         $showSdk = CoverageReportWriter::showsSdkExercise($results, $sdkResults, $minSdkExercisePct !== null);
         $this->writeStdout($outputFile === null
             ? ($format === 'json'
                 ? self::escapeJsonControls($render($results, $sdkResults, $showSdk))
                 : self::terminalSafe($render($results, $sdkResults, $showSdk)))
-            : self::terminalSafe(ConsoleCoverageRenderer::render($results, $consoleOutput, $showSdk ? $sdkResults : [])));
+            : self::terminalSafe(ConsoleCoverageRenderer::render($results, $consoleOutput, $showSdk ? $sdkResults : [], $gate)));
 
         $writeFailures = $writer->writeReports($results, $sdkResults, $showSdk, $outputFile, $junitOutput, $jsonOutput, $htmlOutput, [$label, $render]);
         if ($writeFailures > 0) {

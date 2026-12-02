@@ -1172,6 +1172,18 @@ class CoverageMergeCommandTest extends TestCase
     }
 
     #[Test]
+    public function console_report_summary_prints_one_line_with_the_gate_status(): void
+    {
+        [$exit, $stdout] = $this->mergeOneWorker([
+            'console_output' => CoverageMergeCommand::parseArgv(['--console-report=summary'])['console_output'] ?? '',
+            'min_response_coverage' => '1',
+        ]);
+
+        $this->assertSame(CoverageMergeCommand::EXIT_OK, $exit);
+        $this->assertMatchesRegularExpression('/\A\n\nGesso coverage: endpoints \d+\/\d+ .*, gate passed\n\z/', $stdout);
+    }
+
+    #[Test]
     public function unsupported_format_is_a_usage_error(): void
     {
         $stderr = '';
@@ -3335,7 +3347,7 @@ class CoverageMergeCommandTest extends TestCase
     /**
      * Merge one worker's sidecar (GET /v1/pets 200) with `$options` on top.
      *
-     * @param array{format?: string, output_file?: string, console_output?: string, specs?: list<string>} $options
+     * @param array{format?: string, output_file?: string, console_output?: string, specs?: list<string>, min_response_coverage?: string} $options
      *
      * @return array{int, string}
      */
