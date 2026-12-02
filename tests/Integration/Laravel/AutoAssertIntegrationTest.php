@@ -37,6 +37,8 @@ class AutoAssertIntegrationTest extends TestCase
         OpenApiSpecLoader::configure(dirname(__DIR__, 2) . '/fixtures/specs');
         OpenApiCoverageTracker::reset();
         config()->set('gesso.spec.default', 'petstore-3.0');
+        // Bare #[SkipOpenApi] here is the subject, not a missing reason (issue #741).
+        config()->set('gesso.laravel.require_skip_reason', 'off');
     }
 
     protected function tearDown(): void
@@ -221,6 +223,57 @@ class AutoAssertIntegrationTest extends TestCase
     }
 
     #[Test]
+    #[SkipOpenApi]
+    public function a_dispatch_through_both_hooks_records_one_skip(): void
+    {
+        config()->set('gesso.laravel.auto_assert', true);
+        config()->set('gesso.laravel.auto_validate_request', true);
+
+        $this->get('/v1/pets?bad=1')->assertOk();
+        $this->get('/v1/pets?bad=1')->assertOk();
+
+        $result = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $this->assertSame(2, $result['attributeSkippedRequests']);
+        $this->assertSame([], OpenApiCoverageTracker::getCovered());
+    }
+
+    #[Test]
+    #[SkipOpenApi]
+    #[OpenApiSpec('whole-spec-exploration')]
+    public function a_head_dispatch_is_recorded_under_its_operation(): void
+    {
+        config()->set('gesso.laravel.auto_assert', true);
+
+        $this->call('HEAD', '/pets')->assertOk();
+
+        // HttpMethod has no HEAD case; the raw dispatch method still finds
+        // the declared `head` operation.
+        $this->assertSame(
+            [['operation' => 'HEAD /pets', 'reason' => null, 'requests' => 1]],
+            OpenApiCoverageTracker::current()->attributeSkipRowsOn('whole-spec-exploration'),
+        );
+        // Coverage does not list HEAD operations, so the report counts the
+        // skip without an operation rather than dropping it.
+        $this->assertSame(
+            [['reason' => null, 'requests' => 1]],
+            OpenApiCoverageTracker::computeCoverage('whole-spec-exploration')['unmatchedAttributeSkips'],
+        );
+    }
+
+    #[Test]
+    #[SkipOpenApi]
+    public function fail_mode_fails_a_real_dispatch(): void
+    {
+        config()->set('gesso.laravel.auto_assert', true);
+        config()->set('gesso.laravel.require_skip_reason', 'fail');
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('[GSO002] ' . self::class . '::fail_mode_fails_a_real_dispatch is marked #[SkipOpenApi] without a reason.');
+
+        $this->get('/v1/pets');
+    }
+
+    #[Test]
     public function without_validation_skips_next_http_call_only(): void
     {
         // Proves the fluent chain works through Laravel's actual HTTP helpers:
@@ -337,6 +390,8 @@ class AutoAssertIntegrationTest extends TestCase
             ['data' => ['id' => 42, 'name' => 'Buddy', 'tag' => null]],
             201,
         ));
+
+        Route::get('/pets', static fn() => response()->json([]));
 
         // 503 on a path whose spec only defines 200 — exercises the
         // "Status code not defined" suppression path through the real
