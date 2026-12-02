@@ -43,6 +43,8 @@ class ValidatesOpenApiSchemaWithoutValidationTest extends TestCase
         OpenApiCoverageTracker::reset();
         $GLOBALS['__openapi_testing_config'] = [
             'gesso.spec.default' => 'petstore-3.0',
+            // Bare #[SkipOpenApi] here is the subject, not a missing reason (issue #741).
+            'gesso.laravel.require_skip_reason' => 'off',
             'gesso.laravel.auto_assert' => true,
         ];
     }

@@ -10,6 +10,7 @@ use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
+use Studio\Gesso\Attribute\SkipOpenApi;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
@@ -150,6 +151,26 @@ class WithOpenApiTargetIntegrationTest extends TestCase
 
         $this->expectException(AssertionFailedError::class);
         $this->withOpenApiTarget($target)->postJson('/receiver/data', ['value' => 'x']);
+    }
+
+    #[Test]
+    #[SkipOpenApi]
+    public function a_target_dispatch_is_neither_enforced_nor_recorded_as_a_skip(): void
+    {
+        $this->autoValidate(true);
+        config()->set('gesso.laravel.require_skip_reason', 'fail');
+        // The explicit-assert advisory of the attribute is not the subject here.
+        self::$skipWarningHandler = static function (): void {};
+
+        try {
+            $this->withOpenApiTarget(OpenApiPathItem::webhook('newPet'))
+                ->postJson('/receiver/pets', ['id' => 1, 'name' => 'Rex'], self::HEADERS)
+                ->assertOk();
+        } finally {
+            self::$skipWarningHandler = null;
+        }
+
+        $this->assertSame(0, OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['attributeSkippedRequests']);
     }
 
     protected function getPackageProviders($app): array
