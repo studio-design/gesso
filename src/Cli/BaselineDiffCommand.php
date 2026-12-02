@@ -32,6 +32,7 @@ use function explode;
 use function implode;
 use function in_array;
 use function json_encode;
+use function realpath;
 use function sprintf;
 use function str_contains;
 use function str_replace;
@@ -154,7 +155,11 @@ final class BaselineDiffCommand
         /** @var string $headPath */
         $headPath = $options['head'];
         $outputFile = $options['output_file'] ?? '';
-        if ($outputFile !== '' && in_array($this->absolutise($outputFile), [$this->absolutise($basePath), $this->absolutise($headPath)], true)) {
+        // Compare the files, not the spellings: `/./`, `..` or a symlink must
+        // not let the report overwrite a baseline. An output that does not
+        // exist yet cannot be an input that does.
+        $outputReal = $outputFile !== '' ? realpath($this->absolutise($outputFile)) : false;
+        if ($outputReal !== false && in_array($outputReal, [realpath($this->absolutise($basePath)), realpath($this->absolutise($headPath))], true)) {
             return $this->usageError('--output-file must not be the --base or --head file.');
         }
 
@@ -269,7 +274,9 @@ final class BaselineDiffCommand
 
         $text .= "\nAdded:\n";
         foreach ($added as $entry) {
-            $text .= '  + ' . $entry->describe() . "\n";
+            // Entry fields are raw file strings: a newline or control byte
+            // could start a fake log line such as a `::error::` command.
+            $text .= '  + ' . self::terminalSafe(str_replace("\n", '?', $entry->describe())) . "\n";
         }
         if ($allowGrowth) {
             return $text . "\nGrowth allowed by --allow-growth.\n";
