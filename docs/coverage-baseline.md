@@ -120,7 +120,7 @@ reported per `baseline_stale['coverage']`:
 | Value | Behavior |
 |---|---|
 | `note` (default) | Entries are listed on stderr as removable |
-| `fail` | Same listing, and the run exits non-zero — CI enforces that the baseline only shrinks |
+| `fail` | Same listing, and the run exits non-zero, so entries that are covered now must be removed. Entries a pull request adds are caught by [`baseline:diff`](#stopping-the-baseline-from-growing) |
 | `off` | Entries that are covered now are not reported |
 
 ```text
@@ -133,6 +133,48 @@ file to exactly the current gaps. Either way the improvement appears in the
 diff, so it cannot be forgotten the way a threshold bump can. Entries for
 responses the spec no longer declares are reported the same way, since they
 can never be covered again.
+
+## Stopping the baseline from growing
+
+Stale evaluation only works in one direction: it finds entries that are no
+longer needed, from a test run. It cannot see a pull request that adds entries
+to `gesso-coverage-baseline.json`, by hand or by regenerating it, because the new
+uncovered response is then "known" and the run stays green.
+
+`gesso baseline:diff` covers the other direction. It compares the file on the
+pull request with the file on the base branch as sets, and exits `1` with
+[`GSO407`](failure-codes.md#gso407) when the pull request's file lists an entry
+the base does not. Entries are compared after the same normalisation a test
+run applies, so reordering, duplicates and hand-edited method casing do not count as growth.
+Removed entries are counted, never a failure.
+
+```yaml
+- name: Baseline must not grow
+  env:
+    ALLOW: ${{ contains(github.event.pull_request.labels.*.name, 'baseline-growth') && '--allow-growth' || '' }}
+  run: |
+    git fetch --no-tags origin "${{ github.base_ref }}"
+    if git cat-file -e "FETCH_HEAD:gesso-coverage-baseline.json" 2>/dev/null; then
+      git show "FETCH_HEAD:gesso-coverage-baseline.json" > "${RUNNER_TEMP}/base.json"
+    else
+      printf '%s\n' '{"coverage_baseline_version":1,"uncovered_responses":[]}' > "${RUNNER_TEMP}/base.json"
+    fi
+    vendor/bin/gesso baseline:diff \
+      --base="${RUNNER_TEMP}/base.json" --head=gesso-coverage-baseline.json ${ALLOW}
+```
+
+- A failed `git fetch` fails the step; it is not treated as a first adoption.
+- The `else` branch is for the pull request that introduces the baseline. An
+  empty base makes every entry "added", so that pull request also exits `1`
+  until a maintainer adds the label.
+- `${ALLOW}` is unquoted on purpose, so an empty value passes no argument.
+- `--allow-growth` is the only way to accept growth. It takes no value
+  (`--allow-growth=0` is a usage error), and the command still lists every
+  added entry in the job log. Keep it behind a pull-request label that only
+  maintainers apply, so the decision stays outside the files a change can edit.
+- A missing, empty or malformed `--base` or `--head` exits `2`, as do two
+  files of different kinds. `--format=json` prints the result for tooling
+  ([CLI reference](cli.md#baselinediff-json)).
 
 ## Parallel runners
 
