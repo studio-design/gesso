@@ -16,7 +16,7 @@ A sample document is committed at [`samples/coverage.json`](samples/coverage.jso
 | `generated_at` | `string` | ISO-8601 timestamp (`DateTimeImmutable::ATOM`) for when the document was rendered. |
 | `tool` | `object` | `{ "name": "studio-design/gesso", "version": "<installed version or 'unknown'>" }`. The version is the release tag without its leading `v` (`3.0.0`, `3.0.0-beta.1`), or the branch name for a branch install (`dev-main`); see [Installed version](cli.md#installed-version). Useful for downstream consumers diagnosing format drift. `"unknown"` is emitted when Composer's `InstalledVersions` metadata is unavailable (e.g. running from a vendored checkout without `composer install`, or `replace`d in a parent project); the field is always a string so downstream JSON schema validators do not need a nullable type. |
 | `aggregate` | `object` | Rollup across every spec in the document. Lets consumers read one "total" without re-summing. See [aggregate fields](#aggregate-fields). |
-| `specs` | `object` | Keyed by spec name. Each value is `{ "aggregates": …, "endpoints": [...], "sdk_exercise": … }`. |
+| `specs` | `object` | Keyed by spec name. Each value is `{ "aggregates": …, "endpoints": [...], "unmatched_attribute_skips": [...], "sdk_exercise": … }`. `unmatched_attribute_skips` lists the [attribute skips](#attribute-skip) of calls that matched no operation the report lists. |
 
 ## Aggregate fields
 
@@ -34,6 +34,7 @@ The following HTTP-validation fields are used at the top level and in
 | `response_covered` | `integer` | Pairs validated by at least one test. |
 | `response_skipped` | `integer` | Pairs reconciled to a skip (e.g. a status matched a configured skip pattern). |
 | `response_uncovered` | `integer` | Pairs with no observation. |
+| `attribute_skipped_requests` | `integer` | HTTP calls whose automatic validation [`#[SkipOpenApi]`](coverage.md#skipopenapi-in-the-report) suppressed, matched to an operation or not. Not a coverage observation: no response count above includes them. |
 
 The top-level `aggregate` additionally contains `sdk_exercise`, with
 `response_total`, `response_exercised`, and `response_unexercised` rolled up
@@ -57,6 +58,14 @@ Each entry in `specs.<name>.endpoints` has this shape:
 | `skipped_response_count` | `integer` | How many of `responses` reached state `"skipped"`. |
 | `total_response_count` | `integer` | Length of `responses` — included for ergonomics so consumers do not have to count. |
 | `unexpected_observations` | `array` | Observations whose `(status, content-type)` pair is not declared in the spec. See [Unexpected observation](#unexpected-observation). |
+| `attribute_skipped_requests` | `integer` | Calls to this operation whose automatic validation `#[SkipOpenApi]` suppressed. |
+| `attribute_skips` | `array` | The same calls per reason. See [Attribute skip](#attribute-skip). |
+
+An uncovered response belongs to an operation that only `#[SkipOpenApi]` tests
+reached when its endpoint has `endpoint_state == "uncovered"` and
+`attribute_skipped_requests > 0`. There is no response-row field for it: a
+skip happens before status and content-type resolution, so which declared
+response it would have hit is unknown.
 
 ### Response row
 
@@ -67,6 +76,16 @@ Each entry in `specs.<name>.endpoints` has this shape:
 | `response_state` | `string` | One of `"validated"`, `"skipped"`, `"uncovered"`. Namespaced as above. |
 | `hits` | `integer` | Monotonic count of observations recorded for this pair across the run. |
 | `skip_reason` | `string \| null` | Latest non-null skip reason, when `response_state` is `"skipped"`. |
+
+### Attribute skip
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reason` | `string \| null` | The attribute's `reason`, trimmed; `null` when it had none. |
+| `requests` | `integer` | Calls skipped with that reason. |
+
+Entries are sorted by `reason`, `null` first. The fields are always present,
+also as `0` and `[]`.
 
 ### Unexpected observation
 

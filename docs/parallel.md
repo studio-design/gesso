@@ -211,6 +211,13 @@ worker used a deprecated surface. When some sidecar predates the deprecation
 channel the merge says so instead, because a missing half and "this worker used
 none" are the same absence.
 
+`#[SkipOpenApi]` skips ride in the coverage state as an optional
+`attributeSkips` key that current workers always write. When a worker's state
+has none (it ran a Gesso from before the key existed), the merge prints
+`[Gesso] NOTE: N of M worker sidecar(s) carry no #[SkipOpenApi] record …` and
+the skipped-request counts in the report are a lower bound. See
+[`#[SkipOpenApi]` in the report](coverage.md#skipopenapi-in-the-report).
+
 Unknown envelope or tracker versions fail the merge rather than being guessed.
 Strict-required state `version: 1` is also rejected because merging it with the
 current nested-pointer shape would silently lose information. Keep workers on
