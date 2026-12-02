@@ -341,6 +341,24 @@ passes no target validates exactly as before, but three things change around it:
   validation JSON `path` hold the target's address (`#/webhooks/newPet`)
   instead of a path template. The JSON `schema_version` stays 1.
 
+### `#[SkipOpenApi]` without a reason warns
+
+A `#[SkipOpenApi]` that suppresses a call's automatic validation and has no
+`reason:` now prints one `[Gesso] WARNING: [GSO002] …` line on STDERR per test
+([#741](https://github.com/studio-design/gesso/issues/741)). The default,
+`laravel.require_skip_reason = 'warn'`, raises no PHP warning or deprecation,
+so a suite with `failOnWarning` or `failOnDeprecation` still passes.
+
+- Add a reason, e.g. `#[SkipOpenApi(reason: 'OAuth callback, not in the spec')]`.
+- Set `laravel.require_skip_reason` to `'fail'` to make a missing reason fail
+  the test, or to `'off'` to silence the line.
+
+Whatever the setting, the coverage report now lists every skipped call per
+operation and reason, the `summary` line counts them, and the coverage JSON
+gains `attribute_skipped_requests`, `attribute_skips`, and
+`unmatched_attribute_skips` (its `schema_version` stays 3). See
+[`#[SkipOpenApi]` in the report](docs/coverage.md#skipopenapi-in-the-report).
+
 ### `readOnly` / `writeOnly` apply through `allOf`
 
 A property whose `readOnly` / `writeOnly` marker sits in an `allOf` branch —
