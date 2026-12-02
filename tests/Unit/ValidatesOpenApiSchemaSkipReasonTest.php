@@ -330,6 +330,55 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
         $this->assertContains('404 uncovered', $states);
     }
 
+    #[Test]
+    #[SkipOpenApi(reason: 'legacy shape')]
+    public function a_spec_the_path_matcher_cannot_compile_records_the_skip_as_unmatched(): void
+    {
+        $this->mode('fail');
+        $GLOBALS['__openapi_testing_config']['gesso.spec.default'] = 'adjacent-placeholders';
+
+        $this->dispatchGet('/v1/pets');
+
+        $this->assertSame(
+            [['operation' => null, 'reason' => 'legacy shape', 'requests' => 1]],
+            OpenApiCoverageTracker::current()->attributeSkipRowsOn('adjacent-placeholders'),
+        );
+    }
+
+    #[Test]
+    public function a_spec_the_path_matcher_cannot_compile_still_reaches_the_reason_check(): void
+    {
+        $this->mode('fail');
+        $GLOBALS['__openapi_testing_config']['gesso.spec.default'] = 'adjacent-placeholders';
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('[GSO002]');
+
+        $this->dispatchGet('/v1/pets');
+    }
+
+    #[Test]
+    public function an_invalid_mode_in_the_request_hook_leaves_no_one_shot_flag_behind(): void
+    {
+        $this->mode('maybe');
+        $GLOBALS['__openapi_testing_config']['gesso.laravel.auto_validate_request'] = true;
+        $this->skipResponseCode(500);
+        $this->withoutResponseValidation();
+        $this->expectInvalidResponse();
+
+        try {
+            $this->maybeAutoValidateOpenApiRequest(Request::create('/v1/pets'), HttpMethod::GET, '/v1/pets');
+            $this->fail('Expected the invalid mode to fail.');
+        } catch (AssertionFailedError $e) {
+            $this->assertStringContainsString('must be one of off, warn, fail', $e->getMessage());
+        }
+
+        $this->assertFalse($this->skipNextResponseValidation);
+        $this->assertSame([], $this->skipNextResponseCodes);
+        $this->assertFalse($this->expectInvalidNextResponse);
+        $this->assertFalse($this->attributeSkipNoted);
+    }
+
     private function mode(string $mode): void
     {
         $GLOBALS['__openapi_testing_config']['gesso.laravel.require_skip_reason'] = $mode;
