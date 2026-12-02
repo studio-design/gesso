@@ -8,12 +8,17 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\EndpointCoverageState;
 use Studio\Gesso\Coverage\MarkdownCoverageRenderer;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
 use Studio\Gesso\Tests\Helpers\SdkExerciseCoverageResultFixture;
 
 use function explode;
 use function strpos;
 
+/**
+ * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
+ * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
+ */
 class MarkdownCoverageRendererTest extends TestCase
 {
     #[Test]
@@ -385,10 +390,58 @@ class MarkdownCoverageRendererTest extends TestCase
         $this->assertStringContainsString('`GET /v1/orphan` `418` `application/json` (3 hits)', $output);
     }
 
+    #[Test]
+    public function attribute_skips_get_their_own_table_after_the_endpoint_detail(): void
+    {
+        $listed = self::endpoint('GET /v1/pets', 'uncovered', responses: [
+            self::row('200', 'application/json', 'uncovered'),
+        ], totalResponseCount: 1);
+        $listed['attributeSkips'] = [['reason' => null, 'requests' => 1], ['reason' => 'a | b', 'requests' => 2]];
+        $listed['attributeSkippedRequestCount'] = 3;
+        $front = self::coverage(
+            endpoints: [$listed],
+            endpointTotal: 1,
+            endpointUncovered: 1,
+            responseTotal: 1,
+            responseUncovered: 1,
+        );
+        $front['unmatchedAttributeSkips'] = [['reason' => 'OAuth callback', 'requests' => 1]];
+        $front['attributeSkippedRequests'] = 4;
+
+        $output = MarkdownCoverageRenderer::render(['front' => $front]);
+
+        $this->assertStringEndsWith(
+            "</details>\n\n"
+            . "#### Skipped by #[SkipOpenApi]\n\n"
+            . "| Operation | Requests | Reason |\n"
+            . "|-----------|----------|--------|\n"
+            . "| `GET /v1/pets` | 1 | (no reason) |\n"
+            . "| `GET /v1/pets` | 2 | a \\| b |\n"
+            . "| (no matching operation) | 1 | OAuth callback |\n",
+            $output,
+        );
+    }
+
+    #[Test]
+    public function a_result_without_attribute_skips_has_no_skip_table(): void
+    {
+        $output = MarkdownCoverageRenderer::render(['front' => self::coverage(
+            endpoints: [self::endpoint('GET /v1/pets', 'uncovered', responses: [
+                self::row('200', 'application/json', 'uncovered'),
+            ], totalResponseCount: 1)],
+            endpointTotal: 1,
+            endpointUncovered: 1,
+            responseTotal: 1,
+            responseUncovered: 1,
+        )]);
+
+        $this->assertStringNotContainsString('SkipOpenApi', $output);
+    }
+
     /**
-     * @param list<array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}> $endpoints
+     * @param list<EndpointSummary> $endpoints
      *
-     * @return array{endpoints: list<array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}>, endpointTotal: int, endpointFullyCovered: int, endpointPartial: int, endpointUncovered: int, endpointRequestOnly: int, responseTotal: int, responseCovered: int, responseSkipped: int, responseUncovered: int}
+     * @return CoverageResult
      */
     private static function coverage(
         array $endpoints,
@@ -413,6 +466,8 @@ class MarkdownCoverageRendererTest extends TestCase
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseUncovered,
+            'unmatchedAttributeSkips' => [],
+            'attributeSkippedRequests' => 0,
         ];
     }
 
@@ -420,7 +475,7 @@ class MarkdownCoverageRendererTest extends TestCase
      * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}> $responses
      * @param list<array{statusKey: string, contentTypeKey: string}> $unexpectedObservations
      *
-     * @return array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}
+     * @return EndpointSummary
      */
     private static function endpoint(
         string $endpoint,
@@ -447,6 +502,8 @@ class MarkdownCoverageRendererTest extends TestCase
             'skippedResponseCount' => $skippedResponseCount,
             'totalResponseCount' => $totalResponseCount,
             'unexpectedObservations' => $unexpectedObservations,
+            'attributeSkips' => [],
+            'attributeSkippedRequestCount' => 0,
         ];
     }
 

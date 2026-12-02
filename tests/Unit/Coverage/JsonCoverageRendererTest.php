@@ -21,6 +21,7 @@ use function json_decode;
 
 /**
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
+ * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
  */
 class JsonCoverageRendererTest extends TestCase
 {
@@ -335,11 +336,10 @@ class JsonCoverageRendererTest extends TestCase
     }
 
     #[Test]
-    public function render_aggregate_has_documented_nine_field_shape(): void
+    public function render_aggregate_has_documented_field_shape(): void
     {
-        // Shape-pin against docs/coverage-json-schema.md. A regression that
-        // adds a field without bumping schema_version, or drops a documented
-        // field, surfaces here.
+        // Shape-pin against docs/coverage-json-schema.md: an added field must
+        // be documented there, and a documented one must not disappear.
         $payload = $this->decode($this->renderOneValidated());
 
         $expectedKeys = [
@@ -352,6 +352,7 @@ class JsonCoverageRendererTest extends TestCase
             'response_covered',
             'response_skipped',
             'response_uncovered',
+            'attribute_skipped_requests',
         ];
 
         $this->assertSame([...$expectedKeys, 'sdk_exercise'], array_keys($payload['aggregate']));
@@ -395,10 +396,24 @@ class JsonCoverageRendererTest extends TestCase
         ], $sdk['unexpected_observations'][0]);
     }
 
+    #[Test]
+    public function attribute_skip_fields_are_present_with_zero_values(): void
+    {
+        $payload = $this->decode($this->renderOneValidated());
+
+        $this->assertSame(0, $payload['aggregate']['attribute_skipped_requests']);
+        $this->assertSame(0, $payload['specs']['front']['aggregates']['attribute_skipped_requests']);
+        $this->assertSame([], $payload['specs']['front']['unmatched_attribute_skips']);
+        foreach ($payload['specs']['front']['endpoints'] as $endpoint) {
+            $this->assertSame(0, $endpoint['attribute_skipped_requests']);
+            $this->assertSame([], $endpoint['attribute_skips']);
+        }
+    }
+
     /**
-     * @param list<array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}> $endpoints
+     * @param list<EndpointSummary> $endpoints
      *
-     * @return array{endpoints: list<array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}>, endpointTotal: int, endpointFullyCovered: int, endpointPartial: int, endpointUncovered: int, endpointRequestOnly: int, responseTotal: int, responseCovered: int, responseSkipped: int, responseUncovered: int}
+     * @return CoverageResult
      */
     private static function coverage(
         array $endpoints,
@@ -423,6 +438,8 @@ class JsonCoverageRendererTest extends TestCase
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseUncovered,
+            'unmatchedAttributeSkips' => [],
+            'attributeSkippedRequests' => 0,
         ];
     }
 
@@ -430,7 +447,7 @@ class JsonCoverageRendererTest extends TestCase
      * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}> $responses
      * @param list<array{statusKey: string, contentTypeKey: string}> $unexpectedObservations
      *
-     * @return array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}
+     * @return EndpointSummary
      */
     private static function endpoint(
         string $endpoint,
@@ -457,6 +474,8 @@ class JsonCoverageRendererTest extends TestCase
             'skippedResponseCount' => $skippedResponseCount,
             'totalResponseCount' => $totalResponseCount,
             'unexpectedObservations' => $unexpectedObservations,
+            'attributeSkips' => [],
+            'attributeSkippedRequestCount' => 0,
         ];
     }
 

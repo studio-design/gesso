@@ -100,6 +100,8 @@ final class MarkdownCoverageRendererLintTest extends TestCase
                 'responseCovered' => 2,
                 'responseSkipped' => 0,
                 'responseUncovered' => 2,
+                'unmatchedAttributeSkips' => [],
+                'attributeSkippedRequests' => 0,
             ],
         ];
     }
@@ -146,6 +148,9 @@ final class MarkdownCoverageRendererLintTest extends TestCase
                 'responseCovered' => 1,
                 'responseSkipped' => 1,
                 'responseUncovered' => 0,
+                // Issue #741: the skip table, with a pipe and a line break to escape.
+                'unmatchedAttributeSkips' => [['reason' => null, 'requests' => 1], ['reason' => "a | b\nc", 'requests' => 2]],
+                'attributeSkippedRequests' => 3,
             ],
         ];
     }
@@ -181,6 +186,8 @@ final class MarkdownCoverageRendererLintTest extends TestCase
             'skippedResponseCount' => $skippedResponseCount,
             'totalResponseCount' => $totalResponseCount,
             'unexpectedObservations' => $unexpectedObservations,
+            'attributeSkips' => [],
+            'attributeSkippedRequestCount' => 0,
         ];
     }
 

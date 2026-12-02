@@ -57,7 +57,9 @@ use function sprintf;
  *     response_covered: int,
  *     response_skipped: int,
  *     response_uncovered: int,
+ *     attribute_skipped_requests: int,
  * }
+ * @phpstan-type JsonAttributeSkip array{reason: ?string, requests: int}
  * @phpstan-type JsonResponseRow array{
  *     status_key: string,
  *     content_type_key: string,
@@ -81,10 +83,13 @@ use function sprintf;
  *     skipped_response_count: int,
  *     total_response_count: int,
  *     unexpected_observations: list<JsonUnexpected>,
+ *     attribute_skipped_requests: int,
+ *     attribute_skips: list<JsonAttributeSkip>,
  * }
  * @phpstan-type JsonSpec array{
  *     aggregates: JsonAggregate,
  *     endpoints: list<JsonEndpoint>,
+ *     unmatched_attribute_skips: list<JsonAttributeSkip>,
  *     sdk_exercise: array<string, mixed>,
  * }
  */
@@ -158,6 +163,7 @@ final class JsonCoverageRenderer
             'response_covered' => $sums['responseCovered'],
             'response_skipped' => $sums['responseSkipped'],
             'response_uncovered' => $sums['responseUncovered'],
+            'attribute_skipped_requests' => $sums['attributeSkippedRequests'],
         ];
     }
 
@@ -197,6 +203,7 @@ final class JsonCoverageRenderer
             $specs[$specName] = [
                 'aggregates' => $result === null ? self::aggregate([]) : self::aggregate([$specName => $result]),
                 'endpoints' => $result === null ? [] : self::serialiseEndpoints($result['endpoints']),
+                'unmatched_attribute_skips' => $result['unmatchedAttributeSkips'] ?? [],
                 'sdk_exercise' => self::serialiseSdkExercise($sdkResults[$specName] ?? null),
             ];
         }
@@ -274,6 +281,8 @@ final class JsonCoverageRenderer
                 'skipped_response_count' => $endpoint['skippedResponseCount'],
                 'total_response_count' => $endpoint['totalResponseCount'],
                 'unexpected_observations' => self::serialiseUnexpected($endpoint['unexpectedObservations']),
+                'attribute_skipped_requests' => $endpoint['attributeSkippedRequestCount'],
+                'attribute_skips' => $endpoint['attributeSkips'],
             ];
         }
 

@@ -9,6 +9,7 @@ use Studio\Gesso\Internal\CoverageTotals;
 use function array_keys;
 use function array_unique;
 use function implode;
+use function preg_replace;
 use function sprintf;
 use function str_replace;
 
@@ -16,6 +17,7 @@ use function str_replace;
  * @internal Output is exposed through the PHPUnit extension and merge CLI.
  *           This renderer is not part of the public PHP API.
  *
+ * @phpstan-import-type AttributeSkipRow from OpenApiCoverageTracker
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
  * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
  * @phpstan-import-type ResponseRow from OpenApiCoverageTracker
@@ -98,6 +100,10 @@ final class MarkdownCoverageRenderer
                     $lines[] = '</details>';
                     $lines[] = '';
                 }
+
+                if ($result['attributeSkippedRequests'] > 0) {
+                    $lines = [...$lines, ...self::renderAttributeSkips(CoverageTotals::attributeSkipRows($result))];
+                }
             }
 
             if (isset($sdkResults[$specName])) {
@@ -155,6 +161,36 @@ final class MarkdownCoverageRenderer
             }
             $lines[] = '';
         }
+
+        return $lines;
+    }
+
+    /**
+     * Issue #741: the calls whose automatic validation `#[SkipOpenApi]`
+     * suppressed, per operation and reason. A reason is collapsed to one
+     * line, as on the console, rather than given `<br>`.
+     *
+     * @param list<AttributeSkipRow> $rows
+     *
+     * @return list<string>
+     */
+    private static function renderAttributeSkips(array $rows): array
+    {
+        $lines = [
+            '#### Skipped by #[SkipOpenApi]',
+            '',
+            '| Operation | Requests | Reason |',
+            '|-----------|----------|--------|',
+        ];
+        foreach ($rows as $row) {
+            $lines[] = sprintf(
+                '| %s | %d | %s |',
+                $row['operation'] === null ? '(no matching operation)' : '`' . self::escapeCell($row['operation']) . '`',
+                $row['requests'],
+                $row['reason'] === null ? '(no reason)' : self::escapeCell(preg_replace('/[\r\n\t]+/', ' ', $row['reason']) ?? $row['reason']),
+            );
+        }
+        $lines[] = '';
 
         return $lines;
     }

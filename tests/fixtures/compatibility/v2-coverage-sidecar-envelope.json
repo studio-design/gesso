@@ -21,6 +21,28 @@
                     }
                 }
             }
+        },
+        "attributeSkips": {
+            "front": {
+                "operations": {
+                    "GET /v1/pets": [
+                        {
+                            "reason": null,
+                            "requests": 1
+                        },
+                        {
+                            "reason": "legacy shape",
+                            "requests": 1
+                        }
+                    ]
+                },
+                "unmatched": [
+                    {
+                        "reason": "OAuth callback",
+                        "requests": 1
+                    }
+                ]
+            }
         }
     },
     "strictRequired": {

@@ -972,6 +972,17 @@ final class CoverageMergeCommand
         // succeeding. Issue #499.
         $this->reportDeprecations($deprecationStates, $sidecarsWithoutDeprecations, count($payloads));
 
+        // Issue #741: a pre-#741 worker wrote no skip record, which is not
+        // the same as recording none.
+        $statesWithoutSkips = $coverageTracker->importedStatesWithoutAttributeSkips();
+        if ($statesWithoutSkips > 0) {
+            $this->writeStderr(sprintf(
+                "[Gesso] NOTE: %d of %d worker sidecar(s) carry no #[SkipOpenApi] record (written by an older Gesso), so the skipped-request counts are a lower bound.\n",
+                $statesWithoutSkips,
+                count($payloads),
+            ));
+        }
+
         if (!$this->handleBaseline($baselineFile, $mergedBaseline, $sidecarsWithoutBaseline, count($payloads))) {
             return self::EXIT_FAILURE;
         }
@@ -993,6 +1004,17 @@ final class CoverageMergeCommand
         // CLI severity: a failed report write is FATAL and counts toward the exit code.
         $writer = new CoverageReportWriter($this->writeStderr(...), 'FATAL');
         $results = $writer->computeResults($specs, $coverageTracker);
+        if ($results === []) {
+            // No validation ran, so no result carries the #[SkipOpenApi] skips.
+            $skipRows = [];
+            foreach ($specs as $spec) {
+                $skipRows[$spec] = $coverageTracker->attributeSkipRowsOn($spec);
+            }
+            $skipNote = ConsoleCoverageRenderer::renderSkipOnlyNote($skipRows);
+            if ($skipNote !== '') {
+                $this->writeStderr($skipNote);
+            }
+        }
         $hasSdkState = $sidecarsWithoutSdkExercise < count($payloads);
         $sdkResults = $hasSdkState || $minSdkExercisePct !== null
             ? $writer->computeSdkResults($specs, $sdkExerciseCoverageTracker)

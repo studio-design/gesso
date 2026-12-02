@@ -13,6 +13,8 @@ use function array_column;
 use function array_keys;
 use function array_sum;
 use function array_unique;
+use function implode;
+use function preg_replace;
 use function sprintf;
 use function str_pad;
 use function str_repeat;
@@ -21,6 +23,7 @@ use function str_repeat;
  * @internal Output is exposed through the PHPUnit extension and merge CLI.
  *           This renderer is not part of the public PHP API.
  *
+ * @phpstan-import-type AttributeSkipRow from OpenApiCoverageTracker
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
  * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
  * @phpstan-import-type ResponseRow from OpenApiCoverageTracker
@@ -118,6 +121,9 @@ final class ConsoleCoverageRenderer
 
             if ($result !== null) {
                 $output .= self::renderEndpoints($result['endpoints'], $consoleOutput);
+                if ($result['attributeSkippedRequests'] > 0) {
+                    $output .= self::attributeSkipBlock(CoverageTotals::attributeSkipRows($result));
+                }
             }
             if ($sdkResult !== null && ($consoleOutput === ConsoleOutput::ALL || $consoleOutput === ConsoleOutput::UNCOVERED_ONLY)) {
                 $output .= self::renderSdkResponses($sdkResult, $consoleOutput);
@@ -127,6 +133,31 @@ final class ConsoleCoverageRenderer
         $output .= "\n";
 
         return $output;
+    }
+
+    /**
+     * Issue #741: the skip listing for a run in which no validation ran, so
+     * no coverage result carries the skips. Rows come straight from the
+     * tracker; `''` when there are none.
+     *
+     * @param array<string, list<AttributeSkipRow>> $rowsBySpec
+     */
+    public static function renderSkipOnlyNote(array $rowsBySpec): string
+    {
+        $total = 0;
+        $blocks = '';
+        foreach ($rowsBySpec as $spec => $rows) {
+            if ($rows === []) {
+                continue;
+            }
+            $total += array_sum(array_column($rows, 'requests'));
+            $blocks .= sprintf('[%s] ', $spec) . self::attributeSkipBlock($rows);
+        }
+        if ($total === 0) {
+            return '';
+        }
+
+        return sprintf("[Gesso] NOTE: no contract validation ran, but %d request(s) were skipped by #[SkipOpenApi]:\n", $total) . $blocks;
     }
 
     /**
@@ -150,7 +181,8 @@ final class ConsoleCoverageRenderer
         return ($result !== null && (
             $result['responseCovered'] > 0 ||
             $result['responseSkipped'] > 0 ||
-            $result['endpointRequestOnly'] > 0
+            $result['endpointRequestOnly'] > 0 ||
+            $result['attributeSkippedRequests'] > 0
         )) || ($sdkResult !== null && (
             $sdkResult['responseExercised'] > 0 ||
             $sdkResult['unexpectedObservations'] !== []
@@ -185,8 +217,33 @@ final class ConsoleCoverageRenderer
             $total = array_sum(array_column($sdkResults, 'responseTotal'));
             $line .= sprintf(', SDK %d/%d (%s%%)', $exercised, $total, CoverageTotals::percentage($exercised, $total));
         }
+        // Issue #741: distinct from `N skipped`, which counts responses.
+        if ($t['attributeSkippedRequests'] > 0) {
+            $line .= sprintf(', %d requests skipped by #[SkipOpenApi]', $t['attributeSkippedRequests']);
+        }
 
         return $line . ', gate ' . $gate;
+    }
+
+    /**
+     * A count line, then one line per (operation, reason), each reason
+     * collapsed to one line.
+     *
+     * @param list<AttributeSkipRow> $rows
+     */
+    private static function attributeSkipBlock(array $rows): string
+    {
+        $output = sprintf("Skipped by #[SkipOpenApi]: %d request(s)\n", array_sum(array_column($rows, 'requests')));
+        foreach ($rows as $row) {
+            $output .= sprintf(
+                "  %s  x%d  %s\n",
+                $row['operation'] ?? '(no matching operation)',
+                $row['requests'],
+                $row['reason'] === null ? '(no reason)' : (preg_replace('/[\r\n\t]+/', ' ', $row['reason']) ?? $row['reason']),
+            );
+        }
+
+        return $output;
     }
 
     /** @param SdkExerciseCoverageResult $result */
@@ -262,7 +319,7 @@ final class ConsoleCoverageRenderer
                     CoverageTotals::marker($row['state'], self::MARKERS),
                     str_pad($row['statusKey'], 5, ' ', STR_PAD_RIGHT),
                     str_pad($row['contentTypeKey'], 32, ' ', STR_PAD_RIGHT),
-                    self::responseTail($row),
+                    self::responseTail($row, $endpoint['state'] === EndpointCoverageState::Uncovered && $endpoint['attributeSkippedRequestCount'] > 0),
                 );
             }
 
@@ -283,13 +340,24 @@ final class ConsoleCoverageRenderer
      */
     private static function endpointSummaryTail(array $endpoint): string
     {
+        $skips = $endpoint['attributeSkippedRequestCount'] > 0
+            ? sprintf('%d requests skipped by #[SkipOpenApi]', $endpoint['attributeSkippedRequestCount'])
+            : null;
         if ($endpoint['totalResponseCount'] === 0) {
-            return $endpoint['requestReached'] ? '  (request only)' : '';
+            $parts = $endpoint['requestReached'] ? ['request only'] : [];
+            if ($skips !== null) {
+                $parts[] = $skips;
+            }
+
+            return $parts === [] ? '' : '  (' . implode(', ', $parts) . ')';
         }
 
         $tail = sprintf('  (%d/%d responses', $endpoint['coveredResponseCount'], $endpoint['totalResponseCount']);
         if ($endpoint['skippedResponseCount'] > 0) {
             $tail .= sprintf(', %d skipped', $endpoint['skippedResponseCount']);
+        }
+        if ($skips !== null) {
+            $tail .= ', ' . $skips;
         }
 
         return $tail . ')';
@@ -297,15 +365,18 @@ final class ConsoleCoverageRenderer
 
     /**
      * @param ResponseRow $row
+     * @param bool $onlyAttributeSkipped the operation has no observation, only `#[SkipOpenApi]` skips
      */
-    private static function responseTail(array $row): string
+    private static function responseTail(array $row, bool $onlyAttributeSkipped): string
     {
         return match ($row['state']) {
             ResponseCoverageState::Validated => sprintf('[%d]', $row['hits']),
             ResponseCoverageState::Skipped => $row['skipReason'] !== null
                 ? sprintf('skipped: %s', $row['skipReason'])
                 : 'skipped',
-            ResponseCoverageState::Uncovered => 'uncovered',
+            ResponseCoverageState::Uncovered => $onlyAttributeSkipped
+                ? 'uncovered (operation only reached by #[SkipOpenApi] tests)'
+                : 'uncovered',
         };
     }
 }
