@@ -42,7 +42,7 @@ final class FailureCatalogue
         1 => 'Request validation (GSO1xx)',
         2 => 'Response validation (GSO2xx)',
         3 => 'Doctor diagnostics (GSO3xx)',
-        4 => 'Coverage gates and merge (GSO4xx)',
+        4 => 'Coverage and baseline gates, merge (GSO4xx)',
         5 => 'Strict contract gates (GSO5xx)',
     ];
 
@@ -116,6 +116,7 @@ final class FailureCatalogue
         'GSO404' => 'the coverage baseline (PHPUnit extension and `gesso coverage:merge`)',
         'GSO405' => '`gesso coverage:merge`',
         'GSO406' => 'the coverage threshold gate and the coverage baseline (PHPUnit extension and `gesso coverage:merge`)',
+        'GSO407' => '`gesso baseline:diff`',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
     ];
@@ -486,6 +487,20 @@ final class FailureCatalogue
             'fix' => ['Register the extension and check `coverage.sidecar_dir`.'],
             'do_not' => 'Do not turn off `coverage.min_coverage.strict` to make this pass.',
         ],
+        'GSO407' => [
+            'title' => 'Baseline gained entries',
+            'summary' => '`baseline:diff` found a violation or uncovered response in the baseline file that the base revision\'s file does not list.',
+            'causes' => [
+                'The baseline was regenerated with `GESSO_BASELINE_GENERATE=1` to make a failing run pass.',
+                'An entry was added by hand.',
+                'A spec or path was renamed, so its entries have a new identity.',
+            ],
+            'fix' => [
+                'Fix the violation, or cover the response with a test, and remove the entry.',
+                'If the growth is intended, ask a maintainer to approve it; the CI job then passes `--allow-growth`.',
+            ],
+            'do_not' => 'Do not add `--allow-growth` to the CI command yourself, point `--base` at the head file, or remove the check to make this pass.',
+        ],
         'GSO501' => [
             'title' => 'Always-present response field is not required',
             'summary' => 'Strict-required detection saw a field in every observed response, but the schema does not list it in `required`.',
@@ -583,7 +598,7 @@ final class FailureCatalogue
             'Codes are a compatibility surface ([versioning](versioning.md)). A code keeps its',
             'meaning for the whole major line and is never reused; new codes may appear in minor',
             'releases. Ranges group the codes: `GSO0xx` general, `GSO1xx` request validation,',
-            '`GSO2xx` response validation, `GSO3xx` doctor, `GSO4xx` coverage gates and merge,',
+            '`GSO2xx` response validation, `GSO3xx` doctor, `GSO4xx` coverage and baseline gates and merge,',
             '`GSO5xx` strict contract gates. `GSO6xx`-`GSO9xx` are reserved.',
             '',
             'Usage errors (exit code `2`) have no code: the message and the usage text say what to fix.',

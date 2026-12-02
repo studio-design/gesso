@@ -9,6 +9,7 @@ use const PHP_BINARY;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Cli\BaselineDiffCommand;
 use Studio\Gesso\Cli\CoverageGateCommand;
 use Studio\Gesso\Cli\StubsCommand;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
@@ -18,6 +19,7 @@ use function escapeshellarg;
 use function explode;
 use function fclose;
 use function file_get_contents;
+use function file_put_contents;
 use function is_resource;
 use function proc_close;
 use function proc_open;
@@ -25,7 +27,10 @@ use function realpath;
 use function sprintf;
 use function str_replace;
 use function stream_get_contents;
+use function sys_get_temp_dir;
+use function tempnam;
 use function trim;
+use function unlink;
 
 final class GessoCliIntegrationTest extends TestCase
 {
@@ -49,9 +54,24 @@ final class GessoCliIntegrationTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function provideEvery_subcommand_help_lists_the_shared_output_flags_and_exit_codesCases(): iterable
     {
-        foreach (['doctor', 'coverage:merge', 'coverage:gate', 'stubs', 'explain'] as $command) {
+        foreach (['doctor', 'coverage:merge', 'coverage:gate', 'baseline:diff', 'stubs', 'explain'] as $command) {
             yield $command => [$command];
         }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: string}> */
+    public static function provideBaseline_diff_fails_on_an_added_entry_and_passes_on_a_removed_oneCases(): iterable
+    {
+        yield 'violations' => [
+            'baseline_version',
+            'violations',
+            '{"spec":"front","method":"GET","path":"/pets","category":"response.body","keyword":"type"}',
+        ];
+        yield 'coverage' => [
+            'coverage_baseline_version',
+            'uncovered_responses',
+            '{"spec":"front","method":"GET","path":"/pets","status":"200","content_type":"application/json"}',
+        ];
     }
 
     /** @param list<string> $arguments */
@@ -188,6 +208,45 @@ final class GessoCliIntegrationTest extends TestCase
         $this->assertSame(2, $errorExit);
         $this->assertSame('', $errorStdout);
         $this->assertStringContainsString('[Gesso] --base-spec is required.', $errorStderr);
+    }
+
+    #[Test]
+    public function baseline_diff_uses_the_gesso_invocation_in_help_and_usage_errors(): void
+    {
+        [$helpExit, $helpStdout, $helpStderr] = $this->runCli(['baseline:diff', '--help']);
+        [$errorExit, $errorStdout, $errorStderr] = $this->runCli(['baseline:diff', '--head=head.json']);
+
+        $this->assertSame(0, $helpExit);
+        $this->assertSame('', $helpStderr);
+        $this->assertSame(BaselineDiffCommand::usage(), $helpStdout);
+        $this->assertSame(2, $errorExit);
+        $this->assertSame('', $errorStdout);
+        $this->assertStringContainsString('[Gesso] --base is required.', $errorStderr);
+    }
+
+    #[Test]
+    #[DataProvider('provideBaseline_diff_fails_on_an_added_entry_and_passes_on_a_removed_oneCases')]
+    public function baseline_diff_fails_on_an_added_entry_and_passes_on_a_removed_one(string $versionKey, string $listKey, string $entry): void
+    {
+        $empty = (string) tempnam(sys_get_temp_dir(), 'gesso-baseline-');
+        $one = (string) tempnam(sys_get_temp_dir(), 'gesso-baseline-');
+        file_put_contents($empty, sprintf('{"%s":1,"%s":[]}', $versionKey, $listKey));
+        file_put_contents($one, sprintf('{"%s":1,"%s":[%s]}', $versionKey, $listKey, $entry));
+
+        try {
+            [$addedExit, $addedStdout, $addedStderr] = $this->runCli(['baseline:diff', '--base=' . $empty, '--head=' . $one]);
+            [$removedExit, $removedStdout] = $this->runCli(['baseline:diff', '--base=' . $one, '--head=' . $empty]);
+        } finally {
+            unlink($empty);
+            unlink($one);
+        }
+
+        $this->assertSame(1, $addedExit);
+        $this->assertSame('', $addedStderr);
+        $this->assertStringContainsString('  + [front] GET /pets', $addedStdout);
+        $this->assertStringContainsString('[GSO407]', $addedStdout);
+        $this->assertSame(0, $removedExit);
+        $this->assertStringContainsString('no entries added against the base (1 -> 0 entries, 1 removed).', $removedStdout);
     }
 
     #[Test]
