@@ -8,8 +8,11 @@ CI green, and fail only on **new** violations. The debt stays enumerated in
 one reviewable file and can be ratcheted down entry by entry.
 
 Its counterpart for *untested* responses is the
-[coverage baseline](coverage-baseline.md), which shares the same generation
-command.
+[coverage baseline](coverage-baseline.md), and the
+[enum binding baseline](enum-drift.md#binding-baseline) records which enum binds
+to which component. `GESSO_BASELINE_GENERATE` regenerates whichever of the
+three is configured: the enum binding baseline at bootstrap, the other two at
+the end of the run (or by `gesso coverage:merge`).
 
 ## Quick start
 

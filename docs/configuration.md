@@ -149,8 +149,8 @@ require both Bearer and an API key.
 | `coverage.report_output.markdown` / `.json` / `.junit` / `.html` | Report files |
 | `coverage.console_report` | Console report rows |
 | `coverage.sidecar_dir` | [Parallel](parallel.md) sidecar directory |
-| `baseline.violations` / `baseline.coverage` | [Baseline](baseline.md) files |
-| `baseline_stale.violations` / `baseline_stale.coverage` | Stale-entry handling |
+| `baseline.violations` / `baseline.coverage` / `baseline.enum_bindings` | [Baseline](baseline.md) files ([enum bindings](enum-drift.md#binding-baseline)) |
+| `baseline_stale.violations` / `baseline_stale.coverage` / `baseline_stale.enum_bindings` | Stale-entry handling |
 | `enum_drift.enabled` / `.scan_namespaces` / `.fail_on_drift` | [Enum drift](enum-drift.md) |
 | `fuzz.cache_memory_mb` | [Memory the explorers keep parsed schemas in](fuzzing.md#memory-for-large-schemas), in megabytes (default `16`) |
 | `phpunit.default_testsuite_as_full` | [Partial-run opt-in](ci.md#default_testsuite_as_full-opt-in) |
