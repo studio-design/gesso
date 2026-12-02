@@ -10,6 +10,19 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [3.0.0-beta.3](https://github.com/studio-design/gesso/compare/v3.0.0-beta.2...v3.0.0-beta.3) (2026-12-02)
+
+
+### Features
+
+* **coverage:** add a one-line coverage summary for coding agents ([#834](https://github.com/studio-design/gesso/issues/834)) ([1c5bdd7](https://github.com/studio-design/gesso/commit/1c5bdd76cd2b101e8d3a4ffd02c0e44d64e3ad94))
+
+
+### Bug Fixes
+
+* **coverage:** hide the SDK exercise line when the suite never used the round-trip harness ([#833](https://github.com/studio-design/gesso/issues/833)) ([9329a31](https://github.com/studio-design/gesso/commit/9329a3106f95ade283fe1495fa6ce337fd600af5))
+* **fuzz:** do not generate a type mutation for string parameters outside the body ([#841](https://github.com/studio-design/gesso/issues/841)) ([4d9c247](https://github.com/studio-design/gesso/commit/4d9c2472bc00966198dc78417fc7bed9bf822b05))
+
 ## [3.0.0-beta.2](https://github.com/studio-design/gesso/compare/v3.0.0-beta.1...v3.0.0-beta.2) (2026-12-01)
 
 
