@@ -52,6 +52,10 @@ class OpenApiEndpointExplorerTest extends TestCase
     {
         yield 'query' => ['/filter', 'query/name required'];
         yield 'header' => ['/header-object', 'header/name required'];
+        // A required header gets a removal target; an empty object must not stand in for it.
+        yield 'required header' => ['/required-header-object', 'header/name required'];
+        // `page` is not a property of the exploded `filter`, so `?page=…` alone leaves it absent.
+        yield 'exploded form object' => ['/form-object', 'query/name required'];
         // `ids` is invalid on the wire before any mutation; that must not count for `filter`.
         yield 'beside another invalid parameter' => ['/attribution', 'query/name required'];
     }
@@ -519,6 +523,18 @@ class OpenApiEndpointExplorerTest extends TestCase
         }
 
         $this->assertContains('/dotted?page.size=not-a-number', $targets);
+    }
+
+    #[Test]
+    public function keeps_a_max_items_mutation_of_a_query_array(): void
+    {
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids', [4], 4, seed: 7) as $case) {
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+            $this->assertRejectedOnWire($case);
+        }
+
+        $this->assertContains('query maxItems', $targets);
     }
 
     #[Test]

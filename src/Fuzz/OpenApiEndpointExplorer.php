@@ -11,7 +11,6 @@ use LogicException;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\RequestUriBuilder;
-use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -25,6 +24,7 @@ use Studio\Gesso\Validation\Request\QueryParameterValidator;
 use Studio\Gesso\Validation\Request\RequestBodyValidator;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
+use Studio\Gesso\Validation\Support\NamedError;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use ValueError;
 
@@ -37,7 +37,6 @@ use function get_object_vars;
 use function implode;
 use function is_array;
 use function is_object;
-use function is_scalar;
 use function is_string;
 use function sprintf;
 use function str_ends_with;
@@ -106,7 +105,7 @@ final class OpenApiEndpointExplorer
         }
 
         $validCases = self::buildValidCases($specName, $method, $path, $cases, $seed);
-        [$bodySchema, $parameterSchemas, $bodyRequired, $formWireErrors, $validOnWire] = self::schemasForOperation($specName, $method, $path);
+        [$bodySchema, $parameterSchemas, $bodyRequired, $formWireErrors, $keepOnWire] = self::schemasForOperation($specName, $method, $path);
         $faker = SchemaDataGenerator::createFaker($seed);
         $built = [];
 
@@ -150,7 +149,7 @@ final class OpenApiEndpointExplorer
                     foreach (SchemaMutationGenerator::generate($parameter['schema'], 100, $faker, $index, textOnWire: true) as $mutation) {
                         // Empty objects / lists and nulls vanish from a query
                         // or header, so a mutation can turn valid on the wire (#840).
-                        if ($validOnWire($validCase, $parameter['in'], $parameter['name'], $mutation->value)) {
+                        if (!$keepOnWire($validCase, $parameter['in'], $parameter['name'], $mutation->value)) {
                             continue;
                         }
                         $targets[] = [
@@ -494,10 +493,12 @@ final class OpenApiEndpointExplorer
     }
 
     /**
-     * Whether a query or header parameter set to $value is valid as the
-     * server receives it: the query through the built query string (which
-     * drops empty arrays and nulls), a header as its text, or absent when
-     * empty or null. Path parameters are not checked (false).
+     * Whether a query or header parameter set to $value stays invalid as the
+     * server receives it. The value goes out as text without the empty
+     * arrays / objects and nulls a query string cannot carry; a value that
+     * vanishes entirely is not kept, since removal targets already cover an
+     * absent required parameter. Only errors on the mutated parameter count.
+     * Path parameters are kept.
      *
      * @param list<array<string, mixed>> $parameters
      *
@@ -515,30 +516,37 @@ final class OpenApiEndpointExplorer
         $headerValidator = new HeaderParameterValidator($runner);
 
         return static function (ExploredCase $case, string $in, string $name, mixed $value) use ($parameters, $method, $matchedPath, $version, $jsonSchemaDialect, $queryValidator, $headerValidator): bool {
-            // Only the mutated parameter: another one's error must not count.
-            $target = array_values(array_filter(
-                $parameters,
-                static fn(array $p): bool => ($p['in'] ?? null) === $in && ($p['name'] ?? null) === $name,
-            ));
-            if ($in === 'query') {
-                $wire = RequestUriBuilder::query(self::replaceValue($case->query, $name, $value)) ?? '';
-
-                return $queryValidator->validate($method, $matchedPath, $target, WireQueryParser::parse($wire), $version, $jsonSchemaDialect, $wire) === [];
+            if ($in !== 'query' && $in !== 'header') {
+                return true;
             }
-            if ($in === 'header') {
-                $headers = $case->headers;
-                unset($headers[$name]);
-                if (is_scalar($value)) {
-                    $headers[$name] = (string) RequestUriBuilder::serialise($value);
-                } elseif ($value !== null && $value !== [] && !(is_object($value) && get_object_vars($value) === [])) {
-                    $headers[$name] = $value;
-                }
-
-                return $headerValidator->validate($method, $matchedPath, $target, $headers, $version, $jsonSchemaDialect) === [];
+            if (self::wireValue($value) === null) {
+                return false;
             }
+            $values = array_filter(
+                array_map(self::wireValue(...), self::replaceValue($in === 'query' ? $case->query : $case->headers, $name, $value)),
+                static fn(mixed $v): bool => $v !== null,
+            );
+            $errors = $in === 'query'
+                ? $queryValidator->validate($method, $matchedPath, $parameters, $values, $version, $jsonSchemaDialect)
+                : $headerValidator->validate($method, $matchedPath, $parameters, $values, $version, $jsonSchemaDialect);
 
-            return false;
+            return array_filter($errors, static fn(NamedError $e): bool => $e->name === $name) !== [];
         };
+    }
+
+    /** A parameter value as text, without what a query string drops; null when nothing is sent. */
+    private static function wireValue(mixed $value): mixed
+    {
+        if (is_object($value)) {
+            $value = get_object_vars($value);
+        }
+        if (is_array($value)) {
+            $value = array_filter(array_map(self::wireValue(...), $value), static fn(mixed $v): bool => $v !== null);
+
+            return $value === [] ? null : $value;
+        }
+
+        return $value === null ? null : (string) RequestUriBuilder::serialise($value);
     }
 
     /**
