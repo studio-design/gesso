@@ -9,6 +9,7 @@ use const PHP_URL_QUERY;
 
 use InvalidArgumentException;
 use Opis\JsonSchema\Validator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
@@ -42,6 +43,17 @@ class OpenApiEndpointExplorerTest extends TestCase
     {
         OpenApiSpecLoader::reset();
         parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideDrops_a_parameter_mutation_that_empties_an_optional_object_parameterCases(): iterable
+    {
+        yield 'query' => ['/filter', 'query/name required'];
+        yield 'header' => ['/header-object', 'header/name required'];
+        // `ids` is invalid on the wire before any mutation; that must not count for `filter`.
+        yield 'beside another invalid parameter' => ['/attribution', 'query/name required'];
     }
 
     #[Test]
@@ -483,17 +495,30 @@ class OpenApiEndpointExplorerTest extends TestCase
     }
 
     #[Test]
-    public function drops_a_parameter_mutation_that_empties_an_optional_object_parameter(): void
+    #[DataProvider('provideDrops_a_parameter_mutation_that_empties_an_optional_object_parameterCases')]
+    public function drops_a_parameter_mutation_that_empties_an_optional_object_parameter(string $path, string $emptied): void
     {
-        // Issue #840: removing the only property leaves `filter` as `{}`,
-        // which a query string cannot carry, so the request goes out valid.
-        $keywords = [];
-        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/filter', [4], 12, seed: 7) as $case) {
-            $keywords[] = $case->targetKeyword;
+        // Issue #840: removing the only property leaves the parameter `{}`,
+        // which is not sent, so the request goes out without it and is valid.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', $path, [4], 12, seed: 7) as $case) {
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
             $this->assertRejectedOnWire($case);
         }
 
-        $this->assertNotContains('required', $keywords);
+        $this->assertNotContains($emptied, $targets);
+    }
+
+    #[Test]
+    public function keeps_a_type_mutation_of_a_query_parameter_whose_name_has_a_dot(): void
+    {
+        // The wire check must keep `page.size`; parse_str() would read it as `page_size`.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/dotted', [4], 4, seed: 7) as $case) {
+            $targets[] = $case->uri();
+        }
+
+        $this->assertContains('/dotted?page.size=not-a-number', $targets);
     }
 
     #[Test]
