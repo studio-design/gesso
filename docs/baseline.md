@@ -163,7 +163,7 @@ Stale entries are the ratchet-down signal. `baseline_stale['violations']` in
 | Value | Behavior |
 |---|---|
 | `note` (default) | Stale entries are listed on stderr and in the GitHub Actions step summary |
-| `fail` | Same listing, and the run exits non-zero — CI enforces that the baseline only shrinks |
+| `fail` | Same listing, and the run exits non-zero, so entries that are no longer needed must be removed. Entries a pull request adds are caught by [`baseline:diff`](#stopping-the-baseline-from-growing) |
 | `off` | Stale entries are not evaluated |
 
 To shrink the baseline, delete the listed entries from the file (or re-run
@@ -184,6 +184,64 @@ in two cases:
   comparing the planned test count against the tests that actually
   finished): later assertions may never have executed, so an unhit entry
   proves nothing.
+
+## Stopping the baseline from growing
+
+Stale evaluation only works in one direction: it finds entries that are no
+longer needed, from a test run. It cannot see a pull request that adds entries
+to `gesso-baseline.json`, by hand or by regenerating it, because the new
+violation is then "known" and the run stays green.
+
+`gesso baseline:diff` covers the other direction. It compares the file on the
+pull request with the file on the base branch as sets, and exits `1` with
+[`GSO407`](failure-codes.md#gso407) when the pull request's file lists an entry
+the base does not. Entries are compared after the same normalisation a test
+run applies, so reordering, duplicates and numeric array indexes (`/data/0/id`
+against `/data/*/id`) do not count as growth. `get` and `GET` compare equal
+only for the fixed HTTP methods; OpenAPI 3.2 `additionalOperations` methods
+are case-sensitive, so `copy` and `COPY` are different entries.
+Removed entries are counted, never a failure.
+
+```yaml
+on:
+  pull_request:
+    # labeled / unlabeled re-run the job when the label changes.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+# ...
+
+- name: Baseline must not grow
+  env:
+    ALLOW: ${{ contains(github.event.pull_request.labels.*.name, 'baseline-growth') && '--allow-growth' || '' }}
+    BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  run: |
+    git fetch --no-tags origin "${BASE_SHA}"
+    if git cat-file -e "FETCH_HEAD:gesso-baseline.json" 2>/dev/null; then
+      git show "FETCH_HEAD:gesso-baseline.json" > "${RUNNER_TEMP}/base.json"
+    else
+      printf '%s\n' '{"baseline_version":1,"violations":[]}' > "${RUNNER_TEMP}/base.json"
+    fi
+    vendor/bin/gesso baseline:diff \
+      --base="${RUNNER_TEMP}/base.json" --head=gesso-baseline.json ${ALLOW}
+```
+
+- The labels are read from the event that started the run. Without the
+  `labeled` and `unlabeled` types, adding or removing the label does not re-run
+  the job.
+- `BASE_SHA` is the base commit recorded in the event, not the moving tip of
+  the base branch, so re-running the job compares against the same commit.
+- A failed `git fetch` fails the step; it is not treated as a first adoption.
+- The `else` branch is for the pull request that introduces the baseline. An
+  empty base makes every entry "added", so that pull request also exits `1`
+  until a maintainer adds the label.
+- `${ALLOW}` is unquoted on purpose, so an empty value passes no argument.
+- `--allow-growth` is the only way to accept growth. It takes no value
+  (`--allow-growth=0` is a usage error), and the command still lists every
+  added entry in the job log. Keep it behind a pull-request label that only
+  maintainers apply, so the decision stays outside the files a change can edit.
+- A missing, empty or malformed `--base` or `--head` exits `2`, as do two
+  files of different kinds. `--format=json` prints the result for tooling
+  ([CLI reference](cli.md#baselinediff-json)).
 
 ## Limitations
 
