@@ -15,6 +15,7 @@ use function round;
  *
  * @internal Renderer implementation detail; the rendered formats are the contract.
  *
+ * @phpstan-import-type AttributeSkipRow from OpenApiCoverageTracker
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
  *
  * @phpstan-type MarkerPalette array{
@@ -34,6 +35,7 @@ use function round;
  *     responseCovered: int,
  *     responseSkipped: int,
  *     responseUncovered: int,
+ *     attributeSkippedRequests: int,
  * }
  */
 final class CoverageTotals
@@ -80,6 +82,7 @@ final class CoverageTotals
             'responseCovered' => 0,
             'responseSkipped' => 0,
             'responseUncovered' => 0,
+            'attributeSkippedRequests' => 0,
         ];
 
         foreach ($results as $result) {
@@ -89,5 +92,28 @@ final class CoverageTotals
         }
 
         return $totals;
+    }
+
+    /**
+     * Issue #741: a result's `#[SkipOpenApi]` skips as rows, operations in
+     * spec order, then the unmatched bucket (`operation: null`).
+     *
+     * @param CoverageResult $result
+     *
+     * @return list<AttributeSkipRow>
+     */
+    public static function attributeSkipRows(array $result): array
+    {
+        $rows = [];
+        foreach ($result['endpoints'] as $endpoint) {
+            foreach ($endpoint['attributeSkips'] as $entry) {
+                $rows[] = ['operation' => $endpoint['endpoint'], 'reason' => $entry['reason'], 'requests' => $entry['requests']];
+            }
+        }
+        foreach ($result['unmatchedAttributeSkips'] as $entry) {
+            $rows[] = ['operation' => null, 'reason' => $entry['reason'], 'requests' => $entry['requests']];
+        }
+
+        return $rows;
     }
 }

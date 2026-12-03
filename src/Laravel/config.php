@@ -37,6 +37,8 @@ return [
     //     'auto_validate_request' => false,
     //     // false, true (Bearer and API keys), or 'bearer' (Bearer only).
     //     'auto_inject_dummy_credentials' => false,
+    //     // 'off', 'warn' (STDERR), or 'fail': a #[SkipOpenApi] without a reason.
+    //     'require_skip_reason' => 'warn',
     //     'route_parity' => [
     //         'external_operation_ids' => [],
     //         'external_openapi_paths' => [],

@@ -187,15 +187,19 @@ final class CoverageReportWriter
      * Per-spec HTTP coverage, or `[]` when no spec recorded anything so the
      * callers can tell "nothing ran" from "everything is uncovered".
      *
+     * `$forReports` also counts `#[SkipOpenApi]` skips as something to report
+     * (issue #741). Those results are for rendering only: the gates keep
+     * reading the default call, where skips are not HTTP validation.
+     *
      * @param string[] $specs
      *
      * @return array<string, CoverageResult>
      */
-    public function computeResults(array $specs, OpenApiCoverageTracker $tracker): array
+    public function computeResults(array $specs, OpenApiCoverageTracker $tracker, bool $forReports = false): array
     {
         $hasCoverage = false;
         foreach ($specs as $spec) {
-            if ($tracker->hasAnyCoverageOn($spec)) {
+            if ($tracker->hasAnyCoverageOn($spec) || ($forReports && $tracker->attributeSkipRowsOn($spec) !== [])) {
                 $hasCoverage = true;
 
                 break;

@@ -106,6 +106,7 @@ final class GessoConfigTest extends TestCase
             'laravel.auto_assert',
             'laravel.auto_validate_request',
             'laravel.auto_inject_dummy_credentials',
+            'laravel.require_skip_reason',
             'laravel.route_parity.external_operation_ids',
             'laravel.route_parity.external_openapi_paths',
             'laravel.route_parity.excluded_route_names',
@@ -607,6 +608,7 @@ final class GessoConfigTest extends TestCase
                 'auto_assert' => true,
                 'auto_validate_request' => true,
                 'auto_inject_dummy_credentials' => 'bearer',
+                'require_skip_reason' => 'fail',
                 'route_parity' => [
                     'external_operation_ids' => ['legacy.show'],
                     'external_openapi_paths' => ['/legacy/*'],
@@ -622,6 +624,7 @@ final class GessoConfigTest extends TestCase
         $this->assertSame('json', $config->string('validation.format'));
         $this->assertFalse($config->bool('validation.enforce_discriminator'));
         $this->assertSame('bearer', $config->boolOrString('laravel.auto_inject_dummy_credentials'));
+        $this->assertSame('fail', $config->string('laravel.require_skip_reason'));
         $this->assertSame(['legacy.show'], $config->strings('laravel.route_parity.external_operation_ids'));
         $this->assertSame(['internal.*'], $config->strings('laravel.route_parity.excluded_route_names'));
         $this->assertTrue($config->bool('coverage.min_coverage.strict'));

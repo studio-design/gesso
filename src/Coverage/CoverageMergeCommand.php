@@ -972,6 +972,17 @@ final class CoverageMergeCommand
         // succeeding. Issue #499.
         $this->reportDeprecations($deprecationStates, $sidecarsWithoutDeprecations, count($payloads));
 
+        // Issue #741: a pre-#741 worker wrote no skip record, which is not
+        // the same as recording none.
+        $statesWithoutSkips = $coverageTracker->importedStatesWithoutAttributeSkips();
+        if ($statesWithoutSkips > 0) {
+            $this->writeStderr(sprintf(
+                "[Gesso] NOTE: %d of %d worker sidecar(s) carry no #[SkipOpenApi] record (written by an older Gesso), so the skipped-request counts are a lower bound.\n",
+                $statesWithoutSkips,
+                count($payloads),
+            ));
+        }
+
         if (!$this->handleBaseline($baselineFile, $mergedBaseline, $sidecarsWithoutBaseline, count($payloads))) {
             return self::EXIT_FAILURE;
         }
@@ -993,11 +1004,24 @@ final class CoverageMergeCommand
         // CLI severity: a failed report write is FATAL and counts toward the exit code.
         $writer = new CoverageReportWriter($this->writeStderr(...), 'FATAL');
         $results = $writer->computeResults($specs, $coverageTracker);
+        // Issue #741: when every HTTP call was skipped by #[SkipOpenApi], the
+        // reports still list the skips. Only rendering reads these; every
+        // gate below keeps reading $results.
+        $reportResults = $results === [] ? $writer->computeResults($specs, $coverageTracker, forReports: true) : $results;
         $hasSdkState = $sidecarsWithoutSdkExercise < count($payloads);
         $sdkResults = $hasSdkState || $minSdkExercisePct !== null
             ? $writer->computeSdkResults($specs, $sdkExerciseCoverageTracker)
             : [];
         if ($results === [] && $sdkResults === []) {
+            // No report is rendered here, so skips are listed on STDERR.
+            $skipRows = [];
+            foreach ($specs as $spec) {
+                $skipRows[$spec] = $coverageTracker->attributeSkipRowsOn($spec);
+            }
+            $skipNote = ConsoleCoverageRenderer::renderSkipOnlyNote($skipRows);
+            if ($skipNote !== '') {
+                $this->writeStderr($skipNote);
+            }
             $strictGated = $minStrict && (
                 $minEndpointPct !== null ||
                 $minResponsePct !== null ||
@@ -1040,15 +1064,15 @@ final class CoverageMergeCommand
         $showSdk = CoverageReportWriter::showsSdkExercise($results, $sdkResults, $minSdkExercisePct !== null);
         $this->writeStdout($outputFile === null
             ? ($format === 'json'
-                ? self::escapeJsonControls($render($results, $sdkResults, $showSdk))
-                : self::terminalSafe($render($results, $sdkResults, $showSdk)))
-            : self::terminalSafe(ConsoleCoverageRenderer::render($results, $consoleOutput, $showSdk ? $sdkResults : [], $gate)));
+                ? self::escapeJsonControls($render($reportResults, $sdkResults, $showSdk))
+                : self::terminalSafe($render($reportResults, $sdkResults, $showSdk)))
+            : self::terminalSafe(ConsoleCoverageRenderer::render($reportResults, $consoleOutput, $showSdk ? $sdkResults : [], $gate)));
 
-        $writeFailures = $writer->writeReports($results, $sdkResults, $showSdk, $outputFile, $junitOutput, $jsonOutput, $htmlOutput, [$label, $render]);
+        $writeFailures = $writer->writeReports($reportResults, $sdkResults, $showSdk, $outputFile, $junitOutput, $jsonOutput, $htmlOutput, [$label, $render]);
         if ($writeFailures > 0) {
             $this->ioFailed = true;
         }
-        $writer->appendGithubStepSummary($results, $sdkResults, $showSdk, $githubSummaryPath);
+        $writer->appendGithubStepSummary($reportResults, $sdkResults, $showSdk, $githubSummaryPath);
 
         $httpThresholdUnavailable = $results === [] && ($minEndpointPct !== null || $minResponsePct !== null);
         if ($httpThresholdUnavailable) {

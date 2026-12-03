@@ -16,6 +16,7 @@ of `bin/gesso` from a library checkout uses that checkout's dependencies.
 - [Skipping responses by status code](#skipping-responses-by-status-code)
 - [Auto-assert every response](#auto-assert-every-response)
 - [Opting out with `#[SkipOpenApi]`](#opting-out-with-skipopenapi)
+  - [Requiring a reason](#requiring-a-reason)
 - [Per-request skip with `withoutValidation()`](#per-request-skip-with-withoutvalidation)
 - [Per-request status-code skip with `skipResponseCode()`](#per-request-status-code-skip-with-skipresponsecode)
 - [Raw JSON request bodies with `jsonRaw()`](#raw-json-request-bodies-with-jsonraw)
@@ -619,10 +620,27 @@ class ExperimentalApiTest extends TestCase
 
 The attribute can also be applied at the class level to skip every method in that class. A method-level `#[SkipOpenApi]` fully shadows the class-level one — only the method-level attribute (and its `reason`) is inspected.
 
+### Requiring a reason
+
+`laravel.require_skip_reason` decides what a `#[SkipOpenApi]` without a
+`reason:` does when it suppresses a call's automatic validation:
+
+| Value | Effect |
+| --- | --- |
+| `warn` (default) | One `[Gesso] WARNING: [GSO002] …` line on STDERR per test. No PHP warning or deprecation is raised, so `failOnWarning` / `failOnDeprecation` do not fail the run. |
+| `fail` | The test fails with `[GSO002] … is marked #[SkipOpenApi] without a reason.` |
+| `off` | Nothing is printed. The skip is still listed in the coverage report. |
+
+A reason that is empty or only whitespace counts as missing; `'0'` is a reason.
+The check runs only where the attribute actually suppressed something: a test
+whose automatic validation is off, an explicit `assertOpenApiResponse()`, and a
+`withOpenApiTarget()` call are not checked. See
+[GSO002](failure-codes.md#gso002).
+
 Notes:
 
 - `#[SkipOpenApi]` suppresses **auto-assert only**. Explicit calls to `assertOpenApiResponse()` still run — the assertion is the user's direct intent.
-- When auto-assert is skipped and no explicit assertion is made, no coverage is recorded for that request (the endpoint is treated as uncovered in the report). If you call `assertOpenApiResponse()` explicitly on a skipped test, validation runs and coverage is recorded as usual.
+- When auto-assert is skipped and no explicit assertion is made, the request is not a coverage observation: an operation reached only by skipped tests stays uncovered. The coverage report still lists the skip, per operation and reason, so skipped tests do not vanish (see [coverage](coverage.md#skipopenapi-in-the-report)). If you call `assertOpenApiResponse()` explicitly on a skipped test, validation runs and coverage is recorded as usual.
 - If a test is marked `#[SkipOpenApi]` and still calls `assertOpenApiResponse()` explicitly, an advisory warning is written to `STDERR` and a user deprecation is raised to flag the contradictory intent. The assertion is not suppressed — fix the cause by removing either the attribute or the explicit call.
 - The attribute is resolved via reflection on the direct class only; a class-level `#[SkipOpenApi]` on an abstract parent is **not** inherited by subclasses. Apply the attribute on each concrete test class (or per method) instead.
 

@@ -70,6 +70,11 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                         'unexpectedObservations' => [
                             ['statusKey' => '418', 'contentTypeKey' => 'application/json'],
                         ],
+                        'attributeSkips' => [
+                            ['reason' => null, 'requests' => 1],
+                            ['reason' => 'legacy shape', 'requests' => 2],
+                        ],
+                        'attributeSkippedRequestCount' => 3,
                     ],
                     [
                         'endpoint' => 'POST /v1/pets',
@@ -91,6 +96,8 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                         'skippedResponseCount' => 0,
                         'totalResponseCount' => 1,
                         'unexpectedObservations' => [],
+                        'attributeSkips' => [],
+                        'attributeSkippedRequestCount' => 0,
                     ],
                 ],
                 'endpointTotal' => 2,
@@ -102,6 +109,8 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                 'responseCovered' => 1,
                 'responseSkipped' => 1,
                 'responseUncovered' => 1,
+                'unmatchedAttributeSkips' => [['reason' => 'OAuth callback', 'requests' => 1]],
+                'attributeSkippedRequests' => 4,
             ],
         ];
 
@@ -137,6 +146,28 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                 JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
             ) . "\n",
         );
+    }
+
+    /**
+     * Issue #741: a sidecar from a worker that predates `attributeSkips` (the
+     * frozen copy of the earlier writer shape) still imports, and is counted
+     * so the merge can call the skip counts a lower bound.
+     */
+    #[Test]
+    public function a_pre_741_sidecar_imports_and_is_counted_as_carrying_no_skip_record(): void
+    {
+        /** @var array<string, mixed> $fixture */
+        $fixture = json_decode(
+            $this->fixture('v2-coverage-sidecar-envelope-pre-741.json'),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+        $tracker = new OpenApiCoverageTracker();
+
+        $tracker->importStateOn(CoverageSidecarEnvelope::parse($fixture)['coverage']);
+
+        $this->assertSame(1, $tracker->importedStatesWithoutAttributeSkips());
+        $this->assertArrayHasKey('GET /v1/pets', $tracker->getCoveredOn()['front']);
     }
 
     #[Test]
@@ -183,6 +214,9 @@ final class MachineReadableFormatsBaselineTest extends TestCase
             schemaValidated: false,
             skipReason: 'status 503 matched skip pattern 5\\d\\d',
         );
+        $coverage->recordAttributeSkipOn('front', 'GET', '/v1/pets', '');
+        $coverage->recordAttributeSkipOn('front', 'GET', '/v1/pets', 'legacy shape');
+        $coverage->recordAttributeSkipOn('front', null, null, 'OAuth callback');
 
         $strictRequired = new StrictRequiredTracker();
         $strictRequired->recordOn('front', 'GET', '/v1/pets', '200', 'application/json', [

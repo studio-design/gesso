@@ -8,12 +8,17 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\ConsoleCoverageRenderer;
 use Studio\Gesso\Coverage\EndpointCoverageState;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\Tests\Helpers\SdkExerciseCoverageResultFixture;
 
 use function explode;
 
+/**
+ * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
+ * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
+ */
 class ConsoleCoverageRendererTest extends TestCase
 {
     #[Test]
@@ -442,10 +447,77 @@ class ConsoleCoverageRendererTest extends TestCase
         $this->assertStringContainsString('! GET /v1/orphan  418  application/json  unexpected [3]', $output);
     }
 
+    #[Test]
+    public function default_mode_lists_attribute_skips_after_the_endpoints(): void
+    {
+        $this->assertSame(
+            "\n\nOpenAPI Contract Test Coverage\n"
+            . "==================================================\n"
+            . "\n[front] endpoints: 0/2 fully covered (0%), 0 partial, 2 uncovered\n"
+            . "        responses: 0/2 covered (0%), 0 skipped, 2 uncovered\n"
+            . "--------------------------------------------------\n"
+            . "Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only  *=any/no content-type\n"
+            . "  ✗ GET /v1/pets  (0/1 responses, 3 requests skipped by #[SkipOpenApi])\n"
+            . "  ✗ POST /v1/pets  (0/1 responses)\n"
+            . "Skipped by #[SkipOpenApi]: 4 request(s)\n"
+            . "  GET /v1/pets  x1  (no reason)\n"
+            . "  GET /v1/pets  x2  legacy shape\n"
+            . "  (no matching operation)  x1  OAuth callback\n"
+            . "\n",
+            ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::DEFAULT),
+        );
+    }
+
+    #[Test]
+    public function all_mode_marks_an_uncovered_response_of_an_operation_only_reached_by_skipped_tests(): void
+    {
+        $output = ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::ALL);
+
+        $this->assertStringContainsString("200    application/json                uncovered (operation only reached by #[SkipOpenApi] tests)\n", $output);
+        $this->assertStringContainsString("201    application/json                uncovered\n", $output);
+    }
+
+    #[Test]
+    public function summary_mode_counts_attribute_skipped_requests_before_the_gate(): void
+    {
+        $this->assertSame(
+            "Gesso coverage: endpoints 0/2 (0%, 2 uncovered), responses 0/2 (0%, 2 uncovered, 0 skipped), 4 requests skipped by #[SkipOpenApi], gate off\n",
+            ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::SUMMARY),
+        );
+    }
+
+    #[Test]
+    public function active_only_mode_treats_a_spec_with_only_attribute_skips_as_active(): void
+    {
+        $output = ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::ACTIVE_ONLY);
+
+        $this->assertStringNotContainsString('no test activity', $output);
+        $this->assertStringContainsString("Skipped by #[SkipOpenApi]: 4 request(s)\n", $output);
+    }
+
+    #[Test]
+    public function the_skip_only_note_lists_the_tracker_rows_per_spec(): void
+    {
+        $this->assertSame('', ConsoleCoverageRenderer::renderSkipOnlyNote(['front' => []]));
+        $this->assertSame(
+            "[Gesso] NOTE: no contract validation ran, but 3 request(s) were skipped by #[SkipOpenApi]:\n"
+            . "[front] Skipped by #[SkipOpenApi]: 3 request(s)\n"
+            . "  GET /v1/pets/{petId}  x2  (no reason)\n"
+            . "  (no matching operation)  x1  line one line two\n",
+            ConsoleCoverageRenderer::renderSkipOnlyNote([
+                'front' => [
+                    ['operation' => 'GET /v1/pets/{petId}', 'reason' => null, 'requests' => 2],
+                    ['operation' => null, 'reason' => "line one\nline two", 'requests' => 1],
+                ],
+                'admin' => [],
+            ]),
+        );
+    }
+
     /**
-     * @param list<array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}> $endpoints
+     * @param list<EndpointSummary> $endpoints
      *
-     * @return array{endpoints: list<array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}>, endpointTotal: int, endpointFullyCovered: int, endpointPartial: int, endpointUncovered: int, endpointRequestOnly: int, responseTotal: int, responseCovered: int, responseSkipped: int, responseUncovered: int}
+     * @return CoverageResult
      */
     private static function coverage(
         array $endpoints,
@@ -470,6 +542,8 @@ class ConsoleCoverageRendererTest extends TestCase
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseUncovered,
+            'unmatchedAttributeSkips' => [],
+            'attributeSkippedRequests' => 0,
         ];
     }
 
@@ -477,7 +551,7 @@ class ConsoleCoverageRendererTest extends TestCase
      * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}> $responses
      * @param list<array{statusKey: string, contentTypeKey: string}> $unexpectedObservations
      *
-     * @return array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}
+     * @return EndpointSummary
      */
     private static function endpoint(
         string $endpoint,
@@ -504,6 +578,8 @@ class ConsoleCoverageRendererTest extends TestCase
             'skippedResponseCount' => $skippedResponseCount,
             'totalResponseCount' => $totalResponseCount,
             'unexpectedObservations' => $unexpectedObservations,
+            'attributeSkips' => [],
+            'attributeSkippedRequestCount' => 0,
         ];
     }
 
@@ -524,5 +600,33 @@ class ConsoleCoverageRendererTest extends TestCase
             'hits' => $hits,
             'skipReason' => $skipReason,
         ];
+    }
+
+    /**
+     * @return array<string, CoverageResult>
+     */
+    private static function skippedResults(): array
+    {
+        $listed = self::endpoint('GET /v1/pets', 'uncovered', responses: [
+            self::row('200', 'application/json', 'uncovered'),
+        ], totalResponseCount: 1);
+        $listed['attributeSkips'] = [['reason' => null, 'requests' => 1], ['reason' => 'legacy shape', 'requests' => 2]];
+        $listed['attributeSkippedRequestCount'] = 3;
+        $front = self::coverage(
+            endpoints: [
+                $listed,
+                self::endpoint('POST /v1/pets', 'uncovered', responses: [
+                    self::row('201', 'application/json', 'uncovered'),
+                ], totalResponseCount: 1),
+            ],
+            endpointTotal: 2,
+            endpointUncovered: 2,
+            responseTotal: 2,
+            responseUncovered: 2,
+        );
+        $front['unmatchedAttributeSkips'] = [['reason' => 'OAuth callback', 'requests' => 1]];
+        $front['attributeSkippedRequests'] = 4;
+
+        return ['front' => $front];
     }
 }

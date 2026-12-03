@@ -178,6 +178,9 @@ final class GessoConfig
             // narrower behaviour v2's removed `auto_inject_dummy_bearer` key
             // had (ADR 0005).
             'auto_inject_dummy_credentials' => ['type' => 'bool_enum', 'values' => ['bearer'], 'default' => false],
+            // What a `#[SkipOpenApi]` without a `reason:` does when it
+            // suppresses a call's automatic validation (issue #741).
+            'require_skip_reason' => ['type' => 'enum', 'values' => ['off', 'warn', 'fail'], 'default' => 'warn'],
             'route_parity' => [
                 'external_operation_ids' => ['type' => 'strings', 'default' => []],
                 'external_openapi_paths' => ['type' => 'strings', 'default' => []],

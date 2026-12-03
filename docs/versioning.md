@@ -168,6 +168,13 @@ a new envelope version.
 | `deprecations` | deprecation state `version: 1` |
 | `baseline` | violation-baseline document `baseline_version: 1` (generation runs only) |
 
+Coverage state `version: 1` carries an optional `attributeSkips` key (#741):
+per spec, `operations` maps `"METHOD /path"` to a list of
+`{"reason": string|null, "requests": int}` entries, and `unmatched` holds the
+same entries for calls that matched no operation. The writer always emits it,
+also when empty. It is additive, so the state stays at `version: 1`; a present
+but malformed value is rejected like any other invalid payload.
+
 Gesso 3.0 dropped the legacy inputs the 2.x reader still accepted (#505): the
 envelopes 2–9 written by Gesso 1.9–2.6 workers, and the bare coverage state
 `version: 1` with no `envelopeVersion`. The 2.9 merge announced both with a
@@ -178,7 +185,8 @@ suite on the current release is the whole migration.
 
 Absence is reported, never treated as "this worker recorded none". The merge
 says its deprecation count is a lower bound when a sidecar has no deprecation
-half; `coverage:merge --baseline="violations=…"` refuses to write a union when any
+half, and its `#[SkipOpenApi]` counts are a lower bound when a coverage state
+has no `attributeSkips` key; `coverage:merge --baseline="violations=…"` refuses to write a union when any
 sidecar lacks the baseline half; a strict parallel SDK exercise threshold
 rejects any worker sidecar without the SDK half, while warn-only SDK gating
 reports the missing-worker count and evaluates the available observations.
