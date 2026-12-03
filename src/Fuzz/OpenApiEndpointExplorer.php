@@ -11,6 +11,7 @@ use LogicException;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\RequestUriBuilder;
+use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -32,10 +33,12 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
+use function get_object_vars;
 use function implode;
 use function is_array;
+use function is_object;
+use function is_scalar;
 use function is_string;
-use function parse_str;
 use function sprintf;
 use function str_ends_with;
 use function strtok;
@@ -493,8 +496,8 @@ final class OpenApiEndpointExplorer
     /**
      * Whether a query or header parameter set to $value is valid as the
      * server receives it: the query through the built query string (which
-     * drops empty arrays and nulls), headers without empty or null values.
-     * Path parameters are not checked (false).
+     * drops empty arrays and nulls), a header as its text, or absent when
+     * empty or null. Path parameters are not checked (false).
      *
      * @param list<array<string, mixed>> $parameters
      *
@@ -512,20 +515,26 @@ final class OpenApiEndpointExplorer
         $headerValidator = new HeaderParameterValidator($runner);
 
         return static function (ExploredCase $case, string $in, string $name, mixed $value) use ($parameters, $method, $matchedPath, $version, $jsonSchemaDialect, $queryValidator, $headerValidator): bool {
+            // Only the mutated parameter: another one's error must not count.
+            $target = array_values(array_filter(
+                $parameters,
+                static fn(array $p): bool => ($p['in'] ?? null) === $in && ($p['name'] ?? null) === $name,
+            ));
             if ($in === 'query') {
                 $wire = RequestUriBuilder::query(self::replaceValue($case->query, $name, $value)) ?? '';
-                $query = [];
-                parse_str($wire, $query);
 
-                return $queryValidator->validate($method, $matchedPath, $parameters, $query, $version, $jsonSchemaDialect, $wire) === [];
+                return $queryValidator->validate($method, $matchedPath, $target, WireQueryParser::parse($wire), $version, $jsonSchemaDialect, $wire) === [];
             }
             if ($in === 'header') {
-                $headers = array_filter(
-                    self::replaceValue($case->headers, $name, $value),
-                    static fn(mixed $v): bool => $v !== null && $v !== [],
-                );
+                $headers = $case->headers;
+                unset($headers[$name]);
+                if (is_scalar($value)) {
+                    $headers[$name] = (string) RequestUriBuilder::serialise($value);
+                } elseif ($value !== null && $value !== [] && !(is_object($value) && get_object_vars($value) === [])) {
+                    $headers[$name] = $value;
+                }
 
-                return $headerValidator->validate($method, $matchedPath, $parameters, $headers, $version, $jsonSchemaDialect) === [];
+                return $headerValidator->validate($method, $matchedPath, $target, $headers, $version, $jsonSchemaDialect) === [];
             }
 
             return false;
