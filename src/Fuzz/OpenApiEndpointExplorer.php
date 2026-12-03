@@ -498,7 +498,7 @@ final class OpenApiEndpointExplorer
      * arrays / objects and nulls a query string cannot carry; a value that
      * vanishes entirely is not kept, since removal targets already cover an
      * absent required parameter. Only errors on the mutated parameter count.
-     * Path parameters are kept.
+     * Path parameters, and values with nothing to drop, are kept unchecked.
      *
      * @param list<array<string, mixed>> $parameters
      *
@@ -516,7 +516,7 @@ final class OpenApiEndpointExplorer
         $headerValidator = new HeaderParameterValidator($runner);
 
         return static function (ExploredCase $case, string $in, string $name, mixed $value) use ($parameters, $method, $matchedPath, $version, $jsonSchemaDialect, $queryValidator, $headerValidator): bool {
-            if ($in !== 'query' && $in !== 'header') {
+            if (($in !== 'query' && $in !== 'header') || !self::dropsPartsOnWire($value)) {
                 return true;
             }
             if (self::wireValue($value) === null) {
@@ -532,6 +532,27 @@ final class OpenApiEndpointExplorer
 
             return array_filter($errors, static fn(NamedError $e): bool => $e->name === $name) !== [];
         };
+    }
+
+    /** Whether the value holds a null or an empty array / object, which a query string drops. */
+    private static function dropsPartsOnWire(mixed $value): bool
+    {
+        if (is_object($value)) {
+            $value = get_object_vars($value);
+        }
+        if (!is_array($value)) {
+            return $value === null;
+        }
+        if ($value === []) {
+            return true;
+        }
+        foreach ($value as $item) {
+            if (self::dropsPartsOnWire($item)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** A parameter value as text, without what a query string drops; null when nothing is sent. */
