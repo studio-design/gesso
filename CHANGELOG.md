@@ -10,6 +10,19 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [2.11.0](https://github.com/studio-design/gesso/compare/v2.10.0...v2.11.0) (2026-12-02)
+
+
+### Features
+
+* **laravel:** read the gesso.php key paths before the flat keys ([#796](https://github.com/studio-design/gesso/issues/796)) ([5abe046](https://github.com/studio-design/gesso/commit/5abe046e1553bf7f81a5e8247cee265211a78f8a))
+
+
+### Bug Fixes
+
+* **fuzz:** do not generate a type mutation for string parameters outside the body (2.x) ([#842](https://github.com/studio-design/gesso/issues/842)) ([87620e4](https://github.com/studio-design/gesso/commit/87620e49735bc941679a868980f779ec7a6404e9))
+* **psr7:** restore the body cursor outside finally (2.x) ([#826](https://github.com/studio-design/gesso/issues/826)) ([f3f26fc](https://github.com/studio-design/gesso/commit/f3f26fc8f775588da41537e6c40566847e219b6a))
+
 ## [2.10.0](https://github.com/studio-design/gesso/compare/v2.9.0...v2.10.0) (2026-11-14)
 
 
