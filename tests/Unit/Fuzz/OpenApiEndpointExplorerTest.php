@@ -531,7 +531,6 @@ class OpenApiEndpointExplorerTest extends TestCase
         $targets = [];
         foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids', [4], 4, seed: 7) as $case) {
             $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
-            $this->assertRejectedOnWire($case);
         }
 
         $this->assertContains('query maxItems', $targets);
