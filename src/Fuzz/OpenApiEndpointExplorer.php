@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use LogicException;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
+use Studio\Gesso\Internal\RequestUriBuilder;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -17,7 +18,9 @@ use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Request\HeaderParameterValidator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
+use Studio\Gesso\Validation\Request\QueryParameterValidator;
 use Studio\Gesso\Validation\Request\RequestBodyValidator;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
@@ -32,6 +35,7 @@ use function count;
 use function implode;
 use function is_array;
 use function is_string;
+use function parse_str;
 use function sprintf;
 use function str_ends_with;
 use function strtok;
@@ -99,7 +103,7 @@ final class OpenApiEndpointExplorer
         }
 
         $validCases = self::buildValidCases($specName, $method, $path, $cases, $seed);
-        [$bodySchema, $parameterSchemas, $bodyRequired, $formWireErrors] = self::schemasForOperation($specName, $method, $path);
+        [$bodySchema, $parameterSchemas, $bodyRequired, $formWireErrors, $validOnWire] = self::schemasForOperation($specName, $method, $path);
         $faker = SchemaDataGenerator::createFaker($seed);
         $built = [];
 
@@ -128,7 +132,9 @@ final class OpenApiEndpointExplorer
                 }
             }
             foreach ($parameterSchemas as $parameter) {
-                if ($parameter['required']) {
+                // An absent path parameter leaves the literal `{name}` in the
+                // URI, which the route reads as a valid value (#839).
+                if ($parameter['required'] && $parameter['in'] !== 'path') {
                     $targets[] = [
                         'location' => $parameter['in'],
                         'name' => $parameter['name'],
@@ -139,6 +145,11 @@ final class OpenApiEndpointExplorer
 
                 try {
                     foreach (SchemaMutationGenerator::generate($parameter['schema'], 100, $faker, $index, textOnWire: true) as $mutation) {
+                        // Empty objects / lists and nulls vanish from a query
+                        // or header, so a mutation can turn valid on the wire (#840).
+                        if ($validOnWire($validCase, $parameter['in'], $parameter['name'], $mutation->value)) {
+                            continue;
+                        }
                         $targets[] = [
                             'location' => $parameter['in'],
                             'name' => $parameter['name'],
@@ -459,7 +470,7 @@ final class OpenApiEndpointExplorer
     }
 
     /**
-     * @return array{0: null|array<string, mixed>, 1: list<array{in: string, name: string, required: bool, schema: array<string, mixed>}>, 2: bool, 3: null|Closure(ExploredCase): ?list<string>}
+     * @return array{0: null|array<string, mixed>, 1: list<array{in: string, name: string, required: bool, schema: array<string, mixed>}>, 2: bool, 3: null|Closure(ExploredCase): ?list<string>, 4: Closure(ExploredCase, string, string, mixed): bool}
      */
     private static function schemasForOperation(string $specName, string $method, string $path): array
     {
@@ -469,7 +480,8 @@ final class OpenApiEndpointExplorer
         $dialect = OpenApiSchemaDialect::fromSpec($spec, $version);
         [$body, $bodyContentType] = self::extractRequestBodySchema($operation, $version, $methodUpper, $matchedPath, $specName, $dialect, $spec);
         $parameterSchemas = [];
-        foreach (ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation)->parameters as $parameter) {
+        $parameters = ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation)->parameters;
+        foreach ($parameters as $parameter) {
             if (!is_string($parameter['in'] ?? null) || !is_string($parameter['name'] ?? null) || !is_array($parameter['schema'] ?? null)) {
                 continue;
             }
@@ -486,7 +498,50 @@ final class OpenApiEndpointExplorer
             $parameterSchemas,
             ($operation['requestBody']['required'] ?? false) === true,
             self::formWireCheck($bodyContentType, $specName, $operation, $version, $dialect, $spec),
+            self::parameterWireCheck($parameters, $methodUpper, $matchedPath, $version, $dialect),
         ];
+    }
+
+    /**
+     * Whether a query or header parameter set to $value is valid as the
+     * server receives it: the query through the built query string (which
+     * drops empty arrays and nulls), headers without empty or null values.
+     * Path parameters are not checked (false).
+     *
+     * @param list<array<string, mixed>> $parameters
+     *
+     * @return Closure(ExploredCase, string, string, mixed): bool
+     */
+    private static function parameterWireCheck(
+        array $parameters,
+        string $method,
+        string $matchedPath,
+        OpenApiVersion $version,
+        string $jsonSchemaDialect,
+    ): Closure {
+        $runner = new SchemaValidatorRunner(20);
+        $queryValidator = new QueryParameterValidator($runner);
+        $headerValidator = new HeaderParameterValidator($runner);
+
+        return static function (ExploredCase $case, string $in, string $name, mixed $value) use ($parameters, $method, $matchedPath, $version, $jsonSchemaDialect, $queryValidator, $headerValidator): bool {
+            if ($in === 'query') {
+                $wire = RequestUriBuilder::query(self::replaceValue($case->query, $name, $value)) ?? '';
+                $query = [];
+                parse_str($wire, $query);
+
+                return $queryValidator->validate($method, $matchedPath, $parameters, $query, $version, $jsonSchemaDialect, $wire) === [];
+            }
+            if ($in === 'header') {
+                $headers = array_filter(
+                    self::replaceValue($case->headers, $name, $value),
+                    static fn(mixed $v): bool => $v !== null && $v !== [],
+                );
+
+                return $headerValidator->validate($method, $matchedPath, $parameters, $headers, $version, $jsonSchemaDialect) === [];
+            }
+
+            return false;
+        };
     }
 
     /**
@@ -515,7 +570,6 @@ final class OpenApiEndpointExplorer
         return match ($location) {
             'query' => $case->withQuery(self::withoutKey($case->query, $name)),
             'header' => $case->withHeaders(self::withoutKey($case->headers, $name)),
-            'path' => $case->withPathParams(self::withoutKey($case->pathParams, $name)),
             default => $case,
         };
     }

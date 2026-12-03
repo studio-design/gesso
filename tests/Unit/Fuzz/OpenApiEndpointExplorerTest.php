@@ -461,25 +461,11 @@ class OpenApiEndpointExplorerTest extends TestCase
     {
         // Issue #819: a parameter travels as text, so `42` for a string is the
         // valid string "42". Only mutations that stay invalid on the wire count.
-        // `filter` requires two properties so removing one leaves it on the wire (#840).
-        $validator = new OpenApiRequestValidator();
         $pageTypeCases = 0;
+        $targets = [];
         foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/search/{scope}', [4], 60, seed: 7) as $case) {
-            if ($case->targetPointer === 'path' && $case->targetKeyword === 'required') {
-                continue; // #839: a removed path parameter goes out as the literal template.
-            }
-            $uri = $case->uri();
-            $path = parse_url($uri, PHP_URL_PATH);
-            $this->assertIsString($path);
-            $query = [];
-            parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
-            $headers = [];
-            foreach ($case->headers as $name => $value) {
-                $headers[$name] = (string) $value;
-            }
-
-            $result = $validator->validate('fuzz-string-parameters', 'GET', $path, $query, $headers, null);
-            $this->assertFalse($result->isValid(), "{$uri} {$case->targetPointer} {$case->targetKeyword}");
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+            [, $path, $query, $headers] = $this->assertRejectedOnWire($case);
             $this->assertNotSame('/search/42', $path);
             $this->assertNotSame('42', $query['search'] ?? null);
             $this->assertNotSame('42', is_array($query['filter'] ?? null) ? $query['filter']['name'] ?? null : null);
@@ -490,6 +476,24 @@ class OpenApiEndpointExplorerTest extends TestCase
         }
 
         $this->assertGreaterThan(0, $pageTypeCases, 'An integer query parameter keeps its type mutation.');
+        // #839: an absent path parameter goes out as the literal `{scope}`.
+        $this->assertNotContains('path required', $targets);
+        // #840: `filter` requires two properties, so removing one leaves it on the wire.
+        $this->assertContains('query/name required', $targets);
+    }
+
+    #[Test]
+    public function drops_a_parameter_mutation_that_empties_an_optional_object_parameter(): void
+    {
+        // Issue #840: removing the only property leaves `filter` as `{}`,
+        // which a query string cannot carry, so the request goes out valid.
+        $keywords = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/filter', [4], 12, seed: 7) as $case) {
+            $keywords[] = $case->targetKeyword;
+            $this->assertRejectedOnWire($case);
+        }
+
+        $this->assertNotContains('required', $keywords);
     }
 
     #[Test]
@@ -542,5 +546,28 @@ class OpenApiEndpointExplorerTest extends TestCase
         $this->expectExceptionMessage('once form-encoded');
 
         OpenApiEndpointExplorer::explore('contract-checks', 'POST', '/oauth/form-required-nullable', 5, seed: 7);
+    }
+
+    /**
+     * Rebuild the request as the server receives it and assert it is invalid.
+     *
+     * @return array{string, string, array<array-key, mixed>, array<string, string>}
+     */
+    private function assertRejectedOnWire(ExploredCase $case): array
+    {
+        $uri = $case->uri();
+        $path = parse_url($uri, PHP_URL_PATH);
+        $this->assertIsString($path);
+        $query = [];
+        parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+        $headers = [];
+        foreach ($case->headers as $name => $value) {
+            $headers[$name] = (string) $value;
+        }
+
+        $result = (new OpenApiRequestValidator())->validate('fuzz-string-parameters', 'GET', $path, $query, $headers, null);
+        $this->assertFalse($result->isValid(), "{$uri} {$case->targetPointer} {$case->targetKeyword}");
+
+        return [$uri, $path, $query, $headers];
     }
 }
