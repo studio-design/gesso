@@ -25,6 +25,7 @@ use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
+use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Throwable;
 
 use function array_is_list;
@@ -182,8 +183,8 @@ final class CoverageGateCommand
         $coveragePath = $options['coverage'];
 
         try {
-            $baseIndex = $this->index(CliDocuments::loadSpec($this->absolutise($basePath), $basePath));
-            $headIndex = $this->index(CliDocuments::loadSpec($this->absolutise($headPath), $headPath));
+            $baseIndex = $this->index(CliDocuments::loadSpec($this->absolutise($basePath), $basePath), $basePath);
+            $headIndex = $this->index(CliDocuments::loadSpec($this->absolutise($headPath), $headPath), $headPath);
         } catch (Throwable $e) {
             return $this->usageError($e->getMessage());
         }
@@ -247,11 +248,22 @@ final class CoverageGateCommand
      *
      * @return array<string, IndexedOperation>
      */
-    private function index(array $spec): array
+    private function index(array $spec, string $specPath): array
     {
         // Webhook and callback operations are indexed under their address,
-        // the path the coverage report gives them.
-        $paths = OpenApiPathItems::of($spec)->withPaths($spec);
+        // the path the coverage report gives them. A malformed node is left
+        // out like a malformed `paths` entry, but announced: its operations
+        // would otherwise read as deleted (or added) without a word.
+        $pathItems = OpenApiPathItems::of($spec);
+        foreach ($pathItems->defects as $defect) {
+            $this->writeStderr(sprintf(
+                "[Gesso] WARNING: spec '%s': %s is not an object (got %s); omitted from the gate.\n",
+                $specPath,
+                $defect['label'],
+                MalformedSpecNode::describe($defect['node']),
+            ));
+        }
+        $paths = $pathItems->withPaths($spec);
         $rootSecurity = $spec['security'] ?? null;
         $rootServers = $spec['servers'] ?? null;
         $components = is_array($spec['components'] ?? null) ? $spec['components'] : [];

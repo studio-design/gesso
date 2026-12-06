@@ -158,9 +158,9 @@ operation that declares no responses can be request-only at best, so it never
 counts as fully covered.
 
 [`coverage:gate`](coverage-gate.md) indexes the same rows: a changed webhook or
-callback response needs a test that covers it. A callback is part of its parent
-operation, so a callback change also puts the parent operation's responses in
-scope. Webhooks of an OpenAPI 3.0 document, nested callbacks, and callback keys
+callback response needs a test that covers it. A callback is declared inside
+its parent operation, so a change to that declaration also puts the parent
+operation's responses in scope. Webhooks of an OpenAPI 3.0 document, nested callbacks, and callback keys
 starting with `x-` are not rows; a malformed webhook or callback node is left
 out with a warning.
 

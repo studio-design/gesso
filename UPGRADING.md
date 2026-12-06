@@ -343,14 +343,17 @@ passes no target validates exactly as before, but four things change around it:
 - The coverage report and `coverage:gate` list every webhook and callback
   operation as a row whose path is its address (`POST #/webhooks/newPet`). A
   spec that declares them has more endpoints and responses, so its coverage
-  percentages drop and a `min_endpoint_coverage` or `min_response_coverage`
-  threshold can start failing. An operation that declares no responses can
-  never be fully covered, so a 100% endpoint threshold is unreachable while
-  one exists. A committed coverage baseline fails with GSO403 on each new,
+  percentages drop and a `coverage.min_coverage['endpoint']` or
+  `coverage.min_coverage['response']` threshold in `gesso.php` can start
+  failing. An operation that declares no responses can never be fully covered
+  itself; the endpoint threshold compares the percentage rounded to one
+  decimal, so a `100` threshold fails once such operations bring the rounded
+  endpoint percentage below 100.0. A committed coverage baseline fails with GSO403 on each new,
   uncovered webhook or callback response row until it is regenerated; rows
   already in the baseline do not fail. `coverage:gate` now fails on a changed
-  webhook or callback response that no test covers, and a changed callback
-  also puts its parent operation in scope. There is no opt-out. The coverage
+  webhook or callback response that no test covers, and a change to a
+  callback's declaration inside its parent operation also puts the parent
+  operation's responses in scope. There is no opt-out. The coverage
   JSON `schema_version` stays 3 and the gate JSON `version` stays 2.
 
 ### `#[SkipOpenApi]` without a reason warns

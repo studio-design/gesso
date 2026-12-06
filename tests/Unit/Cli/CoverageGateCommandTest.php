@@ -429,6 +429,21 @@ class CoverageGateCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_malformed_webhook_is_announced_instead_of_passing_as_a_deletion(): void
+    {
+        $base = $this->callbackSpec();
+        $base['webhooks']['ping'] = ['post' => ['responses' => ['204' => ['description' => 'Received']]]];
+        $head = $this->callbackSpec();
+        $head['webhooks']['ping'] = 'not a path item';
+        $this->writeSpec('base.json', $base);
+        $this->writeSpec('openapi.json', $head);
+        $this->writeCoverage([]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
+        $this->assertStringContainsString("[Gesso] WARNING: spec '" . $this->workDir . "/openapi.json': webhooks[\"ping\"] is not an object (got string); omitted from the gate.\n", $this->stderr);
+    }
+
+    #[Test]
     public function markdown_format_escapes_a_pipe_in_a_webhook_name(): void
     {
         $head = $this->callbackSpec();
