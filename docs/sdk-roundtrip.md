@@ -248,6 +248,130 @@ Assertion failures include the seed, case index, pinned branch descriptor, and
 replay snippet. Exceptions thrown directly by the SDK decoder remain visible to
 PHPUnit unchanged.
 
+## Non-PHP clients: export the cases
+
+The harness above runs inside PHPUnit. An SDK written in another language
+gets the same cases from `gesso fuzz:export`, which writes them to one JSON
+document:
+
+```bash
+vendor/bin/gesso fuzz:export --spec=openapi.json --seed=1 --output-file=cases.json
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--spec=<path>` | required | OpenAPI document (`.json`, `.yaml`, `.yml`). |
+| `--seed=<int>` | `1` | Global seed, the same as `exploreSpec(seed:)`. |
+| `--side=<side>` | `both` | `responses`, `requests`, or `both`. |
+| `--cases=<n>` | `30` | Request cases per operation, for valid and for invalid cases each. Response cases are branch-complete, as in [Branch-complete cases](#branch-complete-cases). |
+| `--format=json` | `json` | The only format. |
+| `--output-file=<path>` | stdout | Where the document goes. |
+
+The command exits `0` when it wrote the document, `1` when case generation
+failed or nothing could be generated, and `2` for invalid usage, an unreadable
+spec, or an unwritable output file. Skipped operations are listed in the
+document and counted on stderr.
+
+Your SDK's test runner then reads the file. A Node test with the built-in
+runner, where `decodeResponse` and `encodeResponse` stand for your SDK's
+wire-to-model layer:
+
+```js
+// sdk-roundtrip.test.mjs — run with `node --test`
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { decodeResponse, encodeResponse } from './sdk.mjs';
+
+const { responses } = JSON.parse(readFileSync('cases.json', 'utf8'));
+
+for (const c of responses) {
+  test(`${c.method} ${c.path} ${c.declared_status} case ${c.case}`, () => {
+    const model = decodeResponse(c.operation_id, c.status, c.body);
+    // A snake_case <-> camelCase conversion that also renames dictionary
+    // keys fails here.
+    assert.deepStrictEqual(encodeResponse(c.operation_id, c.status, model), c.body);
+  });
+}
+```
+
+`deepStrictEqual` is stricter than the PHP check, which allows extra object
+keys. `JSON.parse` also rounds integers above 2^53; read the file with a
+parser that keeps them if your schemas allow such values. On the request
+side, compare what your SDK serializes for each `valid` case with that
+case's `body`, `query`, and `headers`.
+
+### Document format
+
+An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`:
+
+```json
+{
+    "schema_version": 1,
+    "tool": { "name": "studio-design/gesso", "version": "3.1.0" },
+    "spec": "fuzz-export",
+    "seed": 1,
+    "cases_per_operation": 30,
+    "faker": true,
+    "responses": [
+        {
+            "method": "GET", "path": "/prices", "operation_id": "listPrices",
+            "status": 200, "declared_status": "200", "content_type": "application/json",
+            "seed": 1666033708, "case": 0, "pinned_branch": null,
+            "body": { "meta": {}, "labels": { "property0": "value" } }
+        }
+    ],
+    "requests": [
+        {
+            "kind": "valid", "method": "POST", "path": "/tokens", "operation_id": "createToken",
+            "uri": "/tokens", "path_params": {}, "query": {}, "headers": {}, "cookies": {},
+            "content_type": "application/x-www-form-urlencoded",
+            "body": "grant_type=client_credentials&scopes%5B0%5D=read&scopes%5B1%5D=write",
+            "seed": 1550864268, "case": 0
+        }
+    ],
+    "skips": [
+        {
+            "scope": "response", "method": "GET", "path": "/prices", "operation_id": "listPrices",
+            "status": "204", "content_type": null,
+            "reason": "NoContent: the response declares no content block"
+        }
+    ]
+}
+```
+
+- `spec` is the file name without its extension. It is the spec name a PHP
+  test would use, and it feeds every per-operation `seed`.
+- `responses[].status` is the status sent on the wire. `declared_status` is
+  the key in the spec (`200`, `2XX`, `default`). For `default`, the wire
+  status is the representative Gesso picks, which can be outside 200–599;
+  filter on it if your HTTP stub rejects such statuses. `content_type` is the
+  declared media type and can be a range such as `application/*`.
+- `seed` and `case` are the per-operation seed and the case index. With
+  them, PHP regenerates the case: `OpenApiResponseExplorer::explore()` for a
+  response, `OpenApiEndpointExplorer::explore()` for a `valid` request, and
+  `OpenApiEndpointExplorer::exploreInvalid()` with expected status classes
+  `[4]` for an `invalid` one.
+- `requests[].kind` is `valid` or `invalid`, the generator's classification.
+  An invalid case breaks one constraint. One that removes a required path
+  parameter leaves its `{placeholder}` in `uri`, so it cannot be sent as is.
+- `requests[].content_type` is `null` when the request carries no body: the
+  operation declares none, or the case removed a required body. Otherwise
+  send `body` with that content type. A JSON body is the JSON value, so a
+  `null` body with a content type is a JSON `null`, and an empty object stays
+  `{}`. A form body is the encoded string Gesso sends.
+- `skips[].scope` is `response`, `request.valid`, or `request.invalid`.
+  `reason` is diagnostic prose, not a contract.
+- Deprecated operations are left out, as in the PHP explorers, and are not
+  listed as skips.
+
+Responses come first, then valid requests, then invalid requests. Each group
+follows the spec's path order and, within a path, Gesso's fixed method order
+(the OpenAPI fixed fields, then `additionalOperations`). The same spec files, file name,
+options, Gesso version, and Faker installation give byte-identical output.
+New fields keep `schema_version: 1`; removals, renames, and type changes
+increase it.
+
 ## Loud unsupported responses
 
 Exploration never returns an empty collection. Resolution failures and response

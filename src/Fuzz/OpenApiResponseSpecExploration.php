@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Fuzz;
 
+use Generator;
 use InvalidArgumentException;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -90,10 +91,6 @@ final class OpenApiResponseSpecExploration
 
     public function assertRoundTrips(): ResponseSpecExplorationSummary
     {
-        $spec = OpenApiSpecLoader::load($this->specName);
-        $paths = SpecPathsPreflight::validatedPaths($this->specName, $spec);
-        $resolver = new ResponseSchemaResolver();
-        $selected = 0;
         $executedResponses = 0;
         $executedCases = 0;
         $operations = [];
@@ -101,159 +98,92 @@ final class OpenApiResponseSpecExploration
         $roundTripFailures = [];
         $skips = [];
 
-        foreach ($paths as $path => $pathItem) {
-            foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {
-                $operation = $this->operationFromDeclaration($path, $declared['method'], $declared['operation']);
-                if (!$this->matchesFilters($operation)) {
-                    continue;
-                }
-                $selected++;
+        foreach ($this->responseTargets() as $target) {
+            if ($target instanceof ResponseSpecExplorationSkip) {
+                $skips[] = $target;
 
-                $operationResolution = $resolver->resolveOperation(
-                    $this->specName,
-                    $operation->method,
-                    $operation->path,
-                );
-                if ($operationResolution->outcome !== ResponseSchemaResolutionOutcome::Resolved ||
-                    $operationResolution->responses === null
-                ) {
-                    throw new InvalidArgumentException($operationResolution->message ?? sprintf(
-                        'Response operation resolution stopped with outcome=%s.',
-                        $operationResolution->outcome->name,
-                    ));
-                }
-
-                $operationExecuted = false;
-                foreach (ResponseStatusTargetEnumerator::enumerate($operationResolution->responses) as $target) {
-                    if ($target['wireStatus'] === null) {
-                        $skips[] = new ResponseSpecExplorationSkip(
-                            $operation,
-                            $target['selector'],
-                            null,
-                            'UnreachableStatus: no wire status can select this declared response.',
-                        );
-
-                        continue;
-                    }
-
-                    $initialResolution = $resolver->resolveResponseSchema(
-                        $operationResolution,
-                        $target['wireStatus'],
-                    );
-                    $initialResolution->throwIfMalformed();
-
-                    $content = $initialResolution->responseSpec['content'] ?? null;
-                    $contentTypes = is_array($content) ? ContentTypeMatcher::findJsonContentTypes($content) : [];
-                    if ($contentTypes === []) {
-                        $skips[] = self::unsupportedSkip($operation, $target['selector'], $initialResolution);
-
-                        continue;
-                    }
-
-                    foreach ($contentTypes as $contentType) {
-                        $resolution = $resolver->resolveResponseSchema(
-                            $operationResolution,
-                            $target['wireStatus'],
-                            $contentType === 'application/*' ? null : $contentType,
-                        );
-                        $resolution->throwIfMalformed();
-                        if ($resolution->outcome !== ResponseSchemaResolutionOutcome::Resolved ||
-                            $resolution->contentType === null
-                        ) {
-                            $skips[] = self::unsupportedSkip($operation, $target['selector'], $resolution);
-
-                            continue;
-                        }
-
-                        $mapping = $operation->operationId === null
-                            ? null
-                            : ($this->mappings[self::mappingKey($operation->operationId, $target['selector'])] ?? null);
-                        if ($mapping === null) {
-                            $skips[] = new ResponseSpecExplorationSkip(
-                                $operation,
-                                $target['selector'],
-                                $resolution->contentType,
-                                sprintf(
-                                    "No SDK mapping registered for operation '%s' response '%s' (%s).",
-                                    $operation->operationId ?? '(none)',
-                                    $target['selector'],
-                                    $resolution->contentType,
-                                ),
-                                mappingGap: true,
-                            );
-
-                            continue;
-                        }
-
-                        $cases = OpenApiResponseExplorer::explore(
-                            $this->specName,
-                            $operation->method,
-                            $operation->path,
-                            $target['wireStatus'],
-                            $contentType === 'application/*' ? null : $contentType,
-                            $operation->seed,
-                            $this->extraCases,
-                        );
-
-                        $cases->each(static function (GeneratedResponseCase $case) use (
-                            $mapping,
-                            $operation,
-                            $target,
-                            $resolution,
-                            &$decodeFailures,
-                            &$roundTripFailures,
-                            &$executedCases,
-                        ): void {
-                            try {
-                                $decoded = ($mapping['decode'])($case, $operation);
-                            } catch (Throwable $failure) {
-                                $decodeFailures[] = self::failure(
-                                    $operation,
-                                    $target['selector'],
-                                    $target['wireStatus'],
-                                    $resolution->contentType,
-                                    $case,
-                                    $failure,
-                                );
-
-                                return;
-                            }
-
-                            try {
-                                $encoded = ($mapping['encode'])($decoded, $case, $operation);
-                                $case->assertRoundTrip($encoded);
-                            } catch (Throwable $failure) {
-                                $roundTripFailures[] = self::failure(
-                                    $operation,
-                                    $target['selector'],
-                                    $target['wireStatus'],
-                                    $resolution->contentType,
-                                    $case,
-                                    $failure,
-                                );
-
-                                return;
-                            }
-
-                            $executedCases++;
-                        });
-
-                        $executedResponses++;
-                        $operationExecuted = true;
-                    }
-                }
-
-                if ($operationExecuted) {
-                    $operations[] = $operation;
-                }
+                continue;
             }
-        }
 
-        if ($selected === 0) {
-            throw new InvalidArgumentException(sprintf(
-                "Spec-wide SDK round-trip filters matched no operations in spec '%s'.",
+            [$operation, $selector, $wireStatus, $contentType, $resolution] = $target;
+            $mapping = $operation->operationId === null
+                ? null
+                : ($this->mappings[self::mappingKey($operation->operationId, $selector)] ?? null);
+            if ($mapping === null) {
+                $skips[] = new ResponseSpecExplorationSkip(
+                    $operation,
+                    $selector,
+                    $resolution->contentType,
+                    sprintf(
+                        "No SDK mapping registered for operation '%s' response '%s' (%s).",
+                        $operation->operationId ?? '(none)',
+                        $selector,
+                        $resolution->contentType,
+                    ),
+                    mappingGap: true,
+                );
+
+                continue;
+            }
+
+            $cases = OpenApiResponseExplorer::explore(
                 $this->specName,
-            ));
+                $operation->method,
+                $operation->path,
+                $wireStatus,
+                $contentType,
+                $operation->seed,
+                $this->extraCases,
+            );
+
+            $cases->each(static function (GeneratedResponseCase $case) use (
+                $mapping,
+                $operation,
+                $selector,
+                $wireStatus,
+                $resolution,
+                &$decodeFailures,
+                &$roundTripFailures,
+                &$executedCases,
+            ): void {
+                try {
+                    $decoded = ($mapping['decode'])($case, $operation);
+                } catch (Throwable $failure) {
+                    $decodeFailures[] = self::failure(
+                        $operation,
+                        $selector,
+                        $wireStatus,
+                        (string) $resolution->contentType,
+                        $case,
+                        $failure,
+                    );
+
+                    return;
+                }
+
+                try {
+                    $encoded = ($mapping['encode'])($decoded, $case, $operation);
+                    $case->assertRoundTrip($encoded);
+                } catch (Throwable $failure) {
+                    $roundTripFailures[] = self::failure(
+                        $operation,
+                        $selector,
+                        $wireStatus,
+                        (string) $resolution->contentType,
+                        $case,
+                        $failure,
+                    );
+
+                    return;
+                }
+
+                $executedCases++;
+            });
+
+            $executedResponses++;
+            if ($operations === [] || $operations[count($operations) - 1] !== $operation) {
+                $operations[] = $operation;
+            }
         }
 
         $summary = new ResponseSpecExplorationSummary(
@@ -271,6 +201,50 @@ final class OpenApiResponseSpecExploration
         }
 
         return $summary;
+    }
+
+    /**
+     * Every generated response case of the selected operations, with no SDK
+     * mapping consulted and no SDK exercise coverage recorded: the cases are
+     * handed to a non-PHP client, not to a PHP decoder.
+     *
+     * @internal for `gesso fuzz:export`.
+     *
+     * @return array{
+     *     cases: list<array{operation: ExploredOperation, declaredStatus: string, case: GeneratedResponseCase}>,
+     *     skips: list<ResponseSpecExplorationSkip>
+     * }
+     */
+    public function generatedCases(): array
+    {
+        $cases = [];
+        $skips = [];
+
+        foreach ($this->responseTargets() as $target) {
+            if ($target instanceof ResponseSpecExplorationSkip) {
+                $skips[] = $target;
+
+                continue;
+            }
+
+            [$operation, , $wireStatus, $contentType, , $declaredStatus] = $target;
+            $generated = OpenApiResponseExplorer::explore(
+                $this->specName,
+                $operation->method,
+                $operation->path,
+                $wireStatus,
+                $contentType,
+                $operation->seed,
+                $this->extraCases,
+            );
+            // Iterated directly: each() would record SDK exercise coverage
+            // for a decoder that never ran.
+            foreach ($generated as $case) {
+                $cases[] = ['operation' => $operation, 'declaredStatus' => $declaredStatus, 'case' => $case];
+            }
+        }
+
+        return ['cases' => $cases, 'skips' => $skips];
     }
 
     private static function normalizeStatusSelector(int|string $status): string
@@ -396,5 +370,106 @@ final class OpenApiResponseSpecExploration
             $failure->message,
             $failure->replay,
         );
+    }
+
+    /**
+     * The (operation, status, JSON media type) triples a response case can be
+     * generated for, in resolver order, or the skip explaining why a declared
+     * response cannot be.
+     *
+     * @return Generator<int, array{ExploredOperation, string, int, ?string, ResponseSchemaResolution, string}|ResponseSpecExplorationSkip>
+     *
+     * @throws InvalidArgumentException when the filters match no operation
+     */
+    private function responseTargets(): Generator
+    {
+        $spec = OpenApiSpecLoader::load($this->specName);
+        $paths = SpecPathsPreflight::validatedPaths($this->specName, $spec);
+        $resolver = new ResponseSchemaResolver();
+        $selected = 0;
+
+        foreach ($paths as $path => $pathItem) {
+            foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {
+                $operation = $this->operationFromDeclaration($path, $declared['method'], $declared['operation']);
+                if (!$this->matchesFilters($operation)) {
+                    continue;
+                }
+                $selected++;
+
+                $operationResolution = $resolver->resolveOperation(
+                    $this->specName,
+                    $operation->method,
+                    $operation->path,
+                );
+                if ($operationResolution->outcome !== ResponseSchemaResolutionOutcome::Resolved ||
+                    $operationResolution->responses === null
+                ) {
+                    throw new InvalidArgumentException($operationResolution->message ?? sprintf(
+                        'Response operation resolution stopped with outcome=%s.',
+                        $operationResolution->outcome->name,
+                    ));
+                }
+
+                foreach (ResponseStatusTargetEnumerator::enumerate($operationResolution->responses) as $target) {
+                    if ($target['wireStatus'] === null) {
+                        yield new ResponseSpecExplorationSkip(
+                            $operation,
+                            $target['selector'],
+                            null,
+                            'UnreachableStatus: no wire status can select this declared response.',
+                        );
+
+                        continue;
+                    }
+
+                    $initialResolution = $resolver->resolveResponseSchema(
+                        $operationResolution,
+                        $target['wireStatus'],
+                    );
+                    $initialResolution->throwIfMalformed();
+
+                    $content = $initialResolution->responseSpec['content'] ?? null;
+                    $contentTypes = is_array($content) ? ContentTypeMatcher::findJsonContentTypes($content) : [];
+                    if ($contentTypes === []) {
+                        yield self::unsupportedSkip($operation, $target['selector'], $initialResolution);
+
+                        continue;
+                    }
+
+                    foreach ($contentTypes as $contentType) {
+                        $requested = $contentType === 'application/*' ? null : $contentType;
+                        $resolution = $resolver->resolveResponseSchema(
+                            $operationResolution,
+                            $target['wireStatus'],
+                            $requested,
+                        );
+                        $resolution->throwIfMalformed();
+                        if ($resolution->outcome !== ResponseSchemaResolutionOutcome::Resolved ||
+                            $resolution->contentType === null
+                        ) {
+                            yield self::unsupportedSkip($operation, $target['selector'], $resolution);
+
+                            continue;
+                        }
+
+                        yield [
+                            $operation,
+                            $target['selector'],
+                            $target['wireStatus'],
+                            $requested,
+                            $resolution,
+                            $target['declaredStatusKey'],
+                        ];
+                    }
+                }
+            }
+        }
+
+        if ($selected === 0) {
+            throw new InvalidArgumentException(sprintf(
+                "Spec-wide SDK round-trip filters matched no operations in spec '%s'.",
+                $this->specName,
+            ));
+        }
     }
 }

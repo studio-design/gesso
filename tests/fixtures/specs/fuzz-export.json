@@ -1,0 +1,58 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "fuzz:export fixture", "version": "1.0.0" },
+  "paths": {
+    "/prices": {
+      "get": {
+        "operationId": "listPrices",
+        "parameters": [
+          { "name": "ratio", "in": "query", "required": true, "schema": { "type": "number", "enum": [0.123456789012, 2.5] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["meta", "labels"],
+                  "properties": {
+                    "meta": { "type": "object", "additionalProperties": false, "properties": {} },
+                    "labels": { "type": "object", "additionalProperties": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          },
+          "204": { "description": "no content" }
+        }
+      }
+    },
+    "/tokens": {
+      "post": {
+        "operationId": "createToken",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": ["grant_type", "scopes"],
+                "properties": {
+                  "grant_type": { "type": "string", "enum": ["client_credentials"] },
+                  "scopes": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string", "enum": ["read", "write"] } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "created",
+            "content": { "application/json": { "schema": { "type": "object", "required": ["token"], "properties": { "token": { "type": "string", "minLength": 1 } } } } }
+          }
+        }
+      }
+    }
+  }
+}
