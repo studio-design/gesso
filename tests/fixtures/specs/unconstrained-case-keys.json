@@ -1,0 +1,28 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Unconstrained responses with case-differing keys",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/case": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "A typed key and an empty key that differ only in case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "Application/JSON": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

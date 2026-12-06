@@ -870,9 +870,10 @@ class OpenApiCoverageTrackerTest extends TestCase
      *     operationId: ?string,
      *     state: EndpointCoverageState,
      *     requestReached: bool,
-     *     responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>,
+     *     responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}>,
      *     coveredResponseCount: int,
      *     skippedResponseCount: int,
+     *     unconstrainedResponseCount: int,
      *     totalResponseCount: int,
      *     unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>,
      *     attributeSkips: list<array{reason: ?string, requests: int}>,
@@ -892,9 +893,9 @@ class OpenApiCoverageTrackerTest extends TestCase
     }
 
     /**
-     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}> $rows
+     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}> $rows
      *
-     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}
+     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}
      */
     private function responseRow(array $rows, string $statusKey, string $contentTypeKey): array
     {

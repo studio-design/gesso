@@ -355,13 +355,14 @@ class JUnitCoverageRendererTest extends TestCase
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseUncovered,
+            'responseUnconstrained' => 0,
             'unmatchedAttributeSkips' => [],
             'attributeSkippedRequests' => 0,
         ];
     }
 
     /**
-     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}> $responses
+     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}> $responses
      * @param list<array{statusKey: string, contentTypeKey: string}> $unexpectedObservations
      *
      * @return EndpointSummary
@@ -389,6 +390,7 @@ class JUnitCoverageRendererTest extends TestCase
             'responses' => $responses,
             'coveredResponseCount' => $coveredResponseCount,
             'skippedResponseCount' => $skippedResponseCount,
+            'unconstrainedResponseCount' => 0,
             'totalResponseCount' => $totalResponseCount,
             'unexpectedObservations' => $unexpectedObservations,
             'attributeSkips' => [],
@@ -397,7 +399,7 @@ class JUnitCoverageRendererTest extends TestCase
     }
 
     /**
-     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}
+     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}
      */
     private static function row(
         string $statusKey,
@@ -412,6 +414,7 @@ class JUnitCoverageRendererTest extends TestCase
             'state' => ResponseCoverageState::from($state),
             'hits' => $hits,
             'skipReason' => $skipReason,
+            'unconstrained' => false,
         ];
     }
 

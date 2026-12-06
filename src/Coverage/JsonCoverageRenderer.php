@@ -57,6 +57,7 @@ use function sprintf;
  *     response_covered: int,
  *     response_skipped: int,
  *     response_uncovered: int,
+ *     response_unconstrained: int,
  *     attribute_skipped_requests: int,
  * }
  * @phpstan-type JsonAttributeSkip array{reason: ?string, requests: int}
@@ -66,6 +67,7 @@ use function sprintf;
  *     response_state: string,
  *     hits: int,
  *     skip_reason: ?string,
+ *     unconstrained: bool,
  * }
  * @phpstan-type JsonUnexpected array{
  *     status_key: string,
@@ -81,6 +83,7 @@ use function sprintf;
  *     responses: list<JsonResponseRow>,
  *     covered_response_count: int,
  *     skipped_response_count: int,
+ *     unconstrained_response_count: int,
  *     total_response_count: int,
  *     unexpected_observations: list<JsonUnexpected>,
  *     attribute_skipped_requests: int,
@@ -163,6 +166,7 @@ final class JsonCoverageRenderer
             'response_covered' => $sums['responseCovered'],
             'response_skipped' => $sums['responseSkipped'],
             'response_uncovered' => $sums['responseUncovered'],
+            'response_unconstrained' => $sums['responseUnconstrained'],
             'attribute_skipped_requests' => $sums['attributeSkippedRequests'],
         ];
     }
@@ -279,6 +283,7 @@ final class JsonCoverageRenderer
                 'responses' => self::serialiseResponses($endpoint['responses']),
                 'covered_response_count' => $endpoint['coveredResponseCount'],
                 'skipped_response_count' => $endpoint['skippedResponseCount'],
+                'unconstrained_response_count' => $endpoint['unconstrainedResponseCount'],
                 'total_response_count' => $endpoint['totalResponseCount'],
                 'unexpected_observations' => self::serialiseUnexpected($endpoint['unexpectedObservations']),
                 'attribute_skipped_requests' => $endpoint['attributeSkippedRequestCount'],
@@ -292,7 +297,7 @@ final class JsonCoverageRenderer
     /**
      * @param list<ResponseRow> $responses
      *
-     * @return list<array{status_key: string, content_type_key: string, response_state: string, hits: int, skip_reason: ?string}>
+     * @return list<JsonResponseRow>
      */
     private static function serialiseResponses(array $responses): array
     {
@@ -304,6 +309,7 @@ final class JsonCoverageRenderer
                 'response_state' => $row['state']->value,
                 'hits' => $row['hits'],
                 'skip_reason' => $row['skipReason'],
+                'unconstrained' => $row['unconstrained'],
             ];
         }
 

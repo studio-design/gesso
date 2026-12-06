@@ -102,6 +102,28 @@ final class OpenApiRefResolver
         'definitions',
     ];
 
+    /**
+     * `$ref` siblings that carry no validation weight. A Schema Object whose
+     * only siblings are these validates identically with or without them, and
+     * `summary` / `description` are exactly the siblings OAS 3.1 permits on a
+     * Reference Object. Keeping the historical replace-the-node behavior for
+     * them means the (very common) `{$ref, description}` node is not rewritten
+     * for zero validation gain.
+     *
+     * @var list<string>
+     */
+    public const ANNOTATION_ONLY_SIBLING_KEYS = [
+        'summary',
+        'description',
+        'title',
+        '$comment',
+        'deprecated',
+        'example',
+        'examples',
+        'externalDocs',
+        'xml',
+    ];
+
     private const LEGACY_IMPLICIT_SCHEMA_NAME_EXTENSION = 'x-studio-openapi-contract-testing-implicit-schema-name';
 
     /**
@@ -206,28 +228,6 @@ final class OpenApiRefResolver
         'exclusiveMinimum',
         'maximum',
         'exclusiveMaximum',
-    ];
-
-    /**
-     * `$ref` siblings that carry no validation weight. A Schema Object whose
-     * only siblings are these validates identically with or without them, and
-     * `summary` / `description` are exactly the siblings OAS 3.1 permits on a
-     * Reference Object. Keeping the historical replace-the-node behavior for
-     * them means the (very common) `{$ref, description}` node is not rewritten
-     * for zero validation gain.
-     *
-     * @var list<string>
-     */
-    private const ANNOTATION_ONLY_SIBLING_KEYS = [
-        'summary',
-        'description',
-        'title',
-        '$comment',
-        'deprecated',
-        'example',
-        'examples',
-        'externalDocs',
-        'xml',
     ];
 
     /**

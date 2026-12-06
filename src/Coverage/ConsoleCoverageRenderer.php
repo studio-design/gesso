@@ -100,12 +100,13 @@ final class ConsoleCoverageRenderer
                     $result['endpointUncovered'],
                 );
                 $output .= sprintf(
-                    "        responses: %d/%d covered (%s%%), %d skipped, %d uncovered\n",
+                    "        responses: %d/%d covered (%s%%), %d skipped, %d uncovered%s\n",
                     $result['responseCovered'],
                     $result['responseTotal'],
                     $responsePct,
                     $result['responseSkipped'],
                     $result['responseUncovered'],
+                    self::unconstrainedSuffix($result['responseUnconstrained']),
                 );
             }
 
@@ -204,7 +205,7 @@ final class ConsoleCoverageRenderer
     {
         $t = CoverageTotals::sum($results);
         $line = $results === [] ? 'Gesso coverage: HTTP not recorded' : sprintf(
-            'Gesso coverage: endpoints %d/%d (%s%%, %d uncovered), responses %d/%d (%s%%, %d uncovered, %d skipped)',
+            'Gesso coverage: endpoints %d/%d (%s%%, %d uncovered), responses %d/%d (%s%%, %d uncovered, %d skipped%s)',
             $t['endpointFullyCovered'],
             $t['endpointTotal'],
             CoverageTotals::percentage($t['endpointFullyCovered'], $t['endpointTotal']),
@@ -214,6 +215,7 @@ final class ConsoleCoverageRenderer
             CoverageTotals::percentage($t['responseCovered'], $t['responseTotal']),
             $t['responseUncovered'],
             $t['responseSkipped'],
+            self::unconstrainedSuffix($t['responseUnconstrained']),
         );
         if ($sdkResults !== []) {
             $exercised = array_sum(array_column($sdkResults, 'responseExercised'));
@@ -365,11 +367,21 @@ final class ConsoleCoverageRenderer
         if ($endpoint['skippedResponseCount'] > 0) {
             $tail .= sprintf(', %d skipped', $endpoint['skippedResponseCount']);
         }
+        $tail .= self::unconstrainedSuffix($endpoint['unconstrainedResponseCount']);
         if ($skips !== null) {
             $tail .= ', ' . $skips;
         }
 
         return $tail . ')';
+    }
+
+    /**
+     * Issue #776: `, N unconstrained`, printed only when a validated row checked
+     * its body against an empty schema, so a clean report reads as before.
+     */
+    private static function unconstrainedSuffix(int $count): string
+    {
+        return $count > 0 ? sprintf(', %d unconstrained', $count) : '';
     }
 
     /**
@@ -379,7 +391,7 @@ final class ConsoleCoverageRenderer
     private static function responseTail(array $row, bool $onlyAttributeSkipped): string
     {
         return match ($row['state']) {
-            ResponseCoverageState::Validated => sprintf('[%d]', $row['hits']),
+            ResponseCoverageState::Validated => sprintf($row['unconstrained'] ? '[%d] unconstrained' : '[%d]', $row['hits']),
             ResponseCoverageState::Skipped => $row['skipReason'] !== null
                 ? sprintf('skipped: %s', $row['skipReason'])
                 : 'skipped',
