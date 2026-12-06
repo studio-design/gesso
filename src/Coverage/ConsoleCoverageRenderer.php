@@ -6,6 +6,7 @@ namespace Studio\Gesso\Coverage;
 
 use const STR_PAD_RIGHT;
 
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\CoverageTotals;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 
@@ -44,19 +45,21 @@ final class ConsoleCoverageRenderer
      * @param array<string, CoverageResult> $results
      * @param array<string, SdkExerciseCoverageResult> $sdkResults
      * @param 'failed'|'off'|'passed'|'skipped' $gate threshold gate status, read only by the summary mode
+     * @param int $baselineHits distinct violation baseline entries hit (demoted, on a generation run), read only by the summary mode under a coding agent
      */
     public static function render(
         array $results,
         ConsoleOutput $consoleOutput = ConsoleOutput::DEFAULT,
         array $sdkResults = [],
         string $gate = 'off',
+        int $baselineHits = 0,
     ): string {
         if ($results === [] && $sdkResults === []) {
             return '';
         }
 
         if ($consoleOutput === ConsoleOutput::SUMMARY) {
-            return self::renderSummary($results, $sdkResults, $gate) . "\n";
+            return self::renderSummary($results, $sdkResults, $gate, $baselineHits) . "\n";
         }
 
         $output = "\n\n";
@@ -197,7 +200,7 @@ final class ConsoleCoverageRenderer
      * @param array<string, CoverageResult> $results
      * @param array<string, SdkExerciseCoverageResult> $sdkResults
      */
-    private static function renderSummary(array $results, array $sdkResults, string $gate): string
+    private static function renderSummary(array $results, array $sdkResults, string $gate, int $baselineHits): string
     {
         $t = CoverageTotals::sum($results);
         $line = $results === [] ? 'Gesso coverage: HTTP not recorded' : sprintf(
@@ -220,6 +223,12 @@ final class ConsoleCoverageRenderer
         // Issue #741: distinct from `N skipped`, which counts responses.
         if ($t['attributeSkippedRequests'] > 0) {
             $line .= sprintf(', %d requests skipped by #[SkipOpenApi]', $t['attributeSkippedRequests']);
+        }
+        // Issue #791: an agent reading only this line must see how many
+        // failures the baseline turned into passes. Without an agent an
+        // explicit `summary` stays as it was.
+        if ($baselineHits > 0 && AgentEnvironment::detected()) {
+            $line .= $baselineHits === 1 ? ', 1 violation baseline entry hit' : sprintf(', %d violation baseline entries hit', $baselineHits);
         }
 
         return $line . ', gate ' . $gate;

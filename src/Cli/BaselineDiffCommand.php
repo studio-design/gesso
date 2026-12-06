@@ -11,6 +11,7 @@ use const JSON_UNESCAPED_SLASHES;
 use InvalidArgumentException;
 use RuntimeException;
 use Studio\Gesso\Baseline\BaselineFileFormat;
+use Studio\Gesso\Baseline\BaselineGrowth;
 use Studio\Gesso\Baseline\CoverageBaseline;
 use Studio\Gesso\Baseline\CoverageBaselineEntry;
 use Studio\Gesso\Baseline\CoverageBaselineFile;
@@ -20,13 +21,11 @@ use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\FailureCatalogue;
+use Studio\Gesso\Internal\TerminalText;
 use Studio\Gesso\Internal\ToolVersion;
 
-use function array_filter;
-use function array_flip;
 use function array_key_exists;
 use function array_map;
-use function array_values;
 use function count;
 use function explode;
 use function implode;
@@ -178,8 +177,8 @@ final class BaselineDiffCommand
             ));
         }
 
-        $added = self::missing($head->sorted(), $base->sorted());
-        $removed = self::missing($base->sorted(), $head->sorted());
+        $added = BaselineGrowth::added($head->sorted(), $base->sorted());
+        $removed = BaselineGrowth::added($base->sorted(), $head->sorted());
         $allowGrowth = ($options['allow_growth'] ?? false) === true;
         $fails = $added !== [] && !$allowGrowth;
 
@@ -194,26 +193,6 @@ final class BaselineDiffCommand
         }
 
         return $fails ? self::EXIT_FAILURE : self::EXIT_OK;
-    }
-
-    /**
-     * Entries of `$from` that `$other` lacks, in `$from`'s sorted order.
-     *
-     * @template T of ViolationFingerprint|CoverageBaselineEntry
-     *
-     * @param list<T> $from
-     * @param list<T> $other
-     *
-     * @return list<T>
-     */
-    private static function missing(array $from, array $other): array
-    {
-        $keys = array_flip(array_map(static fn(CoverageBaselineEntry|ViolationFingerprint $entry): string => $entry->key(), $other));
-
-        return array_values(array_filter(
-            $from,
-            static fn(CoverageBaselineEntry|ViolationFingerprint $entry): bool => !isset($keys[$entry->key()]),
-        ));
     }
 
     private static function label(CoverageBaseline|ViolationBaseline $baseline): string
@@ -276,7 +255,7 @@ final class BaselineDiffCommand
         foreach ($added as $entry) {
             // Entry fields are raw file strings: a newline or control byte
             // could start a fake log line such as a `::error::` command.
-            $text .= '  + ' . self::terminalSafe(str_replace("\n", '?', $entry->describe())) . "\n";
+            $text .= '  + ' . TerminalText::safe(str_replace("\n", '?', $entry->describe())) . "\n";
         }
         if ($allowGrowth) {
             return $text . "\nGrowth allowed by --allow-growth.\n";

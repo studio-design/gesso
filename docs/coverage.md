@@ -124,9 +124,13 @@ Gesso coverage: endpoints 12/45 (26.7%, 25 uncovered), responses 38/120 (31.7%, 
 ```
 
 When a `#[SkipOpenApi]` test suppressed automatic validation, the line adds
-`, N requests skipped by #[SkipOpenApi]` just before the gate. It counts HTTP
+`, N requests skipped by #[SkipOpenApi]` before the gate. It counts HTTP
 calls, unlike `N skipped`, which counts responses (see
-[below](#skipopenapi-in-the-report)).
+[below](#skipopenapi-in-the-report)). Under a detected coding agent, a run
+that matched [violation baseline](baseline.md) entries adds
+`, N violation baseline entries hit` after that, just before the gate: the
+distinct entries matched, or on a generation run the entries demoted. A
+parallel run reports it only from a generation merge.
 
 When `coverage.console_report` and `GESSO_CONSOLE_OUTPUT` are both unset and
 a [coding agent is detected](setup.md#agent-failure-output), `summary` is the

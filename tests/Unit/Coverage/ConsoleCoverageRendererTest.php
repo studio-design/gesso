@@ -10,6 +10,7 @@ use Studio\Gesso\Coverage\ConsoleCoverageRenderer;
 use Studio\Gesso\Coverage\EndpointCoverageState;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\Tests\Helpers\SdkExerciseCoverageResultFixture;
 
@@ -483,6 +484,38 @@ class ConsoleCoverageRendererTest extends TestCase
         $this->assertSame(
             "Gesso coverage: endpoints 0/2 (0%, 2 uncovered), responses 0/2 (0%, 2 uncovered, 0 skipped), 4 requests skipped by #[SkipOpenApi], gate off\n",
             ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::SUMMARY),
+        );
+    }
+
+    #[Test]
+    public function summary_mode_under_an_agent_counts_baseline_entries_hit_after_the_skips(): void
+    {
+        AgentEnvironment::assume(true);
+
+        try {
+            $this->assertSame(
+                "Gesso coverage: endpoints 0/2 (0%, 2 uncovered), responses 0/2 (0%, 2 uncovered, 0 skipped), 4 requests skipped by #[SkipOpenApi], 4 violation baseline entries hit, gate off\n",
+                ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::SUMMARY, baselineHits: 4),
+            );
+            $this->assertStringEndsWith(
+                ", 1 violation baseline entry hit, gate off\n",
+                ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::SUMMARY, baselineHits: 1),
+            );
+            $this->assertStringEndsWith(
+                "#[SkipOpenApi], gate off\n",
+                ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::SUMMARY, baselineHits: 0),
+            );
+        } finally {
+            AgentEnvironment::assume(false);
+        }
+    }
+
+    #[Test]
+    public function summary_mode_without_an_agent_omits_baseline_entries_hit(): void
+    {
+        $this->assertSame(
+            ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::SUMMARY),
+            ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::SUMMARY, baselineHits: 4),
         );
     }
 

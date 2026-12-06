@@ -8,6 +8,7 @@ use Closure;
 use InvalidArgumentException;
 use RuntimeException;
 use Studio\Gesso\Baseline\BaselineFileFormat;
+use Studio\Gesso\Baseline\BaselineGrowth;
 use Studio\Gesso\Baseline\BaselineStaleMode;
 use Studio\Gesso\Baseline\CoverageBaselineEvaluator;
 use Studio\Gesso\Baseline\CoverageBaselineFile;
@@ -22,6 +23,7 @@ use Studio\Gesso\Internal\CoverageReportWriter;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\FailureCatalogue;
+use Studio\Gesso\Internal\TerminalText;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -341,10 +343,10 @@ final class CoverageMergeCommand
      *
      * @return array{string, Closure(array<string, CoverageResult>, array<string, SdkExerciseCoverageResult>, bool): string}
      */
-    private static function primaryRenderer(string $format, ConsoleOutput $console, string $gate): array
+    private static function primaryRenderer(string $format, ConsoleOutput $console, string $gate, int $baselineHits): array
     {
         return $format === 'text'
-            ? ['console', static fn(array $r, array $s, bool $show): string => ConsoleCoverageRenderer::render($r, $console, $show ? $s : [], $gate)]
+            ? ['console', static fn(array $r, array $s, bool $show): string => ConsoleCoverageRenderer::render($r, $console, $show ? $s : [], $gate, $baselineHits)]
             : CoverageReportWriter::renderer($format);
     }
 
@@ -1039,13 +1041,17 @@ final class CoverageMergeCommand
         }
 
         $gate = CoverageThresholdEvaluator::status($results, $sdkResults, $minEndpointPct, $minResponsePct, $minSdkExercisePct);
-        [$label, $render] = self::primaryRenderer($format, $consoleOutput, $gate);
+        // Issue #791: a merge with --baseline="violations=…" is a generation
+        // merge, so every merged entry was demoted. Enforcement hits are not
+        // in the sidecars, so an enforcing parallel run reports none.
+        $baselineHits = $baselineFile !== null ? $mergedBaseline->count() : 0;
+        [$label, $render] = self::primaryRenderer($format, $consoleOutput, $gate, $baselineHits);
         $showSdk = CoverageReportWriter::showsSdkExercise($results, $sdkResults, $minSdkExercisePct !== null);
         $this->writeStdout($outputFile === null
             ? ($format === 'json'
                 ? self::escapeJsonControls($render($reportResults, $sdkResults, $showSdk))
-                : self::terminalSafe($render($reportResults, $sdkResults, $showSdk)))
-            : self::terminalSafe(ConsoleCoverageRenderer::render($reportResults, $consoleOutput, $showSdk ? $sdkResults : [], $gate)));
+                : TerminalText::safe($render($reportResults, $sdkResults, $showSdk)))
+            : TerminalText::safe(ConsoleCoverageRenderer::render($reportResults, $consoleOutput, $showSdk ? $sdkResults : [], $gate, $baselineHits)));
 
         $writeFailures = $writer->writeReports($reportResults, $sdkResults, $showSdk, $outputFile, $junitOutput, $jsonOutput, $htmlOutput, [$label, $render]);
         if ($writeFailures > 0) {
@@ -1223,6 +1229,8 @@ final class CoverageMergeCommand
             return false;
         }
 
+        $agentWarning = BaselineGrowth::agentWarning($baselineFile, $merged);
+
         try {
             ViolationBaselineFile::write($baselineFile, $merged);
         } catch (RuntimeException $e) {
@@ -1236,7 +1244,7 @@ final class CoverageMergeCommand
             "[Gesso] Baseline written: %d violation(s) → %s\n",
             $merged->count(),
             $baselineFile,
-        ));
+        ) . $agentWarning);
 
         return true;
     }
@@ -1270,6 +1278,7 @@ final class CoverageMergeCommand
 
         if ($generate) {
             $collected = CoverageBaselineEvaluator::collect($results);
+            $agentWarning = BaselineGrowth::agentWarning($baselineFile, $collected);
 
             try {
                 CoverageBaselineFile::write($baselineFile, $collected);
@@ -1284,7 +1293,7 @@ final class CoverageMergeCommand
                 "[Gesso] Coverage baseline written: %d uncovered response(s) → %s\n",
                 $collected->count(),
                 $baselineFile,
-            ));
+            ) . $agentWarning);
 
             return true;
         }
@@ -1629,6 +1638,6 @@ final class CoverageMergeCommand
      */
     private function writeStderr(string $message): void
     {
-        $this->writeUnfilteredStderr(self::terminalSafe($message));
+        $this->writeUnfilteredStderr(TerminalText::safe($message));
     }
 }

@@ -18,6 +18,7 @@ use Studio\Gesso\Baseline\CoverageBaseline;
 use Studio\Gesso\Baseline\CoverageBaselineEntry;
 use Studio\Gesso\Baseline\CoverageBaselineFile;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\PartialRunDecision;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
@@ -72,6 +73,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
             @rmdir($this->tmpDir);
         }
 
+        AgentEnvironment::assume(false);
         OpenApiCoverageTracker::reset();
         OpenApiSpecLoader::reset();
         parent::tearDown();
@@ -97,6 +99,43 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
         );
         $this->assertStringContainsString('[Gesso] Coverage baseline written:', $stderr);
         $this->assertStringContainsString('uncovered response(s)', $stderr);
+    }
+
+    #[Test]
+    public function a_generation_run_under_an_agent_names_the_added_responses(): void
+    {
+        $previous = $this->generatedBaseline();
+        $kept = $previous->sorted()[0];
+        $before = new CoverageBaseline();
+        $before->add($kept);
+        $path = $this->tmpDir . '/gesso-coverage-baseline.json';
+        CoverageBaselineFile::write($path, $before);
+        OpenApiCoverageTracker::reset();
+        $this->recordCoveredPetsList();
+        AgentEnvironment::assume(true);
+
+        $stderr = '';
+        $this->notify($this->subscriber($stderr, generatePath: $path));
+
+        $added = $previous->count() - 1;
+        $this->assertStringContainsString(
+            "[Gesso] WARNING: a coding agent regenerated the coverage baseline {$path}: {$added} entries added (1 -> {$previous->count()} entries, 0 removed).\n"
+            . "  Each added entry lets a declared response stay untested:\n",
+            $stderr,
+        );
+        $this->assertStringNotContainsString('  + ' . $kept->describe() . "\n", $stderr);
+    }
+
+    #[Test]
+    public function an_agent_coverage_generation_that_is_refused_does_not_warn(): void
+    {
+        AgentEnvironment::assume(true);
+
+        $stderr = '';
+        $this->notify($this->subscriber($stderr, generatePath: $this->tmpDir . '/gesso-coverage-baseline.json'));
+
+        $this->assertStringContainsString('no contract test coverage was recorded', $stderr);
+        $this->assertStringNotContainsString('coding agent', $stderr);
     }
 
     #[Test]

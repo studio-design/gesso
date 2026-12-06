@@ -246,6 +246,50 @@ on:
   files of different kinds. `--format=json` prints the result for tooling
   ([CLI reference](cli.md#baselinediff-json)).
 
+## Regenerating under a coding agent
+
+A coding agent asked to make a failing suite pass can run
+`GESSO_BASELINE_GENERATE=1` and turn every failure into a known violation.
+When a [coding agent is detected](setup.md#agent-failure-output), each
+successful regeneration of the violation, [coverage](coverage-baseline.md),
+or [enum binding](enum-drift.md#binding-baseline) baseline prints a warning to
+stderr after the "written" line. It compares the new file with the one it
+replaced and names what the new file accepts that the old one did not:
+
+```text
+[Gesso] Baseline written: 43 violation(s) → gesso-baseline.json
+[Gesso] WARNING: a coding agent regenerated the violation baseline gesso-baseline.json: 3 entries added (40 -> 43 entries, 0 removed).
+  Each added entry turns a failing contract check into a known violation:
+  + [front] GET /v1/pets status=200 content-type=application/json response.body instance_path=/data/*/id keyword=type
+  ...
+  Fix the cause instead of regenerating the baseline, unless a maintainer approved this change.
+```
+
+- The warning prints on every agent regeneration, including one that adds
+  nothing. It lists at most 20 entries, then points at the written file for
+  the rest.
+- A missing previous file counts every entry as added. A previous path that
+  is not a regular file, or cannot be read or parsed, is reported as such,
+  without a comparison.
+- For the enum binding baseline it lists removed and re-pointed bindings
+  (which [GSO408](failure-codes.md#gso408) would have failed on) and added ones
+  ([GSO409](failure-codes.md#gso409)).
+- A refused or failed write prints no warning. Under parallel runners, the
+  `gesso coverage:merge` step that writes the violation or coverage baseline
+  prints its warning. The enum binding baseline is written, and warned about,
+  by the process that starts the run (the paratest or Pest `--parallel`
+  parent); workers never warn.
+- Under an agent, the one-line [`summary`](coverage.md#summary-mode) report
+  also counts `, N violation baseline entries hit`: the distinct entries this
+  run matched, or the entries a generation run demoted.
+
+The warning is advisory and the exit code does not change. For the violation
+and coverage baselines, the gate is
+[`gesso baseline:diff`](#stopping-the-baseline-from-growing) in CI; it does
+not accept an enum binding baseline (exit `2`), so review changes to that
+file in the pull request diff. Without a detected agent, generation output is
+unchanged.
+
 ## Limitations
 
 - **Parallel runners:** enforcement (suppression) works per worker, but the

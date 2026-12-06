@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Baseline\EnumBindingBaselineFile;
 use Studio\Gesso\Baseline\InvalidBaselineConfigurationException;
 use Studio\Gesso\Exception\EnumDriftException;
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Internal\EnumScanner;
 use Studio\Gesso\Internal\LegacyIdentity;
@@ -74,6 +75,7 @@ class OpenApiCoverageExtensionEnumBindingBaselineTest extends TestCase
 
     protected function tearDown(): void
     {
+        AgentEnvironment::assume(false);
         Deprecations::resetForTesting();
         OpenApiCoverageExtension::overrideStderrForTesting(null);
         if ($this->stderrBuffer !== null) {
@@ -201,6 +203,52 @@ class OpenApiCoverageExtensionEnumBindingBaselineTest extends TestCase
         $this->assertThrows(InvalidBaselineConfigurationException::class, fn() => $this->setupExtension('Clean', $path));
 
         $this->assertStringContainsString('[Gesso] FATAL: Could not write enum binding baseline file', $this->capturedStderr());
+    }
+
+    #[Test]
+    public function generation_under_an_agent_names_the_changed_bindings_after_the_written_line(): void
+    {
+        putenv('GESSO_BASELINE_GENERATE=1');
+        AgentEnvironment::assume(true);
+        $path = $this->tempPath();
+        EnumBindingBaselineFile::write($path, [self::CLEAN => '#/components/schemas/Old']);
+
+        $this->setupExtension('Clean', $path);
+
+        $this->assertStringContainsString(
+            "[Gesso] Enum binding baseline written: 1 binding(s) → {$path}\n"
+            . "[Gesso] WARNING: a coding agent regenerated the enum binding baseline {$path}: 1 re-pointed (1 -> 1 bindings).\n"
+            . "  GSO408 no longer reports a removed or re-pointed binding, nor GSO409 an added one:\n"
+            . '  ~ ' . self::CLEAN . ': #/components/schemas/Old -> ' . self::CLEAN_POINTER . "\n",
+            $this->capturedStderr(),
+        );
+    }
+
+    #[Test]
+    public function generation_without_an_agent_prints_only_the_written_line(): void
+    {
+        putenv('GESSO_BASELINE_GENERATE=1');
+        $path = $this->tempPath();
+        EnumBindingBaselineFile::write($path, [self::CLEAN => '#/components/schemas/Old']);
+
+        $this->setupExtension('Clean', $path);
+
+        $this->assertStringNotContainsString('coding agent', $this->capturedStderr());
+    }
+
+    #[Test]
+    public function an_agent_generation_that_is_refused_or_fails_to_write_does_not_warn(): void
+    {
+        putenv('GESSO_BASELINE_GENERATE=1');
+        AgentEnvironment::assume(true);
+
+        $this->assertThrows(EnumDriftException::class, fn() => $this->setupExtension('Drifting', $this->tempFile('old')));
+        $this->assertThrows(
+            InvalidBaselineConfigurationException::class,
+            fn() => $this->setupExtension('Clean', sys_get_temp_dir() . '/gesso-missing-dir-' . uniqid() . '/baseline.json'),
+        );
+
+        $this->assertStringNotContainsString('coding agent', $this->capturedStderr());
     }
 
     // ---- enforcement ----

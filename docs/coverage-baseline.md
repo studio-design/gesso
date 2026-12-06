@@ -195,6 +195,9 @@ on:
   files of different kinds. `--format=json` prints the result for tooling
   ([CLI reference](cli.md#baselinediff-json)).
 
+A regeneration under a detected coding agent also prints a warning naming the
+added responses; see [Regenerating under a coding agent](baseline.md#regenerating-under-a-coding-agent).
+
 ## Parallel runners
 
 A paratest worker sees only its slice of the suite, so no worker can decide
