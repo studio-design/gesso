@@ -10,6 +10,13 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [2.11.1](https://github.com/studio-design/gesso/compare/v2.11.0...v2.11.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **fuzz:** drop parameter mutations that are valid as the server receives them (2.x) ([#845](https://github.com/studio-design/gesso/issues/845)) ([7f34496](https://github.com/studio-design/gesso/commit/7f34496627f47e6ef64d417bb9cc2beac5a4859a))
+
 ## [2.11.0](https://github.com/studio-design/gesso/compare/v2.10.0...v2.11.0) (2026-12-02)
 
 
