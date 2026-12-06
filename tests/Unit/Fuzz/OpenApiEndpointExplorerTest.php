@@ -9,6 +9,7 @@ use const PHP_URL_QUERY;
 
 use InvalidArgumentException;
 use Opis\JsonSchema\Validator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
@@ -42,6 +43,21 @@ class OpenApiEndpointExplorerTest extends TestCase
     {
         OpenApiSpecLoader::reset();
         parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideDrops_a_parameter_mutation_that_empties_an_optional_object_parameterCases(): iterable
+    {
+        yield 'query' => ['/filter', 'query/name required'];
+        yield 'header' => ['/header-object', 'header/name required'];
+        // A required header gets a removal target; an empty object must not stand in for it.
+        yield 'required header' => ['/required-header-object', 'header/name required'];
+        // `page` is not a property of the exploded `filter`, so `?page=…` alone leaves it absent.
+        yield 'exploded form object' => ['/form-object', 'query/name required'];
+        // `ids` is invalid on the wire before any mutation; that must not count for `filter`.
+        yield 'beside another invalid parameter' => ['/attribution', 'query/name required'];
     }
 
     #[Test]
@@ -461,25 +477,11 @@ class OpenApiEndpointExplorerTest extends TestCase
     {
         // Issue #819: a parameter travels as text, so `42` for a string is the
         // valid string "42". Only mutations that stay invalid on the wire count.
-        // `filter` requires two properties so removing one leaves it on the wire (#840).
-        $validator = new OpenApiRequestValidator();
         $pageTypeCases = 0;
+        $targets = [];
         foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/search/{scope}', [4], 60, seed: 7) as $case) {
-            if ($case->targetPointer === 'path' && $case->targetKeyword === 'required') {
-                continue; // #839: a removed path parameter goes out as the literal template.
-            }
-            $uri = $case->uri();
-            $path = parse_url($uri, PHP_URL_PATH);
-            $this->assertIsString($path);
-            $query = [];
-            parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
-            $headers = [];
-            foreach ($case->headers as $name => $value) {
-                $headers[$name] = (string) $value;
-            }
-
-            $result = $validator->validate('fuzz-string-parameters', 'GET', $path, $query, $headers, null);
-            $this->assertFalse($result->isValid(), "{$uri} {$case->targetPointer} {$case->targetKeyword}");
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+            [, $path, $query, $headers] = $this->assertRejectedOnWire($case);
             $this->assertNotSame('/search/42', $path);
             $this->assertNotSame('42', $query['search'] ?? null);
             $this->assertNotSame('42', is_array($query['filter'] ?? null) ? $query['filter']['name'] ?? null : null);
@@ -490,6 +492,48 @@ class OpenApiEndpointExplorerTest extends TestCase
         }
 
         $this->assertGreaterThan(0, $pageTypeCases, 'An integer query parameter keeps its type mutation.');
+        // #839: an absent path parameter goes out as the literal `{scope}`.
+        $this->assertNotContains('path required', $targets);
+        // #840: `filter` requires two properties, so removing one leaves it on the wire.
+        $this->assertContains('query/name required', $targets);
+    }
+
+    #[Test]
+    #[DataProvider('provideDrops_a_parameter_mutation_that_empties_an_optional_object_parameterCases')]
+    public function drops_a_parameter_mutation_that_empties_an_optional_object_parameter(string $path, string $emptied): void
+    {
+        // Issue #840: removing the only property leaves the parameter `{}`,
+        // which is not sent, so the request goes out without it and is valid.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', $path, [4], 12, seed: 7) as $case) {
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+            $this->assertRejectedOnWire($case);
+        }
+
+        $this->assertNotContains($emptied, $targets);
+    }
+
+    #[Test]
+    public function keeps_a_type_mutation_of_a_query_parameter_whose_name_has_a_dot(): void
+    {
+        // The wire check must keep `page.size`; parse_str() would read it as `page_size`.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/dotted', [4], 4, seed: 7) as $case) {
+            $targets[] = $case->uri();
+        }
+
+        $this->assertContains('/dotted?page.size=not-a-number', $targets);
+    }
+
+    #[Test]
+    public function keeps_a_max_items_mutation_of_a_query_array(): void
+    {
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids', [4], 4, seed: 7) as $case) {
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+        }
+
+        $this->assertContains('query maxItems', $targets);
     }
 
     #[Test]
@@ -542,5 +586,28 @@ class OpenApiEndpointExplorerTest extends TestCase
         $this->expectExceptionMessage('once form-encoded');
 
         OpenApiEndpointExplorer::explore('contract-checks', 'POST', '/oauth/form-required-nullable', 5, seed: 7);
+    }
+
+    /**
+     * Rebuild the request as the server receives it and assert it is invalid.
+     *
+     * @return array{string, string, array<array-key, mixed>, array<string, string>}
+     */
+    private function assertRejectedOnWire(ExploredCase $case): array
+    {
+        $uri = $case->uri();
+        $path = parse_url($uri, PHP_URL_PATH);
+        $this->assertIsString($path);
+        $query = [];
+        parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+        $headers = [];
+        foreach ($case->headers as $name => $value) {
+            $headers[$name] = (string) $value;
+        }
+
+        $result = (new OpenApiRequestValidator())->validate('fuzz-string-parameters', 'GET', $path, $query, $headers, null);
+        $this->assertFalse($result->isValid(), "{$uri} {$case->targetPointer} {$case->targetKeyword}");
+
+        return [$uri, $path, $query, $headers];
     }
 }
