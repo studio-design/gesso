@@ -21,6 +21,7 @@ use function array_values;
 use function count;
 use function file_exists;
 use function implode;
+use function is_file;
 use function ksort;
 use function sprintf;
 use function str_replace;
@@ -90,6 +91,10 @@ final class BaselineGrowth
             $before = $violations ? new ViolationBaseline() : new CoverageBaseline();
         } else {
             try {
+                // A FIFO or device would block or mislead the read.
+                if (!is_file($path)) {
+                    throw new InvalidArgumentException('not a regular file');
+                }
                 $before = $violations ? ViolationBaselineFile::read($path) : CoverageBaselineFile::read($path);
             } catch (InvalidArgumentException) {
                 return $head . self::unreadable(self::count($after->count(), 'entry', 'entries'));
@@ -135,6 +140,9 @@ final class BaselineGrowth
         $before = [];
         if (!$missing) {
             try {
+                if (!is_file($path)) {
+                    throw new InvalidArgumentException('not a regular file');
+                }
                 $before = EnumBindingBaselineFile::read($path);
             } catch (InvalidArgumentException) {
                 return $head . self::unreadable(self::count(count($after), 'binding', 'bindings'));
@@ -205,7 +213,7 @@ final class BaselineGrowth
         }
         $more = count($lines) - self::LIST_CAP;
         if ($more > 0) {
-            $text .= "  … and {$more} more; `git diff {$path}` shows the full change.\n";
+            $text .= "  … and {$more} more; see {$path} for the full list.\n";
         }
 
         return $text;

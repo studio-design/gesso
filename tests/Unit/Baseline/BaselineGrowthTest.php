@@ -131,6 +131,25 @@ class BaselineGrowthTest extends TestCase
     }
 
     #[Test]
+    public function an_existing_path_that_is_not_a_regular_file_is_not_read(): void
+    {
+        mkdir($this->path);
+
+        try {
+            $this->assertStringContainsString(
+                ': the previous file could not be read, so the comparison is unavailable; 1 entry written.',
+                (string) BaselineGrowth::agentWarning($this->path, self::violations('a')),
+            );
+            $this->assertStringContainsString(
+                ': the previous file could not be read, so the comparison is unavailable; 1 binding written.',
+                (string) BaselineGrowth::agentEnumWarning($this->path, ['App\\A' => '#/components/schemas/A']),
+            );
+        } finally {
+            rmdir($this->path);
+        }
+    }
+
+    #[Test]
     public function the_listing_is_sorted_and_capped_at_twenty(): void
     {
         $names = [];
@@ -141,7 +160,7 @@ class BaselineGrowthTest extends TestCase
         $warning = (string) BaselineGrowth::agentWarning($this->path, self::violations(...$names));
 
         $this->assertStringContainsString("  + [s] GET /p01 status=200 response.body\n", $warning);
-        $this->assertStringContainsString("  + [s] GET /p20 status=200 response.body\n  … and 2 more; `git diff {$this->path}` shows the full change.\n", $warning);
+        $this->assertStringContainsString("  + [s] GET /p20 status=200 response.body\n  … and 2 more; see {$this->path} for the full list.\n", $warning);
         $this->assertStringNotContainsString('/p21', $warning);
         $this->assertStringNotContainsString('/p22', $warning);
     }

@@ -266,21 +266,29 @@ replaced and names what the new file accepts that the old one did not:
 ```
 
 - The warning prints on every agent regeneration, including one that adds
-  nothing. It lists at most 20 entries, then points at `git diff <path>`.
-- A missing previous file counts every entry as added. A previous file that
-  cannot be read or parsed is reported as such, without a comparison.
+  nothing. It lists at most 20 entries, then points at the written file for
+  the rest.
+- A missing previous file counts every entry as added. A previous path that
+  is not a regular file, or cannot be read or parsed, is reported as such,
+  without a comparison.
 - For the enum binding baseline it lists removed and re-pointed bindings
   (which [GSO408](failure-codes.md#gso408) would have failed on) and added ones
   ([GSO409](failure-codes.md#gso409)).
-- A refused or failed write prints no warning. Under parallel runners the
-  `gesso coverage:merge` step that writes the file prints it; workers do not.
+- A refused or failed write prints no warning. Under parallel runners, the
+  `gesso coverage:merge` step that writes the violation or coverage baseline
+  prints its warning. The enum binding baseline is written, and warned about,
+  by the process that starts the run (the paratest or Pest `--parallel`
+  parent); workers never warn.
 - Under an agent, the one-line [`summary`](coverage.md#summary-mode) report
   also counts `, N violation baseline entries hit`: the distinct entries this
   run matched, or the entries a generation run demoted.
 
-The warning is advisory and the exit code does not change. The gate is
-[`gesso baseline:diff`](#stopping-the-baseline-from-growing) in CI. Without a
-detected agent, generation output is unchanged.
+The warning is advisory and the exit code does not change. For the violation
+and coverage baselines, the gate is
+[`gesso baseline:diff`](#stopping-the-baseline-from-growing) in CI; it does
+not accept an enum binding baseline (exit `2`), so review changes to that
+file in the pull request diff. Without a detected agent, generation output is
+unchanged.
 
 ## Limitations
 
