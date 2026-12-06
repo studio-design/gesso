@@ -8,6 +8,7 @@ use Closure;
 use PHPUnit\Event\TestRunner\ExecutionFinished;
 use PHPUnit\Event\TestRunner\ExecutionFinishedSubscriber;
 use RuntimeException;
+use Studio\Gesso\Baseline\BaselineGrowth;
 use Studio\Gesso\Baseline\BaselineStaleMode;
 use Studio\Gesso\Baseline\CoverageBaseline;
 use Studio\Gesso\Baseline\CoverageBaselineEvaluator;
@@ -247,7 +248,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $showSdk = CoverageReportWriter::showsSdkExercise($results, $sdkResults, $this->minSdkExerciseCoverage !== null);
         // PHPUnit's progress line has no trailing newline; the other modes open with their own.
         echo ($this->consoleOutput === ConsoleOutput::SUMMARY ? "\n\n" : '')
-            . ConsoleCoverageRenderer::render($reportResults, $this->consoleOutput, $showSdk ? $sdkResults : [], $this->thresholdGateStatus($results, $sdkResults));
+            . ConsoleCoverageRenderer::render($reportResults, $this->consoleOutput, $showSdk ? $sdkResults : [], $this->thresholdGateStatus($results, $sdkResults), $this->baselineHits());
 
         $this->writeReports($reportResults, $sdkResults, $showSdk);
 
@@ -654,6 +655,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             return;
         }
 
+        $agentWarning = BaselineGrowth::agentWarning($this->baselineGeneratePath, $collector->baseline());
+
         try {
             ViolationBaselineFile::write($this->baselineGeneratePath, $collector->baseline());
         } catch (RuntimeException $e) {
@@ -667,7 +670,18 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             "[Gesso] Baseline written: %d violation(s) → %s\n",
             $collector->baseline()->count(),
             $this->baselineGeneratePath,
-        ));
+        ) . $agentWarning);
+    }
+
+    /**
+     * Issue #791: distinct violation baseline entries this run matched — on a
+     * generation run, the entries it demoted.
+     */
+    private function baselineHits(): int
+    {
+        return $this->baselineGeneratePath !== null
+            ? ViolationBaselineCollector::current()?->baseline()->count() ?? 0
+            : ViolationBaselineEnforcer::current()?->hitCount() ?? 0;
     }
 
     /**
@@ -900,6 +914,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         }
 
         $baseline = CoverageBaselineEvaluator::collect($results);
+        $agentWarning = BaselineGrowth::agentWarning($path, $baseline);
 
         try {
             CoverageBaselineFile::write($path, $baseline);
@@ -914,7 +929,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             "[Gesso] Coverage baseline written: %d uncovered response(s) → %s\n",
             $baseline->count(),
             $path,
-        ));
+        ) . $agentWarning);
     }
 
     /**

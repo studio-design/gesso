@@ -19,6 +19,7 @@ use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
@@ -99,6 +100,7 @@ class CoverageMergeCommandTest extends TestCase
         // the orphan instance run() installed does not leak into other
         // tests that introspect ::current() between cases.
         Deprecations::resetForTesting();
+        AgentEnvironment::assume(false);
         OpenApiCoverageTracker::resetCurrent();
         StrictRequiredTracker::resetCurrent();
         StrictAdditionalPropertiesTracker::resetCurrent();
@@ -2775,6 +2777,108 @@ class CoverageMergeCommandTest extends TestCase
         $this->assertSame([], $this->sidecars(), 'successful merge must still clean up sidecars');
 
         @unlink($baselinePath);
+    }
+
+    #[Test]
+    public function a_baseline_merge_under_an_agent_warns_and_counts_the_entries_on_the_summary_line(): void
+    {
+        $kept = $this->baselineFingerprint('GET', '/v1/pets', '/data/*/id');
+        $this->writeBaselineWorkerSidecar('1', [$kept]);
+        $this->writeBaselineWorkerSidecar('2', [$this->baselineFingerprint('GET', '/v1/pets/{petId}', '/tag')]);
+        $baselinePath = dirname($this->sidecarDir) . '/gesso-baseline.json';
+        $before = new ViolationBaseline();
+        $before->add($kept);
+        ViolationBaselineFile::write($baselinePath, $before);
+        AgentEnvironment::assume(true);
+
+        $stdout = '';
+        $stderr = '';
+        $command = new CoverageMergeCommand(
+            stdoutWriter: static function (string $msg) use (&$stdout): void {
+                $stdout .= $msg;
+            },
+            stderrWriter: static function (string $msg) use (&$stderr): void {
+                $stderr .= $msg;
+            },
+        );
+
+        $exit = $command->run([
+            'sidecar_dir' => $this->sidecarDir,
+            'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+            'specs' => ['petstore-3.0'],
+            'baseline_file' => $baselinePath,
+            'console_output' => 'summary',
+        ]);
+        @unlink($baselinePath);
+
+        $this->assertSame(0, $exit);
+        $this->assertStringContainsString(
+            "[Gesso] Baseline written: 2 violation(s) → {$baselinePath}\n"
+            . "[Gesso] WARNING: a coding agent regenerated the violation baseline {$baselinePath}: 1 entry added (1 -> 2 entries, 0 removed).\n"
+            . "  Each added entry turns a failing contract check into a known violation:\n"
+            . "  + [petstore-3.0] GET /v1/pets/{petId} status=200 content-type=application/json response.body instance_path=/tag keyword=type\n",
+            $stderr,
+        );
+        $this->assertStringContainsString(', 2 violation baseline entries hit, gate off', $stdout);
+    }
+
+    #[Test]
+    public function a_baseline_merge_without_an_agent_neither_warns_nor_counts_entries(): void
+    {
+        $this->writeBaselineWorkerSidecar('1', [$this->baselineFingerprint('GET', '/v1/pets', '/data/*/id')]);
+        $baselinePath = dirname($this->sidecarDir) . '/gesso-baseline.json';
+
+        $stdout = '';
+        $stderr = '';
+        $command = new CoverageMergeCommand(
+            stdoutWriter: static function (string $msg) use (&$stdout): void {
+                $stdout .= $msg;
+            },
+            stderrWriter: static function (string $msg) use (&$stderr): void {
+                $stderr .= $msg;
+            },
+        );
+
+        $exit = $command->run([
+            'sidecar_dir' => $this->sidecarDir,
+            'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+            'specs' => ['petstore-3.0'],
+            'baseline_file' => $baselinePath,
+            'console_output' => 'summary',
+        ]);
+        @unlink($baselinePath);
+
+        $this->assertSame(0, $exit);
+        $this->assertStringNotContainsString('coding agent', $stderr);
+        $this->assertStringNotContainsString('baseline entr', $stdout);
+    }
+
+    #[Test]
+    public function an_agent_baseline_merge_missing_sidecar_halves_does_not_warn(): void
+    {
+        $this->writeBaselineWorkerSidecar('1', [$this->baselineFingerprint('GET', '/v1/pets', '/data/*/id')]);
+        $this->writeSidecar('2', 'GET', '/v1/pets', '200');
+        $baselinePath = dirname($this->sidecarDir) . '/gesso-baseline.json';
+        AgentEnvironment::assume(true);
+
+        $stderr = '';
+        $command = new CoverageMergeCommand(
+            stdoutWriter: static fn(string $msg): null => null,
+            stderrWriter: static function (string $msg) use (&$stderr): void {
+                $stderr .= $msg;
+            },
+        );
+
+        $exit = $command->run([
+            'sidecar_dir' => $this->sidecarDir,
+            'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+            'specs' => ['petstore-3.0'],
+            'baseline_file' => $baselinePath,
+        ]);
+
+        $this->assertSame(1, $exit);
+        $this->assertFileDoesNotExist($baselinePath);
+        $this->assertStringNotContainsString('coding agent', $stderr);
     }
 
     #[Test]

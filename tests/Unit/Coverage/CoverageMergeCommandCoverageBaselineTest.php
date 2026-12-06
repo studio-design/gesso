@@ -6,12 +6,14 @@ namespace Studio\Gesso\Tests\Unit\Coverage;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Baseline\CoverageBaseline;
 use Studio\Gesso\Baseline\CoverageBaselineEntry;
 use Studio\Gesso\Baseline\CoverageBaselineFile;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
 use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
@@ -55,6 +57,7 @@ class CoverageMergeCommandCoverageBaselineTest extends TestCase
     protected function tearDown(): void
     {
         LegacyIdentity::resetEnvForTesting('GESSO_BASELINE_GENERATE');
+        AgentEnvironment::assume(false);
         foreach (glob($this->sidecarDir . '/*') ?: [] as $path) {
             @unlink($path);
         }
@@ -104,6 +107,41 @@ class CoverageMergeCommandCoverageBaselineTest extends TestCase
         $this->assertFalse($written->contains($this->entry('GET', '/v1/pets', '200', 'application/json')));
         $this->assertFalse($written->contains($this->entry('GET', '/v1/pets/search', '200', 'application/json')));
         $this->assertTrue($written->contains($this->entry('GET', '/v1/pets', '500', 'application/json')));
+    }
+
+    #[Test]
+    public function generation_under_an_agent_names_the_added_responses(): void
+    {
+        $this->writeWorkerSidecar('1', [['GET', '/v1/pets', '200', 'application/json']]);
+        $before = new CoverageBaseline();
+        $before->add($this->entry('GET', '/v1/pets', '500', 'application/json'));
+        CoverageBaselineFile::write($this->baselinePath, $before);
+        putenv('GESSO_BASELINE_GENERATE=1');
+        AgentEnvironment::assume(true);
+
+        $stderr = '';
+        $exit = $this->merge($stderr, $this->baselinePath);
+
+        $this->assertSame(0, $exit);
+        $written = CoverageBaselineFile::read($this->baselinePath);
+        $this->assertStringContainsString(
+            "[Gesso] WARNING: a coding agent regenerated the coverage baseline {$this->baselinePath}: "
+            . ($written->count() - 1) . " entries added (1 -> {$written->count()} entries, 0 removed).\n"
+            . "  Each added entry lets a declared response stay untested:\n",
+            $stderr,
+        );
+        $this->assertStringNotContainsString("  + [petstore-3.0] GET /v1/pets status=500 content-type=application/json\n", $stderr);
+    }
+
+    #[Test]
+    public function generation_without_an_agent_does_not_warn(): void
+    {
+        $this->writeWorkerSidecar('1', [['GET', '/v1/pets', '200', 'application/json']]);
+        putenv('GESSO_BASELINE_GENERATE=1');
+
+        $stderr = '';
+        $this->assertSame(0, $this->merge($stderr, $this->baselinePath));
+        $this->assertStringNotContainsString('coding agent', $stderr);
     }
 
     /** Issue #504: this read site goes through {@see LegacyIdentity}, not bare getenv(). */

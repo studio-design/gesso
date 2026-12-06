@@ -8,11 +8,13 @@ use PHPUnit\Event\TestRunner\ExecutionFinished;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\PartialRunDecision;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
@@ -70,6 +72,7 @@ class CoverageReportSubscriberBaselineTest extends TestCase
         }
 
         ViolationBaselineCollector::resetCurrent();
+        AgentEnvironment::assume(false);
         OpenApiCoverageTracker::reset();
         OpenApiSpecLoader::reset();
         parent::tearDown();
@@ -216,6 +219,86 @@ class CoverageReportSubscriberBaselineTest extends TestCase
         $this->assertStringContainsString('[Gesso] FATAL', $stderr);
         $this->assertStringContainsString('incomplete baseline', $stderr);
         $this->assertSame(1, $exitCode, 'a generation worker that lost its sidecar must fail the run');
+    }
+
+    #[Test]
+    public function a_generation_run_under_an_agent_names_the_added_entries(): void
+    {
+        ViolationBaselineFile::write($this->tmpDir . '/gesso-baseline.json', new ViolationBaseline());
+        $this->installCollectorWithOneViolation();
+        AgentEnvironment::assume(true);
+        $baselinePath = $this->tmpDir . '/gesso-baseline.json';
+
+        $stderr = '';
+        $subscriber = $this->subscriber($baselinePath, $stderr);
+
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        ob_get_clean();
+
+        $this->assertSame(1, ViolationBaselineFile::read($baselinePath)->count());
+        $this->assertStringContainsString(
+            "[Gesso] Baseline written: 1 violation(s) → {$baselinePath}\n"
+            . "[Gesso] WARNING: a coding agent regenerated the violation baseline {$baselinePath}: 1 entry added (0 -> 1 entries, 0 removed).\n"
+            . "  Each added entry turns a failing contract check into a known violation:\n"
+            . "  + [petstore-3.0] GET /v1/pets status=200 content-type=application/json response.body instance_path=/data/*/id keyword=type\n",
+            $stderr,
+        );
+    }
+
+    #[Test]
+    public function a_generation_run_without_an_agent_prints_only_the_written_line(): void
+    {
+        $this->installCollectorWithOneViolation();
+        $baselinePath = $this->tmpDir . '/gesso-baseline.json';
+
+        $stderr = '';
+        $subscriber = $this->subscriber($baselinePath, $stderr);
+
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        ob_get_clean();
+
+        $this->assertSame("[Gesso] Baseline written: 1 violation(s) → {$baselinePath}\n", $stderr);
+    }
+
+    #[Test]
+    public function an_agent_regeneration_that_is_refused_or_fails_to_write_does_not_warn(): void
+    {
+        $this->installCollectorWithOneViolation();
+        AgentEnvironment::assume(true);
+
+        $stderr = '';
+        $subscriber = $this->subscriber($this->tmpDir . '/gesso-baseline.json', $stderr, partialRun: PartialRunDecision::partial('--filter'));
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        ob_get_clean();
+        $this->assertStringNotContainsString('coding agent', $stderr);
+
+        $stderr = '';
+        $subscriber = $this->subscriber($this->tmpDir . '/missing-dir/gesso-baseline.json', $stderr);
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        ob_get_clean();
+        $this->assertStringContainsString('[Gesso] WARNING: Could not write baseline file', $stderr);
+        $this->assertStringNotContainsString('coding agent', $stderr);
+    }
+
+    #[Test]
+    public function an_agent_worker_staging_its_sidecar_does_not_warn(): void
+    {
+        $this->installCollectorWithOneViolation();
+        AgentEnvironment::assume(true);
+        putenv('TEST_TOKEN=3');
+
+        $stderr = '';
+        $subscriber = $this->subscriber($this->tmpDir . '/gesso-baseline.json', $stderr);
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        ob_get_clean();
+
+        $this->assertStringContainsString('staged in this worker', $stderr);
+        $this->assertStringNotContainsString('coding agent', $stderr);
     }
 
     #[Test]

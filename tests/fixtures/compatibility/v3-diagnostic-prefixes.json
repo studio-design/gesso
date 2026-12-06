@@ -3,6 +3,7 @@
         "src/Internal/Deprecations.php": 1
     },
     "[Gesso]": {
+        "src/Baseline/BaselineGrowth.php": 2,
         "src/Baseline/CoverageBaselineEvaluator.php": 2,
         "src/Cli/BaselineDiffCommand.php": 1,
         "src/Cli/ConfigMigrateCommand.php": 6,

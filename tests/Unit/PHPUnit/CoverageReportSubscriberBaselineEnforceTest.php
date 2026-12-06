@@ -19,6 +19,7 @@ use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\PartialRunDecision;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
@@ -49,6 +50,7 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
 
     protected function tearDown(): void
     {
+        AgentEnvironment::assume(false);
         ViolationBaselineEnforcer::resetCurrent();
         OpenApiCoverageTracker::reset();
         OpenApiSpecLoader::reset();
@@ -256,6 +258,32 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
         $this->assertStringContainsString('[petstore-3.0] POST /v1/pets', $summary);
     }
 
+    #[Test]
+    public function the_agent_summary_line_counts_the_distinct_baseline_entries_hit(): void
+    {
+        $this->installEnforcerWithTwoEntriesOneHit();
+        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        AgentEnvironment::assume(true);
+
+        $stderr = '';
+        $stdout = $this->notify($this->subscriber($stderr, consoleOutput: ConsoleOutput::SUMMARY));
+
+        $this->assertStringEndsWith(", 1 violation baseline entry hit, gate off\n", $stdout);
+    }
+
+    #[Test]
+    public function an_explicit_summary_without_an_agent_does_not_count_baseline_hits(): void
+    {
+        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        $stderr = '';
+        $withoutHits = $this->notify($this->subscriber($stderr, consoleOutput: ConsoleOutput::SUMMARY));
+
+        $this->installEnforcerWithTwoEntriesOneHit();
+        $withHits = $this->notify($this->subscriber($stderr, consoleOutput: ConsoleOutput::SUMMARY));
+
+        $this->assertSame($withoutHits, $withHits);
+    }
+
     private function installEnforcerWithTwoEntriesOneHit(): ViolationBaselineEnforcer
     {
         $baseline = new ViolationBaseline();
@@ -320,11 +348,12 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
         ?int &$exitCode = null,
         ?string $githubSummaryPath = null,
         ?TestRunCompletionTracer $completionTracer = null,
+        ConsoleOutput $consoleOutput = ConsoleOutput::DEFAULT,
     ): CoverageReportSubscriber {
         return new CoverageReportSubscriber(
             specs: ['petstore-3.0'],
             outputFile: null,
-            consoleOutput: ConsoleOutput::DEFAULT,
+            consoleOutput: $consoleOutput,
             githubSummaryPath: $githubSummaryPath,
             stderrWriter: static function (string $msg) use (&$stderr): void {
                 $stderr .= $msg;
@@ -338,12 +367,13 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
         );
     }
 
-    private function notify(CoverageReportSubscriber $subscriber): void
+    private function notify(CoverageReportSubscriber $subscriber): string
     {
         ob_start();
         $subscriber->notify(
             (new ReflectionClass(ExecutionFinished::class))->newInstanceWithoutConstructor(),
         );
-        ob_get_clean();
+
+        return (string) ob_get_clean();
     }
 }

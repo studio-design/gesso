@@ -17,6 +17,7 @@ use ReflectionEnum;
 use RuntimeException;
 use Studio\Gesso\Attribute\BoundToOpenApiEnum;
 use Studio\Gesso\Baseline\BaselineFileFormat;
+use Studio\Gesso\Baseline\BaselineGrowth;
 use Studio\Gesso\Baseline\BaselineStaleMode;
 use Studio\Gesso\Baseline\CoverageBaseline;
 use Studio\Gesso\Baseline\CoverageBaselineFile;
@@ -1215,8 +1216,9 @@ final class OpenApiCoverageExtension implements Extension
             return;
         }
 
-        // A generation run never reads the file it is about to replace, so a
-        // corrupt or missing one cannot block the run that would fix it.
+        // A generation run never loads the file it is about to replace, so a
+        // corrupt or missing one cannot block the run that would fix it. (The
+        // coding-agent warning reads it, but tolerates either.)
         $bindingBaseline = null;
         if ($bindingBaselineFile !== null && !$generationRequested) {
             try {
@@ -1368,13 +1370,15 @@ final class OpenApiCoverageExtension implements Extension
             return ["[Gesso] WARNING: enum binding baseline not written: {$refusal}.\n", false];
         }
 
+        $agentWarning = BaselineGrowth::agentEnumWarning($path, $current);
+
         try {
             EnumBindingBaselineFile::write($path, $current);
         } catch (RuntimeException $e) {
             return ["[Gesso] FATAL: {$e->getMessage()}\n", true];
         }
 
-        return [sprintf("[Gesso] Enum binding baseline written: %d binding(s) → %s\n", count($current), $path), false];
+        return [sprintf("[Gesso] Enum binding baseline written: %d binding(s) → %s\n", count($current), $path) . $agentWarning, false];
     }
 
     /**
