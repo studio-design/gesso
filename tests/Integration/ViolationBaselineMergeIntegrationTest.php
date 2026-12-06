@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration;
 
+use PHPUnit\Framework\Attributes\RequiresMethod;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\TextUI\Configuration\Configuration;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Tests\Integration\Fixture\ViolationBaseline\ShardATest;
@@ -129,6 +131,23 @@ final class ViolationBaselineMergeIntegrationTest extends TestCase
         );
     }
 
+    #[Test]
+    #[RequiresMethod(Configuration::class, 'hasTestFilesFile')]
+    public function a_named_shard_selected_by_a_test_files_file_is_partial(): void
+    {
+        // PHPUnit 13's --test-files-file narrows a shard like a path
+        // argument; only --testsuite is the documented sharding axis.
+        file_put_contents($this->dir . '/files.txt', $this->repoRoot . "/tests/Integration/Fixture/ViolationBaseline/ShardATest.php\n");
+        $this->runShard('a', ['--test-files-file', $this->dir . '/files.txt']);
+        $this->runShard('b', ['--testsuite', 'B']);
+
+        [$exit, $stderr] = $this->merge();
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertStringContainsString('NOTE: stale evaluation is skipped because 1 of 2 worker(s) ran a partial selection (--test-files-file)', $stderr);
+        $this->assertStringNotContainsString('can be removed', $stderr);
+    }
+
     /** An entry neither {@see ShardATest} nor its sibling produces. */
     private function goneEntry(): ViolationFingerprint
     {
@@ -173,6 +192,7 @@ final class ViolationBaselineMergeIntegrationTest extends TestCase
             $inherited['GESSO_SIDECAR_TOKEN'],
             $inherited['GESSO_RUN_ID'],
             $inherited['GESSO_BASELINE_GENERATE'],
+            $inherited['OPENAPI_BASELINE_GENERATE'],
             $inherited['GITHUB_STEP_SUMMARY'],
         );
         $quoted = [];

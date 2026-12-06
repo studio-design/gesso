@@ -18,6 +18,7 @@ use ReflectionClass;
 use ReflectionProperty;
 use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
+use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
@@ -946,7 +947,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         $this->assertSame($expected, $half['partialRun']);
         $this->assertNull($half['incomplete']);
         $this->assertSame(str_starts_with($token, 'GESSO_SIDECAR_TOKEN='), $half['namedShard']);
-        $this->assertSame(ViolationBaselineEnforcer::digest($baseline), $half['baselineDigest']);
+        $this->assertSame(ViolationBaselineFile::toDocument($baseline), $half['enforced']);
         $state = ViolationBaselineEnforcer::parseState($half);
         $this->assertSame(1, $state['hits']->count());
         $this->assertTrue($state['hits']->contains($hit));

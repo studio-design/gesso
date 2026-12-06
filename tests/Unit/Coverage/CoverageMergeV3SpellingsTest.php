@@ -117,10 +117,9 @@ final class CoverageMergeV3SpellingsTest extends TestCase
         yield 'unknown member' => [['--min-coverage=endpont=80'], '--min-coverage does not take "endpont"'];
         yield 'member without value' => [['--min-coverage=endpoint'], 'needs a value for endpoint'];
         yield 'unknown staleness member' => [['--baseline-stale=enum=fail'], '--baseline-stale does not take "enum"; expected coverage, violations.'];
-        yield 'unknown violations staleness mode' => [['--baseline-stale=violations=sometimes'], "Unknown baseline_stale value 'sometimes'"];
         yield 'violations staleness without a violation baseline' => [
             ['--baseline-stale=violations=fail'],
-            '[Gesso] FATAL: --baseline-stale="violations=…" is set but no violation baseline is known',
+            '[Gesso] FATAL: baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured',
         ];
         yield 'typo after a comma' => [['--min-coverage=response=80,strcit'], '--min-coverage does not take "strcit"'];
         yield 'empty grouped flag' => [['--min-coverage='], '--min-coverage has an empty member'];

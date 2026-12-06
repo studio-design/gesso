@@ -77,7 +77,7 @@ class CoverageSidecarEnvelopeTest extends TestCase
             'strictAdditionalProperties' => ['version' => 1, 'evaluations' => 0, 'observations' => []],
             'sdkExercise' => ['version' => 1, 'observations' => []],
             'deprecations' => ['version' => 1, 'deprecations' => []],
-            'baselineHits' => ['version' => 1, 'baselineDigest' => 'd', 'hits' => [], 'partialRun' => null, 'incomplete' => null, 'namedShard' => false],
+            'baselineHits' => ['version' => 1, 'enforced' => [], 'hits' => [], 'partialRun' => null, 'incomplete' => null, 'namedShard' => false],
         ];
         $supplied = [];
         foreach (array_keys($halves) as $bit => $key) {

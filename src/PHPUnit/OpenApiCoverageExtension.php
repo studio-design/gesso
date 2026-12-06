@@ -802,7 +802,20 @@ final class OpenApiCoverageExtension implements Extension
             // Read once, so the inert opt-in warning is not repeated.
             defaultTestSuite: $ignoreTestSuites ? null : self::readDefaultTestSuite($configuration, warnOnInertOptIn: $treatDefaultAsFull),
             treatDefaultTestSuiteAsFull: $treatDefaultAsFull,
+            hasTestFilesFile: self::readOptionalFlag($configuration, 'hasTestFilesFile'),
+            hasTestIdFilter: self::readOptionalFlag($configuration, 'hasTestIdFilter'),
+            hasTestIdFilterFile: self::readOptionalFlag($configuration, 'hasTestIdFilterFile'),
         );
+    }
+
+    /**
+     * A selection getter that only some supported PHPUnit majors have
+     * (issue #740: the PHPUnit 13 test-file and test-id selections). Called
+     * dynamically for the same reason as {@see readTestSuiteList()}.
+     */
+    private static function readOptionalFlag(Configuration $configuration, string $method): bool
+    {
+        return method_exists($configuration, $method) && $configuration->{$method}() === true;
     }
 
     /**

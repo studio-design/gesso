@@ -196,7 +196,7 @@ tracker, or, for the two strict halves, that the worker did not record (its own
 `strict.*` settings were all `off`). Only a
 baseline-generation run (`GESSO_BASELINE_GENERATE=1`) writes `baseline`; only a
 worker enforcing `baseline.violations` writes `baselineHits` (the entries it
-hit, a digest of the baseline it enforced, and whether its run was partial or
+hit, the baseline it enforced, and whether its run was partial or
 incomplete).
 
 The merge reader accepts `envelopeVersion: 10` only. A sidecar with any other

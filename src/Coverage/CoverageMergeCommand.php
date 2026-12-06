@@ -15,6 +15,7 @@ use Studio\Gesso\Baseline\CoverageBaselineFile;
 use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
+use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Config\ConfigurationBridge;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
@@ -646,7 +647,6 @@ final class CoverageMergeCommand
 
             return self::EXIT_USAGE;
         }
-        $violationStaleFlagged = isset($options['violation_baseline_stale']);
         $options = self::withSharedDefaults($options, $shared);
 
         $sidecarDir = $this->pathOption($options['sidecar_dir'] ?? null) ?? CoverageSidecarWriter::defaultDir();
@@ -735,18 +735,20 @@ final class CoverageMergeCommand
         // Issue #740: the file the workers enforced, from gesso.php only.
         $violationBaselineFile = $this->pathOption($options['violation_baseline_file'] ?? null);
 
-        try {
-            $violationBaselineStaleMode = BaselineStaleMode::fromConfigValue($options['violation_baseline_stale'] ?? null);
-        } catch (InvalidArgumentException $e) {
-            $this->writeStderr(sprintf("[Gesso] FATAL: %s\n", $e->getMessage()));
+        // Mirrors the extension: a stale mode without a baseline is a
+        // configuration error, whether it came from gesso.php or the flag.
+        if ($violationBaselineFile === null && isset($options['violation_baseline_stale'])) {
+            $this->writeStderr(
+                "[Gesso] FATAL: baseline_stale.violations (or --baseline-stale=\"violations=…\") is set but no `baseline.violations` is configured. Stale evaluation needs a baseline to compare against; set `baseline.violations` or remove the stale mode.\n",
+            );
 
             return self::EXIT_USAGE;
         }
 
-        if ($violationBaselineFile === null && $violationStaleFlagged) {
-            $this->writeStderr(
-                "[Gesso] FATAL: --baseline-stale=\"violations=…\" is set but no violation baseline is known (set baseline.violations in gesso.php); there is no baseline to evaluate staleness against.\n",
-            );
+        try {
+            $violationBaselineStaleMode = BaselineStaleMode::fromConfigValue($options['violation_baseline_stale'] ?? null);
+        } catch (InvalidArgumentException $e) {
+            $this->writeStderr(sprintf("[Gesso] FATAL: %s\n", $e->getMessage()));
 
             return self::EXIT_USAGE;
         }
@@ -1312,7 +1314,8 @@ final class CoverageMergeCommand
      * whole suite. Returns `false` when the merge must exit non-zero.
      *
      * Skipped with a NOTE (never "no hits") unless every sidecar proves its
-     * share: each must carry hit data for the same baseline, ran its whole
+     * share: each must carry hit data, have enforced every entry the file
+     * still lists (entries removed since are fine), ran its whole
      * selection cleanly, and named shards need `--expect-sidecars` so a shard
      * that never reported is visible.
      *
@@ -1326,9 +1329,20 @@ final class CoverageMergeCommand
         bool $shardCountExpected,
         ?string $githubSummaryPath,
     ): bool {
-        // A fleet without enforcing workers: nothing to evaluate, and the
-        // configured file must not even be opened.
-        if ($hitStates === []) {
+        if ($hitStates === [] && $baselineFile === null) {
+            return true;
+        }
+
+        // Decided before the file is opened: a configured path that only the
+        // workers can resolve must not fail a merge that cannot evaluate.
+        $withoutHits = $sidecarCount - count($hitStates);
+        if ($baselineFile !== null && $withoutHits > 0) {
+            $this->writeStderr(sprintf(
+                "[Gesso] NOTE: violation-baseline stale evaluation is skipped because %d of %d worker sidecar(s) carry no violation-baseline hit data (no baseline.violations in that worker, or a Gesso version that does not stage hits). Run every worker with the same Gesso version and configuration as the merge step.\n",
+                $withoutHits,
+                $sidecarCount,
+            ));
+
             return true;
         }
 
@@ -1352,14 +1366,24 @@ final class CoverageMergeCommand
         }
 
         $enforcer = new ViolationBaselineEnforcer($baseline);
-        $digest = ViolationBaselineEnforcer::digest($baseline);
-        $otherBaseline = 0;
+        // A worker proves an entry gone only if it enforced that entry. The
+        // file may have lost entries since (a re-merge after ratcheting
+        // down), but none it lists may be unknown to a worker.
+        $unknownToWorkers = [];
+        $workersLacking = 0;
         $named = 0;
         $partial = [];
         $incomplete = [];
         foreach ($hitStates as $state) {
             $enforcer->markHits($state['hits']);
-            $otherBaseline += $state['baselineDigest'] === $digest ? 0 : 1;
+            $lacking = array_filter(
+                $baseline->sorted(),
+                static fn(ViolationFingerprint $entry): bool => !$state['enforced']->contains($entry),
+            );
+            foreach ($lacking as $entry) {
+                $unknownToWorkers[$entry->key()] = true;
+            }
+            $workersLacking += $lacking === [] ? 0 : 1;
             $named += $state['namedShard'] ? 1 : 0;
             if ($state['partialRun'] !== null) {
                 $partial[] = $state['partialRun'];
@@ -1370,17 +1394,13 @@ final class CoverageMergeCommand
         }
 
         $counts = sprintf('[Gesso] baseline: %d entries, %d hit.', $baseline->count(), $enforcer->hitCount());
-        $withoutHits = $sidecarCount - count($hitStates);
         $skip = match (true) {
-            $withoutHits > 0 => sprintf(
-                '%d of %d worker sidecar(s) carry no violation-baseline hit data (no baseline.violations in that worker, or a Gesso version that does not stage hits). Run every worker with the same Gesso version and configuration as the merge step.',
-                $withoutHits,
+            $unknownToWorkers !== [] => sprintf(
+                '%d of %d worker(s) enforced a baseline that lacks %d %s of %s. Re-run the workers against the current baseline.',
+                $workersLacking,
                 $sidecarCount,
-            ),
-            $otherBaseline > 0 => sprintf(
-                '%d of %d worker(s) enforced a different violation baseline than %s. Run the workers and the merge against the same file.',
-                $otherBaseline,
-                $sidecarCount,
+                count($unknownToWorkers),
+                count($unknownToWorkers) === 1 ? 'entry' : 'entries',
                 $baselineFile,
             ),
             $named > 0 && !$shardCountExpected => sprintf(
@@ -1438,6 +1458,7 @@ final class CoverageMergeCommand
             $githubSummaryPath,
             ViolationBaselineEnforcer::renderStaleListing($stale),
             $isFatal,
+            'the merge failed',
         );
 
         return !$isFatal;

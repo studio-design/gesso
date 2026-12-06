@@ -179,8 +179,9 @@ gone when every assertion that could hit it actually ran. It is therefore
 skipped — entries/hits are still reported, and the `fail` gate never trips —
 in two cases:
 
-- **Partial runs** (`--filter` / `--testsuite` / path arguments): the subset
-  cannot prove an entry no longer occurs.
+- **Partial runs** (`--filter` / `--testsuite` / path arguments, and PHPUnit
+  13's `--test-files-file` / `--run-test-id` / `--test-id-filter-file`): the
+  subset cannot prove an entry no longer occurs.
 - **Runs that did not complete cleanly**: any failed, errored, skipped, or
   incomplete test, a skipped test suite (class-level requirements), or a
   truncated run (any `--stop-on-*` flag, hook failures — detected by
@@ -208,17 +209,23 @@ The merge prints the same summary and listing as a sequential run, and
 `baseline_stale['violations']` in `gesso.php` (or
 `--baseline-stale="violations=<mode>"` on the merge) picks the mode. Under
 `fail` the merge exits `1` and keeps the sidecars, so after removing the
-listed entries you can re-run the merge without re-running the suite. The
-merge reads the file only from `gesso.php`; `--baseline="violations=…"` still
-only writes a generated baseline.
+listed entries you can re-run the merge without re-running the suite: each
+sidecar carries the baseline its worker enforced, and a file that only lost
+entries since is still evaluated. The merge reads the file only from
+`gesso.php`; `--baseline="violations=…"` still only writes a generated
+baseline. A `baseline_stale['violations']` (or the flag) without
+`baseline.violations` exits `2`, as it does in the PHPUnit extension.
 
 The merge skips stale evaluation with a NOTE, and the `fail` gate never
 trips, when a worker cannot prove its share:
 
 - a sidecar carries no hit data: that worker had no `baseline.violations`, or
-  ran a Gesso version that does not stage hits;
-- a worker enforced a different baseline than the file the merge reads
-  (compared by content, so formatting and entry order do not matter);
+  ran a Gesso version that does not stage hits. With `baseline.violations`
+  configured the merge says so even when no sidecar has hit data, without
+  opening the file;
+- the file lists an entry some worker did not enforce (it was added after the
+  workers ran), so no worker could have hit it. Re-run the workers against the
+  current baseline;
 - a worker ran a partial selection. A paratest worker counts every selection
   flag. A named shard (`GESSO_SIDECAR_TOKEN`) selects its share with
   `--testsuite`, so only `--testsuite` / `--exclude-testsuite` are ignored
@@ -347,9 +354,12 @@ unchanged.
   and stale entries are evaluated by the merge (see
   [Ratcheting down under parallel runners](#ratcheting-down-under-parallel-runners)).
   The merge can still report an entry as stale that a full run would hit:
-  - Selection made only in the parent process is invisible to the workers:
-    paratest's own `--testsuite`, path arguments and `--shard`, and PHPUnit
-    13's `--run-test-id` / `--test-id-filter-file`.
+  - Selection made only in paratest's parent process is invisible to the
+    workers: paratest's own `--testsuite`, path arguments and `--shard`, and
+    any PHPUnit selection option paratest does not forward to them (such as
+    PHPUnit 13's `--run-test-id` / `--test-id-filter-file` given to
+    paratest). The same options given to a named shard's PHPUnit are
+    detected.
   - `--retry` is not handled: PHPUnit 13 can re-run a failed test until it
     passes, so a retried run can look clean.
   - A paratest worker that dies without writing a sidecar or a failure

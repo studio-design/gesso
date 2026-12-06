@@ -13,7 +13,6 @@ use function array_map;
 use function array_values;
 use function count;
 use function get_debug_type;
-use function hash;
 use function implode;
 use function is_array;
 use function is_bool;
@@ -44,7 +43,7 @@ use function sprintf;
  *           the supported surface.
  *
  * @phpstan-type HitState array{
- *     baselineDigest: string,
+ *     enforced: ViolationBaseline,
  *     hits: ViolationBaseline,
  *     partialRun: string|null,
  *     incomplete: string|null,
@@ -78,15 +77,6 @@ final class ViolationBaselineEnforcer
     }
 
     /**
-     * Identity of a baseline's content: the hash of its normalized, sorted
-     * rendering, so formatting or entry order in the file does not matter.
-     */
-    public static function digest(ViolationBaseline $baseline): string
-    {
-        return hash('sha256', ViolationBaselineFile::render($baseline));
-    }
-
-    /**
      * Validate a `baselineHits` half. Every field is required: a missing
      * one must not read as "clean".
      *
@@ -106,30 +96,30 @@ final class ViolationBaselineEnforcer
                 get_debug_type($state['version'] ?? null),
             ));
         }
-        foreach (['baselineDigest', 'hits', 'partialRun', 'incomplete', 'namedShard'] as $field) {
+        foreach (['enforced', 'hits', 'partialRun', 'incomplete', 'namedShard'] as $field) {
             if (!array_key_exists($field, $state)) {
                 throw new InvalidArgumentException(sprintf('Sidecar "baselineHits" is missing "%s".', $field));
             }
         }
-        $digest = $state['baselineDigest'];
+        $enforced = $state['enforced'];
         $hits = $state['hits'];
         $partialRun = $state['partialRun'];
         $incomplete = $state['incomplete'];
         $namedShard = $state['namedShard'];
         if (
-            !is_string($digest) ||
+            !is_array($enforced) ||
             !is_array($hits) ||
             ($partialRun !== null && !is_string($partialRun)) ||
             ($incomplete !== null && !is_string($incomplete)) ||
             !is_bool($namedShard)
         ) {
             throw new InvalidArgumentException(
-                'Sidecar "baselineHits" fields must be baselineDigest: string, hits: object, partialRun: string|null, incomplete: string|null, namedShard: bool.',
+                'Sidecar "baselineHits" fields must be enforced: object, hits: object, partialRun: string|null, incomplete: string|null, namedShard: bool.',
             );
         }
 
         return [
-            'baselineDigest' => $digest,
+            'enforced' => ViolationBaselineFile::parseDocument($enforced),
             'hits' => ViolationBaselineFile::parseDocument($hits),
             'partialRun' => $partialRun,
             'incomplete' => $incomplete,
@@ -274,11 +264,14 @@ final class ViolationBaselineEnforcer
     }
 
     /**
-     * The worker's `baselineHits` sidecar half (issue #740). `$partialRun`
-     * and `$incomplete` carry why this worker's hits cannot prove an entry
-     * stale; the merge skips evaluation when any worker sets one.
+     * The worker's `baselineHits` sidecar half (issue #740): the baseline it
+     * enforced, the entries of it that occurred, and why those hits might
+     * not prove an entry stale (`$partialRun`, `$incomplete`; the merge skips
+     * evaluation when any worker sets one). Carrying the enforced baseline,
+     * not a digest, lets the merge re-evaluate kept sidecars after entries
+     * were removed from the file.
      *
-     * @return array{version: int, baselineDigest: string, hits: array<string, mixed>, partialRun: null|string, incomplete: null|string, namedShard: bool}
+     * @return array{version: int, enforced: array<string, mixed>, hits: array<string, mixed>, partialRun: null|string, incomplete: null|string, namedShard: bool}
      */
     public function exportState(?string $partialRun, ?string $incomplete, bool $namedShard): array
     {
@@ -291,7 +284,7 @@ final class ViolationBaselineEnforcer
 
         return [
             'version' => self::HIT_STATE_VERSION,
-            'baselineDigest' => self::digest($this->baseline),
+            'enforced' => ViolationBaselineFile::toDocument($this->baseline),
             'hits' => ViolationBaselineFile::toDocument($hits),
             'partialRun' => $partialRun,
             'incomplete' => $incomplete,
