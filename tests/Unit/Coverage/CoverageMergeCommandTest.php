@@ -3432,6 +3432,25 @@ class CoverageMergeCommandTest extends TestCase
     }
 
     #[Test]
+    public function an_unreadable_sidecar_exits_two_ahead_of_a_shard_count_mismatch(): void
+    {
+        // CLI exit codes are a compatibility surface: the I/O failure (2)
+        // wins over the failed --expect-sidecars gate (1), as before sidecars
+        // were read one at a time.
+        $this->recordOneWorker();
+        $broken = $this->sidecarDir . '/' . CoverageSidecarWriter::FILENAME_PREFIX . 'broken-1' . CoverageSidecarWriter::FILENAME_SUFFIX;
+        file_put_contents($broken, '{not json');
+        chmod($broken, 0o644);
+
+        $stderr = '';
+        $exit = $this->runMerge(['expect_sidecars' => 3], $stderr);
+
+        $this->assertSame(2, $exit, $stderr);
+        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: failed to decode sidecar', $stderr);
+        $this->assertStringNotContainsString('expected 3 sidecar(s)', $stderr);
+    }
+
+    #[Test]
     public function an_unreadable_violation_baseline_exits_two_and_keeps_the_sidecars(): void
     {
         $this->writeConfig('', "'baseline' => ['violations' => 'missing-baseline.json'],");

@@ -812,27 +812,20 @@ final class CoverageMergeCommand
             return self::EXIT_FAILURE;
         }
 
-        try {
-            if ($ignored !== []) {
-                $this->writeStderr(sprintf(
-                    "[Gesso] NOTE: ignoring %d sidecar/marker file(s) from other run(s) in %s (run ids: %s); they are neither merged nor deleted.\n",
-                    count($ignored),
-                    $sidecarDir,
-                    implode(', ', $ignoredRunIds),
-                ));
-            }
-            if ($failureMarkers !== []) {
-                $this->writeStderr(sprintf(
-                    '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO405') . " %d worker(s) failed to write a sidecar; merge would under-count coverage. Markers in %s\n",
-                    count($failureMarkers),
-                    $sidecarDir,
-                ));
-
-                return self::EXIT_FAILURE;
-            }
-        } catch (RuntimeException $e) {
-            $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: %s\n", $e->getMessage()));
-            $this->ioFailed = true;
+        if ($ignored !== []) {
+            $this->writeStderr(sprintf(
+                "[Gesso] NOTE: ignoring %d sidecar/marker file(s) from other run(s) in %s (run ids: %s); they are neither merged nor deleted.\n",
+                count($ignored),
+                $sidecarDir,
+                implode(', ', $ignoredRunIds),
+            ));
+        }
+        if ($failureMarkers !== []) {
+            $this->writeStderr(sprintf(
+                '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO405') . " %d worker(s) failed to write a sidecar; merge would under-count coverage. Markers in %s\n",
+                count($failureMarkers),
+                $sidecarDir,
+            ));
 
             return self::EXIT_FAILURE;
         }
@@ -849,6 +842,14 @@ final class CoverageMergeCommand
         // so "every shard died" fails for the same reason as "one shard did",
         // and before cleanup so the surviving sidecars stay for a retry.
         if ($expectSidecars !== null && count($sidecarPaths) !== $expectSidecars) {
+            // An unreadable sidecar exits 2 ahead of the count (exit 1), as
+            // when every sidecar was decoded up front. Only this failing path
+            // pays for the extra pass.
+            foreach ($sidecarPaths as $sidecarPath) {
+                if ($this->readSidecar($sidecarPath) === null) {
+                    return self::EXIT_FAILURE;
+                }
+            }
             $this->writeStderr(sprintf(
                 '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO405') . " expected %d sidecar(s) in %s but found %d; the merged report would %s. Check for a cancelled or failed shard, or correct --expect-sidecars.\n",
                 $expectSidecars,
@@ -946,12 +947,8 @@ final class CoverageMergeCommand
         // merged state plus one decoded sidecar rather than every sidecar.
         $sidecarCount = count($sidecarPaths);
         foreach ($sidecarPaths as $sidecarPath) {
-            try {
-                $payload = CoverageSidecarReader::read($sidecarPath);
-            } catch (RuntimeException $e) {
-                $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: %s\n", $e->getMessage()));
-                $this->ioFailed = true;
-
+            $payload = $this->readSidecar($sidecarPath);
+            if ($payload === null) {
                 return self::EXIT_FAILURE;
             }
 
@@ -1192,6 +1189,26 @@ final class CoverageMergeCommand
         return $gateFailure || $coverageBaselineFailure || $violationStaleFailure || $cleanupFailure
             ? self::EXIT_FAILURE
             : self::EXIT_OK;
+    }
+
+    /**
+     * One decoded sidecar, or `null` after reporting why it cannot be read
+     * (an I/O failure: the merge exits 2).
+     *
+     * @return null|array<string, mixed>
+     *
+     * @phpstan-impure sets `$ioFailed`
+     */
+    private function readSidecar(string $path): ?array
+    {
+        try {
+            return CoverageSidecarReader::read($path);
+        } catch (RuntimeException $e) {
+            $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: %s\n", $e->getMessage()));
+            $this->ioFailed = true;
+
+            return null;
+        }
     }
 
     private function pathOption(?string $value): ?string
