@@ -28,6 +28,7 @@ appear only when the run recorded an SDK exercise observation, an
 the JSON report always includes the SDK figures. See [SDK round-trip testing](sdk-roundtrip.md#sdk-exercise-coverage).
 
 - [Console modes](#console-modes)
+- [Vacuous responses](#vacuous-responses)
 - [Coverage threshold gate](#coverage-threshold-gate)
 - Output formats — see [`ci.md`](ci.md#coverage-output-formats), [`coverage-html-output.md`](coverage-html-output.md), [`coverage-json-schema.md`](coverage-json-schema.md)
 - Parallel-runner merge — see [`parallel.md`](parallel.md)
@@ -187,6 +188,58 @@ Skipped by #[SkipOpenApi]: 4 request(s)
 Only the Laravel `ValidatesOpenApiSchema` trait (and Pest through it) reads the
 attribute. Whether a missing reason warns or fails is
 [`laravel.require_skip_reason`](setup.md#requiring-a-reason).
+
+## Vacuous responses
+
+A response row is **vacuous** when it was validated, but its declared body
+schema accepts every JSON value, so the body check proved nothing. The row
+still counts as covered: status, content type, body presence, and headers
+were checked. The flag is about the body schema only.
+
+A row is flagged when all of these hold:
+
+- A test validated a response that Gesso matched to exactly this row's
+  status key and content-type key. A `200` validation that reaches a `2XX` or
+  `default` row only through range matching does not flag that row; a
+  response that really selects `default` does.
+- The content-type key is JSON (`application/json` or a `+json` suffix) or
+  `application/x-www-form-urlencoded`, and declares no `itemSchema`.
+- The `schema` is omitted, or is an object whose keys are only annotations
+  (`description`, `title`, `summary`, `$comment`, `deprecated`, `example`,
+  `examples`, `externalDocs`, `xml`), `x-*` extensions, `readOnly`, or
+  `additionalProperties: true` / `{}`. A `$ref` counts as its target.
+
+Anything that can reject a value is not vacuous, including
+`{type: object, additionalProperties: true}`, `nullable`, `default`, and any
+combiner (`allOf`, `anyOf`, `oneOf`). Rows with no content (`*`), non-JSON
+media types without a schema, and wildcard keys (`application/*`, `*/*`) are
+never flagged. The flag reads the spec as it is loaded when the report is
+rendered (or when `gesso coverage:merge` runs), not as it was during the test.
+
+The console prints the count only when it is not zero:
+
+```
+[front] endpoints: 12/45 fully covered (26.7%), 8 partial, 25 uncovered
+        responses: 38/120 covered (31.7%), 4 skipped, 78 uncovered, 2 vacuous
+  ✓ GET /v1/legacy  (1/1 responses, 1 vacuous)
+      ✓ 200    application/json                  [12] vacuous
+```
+
+`summary` mode adds `, N vacuous` inside the responses part. The Markdown
+report adds `N vacuous` to the summary line, the endpoint cell, and
+`validated (N hits, vacuous)` to the row; the HTML report adds a `vacuous`
+class and `validated (vacuous)` to the row; the
+[JSON report](coverage-json-schema.md) always carries `response_vacuous`,
+`vacuous_response_count`, and the per-row `vacuous` flag. JUnit output is
+unchanged.
+
+To fix a vacuous row, declare the response's shape in the spec. The
+threshold gate and the [coverage baseline](baseline.md) ignore the flag. To
+fail CI on a vacuous row, check the JSON report:
+
+```bash
+jq -e '.aggregate | .response_covered > 0 and .response_vacuous == 0' build/coverage.json
+```
 
 ## Coverage threshold gate
 

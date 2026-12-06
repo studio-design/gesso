@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 use const SORT_STRING;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\VacuousSchema;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -18,7 +19,6 @@ use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use function array_column;
 use function array_is_list;
 use function array_key_exists;
-use function array_keys;
 use function array_sum;
 use function count;
 use function explode;
@@ -44,6 +44,7 @@ use function usort;
  *     hits: int,
  *     skipReason?: ?string,
  * }
+ * @phpstan-type DeclaredResponse array{statusKey: string, contentTypeKey: string, vacuous: bool}
  * @phpstan-type EndpointCoverage array{
  *     requestReached: bool,
  *     requestSkipReason: ?string,
@@ -55,6 +56,7 @@ use function usort;
  *     state: ResponseCoverageState,
  *     hits: int,
  *     skipReason: ?string,
+ *     vacuous: bool,
  * }
  * @phpstan-type EndpointSummary array{
  *     endpoint: string,
@@ -66,6 +68,7 @@ use function usort;
  *     responses: list<ResponseRow>,
  *     coveredResponseCount: int,
  *     skippedResponseCount: int,
+ *     vacuousResponseCount: int,
  *     totalResponseCount: int,
  *     unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>,
  *     attributeSkips: list<AttributeSkipEntry>,
@@ -85,6 +88,7 @@ use function usort;
  *     responseCovered: int,
  *     responseSkipped: int,
  *     responseUncovered: int,
+ *     responseVacuous: int,
  *     unmatchedAttributeSkips: list<AttributeSkipEntry>,
  *     attributeSkippedRequests: int,
  * }
@@ -691,6 +695,7 @@ final class OpenApiCoverageTracker
         $responseTotal = 0;
         $responseCovered = 0;
         $responseSkipped = 0;
+        $responseVacuous = 0;
 
         $declaredEndpoints = self::collectDeclaredEndpoints($specName, $spec);
         $skipBucket = $this->attributeSkips[$specName] ?? ['operations' => [], 'unmatched' => []];
@@ -707,9 +712,13 @@ final class OpenApiCoverageTracker
 
             $coveredCount = 0;
             $skippedCount = 0;
+            $vacuousCount = 0;
             foreach ($rows as $row) {
                 if ($row['state'] === ResponseCoverageState::Validated) {
                     $coveredCount++;
+                    if ($row['vacuous']) {
+                        $vacuousCount++;
+                    }
                 } elseif ($row['state'] === ResponseCoverageState::Skipped) {
                     $skippedCount++;
                 }
@@ -736,6 +745,7 @@ final class OpenApiCoverageTracker
             $responseTotal += $totalCount;
             $responseCovered += $coveredCount;
             $responseSkipped += $skippedCount;
+            $responseVacuous += $vacuousCount;
 
             $attributeSkips = self::sortAttributeSkips($skipBucket['operations'][$endpointKey] ?? []);
             unset($orphanSkips[$endpointKey]);
@@ -752,6 +762,7 @@ final class OpenApiCoverageTracker
                 'responses' => $rows,
                 'coveredResponseCount' => $coveredCount,
                 'skippedResponseCount' => $skippedCount,
+                'vacuousResponseCount' => $vacuousCount,
                 'totalResponseCount' => $totalCount,
                 'unexpectedObservations' => $unexpected,
                 'attributeSkips' => $attributeSkips,
@@ -779,6 +790,7 @@ final class OpenApiCoverageTracker
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseTotal - $responseCovered - $responseSkipped,
+            'responseVacuous' => $responseVacuous,
             'unmatchedAttributeSkips' => $unmatched,
             'attributeSkippedRequests' => $attributeSkippedRequests,
         ];
@@ -1085,7 +1097,7 @@ final class OpenApiCoverageTracker
      *     method: string,
      *     path: string,
      *     operationId: ?string,
-     *     responses: list<array{statusKey: string, contentTypeKey: string}>,
+     *     responses: list<DeclaredResponse>,
      * }>
      */
     private static function collectDeclaredEndpoints(string $specName, array $spec): array
@@ -1144,13 +1156,17 @@ final class OpenApiCoverageTracker
                     $content = is_array($responseSpec['content'] ?? null) ? $responseSpec['content'] : null;
 
                     if ($content === null || $content === []) {
-                        $responsePairs[] = ['statusKey' => $statusKeyStr, 'contentTypeKey' => self::ANY_CONTENT_TYPE];
+                        $responsePairs[] = ['statusKey' => $statusKeyStr, 'contentTypeKey' => self::ANY_CONTENT_TYPE, 'vacuous' => false];
 
                         continue;
                     }
 
-                    foreach (array_keys($content) as $contentTypeKey) {
-                        $responsePairs[] = ['statusKey' => $statusKeyStr, 'contentTypeKey' => (string) $contentTypeKey];
+                    foreach ($content as $contentTypeKey => $media) {
+                        $responsePairs[] = [
+                            'statusKey' => $statusKeyStr,
+                            'contentTypeKey' => (string) $contentTypeKey,
+                            'vacuous' => VacuousSchema::isVacuousMediaType((string) $contentTypeKey, $media),
+                        ];
                     }
                 }
 
@@ -1181,7 +1197,13 @@ final class OpenApiCoverageTracker
      * Recorded `*` content matches any declared content-type; otherwise
      * matching is case-insensitive on the spec key.
      *
-     * @param list<array{statusKey: string, contentTypeKey: string}> $declaredResponses
+     * A row is vacuous (issue #776) when its declared media type validates
+     * against nothing AND a validated observation was recorded under exactly
+     * this row's status and content-type keys. A `200` validation that only
+     * reaches a `2XX` / `default` row through range matching, or a recording
+     * without a content type, says nothing about this row's schema.
+     *
+     * @param list<DeclaredResponse> $declaredResponses
      * @param array<string, RecordedResponseCoverage> $recordedResponses
      *
      * @return list<ResponseRow>
@@ -1194,6 +1216,7 @@ final class OpenApiCoverageTracker
             $bestState = ResponseCoverageState::Uncovered;
             $hits = 0;
             $skipReason = null;
+            $directlyValidated = false;
 
             foreach ($recordedResponses as $recordedKey => $entry) {
                 [$recordedStatus, $recordedContent] = self::splitResponseKey($recordedKey);
@@ -1216,6 +1239,11 @@ final class OpenApiCoverageTracker
                     }
                     $bestState = ResponseCoverageState::Validated;
                     $skipReason = null;
+                    $directlyValidated = $directlyValidated || (
+                        strcasecmp($declared['statusKey'], $recordedStatus) === 0 &&
+                        $recordedContent !== self::ANY_CONTENT_TYPE &&
+                        strcasecmp($declared['contentTypeKey'], $recordedContent) === 0
+                    );
 
                     continue;
                 }
@@ -1241,6 +1269,7 @@ final class OpenApiCoverageTracker
                 'state' => $bestState,
                 'hits' => $hits,
                 'skipReason' => $skipReason,
+                'vacuous' => $declared['vacuous'] && $directlyValidated,
             ];
         }
 
@@ -1270,7 +1299,7 @@ final class OpenApiCoverageTracker
      * (e.g. real `503` against a spec with no `5XX` declaration) is visible
      * without inflating "uncovered" counts.
      *
-     * @param list<array{statusKey: string, contentTypeKey: string}> $declaredResponses
+     * @param list<DeclaredResponse> $declaredResponses
      * @param array<string, RecordedResponseCoverage> $recordedResponses
      *
      * @return list<array{statusKey: string, contentTypeKey: string}>

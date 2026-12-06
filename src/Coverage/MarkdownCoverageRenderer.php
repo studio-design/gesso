@@ -65,12 +65,14 @@ final class MarkdownCoverageRenderer
                 );
                 $lines[] = '';
                 $lines[] = sprintf(
-                    '_responses: %d/%d covered (%s%%) — %d skipped, %d uncovered, %d partial endpoints, %d uncovered endpoints_',
+                    '_responses: %d/%d covered (%s%%) — %d skipped, %d uncovered, %s%d partial endpoints, %d uncovered endpoints_',
                     $result['responseCovered'],
                     $result['responseTotal'],
                     $responsePct,
                     $result['responseSkipped'],
                     $result['responseUncovered'],
+                    // Issue #776: only when a validated row checked nothing.
+                    $result['responseVacuous'] > 0 ? sprintf('%d vacuous, ', $result['responseVacuous']) : '',
                     $result['endpointPartial'],
                     $result['endpointUncovered'],
                 );
@@ -267,6 +269,9 @@ final class MarkdownCoverageRenderer
         if ($uncovered > 0) {
             $extras[] = sprintf('%d uncovered', $uncovered);
         }
+        if ($endpoint['vacuousResponseCount'] > 0) {
+            $extras[] = sprintf('%d vacuous', $endpoint['vacuousResponseCount']);
+        }
 
         return $extras === [] ? $line : sprintf('%s (%s)', $line, implode(', ', $extras));
     }
@@ -277,7 +282,7 @@ final class MarkdownCoverageRenderer
     private static function responseStateLabel(array $row): string
     {
         return match ($row['state']) {
-            ResponseCoverageState::Validated => sprintf('validated (%d hits)', $row['hits']),
+            ResponseCoverageState::Validated => sprintf($row['vacuous'] ? 'validated (%d hits, vacuous)' : 'validated (%d hits)', $row['hits']),
             ResponseCoverageState::Skipped => $row['skipReason'] !== null
                 ? sprintf('skipped (%s)', $row['skipReason'])
                 : 'skipped',

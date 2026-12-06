@@ -15,6 +15,7 @@
         "response_covered": 1,
         "response_skipped": 1,
         "response_uncovered": 1,
+        "response_vacuous": 1,
         "attribute_skipped_requests": 4,
         "sdk_exercise": {
             "response_total": 0,
@@ -34,6 +35,7 @@
                 "response_covered": 1,
                 "response_skipped": 1,
                 "response_uncovered": 1,
+                "response_vacuous": 1,
                 "attribute_skipped_requests": 4
             },
             "endpoints": [
@@ -50,18 +52,21 @@
                             "content_type_key": "application/json",
                             "response_state": "validated",
                             "hits": 2,
-                            "skip_reason": null
+                            "skip_reason": null,
+                            "vacuous": true
                         },
                         {
                             "status_key": "503",
                             "content_type_key": "*",
                             "response_state": "skipped",
                             "hits": 1,
-                            "skip_reason": "status 503 matched skip pattern 5\\d\\d"
+                            "skip_reason": "status 503 matched skip pattern 5\\d\\d",
+                            "vacuous": false
                         }
                     ],
                     "covered_response_count": 1,
                     "skipped_response_count": 1,
+                    "vacuous_response_count": 1,
                     "total_response_count": 2,
                     "unexpected_observations": [
                         {
@@ -94,11 +99,13 @@
                             "content_type_key": "application/json",
                             "response_state": "uncovered",
                             "hits": 0,
-                            "skip_reason": null
+                            "skip_reason": null,
+                            "vacuous": false
                         }
                     ],
                     "covered_response_count": 0,
                     "skipped_response_count": 0,
+                    "vacuous_response_count": 0,
                     "total_response_count": 1,
                     "unexpected_observations": [],
                     "attribute_skipped_requests": 0,

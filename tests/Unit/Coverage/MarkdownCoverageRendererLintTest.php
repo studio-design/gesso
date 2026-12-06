@@ -67,10 +67,12 @@ final class MarkdownCoverageRendererLintTest extends TestCase
                         EndpointCoverageState::AllCovered,
                         operationId: 'listPets',
                         responses: [
-                            self::row('200', 'application/json', ResponseCoverageState::Validated, hits: 3),
+                            // Issue #776: the vacuous fragments in the summary, cell, and row.
+                            self::row('200', 'application/json', ResponseCoverageState::Validated, hits: 3, vacuous: true),
                         ],
                         coveredResponseCount: 1,
                         totalResponseCount: 1,
+                        vacuousResponseCount: 1,
                     ),
                     self::endpoint(
                         'POST /v1/pets',
@@ -100,6 +102,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
                 'responseCovered' => 2,
                 'responseSkipped' => 0,
                 'responseUncovered' => 2,
+                'responseVacuous' => 1,
                 'unmatchedAttributeSkips' => [],
                 'attributeSkippedRequests' => 0,
             ],
@@ -148,6 +151,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
                 'responseCovered' => 1,
                 'responseSkipped' => 1,
                 'responseUncovered' => 0,
+                'responseVacuous' => 0,
                 // Issue #741: the skip table, with a pipe and a line break to escape.
                 'unmatchedAttributeSkips' => [['reason' => null, 'requests' => 1], ['reason' => "a | b\nc", 'requests' => 2]],
                 'attributeSkippedRequests' => 3,
@@ -156,7 +160,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
     }
 
     /**
-     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}> $responses
+     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, vacuous: bool}> $responses
      * @param list<array{statusKey: string, contentTypeKey: string}> $unexpectedObservations
      *
      * @return EndpointSummary
@@ -171,6 +175,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
         int $skippedResponseCount = 0,
         int $totalResponseCount = 0,
         array $unexpectedObservations = [],
+        int $vacuousResponseCount = 0,
     ): array {
         [$method, $path] = explode(' ', $endpoint, 2);
 
@@ -184,6 +189,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
             'responses' => $responses,
             'coveredResponseCount' => $coveredResponseCount,
             'skippedResponseCount' => $skippedResponseCount,
+            'vacuousResponseCount' => $vacuousResponseCount,
             'totalResponseCount' => $totalResponseCount,
             'unexpectedObservations' => $unexpectedObservations,
             'attributeSkips' => [],
@@ -192,7 +198,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
     }
 
     /**
-     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}
+     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, vacuous: bool}
      */
     private static function row(
         string $statusKey,
@@ -200,6 +206,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
         ResponseCoverageState $state,
         int $hits = 0,
         ?string $skipReason = null,
+        bool $vacuous = false,
     ): array {
         return [
             'statusKey' => $statusKey,
@@ -207,6 +214,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
             'state' => $state,
             'hits' => $hits,
             'skipReason' => $skipReason,
+            'vacuous' => $vacuous,
         ];
     }
 

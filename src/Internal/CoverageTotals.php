@@ -35,6 +35,7 @@ use function round;
  *     responseCovered: int,
  *     responseSkipped: int,
  *     responseUncovered: int,
+ *     responseVacuous: int,
  *     attributeSkippedRequests: int,
  * }
  */
@@ -82,6 +83,7 @@ final class CoverageTotals
             'responseCovered' => 0,
             'responseSkipped' => 0,
             'responseUncovered' => 0,
+            'responseVacuous' => 0,
             'attributeSkippedRequests' => 0,
         ];
 

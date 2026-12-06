@@ -1,0 +1,161 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Vacuous responses",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/empty": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Empty schema",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/missing": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "No schema",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/ref": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Reference to an empty schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Anything"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/untyped": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "additionalProperties without a type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/annotated": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Annotation-only schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Anything goes",
+                  "example": {
+                    "id": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/typed": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Typed object",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/none": {
+      "get": {
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        }
+      }
+    },
+    "/text": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Plain text",
+            "content": {
+              "text/plain": {}
+            }
+          }
+        }
+      }
+    },
+    "/fallback": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Typed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Empty range",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "Empty default",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Anything": {}
+    }
+  }
+}

@@ -227,6 +227,7 @@ class CoverageBaselineEvaluatorTest extends TestCase
                 'state' => $state,
                 'hits' => $state === ResponseCoverageState::Uncovered ? 0 : 1,
                 'skipReason' => null,
+                'vacuous' => false,
             ];
             if ($state === ResponseCoverageState::Validated) {
                 $covered++;
@@ -245,6 +246,7 @@ class CoverageBaselineEvaluatorTest extends TestCase
             'responses' => $rows,
             'coveredResponseCount' => $covered,
             'skippedResponseCount' => $skipped,
+            'vacuousResponseCount' => 0,
             'totalResponseCount' => count($rows),
             'unexpectedObservations' => [],
             'attributeSkips' => [],
@@ -280,6 +282,7 @@ class CoverageBaselineEvaluatorTest extends TestCase
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseTotal - $responseCovered - $responseSkipped,
+            'responseVacuous' => 0,
             'unmatchedAttributeSkips' => [],
             'attributeSkippedRequests' => 0,
         ];
