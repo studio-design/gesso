@@ -60,6 +60,8 @@ final class ConfigurationBridge
     public const PHPUNIT_V3 = [
         'redact_names' => ['validation.redact_names', 'strings'],
         'fuzz_cache_memory_mb' => ['fuzz.cache_memory_mb', 'int'],
+        'enum_binding_baseline_file' => ['baseline.enum_bindings', 'string'],
+        'enum_binding_baseline_stale' => ['baseline_stale.enum_bindings', 'string'],
     ];
 
     /**

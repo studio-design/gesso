@@ -111,6 +111,17 @@ final class Diagnostics
         );
     }
 
+    public static function appendGithubStepSummaryEnumBindingBaselineBlock(?string $path, string $body): void
+    {
+        self::appendGithubStepSummaryBlock(
+            $path,
+            '## :rotating_light: FATAL OpenAPI enum binding baseline',
+            'The enum bindings no longer match the committed enum binding baseline and the test run was aborted.',
+            $body,
+            '[Gesso] WARNING: Failed to append enum binding baseline block',
+        );
+    }
+
     public static function appendGithubStepSummaryFatalSpecBlock(?string $path, string $spec, string $reason): void
     {
         self::appendGithubStepSummaryBlock(

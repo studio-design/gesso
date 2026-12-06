@@ -42,9 +42,13 @@ today's gaps, fail on new ones by name, and let the ratchet show up as a diff.
 
 3. Commit the file. Every later run compares its uncovered set against it.
 
-`GESSO_BASELINE_GENERATE` drives both baselines: if `baseline['violations']` is
-configured too, one command regenerates both. Configuring only
-`baseline['coverage']` is fine — the violation baseline stays uninvolved.
+`GESSO_BASELINE_GENERATE` drives every configured baseline: if
+`baseline['violations']` or the
+[enum binding baseline](enum-drift.md#binding-baseline) `baseline['enum_bindings']`
+is configured too, one command regenerates each of them. The enum binding
+baseline is written at bootstrap, the other two at the end of the run (or by
+`gesso coverage:merge`). Configuring only `baseline['coverage']` is fine — the
+others stay uninvolved.
 
 The file is deterministic — fully sorted, no timestamps — so regenerating an
 unchanged suite produces a byte-identical file. Its format is a versioned

@@ -13,17 +13,21 @@ use Studio\Gesso\Tests\Helpers\FlatExtensionSettings;
 
 use function escapeshellarg;
 use function fclose;
+use function file_get_contents;
 use function file_put_contents;
 use function getenv;
 use function glob;
 use function htmlspecialchars;
 use function is_resource;
+use function json_encode;
+use function mkdir;
 use function proc_close;
 use function proc_open;
 use function realpath;
 use function rmdir;
 use function sprintf;
 use function stream_get_contents;
+use function substr_count;
 use function sys_get_temp_dir;
 use function tempnam;
 use function uniqid;
@@ -42,6 +46,7 @@ class OpenApiCoverageExtensionEnumDriftBootstrapTest extends TestCase
     private ?string $configPath = null;
     private ?string $gessoConfigPath = null;
     private ?string $sidecarDir = null;
+    private ?string $workDir = null;
 
     protected function setUp(): void
     {
@@ -65,6 +70,13 @@ class OpenApiCoverageExtensionEnumDriftBootstrapTest extends TestCase
             }
             @rmdir($this->sidecarDir);
             $this->sidecarDir = null;
+        }
+        if ($this->workDir !== null) {
+            foreach (glob($this->workDir . '/*') ?: [] as $file) {
+                @unlink($file);
+            }
+            @rmdir($this->workDir);
+            $this->workDir = null;
         }
         parent::tearDown();
     }
@@ -174,6 +186,49 @@ class OpenApiCoverageExtensionEnumDriftBootstrapTest extends TestCase
         $this->assertNotSame(0, $exit, "Expected non-zero exit; output was:\n" . $output);
         $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL', $output);
         $this->assertStringContainsString('enum_drift.scan_namespaces', $output);
+    }
+
+    #[Test]
+    public function phpunit_exits_non_zero_when_a_baselined_name_binding_is_lost(): void
+    {
+        // Issue #661: the silent drop the baseline exists to catch — a
+        // component rename unbinds a name-matched enum, and without the
+        // baseline the scan would only print a smaller bound count.
+        $this->workDir = sys_get_temp_dir() . '/gesso-enum-binding-baseline-' . uniqid();
+        mkdir($this->workDir);
+        $baseline = $this->workDir . '/gesso-enum-binding-baseline.json';
+        $summary = $this->workDir . '/summary.md';
+        $parameters = [
+            'enum_drift_enabled' => 'true',
+            'enum_drift_scan_namespaces' => 'Studio\\Gesso\\Tests\\Integration\\Schema\\Fixture\\AutoDiscovery\\ByNameClean\\',
+            'enum_binding_baseline_file' => $baseline,
+        ];
+        $enum = 'Studio\\Gesso\\Tests\\Integration\\Schema\\Fixture\\AutoDiscovery\\ByNameClean\\Shade';
+
+        $this->writeShadeSpec('Shade');
+        [$exit, $output] = $this->runPhpunit($parameters, $this->workDir, 'shades', ['GESSO_BASELINE_GENERATE' => '1']);
+        $this->assertSame(0, $exit, "Expected zero exit; output was:\n" . $output);
+        $this->assertStringContainsString('[Gesso] Enum binding baseline written: 1 binding(s)', $output);
+
+        $this->writeShadeSpec('Tone');
+        [$exit, $output] = $this->runPhpunit($parameters, $this->workDir, 'shades', ['GITHUB_STEP_SUMMARY' => $summary]);
+
+        $this->assertSame(1, $exit, "Expected exit 1; output was:\n" . $output);
+        $this->assertStringContainsString('[GSO408]', $output);
+        $this->assertStringContainsString($enum . '  ->  #/components/schemas/Shade (the enum is unbound now', $output);
+        $block = (string) file_get_contents($summary);
+        $this->assertSame(1, substr_count($block, '## '), $block);
+        $this->assertStringContainsString('[GSO408]', $block);
+    }
+
+    private function writeShadeSpec(string $component): void
+    {
+        file_put_contents($this->workDir . '/shades.json', json_encode([
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'Shades', 'version' => '1.0.0'],
+            'paths' => [],
+            'components' => ['schemas' => [$component => ['type' => 'string', 'enum' => ['light', 'dark']]]],
+        ]));
     }
 
     /**
