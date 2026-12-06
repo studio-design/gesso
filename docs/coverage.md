@@ -290,9 +290,13 @@ location when one side may be impossible by the schema itself, because there
 "never null" would describe the schema rather than a gap in the tests:
 
 - a node with `allOf`, `anyOf`, `oneOf`, `not`, `if` / `then` / `else`,
-  `dependentSchemas`, `patternProperties`, `discriminator`, `enum` or `const`,
-  and everything below it (in OpenAPI 3.1 / 3.2 a `$ref` with sibling
-  keywords resolves into an `allOf`, so it is skipped too);
+  `dependentSchemas`, `patternProperties`, `contains` / `minContains` /
+  `maxContains`, `discriminator`, `enum` or `const`, and everything below it.
+  The check runs on the schema after reference resolution. An OpenAPI 3.1 /
+  3.2 `$ref` with sibling keywords usually resolves to one merged schema,
+  which is walked; only when the siblings cannot be merged without changing
+  their meaning are they kept as an `allOf` branch, and then the node is
+  skipped;
 - a `null` that comes from an `anyOf` / `oneOf` branch rather than from
   `nullable` or the `type` list;
 - `items` next to `prefixItems`, and tuple-form `items`;

@@ -1059,10 +1059,15 @@ final class CoverageMergeCommand
         // reports still list the skips. Only rendering reads these; every
         // gate below keeps reading $results.
         $reportResults = $results === [] ? $writer->computeResults($specs, $coverageTracker, forReports: true) : $results;
+        $hasSdkState = $sidecarsWithoutSdkExercise < $sidecarCount;
+        $sdkResults = $hasSdkState || $minSdkExercisePct !== null
+            ? $writer->computeSdkResults($specs, $sdkExerciseCoverageTracker)
+            : [];
         // Issue #742: any worker that recorded schema branches puts the block
         // in the report; the others are counted, not read as "saw nothing".
         if ($sidecarsWithoutSchemaBranches < $sidecarCount) {
             $reportResults = $schemaBranchTracker->attachTo($reportResults, $sidecarsWithoutSchemaBranches);
+            $sdkResults = $schemaBranchTracker->attachToSdk($sdkResults, $sidecarsWithoutSchemaBranches);
             if ($sidecarsWithoutSchemaBranches > 0) {
                 $this->writeStderr(sprintf(
                     "[Gesso] NOTE: %d worker sidecar(s) carry no schema-branch observations; the schema-branch report covers the other workers only.\n",
@@ -1070,10 +1075,6 @@ final class CoverageMergeCommand
                 ));
             }
         }
-        $hasSdkState = $sidecarsWithoutSdkExercise < $sidecarCount;
-        $sdkResults = $hasSdkState || $minSdkExercisePct !== null
-            ? $writer->computeSdkResults($specs, $sdkExerciseCoverageTracker)
-            : [];
         if ($results === [] && $sdkResults === []) {
             // No report is rendered here, so skips are listed on STDERR.
             $skipRows = [];

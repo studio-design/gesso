@@ -44,6 +44,7 @@ final class ResponseBodyValidator
      *
      * @param null|string $scope names the operation in a loader-cached spec, so the converted schema is
      *                           remembered by location; pass it only when `$resolution` came from that spec
+     * @param bool $keepObservedBody also return a copy of the JSON body untouched by validation (issue #742)
      */
     public function validate(
         string $specName,
@@ -53,6 +54,7 @@ final class ResponseBodyValidator
         ResponseSchemaResolution $resolution,
         DecodedBody $responseBody,
         ?string $scope = null,
+        bool $keepObservedBody = false,
     ): ResponseBodyValidationResult {
         if ($resolution->sequentialKind !== null) {
             return $this->validateSequentialBody($resolution, $resolution->sequentialKind, $responseBody, $scope);
@@ -106,15 +108,15 @@ final class ResponseBodyValidator
             $bodyValue = new stdClass();
         }
 
-        $bodyValue = ObjectConverter::convert($bodyValue);
-        $violations = $this->validateResolved($resolution, $bodyValue, $scope);
+        $observedBody = $keepObservedBody ? ObjectConverter::detachedCopy($bodyValue) : null;
+        $violations = $this->validateResolved($resolution, ObjectConverter::convert($bodyValue), $scope);
 
         $errors = [];
         foreach ($violations as $violation) {
             $errors[] = "[{$violation->displayPath()}] {$violation->message}";
         }
 
-        return new ResponseBodyValidationResult($errors, $jsonContentType, violations: $violations, validatedBody: $bodyValue);
+        return new ResponseBodyValidationResult($errors, $jsonContentType, violations: $violations, observedBody: $observedBody);
     }
 
     /**

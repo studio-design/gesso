@@ -218,9 +218,11 @@ final class JsonCoverageRenderer
                 'unmatched_attribute_skips' => $result['unmatchedAttributeSkips'] ?? [],
                 'sdk_exercise' => self::serialiseSdkExercise($sdkResults[$specName] ?? null),
             ];
-            // Issue #742: present only when the run recorded schema branches.
-            if (isset($result['schemaBranches'])) {
-                $specs[$specName]['schema_branches'] = self::serialiseSchemaBranches($result['schemaBranches']);
+            // Issue #742: present only when the run recorded schema branches;
+            // a spec with SDK results alone carries it on the SDK result.
+            $schemaBranches = $result['schemaBranches'] ?? $sdkResults[$specName]['schemaBranches'] ?? null;
+            if ($schemaBranches !== null) {
+                $specs[$specName]['schema_branches'] = self::serialiseSchemaBranches($schemaBranches);
             }
         }
 

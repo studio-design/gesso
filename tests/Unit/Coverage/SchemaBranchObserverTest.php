@@ -24,6 +24,9 @@ final class SchemaBranchObserverTest extends TestCase
         yield 'enum on the node' => [['type' => 'object', 'properties' => ['a' => self::NULLABLE_31 + ['enum' => ['x', null]]]]];
         yield 'const null on the node' => [['type' => 'object', 'properties' => ['a' => self::NULLABLE_31 + ['const' => null]]]];
         yield 'only null in the type list' => [['type' => 'object', 'properties' => ['a' => ['type' => ['null']]]]];
+        foreach (['contains', 'minContains', 'maxContains'] as $keyword) {
+            yield "items next to {$keyword}" => [['type' => 'array', $keyword => $keyword === 'contains' ? ['type' => 'null'] : 1, 'items' => self::NULLABLE_31]];
+        }
         yield 'tuple items' => [['type' => 'array', 'items' => [self::NULLABLE_31]]];
         yield 'items next to prefixItems' => [['type' => 'array', 'prefixItems' => [['type' => 'string']], 'items' => self::NULLABLE_31]];
     }

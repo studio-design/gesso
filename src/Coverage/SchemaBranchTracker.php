@@ -33,6 +33,7 @@ use function substr;
  * @internal Owned by the PHPUnit extension and parallel merge protocol.
  *
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
+ * @phpstan-import-type SdkExerciseCoverageResult from SdkExerciseCoverageReportBuilder
  *
  * @phpstan-type SchemaBranchRow array{kind: string, outcomes: array<string, bool>}
  * @phpstan-type SchemaBranchWireRow array{kind: string, outcomes: list<array{token: string, seen: bool}>}
@@ -164,7 +165,8 @@ final class SchemaBranchTracker
 
         $merged = $this->observations;
         foreach ($observations as $spec => $endpoints) {
-            if (!is_string($spec) || !self::isMap($endpoints)) {
+            // A numeric spec name comes back from json_decode as an int key.
+            if (!self::isMap($endpoints)) {
                 throw new InvalidArgumentException('Schema-branch state contains a malformed spec row.');
             }
             foreach ($endpoints as $endpoint => $responses) {
@@ -176,7 +178,7 @@ final class SchemaBranchTracker
                         throw new InvalidArgumentException('Schema-branch state contains a malformed response row.');
                     }
                     foreach ($pointers as $pointer => $row) {
-                        self::mergeRow($merged, $spec, $endpoint, $response, (string) $pointer, self::parseWireRow($pointer, $row));
+                        self::mergeRow($merged, (string) $spec, $endpoint, $response, (string) $pointer, self::parseWireRow($pointer, $row));
                     }
                 }
             }
@@ -187,19 +189,42 @@ final class SchemaBranchTracker
     /**
      * Add each result's `schemaBranches` block.
      *
-     * @param array<string, CoverageResult> $results
+     * @template K of array-key
+     *
+     * @param array<K, CoverageResult> $results a numeric spec name ("2026") is an int key
      * @param int $workersMissing sidecars of a merged run that carried no schema-branch state
      *
-     * @return array<string, CoverageResult>
+     * @return array<K, CoverageResult>
      */
     public function attachTo(array $results, int $workersMissing): array
     {
         foreach ($results as $spec => $result) {
-            $result['schemaBranches'] = $this->reportOn($spec, $workersMissing);
+            $result['schemaBranches'] = $this->reportOn((string) $spec, $workersMissing);
             $results[$spec] = $result;
         }
 
         return $results;
+    }
+
+    /**
+     * The same block on each SDK result, so the JSON report of a spec with
+     * SDK results but no HTTP result still says the run recorded (with
+     * nothing observed) without inventing HTTP figures for it.
+     *
+     * @template K of array-key
+     *
+     * @param array<K, SdkExerciseCoverageResult> $sdkResults
+     *
+     * @return array<K, SdkExerciseCoverageResult>
+     */
+    public function attachToSdk(array $sdkResults, int $workersMissing): array
+    {
+        foreach ($sdkResults as $spec => $result) {
+            $result['schemaBranches'] = $this->reportOn((string) $spec, $workersMissing);
+            $sdkResults[$spec] = $result;
+        }
+
+        return $sdkResults;
     }
 
     /**

@@ -11,7 +11,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function is_array;
 use function json_decode;
@@ -23,11 +25,14 @@ final class SchemaBranchTrackerTest extends TestCase
     {
         parent::setUp();
         SchemaBranchTracker::resetCurrent();
+        OpenApiSpecLoader::reset();
+        OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
     }
 
     protected function tearDown(): void
     {
         SchemaBranchTracker::resetCurrent();
+        OpenApiSpecLoader::reset();
         parent::tearDown();
     }
 
@@ -113,6 +118,23 @@ final class SchemaBranchTrackerTest extends TestCase
         }
 
         $this->assertSame($before, $tracker->exportStateOn());
+    }
+
+    #[Test]
+    public function a_numeric_spec_name_survives_the_wire_and_the_report(): void
+    {
+        $worker = new SchemaBranchTracker();
+        $worker->recordOn('2026', 'GET', '/pets', '200', 'application/json', ['/a' => self::row(nonNull: true)]);
+        $wire = json_decode((string) json_encode($worker->exportStateOn()), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($wire);
+        /** @var array<string, mixed> $wire */
+        $merged = new SchemaBranchTracker();
+        $merged->importStateOn($wire);
+
+        $result = (new OpenApiCoverageTracker())->computeCoverageOn('schema-branches-3.2');
+        $attached = $merged->attachTo(['2026' => $result], 0);
+
+        $this->assertSame(1, $attached['2026']['schemaBranches']['locationsOneSided'] ?? null);
     }
 
     private static function tracker(string $pointer, bool $null = false, bool $nonNull = false): SchemaBranchTracker

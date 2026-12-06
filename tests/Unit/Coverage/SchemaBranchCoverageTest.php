@@ -66,7 +66,7 @@ final class SchemaBranchCoverageTest extends TestCase
             $this->env[$name] = getenv($name);
             putenv($name);
         }
-        $this->resetProcessState();
+        $this->startProcess();
         $this->dir = sys_get_temp_dir() . '/gesso-schema-branches-' . uniqid('', true);
         mkdir($this->dir . '/sidecars', 0o755, recursive: true);
     }
@@ -180,6 +180,42 @@ final class SchemaBranchCoverageTest extends TestCase
             [, $json] = $this->{$mode}($spec, [['spec' => $spec, 'path' => '/maybe', 'body' => []]]);
             $this->assertSame(self::block(1, 1, [$rootRow(['non_null'], ['null'])]), $json[$spec]['schema_branches'], $mode);
         }
+    }
+
+    #[Test]
+    public function a_default_the_validator_fills_in_is_not_an_observed_null(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $row = [
+            'endpoint' => 'GET /defaulted',
+            'status_key' => '200',
+            'content_type_key' => 'application/json',
+            'schema_pointer' => '/properties/nickname/type',
+            'kind' => 'nullable',
+            'seen' => ['non_null'],
+            'unseen' => ['null'],
+        ];
+
+        foreach (['sequential', 'merge'] as $mode) {
+            [, $json] = $this->{$mode}($spec, [
+                // `default: null` must not turn an absent `nickname` into a null one
+                ['spec' => $spec, 'path' => '/defaulted', 'body' => DecodedBody::decodeJson('{}')],
+                ['spec' => $spec, 'path' => '/defaulted', 'body' => DecodedBody::decodeJson('{"nickname":"Rex"}')],
+            ]);
+            $this->assertSame(self::block(1, 1, [$row]), $json[$spec]['schema_branches'], $mode);
+        }
+    }
+
+    #[Test]
+    public function a_spec_with_sdk_results_but_no_http_result_still_carries_the_block(): void
+    {
+        $spec = 'schema-branches-3.2';
+        [, $json] = $this->sequential($spec, []);
+
+        $this->assertIsArray($json[$spec]);
+        $this->assertSame([], $json[$spec]['endpoints'], 'no HTTP figures are invented');
+        $this->assertSame(0, $json[$spec]['aggregates']['endpoint_total']);
+        $this->assertSame(self::block(0, 0, []), $json[$spec]['schema_branches']);
     }
 
     #[Test]
@@ -328,7 +364,7 @@ final class SchemaBranchCoverageTest extends TestCase
     private function sequential(string $spec, array $exchanges, ?array $recordingWorkers = null, ConsoleOutput $mode = ConsoleOutput::DEFAULT): array
     {
         $this->cleanOutputs();
-        $this->resetProcessState();
+        $this->startProcess();
         $this->validate($exchanges, $recordingWorkers === null);
         $stderr = '';
         $subscriber = new CoverageReportSubscriber(
@@ -362,7 +398,7 @@ final class SchemaBranchCoverageTest extends TestCase
         $this->cleanOutputs();
         $sidecars = [];
         foreach ($exchanges as $i => $exchange) {
-            $this->resetProcessState();
+            $this->startProcess();
             $recording = $recordingWorkers === null || in_array($i, $recordingWorkers, true);
             $this->validate([$exchange], $recording);
             putenv('GESSO_SIDECAR_TOKEN=w' . $i);
@@ -384,7 +420,7 @@ final class SchemaBranchCoverageTest extends TestCase
         }
         $this->assertCount(count($exchanges), $sidecars);
 
-        $this->resetProcessState();
+        $this->startProcess();
         $stdout = '';
         $stderr = '';
         (new CoverageMergeCommand(
@@ -428,6 +464,13 @@ final class SchemaBranchCoverageTest extends TestCase
         }
     }
 
+    /** A fresh process, as a sequential run or one worker starts it. */
+    private function startProcess(): void
+    {
+        $this->resetProcessState();
+        OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
+    }
+
     private function resetProcessState(): void
     {
         OpenApiCoverageTracker::resetCurrent();
@@ -436,7 +479,6 @@ final class SchemaBranchCoverageTest extends TestCase
         SdkExerciseCoverageTracker::resetCurrent();
         SchemaBranchTracker::resetCurrent();
         OpenApiSpecLoader::reset();
-        OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
         Deprecations::resetForTesting();
     }
 }

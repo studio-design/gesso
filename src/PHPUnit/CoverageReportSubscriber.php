@@ -228,11 +228,14 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $reportResults = $results === []
             ? $this->reportWriter()->computeResults($this->specs, $this->coverageTracker, forReports: true)
             : $results;
-        // Issue #742: the opt-in schema-branch block rides on the rendered results.
+        $sdkResults = $this->computeAllSdkResults();
+        // Issue #742: the opt-in schema-branch block rides on the rendered
+        // results; the SDK copy only reaches the JSON report of a spec with
+        // no HTTP result.
         if ($this->schemaBranchTracker->isRecording()) {
             $reportResults = $this->schemaBranchTracker->attachTo($reportResults, 0);
+            $sdkResults = $this->schemaBranchTracker->attachToSdk($sdkResults, 0);
         }
-        $sdkResults = $this->computeAllSdkResults();
 
         // Free cached spec data now that coverage has been computed. The
         // strict-required gate reads the specs again, so when it will run

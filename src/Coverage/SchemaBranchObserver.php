@@ -47,6 +47,7 @@ final class SchemaBranchObserver
         'allOf' => true, 'anyOf' => true, 'oneOf' => true, 'not' => true,
         'if' => true, 'then' => true, 'else' => true,
         'dependentSchemas' => true, 'dependencies' => true, 'patternProperties' => true,
+        'contains' => true, 'minContains' => true, 'maxContains' => true,
         'enum' => true, 'const' => true, 'discriminator' => true, '$ref' => true, '$dynamicRef' => true,
     ];
 

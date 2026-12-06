@@ -14,17 +14,19 @@ call.
 
 | Body | main | Recording off | Recording on |
 |---|---:|---:|---:|
-| Single object | 22.7 | 23.4 | 31.4 |
-| 100-item list | 1,386.1 | 1,387.5 | 1,682.0 |
+| Single object | 22.9 | 23.5 | 33.0 |
+| 100-item list | 1,399.3 | 1,390.1 | 1,738.2 |
 
 With `coverage.schema_branches` off, the default, the validator checks one
 flag and does nothing else; the off rows match main within run-to-run noise.
 
-With it on, every accepted JSON body is walked once more against its schema:
-about 8 µs for the single object and about 3 µs per list item, roughly a
-third more than validating the single object and a fifth more for the list.
-The walk does no validation of its own, so its cost grows with the size of
-the body and the schema, not with the number of nullable locations. It reads
+With it on, every JSON body is copied before validation (opis writes
+`default` values into the body it validates, and the copy keeps them out of
+the observation), and every accepted body is walked once more against its
+schema: about 10 µs for the single object and about 3.5 µs per list item,
+roughly 40% more than validating the single object and a quarter more for the
+list. Neither step validates anything, so the cost grows with the size of the
+body and the schema, not with the number of nullable locations. It reads
 the schema the validator already resolved and keeps no body values; the
 tracker holds one row per nullable location per response.
 
