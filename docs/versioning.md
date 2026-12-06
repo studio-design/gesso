@@ -63,8 +63,9 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   and `/`, with a fixed parent method as its lower-case field name and any other
   method under `additionalOperations` with its exact spelling. It is what
   `matchedPath()`, `ValidationIssue::$path`, the validation JSON `path`, and
-  violation baseline entries hold for a target validation; changing it is
-  major.
+  violation baseline entries hold for a target validation, and the `path` of a
+  webhook or callback row in the coverage report, the coverage JSON, the
+  coverage baseline, and `coverage:gate`; changing it is major.
 - The violation baseline file (`baseline_version` 1): the entry fields
   (`spec`, `method`, `path`, `status_code`, `content_type`, `category`,
   `parameter`, `instance_path`, `keyword`), the fingerprint composition those
@@ -93,7 +94,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   not validate, at `(method, path, status, content-type)` granularity, where
   `status` is the spec response key and `content_type` is `*` for responses
   without a `content` block; fixed HTTP methods normalize to uppercase while
-  OpenAPI 3.2 custom `additionalOperations` methods stay case-sensitive. The
+  OpenAPI 3.2 custom `additionalOperations` methods stay case-sensitive, and a
+  webhook or callback response has its address as `path`. The
   `baseline.coverage` / `baseline_stale.coverage` `gesso.php` keys
   (same values as `baseline_stale.violations`), the matching
   `--baseline="coverage=…"` / `--baseline-stale="coverage=…"` merge flags, and

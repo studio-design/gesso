@@ -327,7 +327,7 @@ the Path Item with `OpenApiPathItem::webhook()` or `OpenApiPathItem::callback()`
 and passes it as `target:` (Laravel: `withOpenApiTarget()`), see
 [`docs/webhooks-and-callbacks.md`](docs/webhooks-and-callbacks.md)
 ([#775](https://github.com/studio-design/gesso/issues/775)). A suite that
-passes no target validates exactly as before, but three things change around it:
+passes no target validates exactly as before, but four things change around it:
 
 - `gesso doctor` inspects webhooks and callbacks like `paths`. Its `operations`
   and `responses` counts grow, the `skipped` line it printed for each webhook
@@ -340,6 +340,18 @@ passes no target validates exactly as before, but three things change around it:
 - For a target validation, `matchedPath()`, `ValidationIssue::$path`, and the
   validation JSON `path` hold the target's address (`#/webhooks/newPet`)
   instead of a path template. The JSON `schema_version` stays 1.
+- The coverage report and `coverage:gate` list every webhook and callback
+  operation as a row whose path is its address (`POST #/webhooks/newPet`). A
+  spec that declares them has more endpoints and responses, so its coverage
+  percentages drop and a `min_endpoint_coverage` or `min_response_coverage`
+  threshold can start failing. An operation that declares no responses can
+  never be fully covered, so a 100% endpoint threshold is unreachable while
+  one exists. A committed coverage baseline fails with GSO403 on each new,
+  uncovered webhook or callback response row until it is regenerated; rows
+  already in the baseline do not fail. `coverage:gate` now fails on a changed
+  webhook or callback response that no test covers, and a changed callback
+  also puts its parent operation in scope. There is no opt-out. The coverage
+  JSON `schema_version` stays 3 and the gate JSON `version` stays 2.
 
 ### `#[SkipOpenApi]` without a reason warns
 

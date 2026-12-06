@@ -137,15 +137,39 @@ The doctor inspects webhooks and callbacks like `paths` and counts their
 operations and responses. An `in: path` parameter on one of them is an error
 in both: there is no path template to fill it.
 
+## Coverage
+
+Every webhook operation and every callback operation is a row of the
+[coverage report](coverage.md), with its address as the path:
+
+```text
+POST #/webhooks/newPet
+POST #/paths/~1subscribe/post/callbacks/onData/{$request.query.callbackUrl}~1data
+```
+
+The rows follow the same rules as the `paths` rows. A response is covered when
+a test validates it against the target, so a receiving-side test (Laravel
+`withOpenApiTarget()`, Symfony and PSR-7 `target:`) covers it. A sending-side
+fake (`OpenApiHttpFake` with a target) validates the outgoing request only:
+the row shows as request-only (`·`) and its responses stay uncovered, as they
+do for a faked `paths` operation. List them in the
+[coverage baseline](coverage-baseline.md) when the suite only sends. An
+operation that declares no responses can be request-only at best, so it never
+counts as fully covered.
+
+[`coverage:gate`](coverage-gate.md) indexes the same rows: a changed webhook or
+callback response needs a test that covers it. A callback is part of its parent
+operation, so a callback change also puts the parent operation's responses in
+scope. Webhooks of an OpenAPI 3.0 document, nested callbacks, and callback keys
+starting with `x-` are not rows; a malformed webhook or callback node is left
+out with a warning.
+
 ## Limits
 
 - Runtime expressions are not evaluated, so the URL a callback is sent to is
   not checked against its expression.
 - Callbacks declared on a webhook or callback operation (nested callbacks) are
   not addressable; the doctor reports them as `skipped`.
-- Coverage records the observations under the address, but the coverage
-  report does not list webhooks and callbacks yet, and `coverage:gate` does
-  not consider them.
 - Explorers, the SDK round-trip harness, stubs, Laravel route parity, and the
   Pest expectations take no target.
 - Laravel and Symfony validate only the methods of the `HttpMethod` enum; a

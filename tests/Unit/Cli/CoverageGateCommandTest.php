@@ -9,6 +9,8 @@ use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Cli\CoverageGateCommand;
+use Studio\Gesso\Coverage\JsonCoverageRenderer;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_keys;
@@ -26,6 +28,7 @@ use function unlink;
 
 class CoverageGateCommandTest extends TestCase
 {
+    private const CALLBACK = '#/paths/~1subscribe/post/callbacks/onData/{$request.query.url}';
     private string $workDir;
     private string $stdout = '';
     private string $stderr = '';
@@ -365,6 +368,80 @@ class CoverageGateCommandTest extends TestCase
     }
 
     #[Test]
+    public function an_added_webhook_fails_the_gate_until_a_response_is_validated(): void
+    {
+        $head = $this->callbackSpec();
+        $head['webhooks']['ping'] = ['post' => ['responses' => ['204' => ['description' => 'Received']]]];
+        $this->writeSpec('base.json', $this->callbackSpec());
+        $this->writeSpec('openapi.json', $head);
+
+        $this->writeGeneratedCoverage(static fn(OpenApiCoverageTracker $tracker) => null);
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+        $this->assertStringContainsString('[Gesso] 1 operation changed against the base spec:', $this->stdout);
+        $this->assertStringContainsString('  POST #/webhooks/ping', $this->stdout);
+        $this->assertStringContainsString('204 (no content)    UNCOVERED [GSO401]', $this->stdout);
+
+        $this->writeGeneratedCoverage(static fn(OpenApiCoverageTracker $tracker) => $tracker->recordResponseOn('openapi', 'POST', '#/webhooks/ping', '204', null, schemaValidated: true));
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
+    }
+
+    #[Test]
+    public function a_sending_side_request_alone_does_not_cover_a_changed_webhook(): void
+    {
+        $head = $this->callbackSpec();
+        $head['webhooks']['ping'] = ['post' => ['responses' => ['204' => ['description' => 'Received']]]];
+        $this->writeSpec('base.json', $this->callbackSpec());
+        $this->writeSpec('openapi.json', $head);
+        $this->writeGeneratedCoverage(static fn(OpenApiCoverageTracker $tracker) => $tracker->recordRequestOn('openapi', 'POST', '#/webhooks/ping'));
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+        $this->assertStringContainsString('204 (no content)    UNCOVERED [GSO401]', $this->stdout);
+    }
+
+    #[Test]
+    public function a_callback_change_flags_the_callback_and_its_parent_operation(): void
+    {
+        $head = $this->callbackSpec();
+        $head['paths']['/subscribe']['post']['callbacks']['onData']['{$request.query.url}']['post']['requestBody'] = [
+            'content' => ['application/json' => ['schema' => ['type' => 'object']]],
+        ];
+        $this->writeSpec('base.json', $this->callbackSpec());
+        $this->writeSpec('openapi.json', $head);
+        $this->writeGeneratedCoverage(static fn(OpenApiCoverageTracker $tracker) => $tracker->recordResponseOn('openapi', 'POST', self::CALLBACK, '200', null, schemaValidated: true));
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+        $this->assertStringContainsString('[Gesso] 2 operations changed against the base spec:', $this->stdout);
+        $this->assertStringContainsString('  POST ' . self::CALLBACK . "\n    200 (no content)    covered", $this->stdout);
+        $this->assertStringContainsString("  POST /subscribe\n    201 (no content)    UNCOVERED [GSO401]", $this->stdout);
+    }
+
+    #[Test]
+    public function a_deleted_webhook_is_reported_but_does_not_fail_the_gate(): void
+    {
+        $base = $this->callbackSpec();
+        $base['webhooks']['ping'] = ['post' => ['responses' => ['204' => ['description' => 'Received']]]];
+        $this->writeSpec('base.json', $base);
+        $this->writeSpec('openapi.json', $this->callbackSpec());
+        $this->writeGeneratedCoverage(static fn(OpenApiCoverageTracker $tracker) => null);
+
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
+        $this->assertStringContainsString('POST #/webhooks/ping    removed from the spec (not testable)', $this->stdout);
+    }
+
+    #[Test]
+    public function markdown_format_escapes_a_pipe_in_a_webhook_name(): void
+    {
+        $head = $this->callbackSpec();
+        $head['webhooks']['a|b'] = ['post' => ['responses' => ['204' => ['description' => 'Received']]]];
+        $this->writeSpec('base.json', $this->callbackSpec());
+        $this->writeSpec('openapi.json', $head);
+        $this->writeGeneratedCoverage(static fn(OpenApiCoverageTracker $tracker) => null);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(format: 'markdown'));
+        $this->assertStringContainsString('| `POST #/webhooks/a\|b` | added | `204 (no content)` |', $this->stdout);
+    }
+
+    #[Test]
     public function a_stray_positional_token_is_a_usage_error(): void
     {
         $options = CoverageGateCommand::parseArgv(['coverage:gate', '--base-spec=base.json', '--spec=openapi.json', '--coverage=c.json']);
@@ -651,6 +728,45 @@ class CoverageGateCommandTest extends TestCase
                 'content_type_key' => $row[1],
                 'response_state' => $row[2],
             ], $responses),
+        ];
+    }
+
+    /**
+     * Write the JSON report the PHPUnit extension would produce for the head
+     * spec after `$record` ran against a fresh tracker.
+     *
+     * @param callable(OpenApiCoverageTracker): mixed $record
+     */
+    private function writeGeneratedCoverage(callable $record): void
+    {
+        OpenApiSpecLoader::reset();
+        OpenApiSpecLoader::configure($this->workDir);
+        $tracker = new OpenApiCoverageTracker();
+        $record($tracker);
+        file_put_contents($this->workDir . '/coverage.json', JsonCoverageRenderer::render(['openapi' => $tracker->computeCoverageOn('openapi')]));
+        OpenApiSpecLoader::reset();
+    }
+
+    /** @return array<string, mixed> */
+    private function callbackSpec(): array
+    {
+        return [
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'Hooks', 'version' => '1.0.0'],
+            'paths' => [
+                '/subscribe' => [
+                    'post' => [
+                        'responses' => ['201' => ['description' => 'Subscribed']],
+                        'callbacks' => [
+                            'onData' => [
+                                '{$request.query.url}' => [
+                                    'post' => ['responses' => ['200' => ['description' => 'Received']]],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
         ];
     }
 

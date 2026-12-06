@@ -282,7 +282,9 @@ the same shadowing check [`gesso doctor`](doctor.md) makes.
 Only the methods the coverage tracker records are stubbed: `GET`, `POST`, `PUT`,
 `PATCH`, `DELETE`, `QUERY`, and OpenAPI 3.2 `additionalOperations`. `OPTIONS`,
 `HEAD`, and `TRACE` never appear in a coverage document, so a stub for one could
-never turn a tuple green.
+never turn a tuple green. Stubs are planned from `paths` only: webhook and
+callback operations are coverage rows, but they get no stub, because a stub
+calls a URL and a target has none.
 
 Generated tests are yours to edit; they are ordinary test files with no runtime
 dependency on the generator.

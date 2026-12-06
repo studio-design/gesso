@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Attribute\OpenApiSpec;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
+use Studio\Gesso\Coverage\EndpointCoverageState;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -20,6 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelBrowser;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
+use function array_column;
 use function array_map;
 
 #[OpenApiSpec('webhooks-callbacks-3.1')]
@@ -98,6 +100,7 @@ final class OpenApiAssertionsTargetTest extends TestCase
         $client->request('POST', '/hooks', server: self::SERVER, content: '{"id":1,"name":"Rex"}');
 
         $this->assertOpenApiExchange($client, target: OpenApiPathItem::webhook('newPet'));
+        $this->assertSame(EndpointCoverageState::AllCovered, array_column(OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/webhooks/newPet']['state']);
 
         $client->request('POST', '/hooks', server: self::SERVER, content: '{"id":1}');
         $this->expectException(AssertionFailedError::class);

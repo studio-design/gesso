@@ -18,6 +18,8 @@ use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpClient\MockHttpClient;
 
+use function array_column;
+
 final class OpenApiHttpFakeTest extends TestCase
 {
     protected function setUp(): void
@@ -170,6 +172,19 @@ final class OpenApiHttpFakeTest extends TestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('OpenAPI fake rejected outgoing request POST /hooks (spec: webhooks-callbacks-3.1)');
         $client->request('POST', 'https://subscriber.example/hooks', ['json' => ['id' => 'one'], 'headers' => $headers]);
+    }
+
+    #[Test]
+    public function a_faked_callback_delivery_reaches_the_request_without_covering_a_response(): void
+    {
+        $target = OpenApiPathItem::callback('POST', '/subscribe', 'onData', '{$request.query.callbackUrl}/data');
+        $client = new MockHttpClient(OpenApiHttpFake::respond('webhooks-callbacks-3.1', target: $target));
+
+        $this->assertSame(200, $client->request('POST', 'https://subscriber.example/cb/data', ['json' => ['value' => 1.5]])->getStatusCode());
+
+        $row = array_column(OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/paths/~1subscribe/post/callbacks/onData/{$request.query.callbackUrl}~1data'];
+        $this->assertTrue($row['requestReached']);
+        $this->assertSame(0, $row['responses'][0]['hits']);
     }
 
     #[Test]

@@ -9,6 +9,7 @@ use const SORT_STRING;
 
 use InvalidArgumentException;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
+use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
@@ -1062,7 +1063,8 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Walk the spec's `paths` map and yield one entry per declared
+     * Walk the spec's `paths` map, root `webhooks`, and callback expressions
+     * ({@see OpenApiPathItems::withPaths()}) and yield one entry per declared
      * (method, path) operation, listing all (statusKey, contentTypeKey)
      * pairs declared for it. A response with no `content` block contributes
      * a single `(statusKey, '*')` pair so 204-style responses appear in
@@ -1088,11 +1090,15 @@ final class OpenApiCoverageTracker
      */
     private static function collectDeclaredEndpoints(string $specName, array $spec): array
     {
-        /** @var array<string, mixed> $paths */
-        $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
+        // Webhook and callback operations are rows under their address.
+        $pathItems = OpenApiSpecLoader::pathItems($specName);
+        foreach ($pathItems->defects as $defect) {
+            self::warnMalformed($specName, sprintf('%s is not an object (got %s); omitted from coverage', $defect['label'], MalformedSpecNode::describe($defect['node'])));
+        }
         $declared = [];
 
-        foreach ($paths as $path => $methods) {
+        foreach ($pathItems->withPaths($spec) as $path => $methods) {
+            $path = (string) $path;
             if (!is_array($methods)) {
                 self::warnMalformed($specName, sprintf('path %s is not an object (got %s); omitted from coverage', (string) $path, get_debug_type($methods)));
 

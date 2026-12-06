@@ -25,7 +25,7 @@ The following HTTP-validation fields are used at the top level and in
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `endpoint_total` | `integer` | Total declared `(method, path)` endpoints in the spec(s). |
+| `endpoint_total` | `integer` | Total declared `(method, path)` endpoints in the spec(s), webhook and callback operations included. |
 | `endpoint_fully_covered` | `integer` | Endpoints where every declared `(status, content-type)` response pair was validated. |
 | `endpoint_partial` | `integer` | Endpoints where at least one response was validated and at least one was not. |
 | `endpoint_uncovered` | `integer` | Endpoints with no validated responses and no skipped responses. |
@@ -49,7 +49,7 @@ Each entry in `specs.<name>.endpoints` has this shape:
 |-------|------|-------------|
 | `endpoint` | `string` | `"{METHOD} {path}"`, e.g. `"GET /v1/pets"`. |
 | `method` | `string` | HTTP method, uppercase. |
-| `path` | `string` | Spec path template (e.g. `/v1/pets/{petId}`), not a concrete request path. |
+| `path` | `string` | Spec path template (e.g. `/v1/pets/{petId}`), not a concrete request path. For a webhook or callback operation, its address (e.g. `#/webhooks/newPet`, see [Webhooks and callbacks](webhooks-and-callbacks.md#addresses)). |
 | `operation_id` | `string \| null` | OpenAPI `operationId` if declared. |
 | `endpoint_state` | `string` | One of `"all-covered"`, `"partial"`, `"uncovered"`, `"request-only"`. Namespaced (not just `"state"`) to avoid value-string collision with `response_state`. |
 | `request_reached` | `boolean` | Whether a request hook fired for this endpoint during the run. |

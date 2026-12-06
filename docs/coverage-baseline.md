@@ -73,7 +73,9 @@ coverage is measured at:
 `status` is the spec's response key (`200`, `5XX`, `default`), not an observed
 HTTP status. `content_type` is `*` for responses declared without a `content`
 block (204-style). Fixed HTTP methods normalize to uppercase; OpenAPI 3.2
-custom `additionalOperations` methods stay case-sensitive.
+custom `additionalOperations` methods stay case-sensitive. A webhook or
+callback response has its address as `path` (`#/webhooks/newPet`); see
+[Webhooks and callbacks](webhooks-and-callbacks.md#coverage).
 
 **Skipped responses are baselined too.** A response matched by
 `skip_response_codes`, or one whose content type has no schema engine, counts

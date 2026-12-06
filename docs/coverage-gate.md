@@ -98,6 +98,12 @@ The gate covers the methods a coverage document can actually contain: `GET`,
 the [coverage tracker](coverage.md) never records them — gating them would
 demand coverage no report can ever show.
 
+Webhook and callback operations are gated under their address, the path the
+coverage report gives them (`POST #/webhooks/newPet`). A callback is part of
+its parent operation's request contract, so changing a callback also puts every
+response of the parent operation in scope. See
+[Webhooks and callbacks](webhooks-and-callbacks.md#coverage).
+
 ## What counts as covered
 
 The gate joins each in-scope `(method, path, status, content-type)` tuple

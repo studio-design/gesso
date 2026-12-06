@@ -114,6 +114,23 @@ final readonly class OpenApiPathItems
     }
 
     /**
+     * Every Path Item a coverage row comes from, keyed by the row's path:
+     * the `paths` entries as declared (not checked here), then each entry
+     * under its address. An address starts with `#/`, so it cannot collide
+     * with a `paths` key.
+     *
+     * @param array<string, mixed> $spec the document this instance was built from
+     *
+     * @return array<array-key, mixed>
+     */
+    public function withPaths(array $spec): array
+    {
+        $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
+
+        return $paths + array_map(static fn(array $entry): array => $entry['pathItem'], $this->entries);
+    }
+
+    /**
      * Why `$target` is not an entry: a malformed node on the way to it, or
      * the first part the document does not declare.
      *

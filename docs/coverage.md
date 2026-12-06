@@ -14,6 +14,8 @@ Coverage is tracked at **`(method, path, statusCode, contentType)` granularity**
 
 Specification extensions (`x-` keys) on a Responses Object are not responses and are excluded from the declared set.
 
+Webhook and callback operations are rows too, with their address as the path (`POST #/webhooks/newPet`); see [Webhooks and callbacks](webhooks-and-callbacks.md#coverage).
+
 The report also breaks the coverage rate into two numbers — the strict endpoint rate (all declared responses validated) and the response-level rate (`responseCovered / responseTotal`).
 
 SDK response exploration is reported separately as **SDK exercise coverage**.

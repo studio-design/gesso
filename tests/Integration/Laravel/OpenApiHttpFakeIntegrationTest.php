@@ -17,6 +17,7 @@ use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\Psr7\OpenApiAssertions;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
+use function array_column;
 use function dirname;
 
 /**
@@ -77,6 +78,11 @@ class OpenApiHttpFakeIntegrationTest extends TestCase
         $response = Http::post('https://subscriber.example/cb/data', ['value' => 1.5]);
         $this->assertSame(200, $response->status());
         $this->assertIsBool($response->json('ack'));
+        // The sending side reaches the request only; the faked answer
+        // covers no response row.
+        $row = array_column(OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/paths/~1subscribe/post/callbacks/onData/{$request.query.callbackUrl}~1data'];
+        $this->assertTrue($row['requestReached']);
+        $this->assertSame(0, $row['responses'][0]['hits']);
 
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('OpenAPI fake rejected outgoing request POST /cb/data (spec: webhooks-callbacks-3.1)');
