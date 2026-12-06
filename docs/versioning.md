@@ -86,8 +86,11 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   are part of the contract too: with `baseline.violations` configured, a failing
   assertion is suppressed only when **every** one of its violations is
   baselined, and entries that no longer occur during a full run are reported
-  as stale per `baseline_stale.violations`. Unknown `baseline_version` values are
-  rejected.
+  as stale per `baseline_stale.violations` — under a parallel runner by
+  `gesso coverage:merge`, which exits `1` under `fail` and takes
+  `--baseline-stale="violations=…"` as an override (added in v3.x; earlier
+  merges did not evaluate stale violation-baseline entries). Unknown
+  `baseline_version` values are rejected.
 - The coverage baseline file (`coverage_baseline_version` 1): the
   `uncovered_responses` entry fields (`spec`, `method`, `path`, `status`,
   `content_type`) and what they identify — one declared response the run did
@@ -182,6 +185,14 @@ a new envelope version.
 | `sdkExercise` | SDK exercise state `version: 1` |
 | `deprecations` | deprecation state `version: 1` |
 | `baseline` | violation-baseline document `baseline_version: 1` (generation runs only) |
+| `baselineHits` | violation-baseline hit state `version: 1` (enforcing workers only) |
+
+The `baselineHits` half (#740) is
+`{"version": 1, "baselineDigest": string, "hits": <violation-baseline document>, "partialRun": string|null, "incomplete": string|null, "namedShard": bool}`.
+Every field is required; a missing field, a wrong type, or an explicit `null`
+half is an invalid sidecar. `baselineDigest` is the SHA-256 of the enforced
+baseline's normalized rendering, so the merge can tell when workers enforced a
+different file than the one it reads.
 
 Coverage state `version: 1` carries an optional `attributeSkips` key (#741):
 per spec, `operations` maps `"METHOD /path"` to a list of
@@ -202,14 +213,15 @@ Absence is reported, never treated as "this worker recorded none". The merge
 says its deprecation count is a lower bound when a sidecar has no deprecation
 half, and its `#[SkipOpenApi]` counts are a lower bound when a coverage state
 has no `attributeSkips` key; `coverage:merge --baseline="violations=…"` refuses to write a union when any
-sidecar lacks the baseline half; a strict parallel SDK exercise threshold
+sidecar lacks the baseline half; violation-baseline stale evaluation is
+skipped with a NOTE when any sidecar lacks the `baselineHits` half; a strict parallel SDK exercise threshold
 rejects any worker sidecar without the SDK half, while warn-only SDK gating
 reports the missing-worker count and evaluates the available observations.
 `--strict-required` and `--strict-additional-properties` name how many
 sidecars lack that half: `fail` exits non-zero, as it does when no worker
 exported an observation, and `warn` evaluates the workers that recorded
 instead of treating an incomplete merge as clean. Unknown envelope versions and unknown
-inner coverage, strict, baseline, or SDK tracker versions are rejected; they
+inner coverage, strict, baseline, baseline-hit, or SDK tracker versions are rejected; they
 are never guessed or partially imported.
 
 The compatibility rules are:

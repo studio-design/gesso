@@ -51,7 +51,7 @@ vendor/bin/gesso coverage:merge \
 | `--strict-required="run=<mode>"` | `off` | `off` / `warn` / `fail`. Assert no schema under-description drift across worker observations. A `per_call=off\|warn` member is accepted and left to the workers. See [`strict-required.md`](strict-required.md#paratest) |
 | `--strict-additional-properties="run=<mode>"` | `off` | `off` / `warn` / `fail`. Report returned response properties absent from schema declarations. See [`strict-additional-properties.md`](strict-additional-properties.md#parallel-test-runners) |
 | `--baseline="violations=<path>,coverage=<path>"` | — | `violations`: union the violation-baseline halves staged by a `GESSO_BASELINE_GENERATE=1` parallel run and write the merged baseline ([`baseline.md`](baseline.md#generating-under-parallel-runners)). `coverage`: gate the merged coverage against a committed set of known-uncovered responses, or write the file when `GESSO_BASELINE_GENERATE=1` is set ([`coverage-baseline.md`](coverage-baseline.md#parallel-runners)) |
-| `--baseline-stale="coverage=<mode>"` | `note` | `off` / `note` / `fail`. How coverage-baseline entries that are covered now are reported |
+| `--baseline-stale="coverage=<mode>,violations=<mode>"` | `note` | `off` / `note` / `fail`. `coverage`: how coverage-baseline entries that are covered now are reported. `violations`: how violation-baseline entries no worker hit are reported, against `baseline.violations` in `gesso.php` ([`baseline.md`](baseline.md#ratcheting-down-under-parallel-runners)) |
 | `--expect-sidecars=<n>` | — | Fail unless exactly `n` sidecars are present. See [Sharded CI jobs](#sharded-ci-jobs) |
 | `--run-id=<id>` | `$GESSO_RUN_ID`, else the run that wrote the newest sidecar | Merge only this run's sidecars; other runs' files are listed in a NOTE and left in place. See [Stale sidecars](#stale-sidecars-from-earlier-runs) |
 | `--no-cleanup` | (cleanup is on by default) | Keep sidecar files after merge |
@@ -59,8 +59,10 @@ vendor/bin/gesso coverage:merge \
 
 Without flags, the merge reads `./gesso.php` (or `--config`) and takes the
 same keys the PHPUnit extension does: `spec.*`, `coverage.*`, `strict.*.run`,
-`baseline.coverage` and `baseline_stale.coverage`, plus `baseline.violations`
-on a `GESSO_BASELINE_GENERATE=1` run (the only time the merge writes it). Paths
+`baseline.coverage`, `baseline_stale.coverage` and `baseline_stale.violations`.
+`baseline.violations` is the file the merge evaluates the workers' hits
+against; on a `GESSO_BASELINE_GENERATE=1` run it is also where the merge writes
+the generated baseline (the only time it writes it). Paths
 in the file resolve against its directory. `coverage.report_output.markdown`
 defaults `--output-file` only when `--format` is not given, so `--format=json`
 still prints to stdout. An explicit flag wins over the file; `GESSO_CONSOLE_OUTPUT`
@@ -177,7 +179,8 @@ request for `--run-id` rather than a guess); and without `ext-posix` (Windows) a
 unscoped and every file in the directory counts, as in earlier releases.
 
 Each shard is a partial run on its own, which is why none of them writes
-`output_file` / `json_output` / `GITHUB_STEP_SUMMARY` or evaluates a gate — see
+`output_file` / `json_output` / `GITHUB_STEP_SUMMARY` or evaluates a gate (a
+violation baseline's stale entries included) — see
 [Partial test runs](ci.md#partial-test-runs-filter-testsuite-path-args). The
 merge step is the full-suite view, and
 it owns those decisions for the whole matrix.
@@ -187,11 +190,14 @@ it owns those decisions for the whole matrix.
 Sidecars are a versioned worker-to-merge protocol, separate from the coverage
 report produced by `json_output`. The current writer emits
 `envelopeVersion: 10`: `coverage` is required, and `strictRequired`,
-`strictAdditionalProperties`, `sdkExercise`, `deprecations` and `baseline` are
-optional keys whose absence means the worker had no such tracker, or, for the
-two strict halves, that the worker did not record (its own `strict.*` settings
-were all `off`). Only a
-baseline-generation run (`GESSO_BASELINE_GENERATE=1`) writes `baseline`.
+`strictAdditionalProperties`, `sdkExercise`, `deprecations`, `baseline` and
+`baselineHits` are optional keys whose absence means the worker had no such
+tracker, or, for the two strict halves, that the worker did not record (its own
+`strict.*` settings were all `off`). Only a
+baseline-generation run (`GESSO_BASELINE_GENERATE=1`) writes `baseline`; only a
+worker enforcing `baseline.violations` writes `baselineHits` (the entries it
+hit, a digest of the baseline it enforced, and whether its run was partial or
+incomplete).
 
 The merge reader accepts `envelopeVersion: 10` only. A sidecar with any other
 envelope version, or a bare coverage state with no `envelopeVersion` (both
@@ -201,8 +207,9 @@ on the same Gesso version, and re-run the suite after an upgrade instead of
 merging sidecars left by the old one. A missing half is reported, not treated as
 empty: a strict SDK exercise threshold requires every worker to carry SDK
 exercise state (warn-only mode reports the missing workers and evaluates the
-available observations), and `--baseline="violations=…"` requires every worker to carry
-the baseline half.
+available observations), `--baseline="violations=…"` requires every worker to carry
+the baseline half, and violation-baseline stale evaluation is skipped with a
+NOTE unless every worker carries `baselineHits`.
 
 Deprecation counts travel the same way. A worker never reaches the end-of-run
 report, so it stages its per-id counts in the envelope and `coverage:merge`
@@ -265,6 +272,9 @@ changing a sidecar shape or filename pattern.
   `GESSO_BASELINE_GENERATE=1` parallel run stages fingerprints in the
   sidecars; pass `--baseline="violations=<path>"` to the merge to write the union.
   See [`baseline.md`](baseline.md#generating-under-parallel-runners).
+  Enforcing workers stage the entries they hit, and the merge reports the
+  entries no worker hit as stale; see
+  [`baseline.md`](baseline.md#ratcheting-down-under-parallel-runners).
 - **Worker counts are not exposed by paratest.** A child cannot reliably
   tell how many siblings it has, so the merge has to run as a separate
   step rather than auto-firing from "the last worker." This matches how

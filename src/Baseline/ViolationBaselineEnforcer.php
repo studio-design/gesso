@@ -4,12 +4,21 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Baseline;
 
+use InvalidArgumentException;
 use Studio\Gesso\OpenApiValidationResult;
 
 use function array_filter;
 use function array_key_exists;
+use function array_map;
 use function array_values;
 use function count;
+use function get_debug_type;
+use function hash;
+use function implode;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function sprintf;
 
 /**
  * Run-level enforcement of a committed violation baseline (issue #402).
@@ -26,12 +35,26 @@ use function count;
  * assertion path, so no lazy default instance may ever exist. The extension
  * installs at most one of collector and enforcer per run.
  *
+ * Under a parallel runner each worker sees only its share of the suite, so
+ * it stages its hits in the sidecar envelope ({@see exportState()}) and
+ * `gesso coverage:merge` evaluates staleness on their union (issue #740).
+ *
  * @internal Implementation detail of the violation baseline; the
  *           `baseline_file` / `baseline_stale` extension parameters are
  *           the supported surface.
+ *
+ * @phpstan-type HitState array{
+ *     baselineDigest: string,
+ *     hits: ViolationBaseline,
+ *     partialRun: string|null,
+ *     incomplete: string|null,
+ *     namedShard: bool,
+ * }
  */
 final class ViolationBaselineEnforcer
 {
+    /** Version of the sidecar `baselineHits` half; parseState() rejects every other one. */
+    public const HIT_STATE_VERSION = 1;
     private static ?self $current = null;
 
     /** @var array<string, true> keyed by fingerprint key */
@@ -52,6 +75,91 @@ final class ViolationBaselineEnforcer
     public static function resetCurrent(): void
     {
         self::$current = null;
+    }
+
+    /**
+     * Identity of a baseline's content: the hash of its normalized, sorted
+     * rendering, so formatting or entry order in the file does not matter.
+     */
+    public static function digest(ViolationBaseline $baseline): string
+    {
+        return hash('sha256', ViolationBaselineFile::render($baseline));
+    }
+
+    /**
+     * Validate a `baselineHits` half. Every field is required: a missing
+     * one must not read as "clean".
+     *
+     * @param array<mixed, mixed> $state
+     *
+     * @return HitState
+     *
+     * @throws InvalidArgumentException on an unknown version, a missing
+     *                                  field, or a field of the wrong type
+     */
+    public static function parseState(array $state): array
+    {
+        if (($state['version'] ?? null) !== self::HIT_STATE_VERSION) {
+            throw new InvalidArgumentException(sprintf(
+                'Sidecar "baselineHits" version must be %d; got %s. Run every worker on the same Gesso version as the merge step.',
+                self::HIT_STATE_VERSION,
+                get_debug_type($state['version'] ?? null),
+            ));
+        }
+        foreach (['baselineDigest', 'hits', 'partialRun', 'incomplete', 'namedShard'] as $field) {
+            if (!array_key_exists($field, $state)) {
+                throw new InvalidArgumentException(sprintf('Sidecar "baselineHits" is missing "%s".', $field));
+            }
+        }
+        $digest = $state['baselineDigest'];
+        $hits = $state['hits'];
+        $partialRun = $state['partialRun'];
+        $incomplete = $state['incomplete'];
+        $namedShard = $state['namedShard'];
+        if (
+            !is_string($digest) ||
+            !is_array($hits) ||
+            ($partialRun !== null && !is_string($partialRun)) ||
+            ($incomplete !== null && !is_string($incomplete)) ||
+            !is_bool($namedShard)
+        ) {
+            throw new InvalidArgumentException(
+                'Sidecar "baselineHits" fields must be baselineDigest: string, hits: object, partialRun: string|null, incomplete: string|null, namedShard: bool.',
+            );
+        }
+
+        return [
+            'baselineDigest' => $digest,
+            'hits' => ViolationBaselineFile::parseDocument($hits),
+            'partialRun' => $partialRun,
+            'incomplete' => $incomplete,
+            'namedShard' => $namedShard,
+        ];
+    }
+
+    /**
+     * The stale-entry listing shared by the sequential summary and the merge
+     * (and the step-summary block): one `  - <entry>` line per entry.
+     *
+     * @param list<ViolationFingerprint> $stale
+     */
+    public static function renderStaleListing(array $stale): string
+    {
+        return implode("\n", array_map(
+            static fn(ViolationFingerprint $fingerprint): string => '  - ' . $fingerprint->describe(),
+            $stale,
+        ));
+    }
+
+    /** @param list<ViolationFingerprint> $stale */
+    public static function renderStaleMessage(array $stale, bool $isFatal): string
+    {
+        return sprintf(
+            "[Gesso] %s: %d baseline entry(ies) no longer occurred and can be removed from the baseline file:\n%s\n",
+            $isFatal ? 'FATAL' : 'NOTE',
+            count($stale),
+            self::renderStaleListing($stale),
+        );
     }
 
     /**
@@ -150,5 +258,44 @@ final class ViolationBaselineEnforcer
             $this->baseline->sorted(),
             fn(ViolationFingerprint $fingerprint): bool => !array_key_exists($fingerprint->key(), $this->hitKeys),
         ));
+    }
+
+    /**
+     * Mark entries another process hit (issue #740: the merge replays each
+     * worker's staged hits). Hits outside this baseline are ignored.
+     */
+    public function markHits(ViolationBaseline $hits): void
+    {
+        foreach ($hits->sorted() as $fingerprint) {
+            if ($this->baseline->contains($fingerprint)) {
+                $this->hitKeys[$fingerprint->key()] = true;
+            }
+        }
+    }
+
+    /**
+     * The worker's `baselineHits` sidecar half (issue #740). `$partialRun`
+     * and `$incomplete` carry why this worker's hits cannot prove an entry
+     * stale; the merge skips evaluation when any worker sets one.
+     *
+     * @return array{version: int, baselineDigest: string, hits: array<string, mixed>, partialRun: null|string, incomplete: null|string, namedShard: bool}
+     */
+    public function exportState(?string $partialRun, ?string $incomplete, bool $namedShard): array
+    {
+        $hits = new ViolationBaseline();
+        foreach ($this->baseline->sorted() as $fingerprint) {
+            if (array_key_exists($fingerprint->key(), $this->hitKeys)) {
+                $hits->add($fingerprint);
+            }
+        }
+
+        return [
+            'version' => self::HIT_STATE_VERSION,
+            'baselineDigest' => self::digest($this->baseline),
+            'hits' => ViolationBaselineFile::toDocument($hits),
+            'partialRun' => $partialRun,
+            'incomplete' => $incomplete,
+            'namedShard' => $namedShard,
+        ];
     }
 }

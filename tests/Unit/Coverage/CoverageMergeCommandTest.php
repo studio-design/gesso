@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Unit\Coverage;
 use const DIRECTORY_SEPARATOR;
 use const JSON_THROW_ON_ERROR;
 
+use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -34,6 +35,7 @@ use function file_put_contents;
 use function getcwd;
 use function getenv;
 use function glob;
+use function hash;
 use function is_dir;
 use function json_decode;
 use function json_encode;
@@ -86,7 +88,7 @@ class CoverageMergeCommandTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach ([$this->outputFile, $this->configPath(), ...$this->sidecars()] as $path) {
+        foreach ([$this->outputFile, $this->configPath(), $this->enforcedBaselinePath(), ...$this->sidecars()] as $path) {
             if (file_exists($path)) {
                 @unlink($path);
             }
@@ -132,6 +134,41 @@ class CoverageMergeCommandTest extends TestCase
         yield 'strict_required fail' => [['strict_required' => 'fail'], 1, '[OpenAPI Strict Required] FATAL: 1 of 2 worker sidecar(s)'];
         yield 'strict_additional_properties warn' => [['strict_additional_properties' => 'warn'], 0, '[OpenAPI Strict Additional Properties] WARNING: 1 of 2 worker sidecar(s)'];
         yield 'strict_additional_properties fail' => [['strict_additional_properties' => 'fail'], 1, '[OpenAPI Strict Additional Properties] FATAL: 1 of 2 worker sidecar(s)'];
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, string}> */
+    public static function provideA_worker_that_cannot_prove_staleness_skips_the_violation_stale_gateCases(): iterable
+    {
+        yield 'partial selection' => [
+            ['partialRun' => '--filter'],
+            '[Gesso] baseline: 3 entries, 2 hit. NOTE: stale evaluation is skipped because 1 of 2 worker(s) ran a partial selection (--filter)',
+        ];
+        yield 'not clean' => [
+            ['incomplete' => '1 failed'],
+            '[Gesso] baseline: 3 entries, 2 hit. NOTE: stale evaluation is skipped because 1 of 2 worker(s) did not complete cleanly (1 failed)',
+        ];
+        yield 'another baseline' => [
+            ['baselineDigest' => 'deadbeef'],
+            'NOTE: stale evaluation is skipped because 1 of 2 worker(s) enforced a different violation baseline than ',
+        ];
+        yield 'named shard without a shard count' => [
+            ['namedShard' => true],
+            'stale evaluation across named shards needs --expect-sidecars=<N> so the merge can tell every shard arrived',
+        ];
+    }
+
+    /** @return iterable<string, array{Closure(array<string, mixed>): mixed}> */
+    public static function provideA_malformed_hit_half_is_an_invalid_sidecarCases(): iterable
+    {
+        yield 'explicit null' => [static fn(array $half): mixed => null];
+        yield 'missing field' => [static function (array $half): array {
+            unset($half['incomplete']);
+
+            return $half;
+        }];
+        yield 'unknown version' => [static fn(array $half): array => [...$half, 'version' => 2]];
+        yield 'wrong type' => [static fn(array $half): array => [...$half, 'namedShard' => 'yes']];
+        yield 'bad hits document' => [static fn(array $half): array => [...$half, 'hits' => ['baseline_version' => 9, 'violations' => []]]];
     }
 
     #[Test]
@@ -3241,6 +3278,235 @@ class CoverageMergeCommandTest extends TestCase
         $this->assertFileDoesNotExist(dirname($this->sidecarDir) . '/baseline.json');
     }
 
+    #[Test]
+    public function violation_baseline_entries_no_worker_hit_fail_the_merge_and_keep_the_sidecars(): void
+    {
+        // Issue #740: each worker only sees its share of the suite, so only
+        // the union of the hits can tell which entry no longer occurs.
+        $this->writeEnforcementConfig('fail');
+        $this->writeHitsSidecar('1', [$this->entryA()]);
+        $this->writeHitsSidecar('2', [$this->entryB()]);
+        $summary = dirname($this->sidecarDir) . '/step-summary.md';
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath(), 'github_step_summary' => $summary], $stderr);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString('[Gesso] baseline: 3 entries, 2 hit, 1 stale (removable).', $stderr);
+        $this->assertStringContainsString("[Gesso] FATAL: 1 baseline entry(ies) no longer occurred and can be removed from the baseline file:\n  - " . $this->entryC()->describe() . "\n", $stderr);
+        $this->assertStringNotContainsString($this->entryA()->describe(), $stderr);
+        $this->assertCount(2, $this->sidecars(), 'a failed stale gate keeps the sidecars for a re-merge');
+        $this->assertStringContainsString($this->entryC()->describe(), (string) file_get_contents($summary));
+        @unlink($summary);
+    }
+
+    #[Test]
+    public function violation_baseline_stale_entries_are_a_note_by_default(): void
+    {
+        $this->writeEnforcementConfig();
+        $this->writeHitsSidecar('1', [$this->entryA(), $this->entryB()]);
+        $this->writeHitsSidecar('2', [$this->entryA()]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertStringContainsString('[Gesso] baseline: 3 entries, 2 hit, 1 stale (removable).', $stderr);
+        $this->assertStringContainsString('[Gesso] NOTE: 1 baseline entry(ies) no longer occurred', $stderr);
+        $this->assertSame([], $this->sidecars());
+    }
+
+    #[Test]
+    public function violation_baseline_stale_off_prints_only_the_counts(): void
+    {
+        $this->writeEnforcementConfig('off');
+        $this->writeHitsSidecar('1', [$this->entryA()]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertStringContainsString("[Gesso] baseline: 3 entries, 1 hit.\n", $stderr);
+        $this->assertStringNotContainsString('no longer occurred', $stderr);
+    }
+
+    #[Test]
+    public function the_violation_stale_flag_overrides_the_configured_mode(): void
+    {
+        $this->writeEnforcementConfig('note');
+        $this->writeHitsSidecar('1', [$this->entryA()]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath(), ...CoverageMergeCommand::parseArgv(['--baseline-stale=violations=fail'])], $stderr);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: 2 baseline entry(ies) no longer occurred', $stderr);
+    }
+
+    #[Test]
+    public function violation_baseline_with_every_entry_hit_passes(): void
+    {
+        $this->writeEnforcementConfig('fail');
+        $this->writeHitsSidecar('1', [$this->entryA(), $this->entryC()]);
+        $this->writeHitsSidecar('2', [$this->entryB(), $this->baselineFingerprint('GET', '/v1/pets', '/not-in-the-file')]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertStringContainsString('[Gesso] baseline: 3 entries, 3 hit, 0 stale (removable).', $stderr);
+    }
+
+    /** @param array<string, mixed> $override */
+    #[Test]
+    #[DataProvider('provideA_worker_that_cannot_prove_staleness_skips_the_violation_stale_gateCases')]
+    public function a_worker_that_cannot_prove_staleness_skips_the_violation_stale_gate(array $override, string $note): void
+    {
+        $this->writeEnforcementConfig('fail');
+        $this->writeHitsSidecar('1', [$this->entryA()]);
+        $this->writeHitsSidecar('2', [$this->entryB()], static fn(array $half): array => [...$half, ...$override]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertStringContainsString($note, $stderr);
+        $this->assertStringNotContainsString('no longer occurred', $stderr);
+    }
+
+    #[Test]
+    public function named_shards_are_evaluated_when_the_shard_count_is_expected(): void
+    {
+        $this->writeEnforcementConfig('fail');
+        $named = static fn(array $half): array => [...$half, 'namedShard' => true];
+        $this->writeHitsSidecar('a', [$this->entryA()], $named);
+        $this->writeHitsSidecar('b', [$this->entryB()], $named);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath(), 'expect_sidecars' => 2], $stderr);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString('1 stale (removable)', $stderr);
+    }
+
+    #[Test]
+    public function a_worker_without_hit_data_skips_the_violation_stale_gate(): void
+    {
+        $this->writeEnforcementConfig('fail');
+        $this->recordOneWorker();
+        $this->writeHitsSidecar('2', [$this->entryA()]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertStringContainsString('NOTE: stale evaluation is skipped because 1 of 2 worker sidecar(s) carry no violation-baseline hit data', $stderr);
+    }
+
+    #[Test]
+    public function hits_without_a_configured_violation_baseline_are_noted(): void
+    {
+        $this->writeConfig();
+        $this->writeHitsSidecar('1', [$this->entryA()]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertStringContainsString('[Gesso] NOTE: 1 of 1 worker sidecar(s) staged violation-baseline hits but the merge has no baseline to compare them with', $stderr);
+    }
+
+    #[Test]
+    public function an_unreadable_violation_baseline_exits_two_and_keeps_the_sidecars(): void
+    {
+        $this->writeConfig('', "'baseline' => ['violations' => 'missing-baseline.json'],");
+        $this->writeHitsSidecar('1', [$this->entryA()]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(2, $exit, $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: baseline.violations could not be loaded:', $stderr);
+        $this->assertCount(1, $this->sidecars());
+    }
+
+    #[Test]
+    public function the_violation_stale_flag_without_a_violation_baseline_is_a_usage_error(): void
+    {
+        $this->writeConfig();
+        $this->recordOneWorker();
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath(), ...CoverageMergeCommand::parseArgv(['--baseline-stale=violations=fail'])], $stderr);
+
+        $this->assertSame(2, $exit, $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: --baseline-stale="violations=…" is set but no violation baseline is known', $stderr);
+    }
+
+    /** @param Closure(array<string, mixed>): mixed $edit */
+    #[Test]
+    #[DataProvider('provideA_malformed_hit_half_is_an_invalid_sidecarCases')]
+    public function a_malformed_hit_half_is_an_invalid_sidecar(Closure $edit): void
+    {
+        $this->writeEnforcementConfig();
+        $this->writeHitsSidecar('1', [$this->entryA()], $edit);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: invalid sidecar payload:', $stderr);
+    }
+
+    #[Test]
+    public function a_violation_stale_failure_keeps_unscoped_sidecars_when_no_coverage_was_recorded(): void
+    {
+        $this->writeEnforcementConfig('fail');
+        $this->writeHitsSidecar('1', [$this->entryA()], recordCoverage: false);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString('2 stale (removable)', $stderr);
+        $this->assertCount(1, $this->sidecars());
+
+        // The kept sidecar re-merges once the file is ratcheted down.
+        $baseline = new ViolationBaseline();
+        $baseline->add($this->entryA());
+        ViolationBaselineFile::write($this->enforcedBaselinePath(), $baseline);
+        $this->writeHitsSidecar('1', [$this->entryA()], recordCoverage: false, enforced: $baseline);
+        $stderr = '';
+        $this->assertSame(0, $this->runMerge(['config' => $this->configPath()], $stderr), $stderr);
+    }
+
+    #[Test]
+    public function generation_and_enforcement_sidecars_in_one_merge_keep_the_generation_fatal(): void
+    {
+        $this->writeEnforcementConfig();
+        $this->writeBaselineWorkerSidecar('1', [$this->entryA()]);
+        $this->writeHitsSidecar('2', [$this->entryA()]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString('carry violation-baseline data from an GESSO_BASELINE_GENERATE run', $stderr);
+    }
+
+    #[Test]
+    public function an_empty_valid_hit_half_reports_every_entry_stale(): void
+    {
+        $this->writeEnforcementConfig();
+        $this->writeHitsSidecar('1', []);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertStringContainsString('[Gesso] baseline: 3 entries, 0 hit, 3 stale (removable).', $stderr);
+    }
+
     /**
      * A v10 sidecar carrying only the required coverage half.
      *
@@ -3354,6 +3620,83 @@ class CoverageMergeCommandTest extends TestCase
         CoverageSidecarWriter::write($this->sidecarDir, $token, $envelope);
         OpenApiCoverageTracker::reset();
         StrictRequiredTracker::reset();
+    }
+
+    /**
+     * Configure `baseline.violations` (entries A, B, C) in gesso.php, the
+     * only source of the merge's enforcement file (issue #740).
+     */
+    private function writeEnforcementConfig(?string $staleMode = null): void
+    {
+        ViolationBaselineFile::write($this->enforcedBaselinePath(), $this->enforcedBaseline());
+        $stale = $staleMode === null ? '' : "'baseline_stale' => ['violations' => '{$staleMode}'],";
+        $this->writeConfig('', "'baseline' => ['violations' => 'baseline.json'], {$stale}");
+    }
+
+    private function enforcedBaselinePath(): string
+    {
+        return dirname($this->sidecarDir) . '/baseline.json';
+    }
+
+    private function enforcedBaseline(): ViolationBaseline
+    {
+        $baseline = new ViolationBaseline();
+        foreach ([$this->entryA(), $this->entryB(), $this->entryC()] as $entry) {
+            $baseline->add($entry);
+        }
+
+        return $baseline;
+    }
+
+    private function entryA(): ViolationFingerprint
+    {
+        return $this->baselineFingerprint('GET', '/v1/pets', '/a');
+    }
+
+    private function entryB(): ViolationFingerprint
+    {
+        return $this->baselineFingerprint('GET', '/v1/pets', '/b');
+    }
+
+    private function entryC(): ViolationFingerprint
+    {
+        return $this->baselineFingerprint('GET', '/v1/pets', '/c');
+    }
+
+    /**
+     * An enforcing worker's sidecar: the `baselineHits` half written raw so
+     * the wire shape itself is pinned (issue #740).
+     *
+     * @param list<ViolationFingerprint> $hits
+     * @param null|Closure(array<string, mixed>): mixed $edit
+     */
+    private function writeHitsSidecar(
+        string $token,
+        array $hits,
+        ?Closure $edit = null,
+        bool $recordCoverage = true,
+        ?ViolationBaseline $enforced = null,
+    ): void {
+        $coverage = new OpenApiCoverageTracker();
+        if ($recordCoverage) {
+            $coverage->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        }
+        $hitSet = new ViolationBaseline();
+        foreach ($hits as $hit) {
+            $hitSet->add($hit);
+        }
+        $half = [
+            'version' => 1,
+            'baselineDigest' => hash('sha256', ViolationBaselineFile::render($enforced ?? $this->enforcedBaseline())),
+            'hits' => ViolationBaselineFile::toDocument($hitSet),
+            'partialRun' => null,
+            'incomplete' => null,
+            'namedShard' => false,
+        ];
+        CoverageSidecarWriter::write($this->sidecarDir, $token, [
+            ...self::coverageOnlySidecar($coverage->exportStateOn()),
+            'baselineHits' => $edit === null ? $half : $edit($half),
+        ]);
     }
 
     private function baselineFingerprint(string $method, string $path, ?string $instancePath): ViolationFingerprint

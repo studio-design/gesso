@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Coverage;
 
 use InvalidArgumentException;
+use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
@@ -32,7 +33,8 @@ use function sprintf;
  *   "strictAdditionalProperties": { "version": 1, "...": { } },
  *   "sdkExercise":                { "version": 1, "...": { } },
  *   "deprecations":               { "version": 1, "deprecations": { } },
- *   "baseline":                   { "baseline_version": 1, "violations": [ ] }
+ *   "baseline":                   { "baseline_version": 1, "violations": [ ] },
+ *   "baselineHits":               { "version": 1, "baselineDigest": "…", "hits": { }, "...": null }
  * }
  * ```
  *
@@ -41,7 +43,8 @@ use function sprintf;
  * tracker, so a new half is a new optional key, never a new version. Inner
  * `version` fields stay owned by their trackers ({@see StrictRequiredTracker},
  * {@see StrictAdditionalPropertiesTracker}, {@see Deprecations},
- * {@see ViolationBaselineFile}) and evolve independently.
+ * {@see ViolationBaselineFile}, {@see ViolationBaselineEnforcer} for
+ * `baselineHits`) and evolve independently.
  *
  * Gesso 3 reads only envelope 10 (#505): the legacy envelopes 2-9 and the
  * bare v1 coverage state are rejected. Sidecars are per-run artifacts, so the
@@ -62,6 +65,7 @@ use function sprintf;
  *     sdkExercise?: array<string, mixed>,
  *     deprecations?: array<string, mixed>,
  *     baseline?: array<string, mixed>,
+ *     baselineHits?: array<string, mixed>,
  * }
  * @phpstan-type ParsedEnvelope array{
  *     coverage: array<string, mixed>,
@@ -70,6 +74,7 @@ use function sprintf;
  *     sdkExercise: array<string, mixed>|null,
  *     deprecations: array<string, mixed>|null,
  *     baseline: array<string, mixed>|null,
+ *     baselineHits: array<string, mixed>|null,
  * }
  */
 final class CoverageSidecarEnvelope
@@ -85,9 +90,11 @@ final class CoverageSidecarEnvelope
      * catches a tracker-side `exportState()` regression at this boundary.
      *
      * Each optional half is written only when supplied; `$baselineDocument`
-     * is the {@see ViolationBaselineFile::toDocument()} document.
+     * is the {@see ViolationBaselineFile::toDocument()} document;
+     * `$baselineHitsState` is {@see ViolationBaselineEnforcer::exportState()}.
      *
      * @param null|array<string, mixed> $baselineDocument
+     * @param null|array<string, mixed> $baselineHitsState
      * @param null|array<string, mixed> $strictAdditionalPropertiesState
      * @param null|array<string, mixed> $sdkExerciseState
      * @param null|array<string, mixed> $deprecationsState
@@ -105,6 +112,7 @@ final class CoverageSidecarEnvelope
         ?array $strictAdditionalPropertiesState = null,
         ?array $sdkExerciseState = null,
         ?array $deprecationsState = null,
+        ?array $baselineHitsState = null,
     ): array {
         $payload = [
             'envelopeVersion' => self::ENVELOPE_VERSION,
@@ -117,6 +125,7 @@ final class CoverageSidecarEnvelope
             'sdkExercise' => $sdkExerciseState,
             'deprecations' => $deprecationsState,
             'baseline' => $baselineDocument,
+            'baselineHits' => $baselineHitsState,
         ] as $key => $half) {
             if ($half !== null) {
                 $payload[$key] = $half;
@@ -156,6 +165,7 @@ final class CoverageSidecarEnvelope
             'sdkExercise' => self::presentHalf($payload, 'sdkExercise'),
             'deprecations' => self::presentHalf($payload, 'deprecations'),
             'baseline' => self::presentHalf($payload, 'baseline'),
+            'baselineHits' => self::presentHalf($payload, 'baselineHits'),
         ];
     }
 

@@ -68,6 +68,11 @@ final class CoverageMergeV3SpellingsTest extends TestCase
         yield 'strict false' => [['--min-coverage=strict=false'], ['min_coverage_strict' => false]];
         yield 'baselines' => [['--baseline=violations=v.json,coverage=c.json'], ['baseline_file' => 'v.json', 'coverage_baseline_file' => 'c.json']];
         yield 'baseline staleness' => [['--baseline-stale=coverage=fail'], ['coverage_baseline_stale' => 'fail']];
+        yield 'violation baseline staleness' => [['--baseline-stale=violations=fail'], ['violation_baseline_stale' => 'fail']];
+        yield 'both baseline stalenesses' => [
+            ['--baseline-stale=coverage=off,violations=note'],
+            ['coverage_baseline_stale' => 'off', 'violation_baseline_stale' => 'note'],
+        ];
         yield 'paths with commas' => [
             ['--report=json:build/a,b.json', '--baseline=coverage=c,d.json'],
             ['json_output' => 'build/a,b.json', 'coverage_baseline_file' => 'c,d.json'],
@@ -111,7 +116,12 @@ final class CoverageMergeV3SpellingsTest extends TestCase
         yield 'report twice' => [['--report=json:a.json', '--report=json:b.json'], 'names the json report twice'];
         yield 'unknown member' => [['--min-coverage=endpont=80'], '--min-coverage does not take "endpont"'];
         yield 'member without value' => [['--min-coverage=endpoint'], 'needs a value for endpoint'];
-        yield 'violations staleness' => [['--baseline-stale=violations=fail'], '--baseline-stale does not take "violations"'];
+        yield 'unknown staleness member' => [['--baseline-stale=enum=fail'], '--baseline-stale does not take "enum"; expected coverage, violations.'];
+        yield 'unknown violations staleness mode' => [['--baseline-stale=violations=sometimes'], "Unknown baseline_stale value 'sometimes'"];
+        yield 'violations staleness without a violation baseline' => [
+            ['--baseline-stale=violations=fail'],
+            '[Gesso] FATAL: --baseline-stale="violations=…" is set but no violation baseline is known',
+        ];
         yield 'typo after a comma' => [['--min-coverage=response=80,strcit'], '--min-coverage does not take "strcit"'];
         yield 'empty grouped flag' => [['--min-coverage='], '--min-coverage has an empty member'];
         yield 'empty baseline' => [['--baseline= '], '--baseline has an empty member'];

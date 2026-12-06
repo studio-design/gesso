@@ -129,6 +129,7 @@ final class OpenApiCoverageExtension implements Extension
                 $parameters,
                 getenv('GITHUB_STEP_SUMMARY') ?: null,
                 self::detectPartialRun($configuration, $parameters),
+                self::detectPartialRun($configuration, $parameters, ignoreTestSuites: true),
             );
         } catch (EnumBindingException|EnumDriftException|InvalidBaselineConfigurationException|InvalidCoverageOutputPathException|InvalidGessoConfigurationException|InvalidOpenApiSpecException|InvalidStrictRequiredConfigurationException|InvalidThresholdConfigurationException|InvalidValidationPolicyConfigurationException|SpecFileNotFoundException) {
             // setupExtension() has already written a FATAL line to stderr and
@@ -163,6 +164,7 @@ final class OpenApiCoverageExtension implements Extension
         ExtensionParameters|ParameterCollection $parameters,
         ?string $githubSummaryPath,
         ?PartialRunDecision $partialRun = null,
+        ?PartialRunDecision $namedShardPartialRun = null,
     ): void {
         if ($parameters instanceof ParameterCollection) {
             $parameters = ExtensionParameters::load($parameters);
@@ -597,6 +599,7 @@ final class OpenApiCoverageExtension implements Extension
                 coverageBaseline: $coverageBaseline,
                 coverageBaselineGeneratePath: $coverageBaselineGeneratePath,
                 coverageBaselineStaleMode: $coverageBaselineStaleMode,
+                namedShardPartialRun: $namedShardPartialRun,
             ));
         } catch (EventFacadeIsSealedException $e) {
             if (!self::isPestParallelOrchestrator()) {
@@ -773,10 +776,15 @@ final class OpenApiCoverageExtension implements Extension
      * here together with `Configuration::defaultTestSuite()` so the
      * `defaultTestSuite`-resolved `includeTestSuites` payload can be treated
      * as a canonical full run when the user opts in.
+     *
+     * Issue #740: `$ignoreTestSuites` drops the `--testsuite` /
+     * `--exclude-testsuite` signals — the documented sharding axis of
+     * named shards — and keeps every other one.
      */
     private static function detectPartialRun(
         Configuration $configuration,
         ExtensionParameters $parameters,
+        bool $ignoreTestSuites = false,
     ): ?PartialRunDecision {
         $treatDefaultAsFull = self::resolveBooleanFlag($parameters, 'default_testsuite_as_full', false);
 
@@ -786,12 +794,13 @@ final class OpenApiCoverageExtension implements Extension
             hasExcludeFilter: $configuration->hasExcludeFilter(),
             hasGroups: $configuration->hasGroups(),
             hasExcludeGroups: $configuration->hasExcludeGroups(),
-            includeTestSuites: self::readTestSuiteList($configuration, 'includeTestSuites', 'includeTestSuite'),
-            excludeTestSuites: self::readTestSuiteList($configuration, 'excludeTestSuites', 'excludeTestSuite'),
+            includeTestSuites: $ignoreTestSuites ? [] : self::readTestSuiteList($configuration, 'includeTestSuites', 'includeTestSuite'),
+            excludeTestSuites: $ignoreTestSuites ? [] : self::readTestSuiteList($configuration, 'excludeTestSuites', 'excludeTestSuite'),
             hasTestsCovering: $configuration->hasTestsCovering(),
             hasTestsUsing: $configuration->hasTestsUsing(),
             hasTestsRequiringPhpExtension: $configuration->hasTestsRequiringPhpExtension(),
-            defaultTestSuite: self::readDefaultTestSuite($configuration, warnOnInertOptIn: $treatDefaultAsFull),
+            // Read once, so the inert opt-in warning is not repeated.
+            defaultTestSuite: $ignoreTestSuites ? null : self::readDefaultTestSuite($configuration, warnOnInertOptIn: $treatDefaultAsFull),
             treatDefaultTestSuiteAsFull: $treatDefaultAsFull,
         );
     }

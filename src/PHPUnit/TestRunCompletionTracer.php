@@ -27,7 +27,9 @@ use function sprintf;
  * Two complementary signals:
  *
  *  - The planned test count from `TestRunner\ExecutionStarted` compared
- *    against the number of `Test\Finished` events. This catches every
+ *    against the number of `Test\Finished` events. A paratest worker emits
+ *    `ExecutionStarted` once per test file it runs, so the counts add up
+ *    (issue #740); a sequential run emits it once. This catches every
  *    interruption path regardless of reason — --stop-on-failure as well as
  *    --stop-on-warning / -risky / -deprecation / -notice / -defect, and
  *    class-hook failures that prevent tests from running at all.
@@ -55,7 +57,7 @@ final class TestRunCompletionTracer implements Tracer
     public function trace(Event $event): void
     {
         match (true) {
-            $event instanceof ExecutionStarted => $this->plannedTests = $event->testSuite()->count(),
+            $event instanceof ExecutionStarted => $this->plannedTests = ($this->plannedTests ?? 0) + $event->testSuite()->count(),
             $event instanceof Finished => $this->finishedTests++,
             $event instanceof Errored => $this->errored++,
             $event instanceof Failed => $this->failed++,

@@ -27,8 +27,8 @@ class CoverageSidecarEnvelopeTest extends TestCase
      */
     public static function provideBuild_emits_version_10_with_only_the_supplied_optional_keysCases(): iterable
     {
-        for ($mask = 0; $mask < 16; $mask++) {
-            yield sprintf('mask %04b', $mask) => [$mask];
+        for ($mask = 0; $mask < 32; $mask++) {
+            yield sprintf('mask %05b', $mask) => [$mask];
         }
     }
 
@@ -37,7 +37,7 @@ class CoverageSidecarEnvelopeTest extends TestCase
      */
     public static function provideParse_rejects_version_10_with_non_array_halvesCases(): iterable
     {
-        foreach (['coverage', 'strictRequired', 'strictAdditionalProperties', 'sdkExercise', 'deprecations', 'baseline'] as $key) {
+        foreach (['coverage', 'strictRequired', 'strictAdditionalProperties', 'sdkExercise', 'deprecations', 'baseline', 'baselineHits'] as $key) {
             yield $key => [$key, 'invalid'];
             // v10 is presence-keyed: an explicit null is malformed, not "absent".
             yield $key . ' null' => [$key, null];
@@ -77,6 +77,7 @@ class CoverageSidecarEnvelopeTest extends TestCase
             'strictAdditionalProperties' => ['version' => 1, 'evaluations' => 0, 'observations' => []],
             'sdkExercise' => ['version' => 1, 'observations' => []],
             'deprecations' => ['version' => 1, 'deprecations' => []],
+            'baselineHits' => ['version' => 1, 'baselineDigest' => 'd', 'hits' => [], 'partialRun' => null, 'incomplete' => null, 'namedShard' => false],
         ];
         $supplied = [];
         foreach (array_keys($halves) as $bit => $key) {
@@ -90,6 +91,7 @@ class CoverageSidecarEnvelopeTest extends TestCase
             strictAdditionalPropertiesState: $supplied['strictAdditionalProperties'] ? $halves['strictAdditionalProperties'] : null,
             sdkExerciseState: $supplied['sdkExercise'] ? $halves['sdkExercise'] : null,
             deprecationsState: $supplied['deprecations'] ? $halves['deprecations'] : null,
+            baselineHitsState: $supplied['baselineHits'] ? $halves['baselineHits'] : null,
         );
         $parsed = CoverageSidecarEnvelope::parse($envelope);
 
@@ -110,10 +112,11 @@ class CoverageSidecarEnvelopeTest extends TestCase
             strictAdditionalPropertiesState: ['version' => 1, 'evaluations' => 0, 'observations' => []],
             sdkExerciseState: ['version' => 1, 'observations' => []],
             deprecationsState: ['version' => 1, 'deprecations' => []],
+            baselineHitsState: ['version' => 1],
         );
 
         $this->assertSame(
-            ['envelopeVersion', 'coverage', 'strictRequired', 'strictAdditionalProperties', 'sdkExercise', 'deprecations', 'baseline'],
+            ['envelopeVersion', 'coverage', 'strictRequired', 'strictAdditionalProperties', 'sdkExercise', 'deprecations', 'baseline', 'baselineHits'],
             array_keys($envelope),
         );
     }
@@ -127,7 +130,7 @@ class CoverageSidecarEnvelopeTest extends TestCase
         ]);
 
         $this->assertSame(['version' => 1, 'specs' => []], $parsed['coverage']);
-        foreach (['strictRequired', 'strictAdditionalProperties', 'sdkExercise', 'deprecations', 'baseline'] as $key) {
+        foreach (['strictRequired', 'strictAdditionalProperties', 'sdkExercise', 'deprecations', 'baseline', 'baselineHits'] as $key) {
             $this->assertNull($parsed[$key], $key);
         }
     }

@@ -24,6 +24,8 @@
                 suite.
             -->
             <exclude>tests/Integration/Fixture/Smoke</exclude>
+            <!-- Run as shards by ViolationBaselineMergeIntegrationTest's subprocesses. -->
+            <exclude>tests/Integration/Fixture/ViolationBaseline</exclude>
             <!--
                 Pest tests are dispatched by the Pest CLI (`composer test:pest`),
                 which runs them through its own pipeline. Excluding them here
