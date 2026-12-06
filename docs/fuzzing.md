@@ -445,6 +445,10 @@ $this->exploreInvalidEndpoint(
 For a whole spec, add `->negativeCases([4])` before `dispatchUsing()` and
 inspect the same metadata in `assertResponseUsing()`. Each generated invalid
 case is self-checked to ensure it actually fails the complete schema.
+A query or header parameter mutation is kept only if the request still fails
+validation as the server receives it: an emptied object or list is not sent,
+so it reads as an absent parameter. A path parameter is never removed, because
+the URI would keep the literal `{name}` segment.
 An operation with no invalid target, such as one whose only parameter is an
 unconstrained string query parameter, is reported as skipped by
 `negativeCases()`; `exploreInvalid()` throws `InvalidArgumentException` for it.
