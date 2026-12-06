@@ -179,14 +179,87 @@ gone when every assertion that could hit it actually ran. It is therefore
 skipped — entries/hits are still reported, and the `fail` gate never trips —
 in two cases:
 
-- **Partial runs** (`--filter` / `--testsuite` / path arguments): the subset
-  cannot prove an entry no longer occurs.
+- **Partial runs** (`--filter` / `--testsuite` / path arguments, and PHPUnit
+  13's `--test-files-file` / `--run-test-id` / `--test-id-filter-file`): the
+  subset cannot prove an entry no longer occurs.
 - **Runs that did not complete cleanly**: any failed, errored, skipped, or
   incomplete test, a skipped test suite (class-level requirements), or a
   truncated run (any `--stop-on-*` flag, hook failures — detected by
   comparing the planned test count against the tests that actually
   finished): later assertions may never have executed, so an unhit entry
   proves nothing.
+
+### Ratcheting down under parallel runners
+
+Under paratest or a CI matrix, each worker sees only its share of the suite,
+so no worker reports stale entries. Instead each enforcing worker stages the
+entries it hit in its sidecar (the `baselineHits` key), and
+`gesso coverage:merge` evaluates their union against `baseline.violations`
+from `gesso.php`:
+
+```bash
+# Workers enforce baseline.violations and stage their hits.
+vendor/bin/paratest --processes=4
+
+# The merge prints the summary and applies baseline_stale['violations'].
+vendor/bin/gesso coverage:merge --config=gesso.php
+```
+
+The merge prints the same summary and listing as a sequential run, and
+`baseline_stale['violations']` in `gesso.php` (or
+`--baseline-stale="violations=<mode>"` on the merge) picks the mode. Under
+`fail` the merge exits `1` and keeps the sidecars, so after removing the
+listed entries you can re-run the merge without re-running the suite: each
+sidecar carries the baseline its worker enforced, and a file that only lost
+entries since is still evaluated. The merge reads the file only from
+`gesso.php`; `--baseline="violations=…"` still only writes a generated
+baseline. A `baseline_stale['violations']` (or the flag) without
+`baseline.violations` exits `2`, as it does in the PHPUnit extension.
+
+The merge also reports entries that were removed from the file while a worker
+still hit them, since the workers' next run would fail on them:
+
+```text
+[Gesso] FATAL: 1 baseline entry removed from gesso-baseline.json still occurred in this run and would no longer be suppressed:
+  - <entry>
+```
+
+It follows the same mode: `FATAL` and exit `1` (sidecars kept) under `fail`,
+`NOTE` under `note`, nothing under `off`. A hit is evidence even from a partial
+run, so this is reported when stale evaluation is skipped too.
+
+The merge skips stale evaluation with a NOTE, and the `fail` gate never
+trips, when a worker cannot prove its share:
+
+- a sidecar carries no hit data: that worker had no `baseline.violations`, or
+  ran a Gesso version that does not stage hits. With `baseline.violations`
+  configured the merge says so even when no sidecar has hit data, without
+  opening the file;
+- the file lists an entry some worker did not enforce (it was added after the
+  workers ran), so no worker could have hit it. Re-run the workers against the
+  current baseline;
+- a worker ran a partial selection. A paratest worker counts every selection
+  flag. A named shard (`GESSO_SIDECAR_TOKEN`) selects its share with
+  `--testsuite`, so only `--testsuite` / `--exclude-testsuite` are ignored
+  and every other flag (`--filter`, `--group`, paths, …) counts;
+- a worker did not complete cleanly (the same rules as a sequential run), or
+  ran no tests at all (for example a `--testsuite` name that matches nothing);
+- the sidecars come from named shards and the merge was not given
+  `--expect-sidecars=<N>`: without the shard count, a shard that never
+  reported is invisible and its entries would look stale;
+- one named shard wrote more than one sidecar (a retried job whose first
+  attempt's sidecar was also downloaded): `--expect-sidecars` counts files, so
+  the duplicate could hide a shard that never arrived. When paratest runs
+  inside a named shard, each of its workers counts separately.
+
+Without `baseline.violations` in the merge's `gesso.php` the hits are noted
+and not evaluated.
+
+Workers cannot see every way a run can be narrowed (see
+[Limitations](#limitations)), so a stale entry reported by the merge is less
+certain than one from a sequential run. Use `note` unless your CI is the
+documented [testsuite matrix](parallel.md#sharded-ci-jobs) merged with
+`--expect-sidecars`.
 
 ## Stopping the baseline from growing
 
@@ -292,10 +365,27 @@ unchanged.
 
 ## Limitations
 
-- **Parallel runners:** enforcement (suppression) works per worker, but the
-  stale summary is not aggregated across workers — ratchet-down evaluation
-  needs a sequential full run. Generation is supported via the sidecar merge
-  (see [Generating under parallel runners](#generating-under-parallel-runners)).
+- **Parallel runners:** enforcement works per worker, generation through the
+  sidecar merge (see
+  [Generating under parallel runners](#generating-under-parallel-runners)),
+  and stale entries are evaluated by the merge (see
+  [Ratcheting down under parallel runners](#ratcheting-down-under-parallel-runners)).
+  The merge can still report an entry as stale that a full run would hit:
+  - Selection made only in paratest's parent process is invisible to the
+    workers: paratest's own `--testsuite`, path arguments and `--shard`, and
+    any PHPUnit selection option paratest does not forward to them (such as
+    PHPUnit 13's `--run-test-id` / `--test-id-filter-file` given to
+    paratest). The same options given to a named shard's PHPUnit are
+    detected.
+  - `--retry` is not handled: PHPUnit 13 can re-run a failed test until it
+    passes, so a retried run can look clean.
+  - A paratest worker that dies without writing a sidecar or a failure
+    marker leaves no trace. A CI matrix should pass `--expect-sidecars`.
+- `backupStaticProperties` and process isolation can drop hits, so an entry
+  can be reported as stale on sequential runs too.
+- The completion check counts failed, errored, skipped and incomplete tests
+  and the finished-test count; a broken data provider or a risky-test
+  timeout is not counted, so such a run can still look clean.
 - Suppression is per assertion, not per test: an assertion mixing baselined
   and new violations fails as a whole (by design — see enforcement
   semantics).

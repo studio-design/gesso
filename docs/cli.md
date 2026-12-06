@@ -305,7 +305,7 @@ path, is a usage error (exit `2`); an absent `./gesso.php` changes nothing.
 | Command | Options defaulted from the file | Guide |
 |---|---|---|
 | `doctor` | `--spec` (from `spec.base_path` + `spec.names`), `--strip-prefix`, `--acknowledge-unvalidatable-scheme` | [Doctor](doctor.md#read-settings-from-gessophp) |
-| `coverage:merge` | the `spec.*`, `coverage.*`, `strict.*.run`, `baseline.*` and `baseline_stale.coverage` options | [Parallel runners](parallel.md) |
+| `coverage:merge` | the `spec.*`, `coverage.*`, `strict.*.run`, `baseline.*`, `baseline_stale.coverage` and `baseline_stale.violations` options | [Parallel runners](parallel.md) |
 | `coverage:gate` | `--coverage` (from `coverage.report_output.json`) | [Coverage gate](coverage-gate.md) |
 
 ## Removed flags
@@ -335,8 +335,10 @@ member without a value, is a usage error. `--strict-*` also accepts
 workers check per-call findings. The PHPUnit extension does not accept this
 `name=value` string: configure the workers with `strict.required` /
 `strict.additional_properties` (`run`, `per_call`) in
-[`gesso.php`](configuration.md). `--baseline-stale` takes only `coverage`, because the
-merge does not evaluate the staleness of the violation baseline.
+[`gesso.php`](configuration.md). `--baseline-stale` takes `coverage` and
+`violations`; `violations` sets the mode for the violation-baseline entries no
+worker hit, evaluated against `baseline.violations` in `gesso.php`
+([Ratcheting down under parallel runners](baseline.md#ratcheting-down-under-parallel-runners)).
 
 Every command rejects an argument it does not recognise with exit `2`. Before
 Gesso 3.0, `coverage:merge` ignored one with a warning.

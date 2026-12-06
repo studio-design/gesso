@@ -43,6 +43,25 @@ class TestRunCompletionTracerTest extends TestCase
     }
 
     #[Test]
+    public function a_paratest_worker_plan_adds_up_across_its_test_files(): void
+    {
+        // Issue #740: a paratest worker emits ExecutionStarted once per test
+        // file but ExecutionFinished once.
+        $tracer = new TestRunCompletionTracer();
+        $tracer->trace($this->executionStarted(2));
+        $tracer->trace($this->executionStarted(3));
+        for ($i = 0; $i < 4; $i++) {
+            $tracer->trace($this->event(Finished::class));
+        }
+
+        $this->assertFalse($tracer->completedCleanly());
+        $this->assertSame('4 of 5 tests finished', $tracer->describe());
+
+        $tracer->trace($this->event(Finished::class));
+        $this->assertTrue($tracer->completedCleanly());
+    }
+
+    #[Test]
     public function an_interrupted_run_without_outcome_defects_is_not_clean(): void
     {
         // --stop-on-warning / --stop-on-risky / --stop-on-deprecation /

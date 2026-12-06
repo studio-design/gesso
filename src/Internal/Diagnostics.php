@@ -74,13 +74,18 @@ final class Diagnostics
         );
     }
 
-    public static function appendGithubStepSummaryBaselineStaleBlock(?string $path, string $body, bool $isFatal): void
-    {
+    /** `$failure` names what `baseline_stale=fail` failed: the test run, or `gesso coverage:merge`. */
+    public static function appendGithubStepSummaryBaselineStaleBlock(
+        ?string $path,
+        string $body,
+        bool $isFatal,
+        string $failure = 'the test run was aborted',
+    ): void {
         self::appendGithubStepSummaryBlock(
             $path,
             $isFatal ? '## :rotating_light: FATAL OpenAPI baseline stale entries' : '## :warning: OpenAPI baseline stale entries',
             $isFatal
-                ? 'Baseline entries no longer occurred and the test run was aborted (baseline_stale=fail). Remove them from the baseline file.'
+                ? "Baseline entries no longer occurred and {$failure} (baseline_stale=fail). Remove them from the baseline file."
                 : 'Baseline entries no longer occurred and can be removed from the baseline file.',
             $body,
             '[Gesso] WARNING: Failed to append baseline block',

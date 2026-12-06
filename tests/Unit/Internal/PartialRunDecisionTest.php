@@ -26,6 +26,9 @@ final class PartialRunDecisionTest extends TestCase
         yield '--covers' => [['hasTestsCovering' => true], '--covers'];
         yield '--uses' => [['hasTestsUsing' => true], '--uses'];
         yield '--requires-php-extension' => [['hasTestsRequiringPhpExtension' => true], '--requires-php-extension'];
+        yield '--test-files-file' => [['hasTestFilesFile' => true], '--test-files-file'];
+        yield '--run-test-id' => [['hasTestIdFilter' => true], '--run-test-id'];
+        yield '--test-id-filter-file' => [['hasTestIdFilterFile' => true], '--test-id-filter-file'];
     }
 
     #[Test]
@@ -59,6 +62,9 @@ final class PartialRunDecisionTest extends TestCase
      *     hasTestsCovering?: bool,
      *     hasTestsUsing?: bool,
      *     hasTestsRequiringPhpExtension?: bool,
+     *     hasTestFilesFile?: bool,
+     *     hasTestIdFilter?: bool,
+     *     hasTestIdFilterFile?: bool,
      * } $signal
      */
     #[Test]
@@ -76,6 +82,9 @@ final class PartialRunDecisionTest extends TestCase
             hasTestsCovering: $signal['hasTestsCovering'] ?? false,
             hasTestsUsing: $signal['hasTestsUsing'] ?? false,
             hasTestsRequiringPhpExtension: $signal['hasTestsRequiringPhpExtension'] ?? false,
+            hasTestFilesFile: $signal['hasTestFilesFile'] ?? false,
+            hasTestIdFilter: $signal['hasTestIdFilter'] ?? false,
+            hasTestIdFilterFile: $signal['hasTestIdFilterFile'] ?? false,
         );
 
         $this->assertNotNull($decision);

@@ -190,6 +190,7 @@ stage selections that bypass the `TestSuite\Filtered` event):
 - `--testsuite` / `--exclude-testsuite`
 - `--covers` / `--uses`
 - `--requires-php-extension`
+- PHPUnit 13: `--test-files-file`, `--run-test-id`, `--test-id-filter-file`
 
 Skipped artifacts: `output_file`, `junit_output`, `json_output`,
 `html_output`, and `GITHUB_STEP_SUMMARY`. Console rendering still prints

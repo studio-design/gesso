@@ -114,6 +114,10 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      *                                                  baseline). Mutually exclusive with $coverageBaseline.
      * @param BaselineStaleMode $coverageBaselineStaleMode Issue #481: how entries that are covered now — the
      *                                                     ratchet-down signal — are reported.
+     * @param null|PartialRunDecision $namedShardPartialRun Issue #740: $partialRun without the `--testsuite` /
+     *                                                      `--exclude-testsuite` signals — what a named shard
+     *                                                      (`GESSO_SIDECAR_TOKEN`) reports as partial when it stages
+     *                                                      violation-baseline hits for the merge.
      */
     public function __construct(
         private array $specs,
@@ -143,6 +147,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         private ?CoverageBaseline $coverageBaseline = null,
         private ?string $coverageBaselineGeneratePath = null,
         private BaselineStaleMode $coverageBaselineStaleMode = BaselineStaleMode::Note,
+        private ?PartialRunDecision $namedShardPartialRun = null,
     ) {
         // Eager resolution at construction time keeps the readonly invariant
         // honest: by the time any other method runs, $coverageTracker and
@@ -540,6 +545,46 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         ));
     }
 
+    /**
+     * Issue #740: an enforcing worker cannot judge staleness from its share
+     * of the suite, so it stages its hits for the merge, together with why
+     * they might not prove anything. A named shard (`GESSO_SIDECAR_TOKEN`)
+     * selects its share with `--testsuite` by design, so only its other
+     * selection signals count as partial; a paratest worker gets the
+     * orchestrator's flags, so every signal counts. Without a tracer, or
+     * when no test was planned (an unknown `--testsuite`), the worker proves
+     * nothing. The shard name, plus `/<TEST_TOKEN>` when paratest runs inside
+     * the shard, identifies the sidecar so the merge can spot a duplicate.
+     *
+     * @return null|array<string, mixed>
+     */
+    private function baselineHitsState(): ?array
+    {
+        $enforcer = ViolationBaselineEnforcer::current();
+        if ($enforcer === null) {
+            return null;
+        }
+
+        $shard = trim((string) getenv('GESSO_SIDECAR_TOKEN'));
+        $paratestWorker = trim((string) getenv('TEST_TOKEN'));
+        $tracer = $this->baselineCompletionTracer;
+
+        return $enforcer->exportState(
+            partialRun: ($shard !== '' ? $this->namedShardPartialRun : $this->partialRun)?->reason,
+            incomplete: match (true) {
+                $tracer === null => 'completion unknown',
+                $tracer->plannedTests() === 0 => 'no tests ran',
+                $tracer->completedCleanly() => null,
+                default => $tracer->describe(),
+            },
+            shard: match (true) {
+                $shard === '' => null,
+                $paratestWorker === '' => $shard,
+                default => "{$shard}/{$paratestWorker}",
+            },
+        );
+    }
+
     private function writeWorkerSidecar(string $token, ?string $runId): void
     {
         $dir = $this->sidecarDir ?? CoverageSidecarWriter::defaultDir();
@@ -581,6 +626,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
                 : null,
             sdkExerciseState: $this->sdkExerciseCoverageTracker->exportStateOn(),
             deprecationsState: Deprecations::exportState(),
+            baselineHitsState: $this->baselineHitsState(),
         );
 
         try {
@@ -709,8 +755,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      * Stale evaluation needs the full suite: a subset run cannot prove an
      * entry no longer occurs, so partial runs report entries/hits only and
      * never trip the `baseline_stale=fail` gate. Worker mode never reaches
-     * this method (the worker-token branch returns earlier), so per-worker
-     * partial views cannot mis-report staleness either.
+     * this method (the worker-token branch returns earlier): workers stage
+     * their hits and `gesso coverage:merge` evaluates the union (issue #740).
      */
     private function reportBaselineEnforcement(): void
     {
@@ -769,21 +815,10 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         }
 
         $isFatal = $this->baselineStaleMode === BaselineStaleMode::Fail;
-        $listing = [];
-        foreach ($stale as $fingerprint) {
-            $listing[] = '  - ' . $fingerprint->describe();
-        }
-        $body = implode("\n", $listing);
-
-        $this->writeStderr(sprintf(
-            "[Gesso] %s: %d baseline entry(ies) no longer occurred and can be removed from the baseline file:\n%s\n",
-            $isFatal ? 'FATAL' : 'NOTE',
-            count($stale),
-            $body,
-        ));
+        $this->writeStderr(ViolationBaselineEnforcer::renderStaleMessage($stale, $isFatal));
         Diagnostics::appendGithubStepSummaryBaselineStaleBlock(
             $this->githubSummaryPath,
-            $body,
+            ViolationBaselineEnforcer::renderStaleListing($stale),
             $isFatal,
         );
 

@@ -6,23 +6,36 @@ namespace Studio\Gesso\Tests\Unit\PHPUnit;
 
 use const E_USER_DEPRECATED;
 
+use PHPUnit\Event\Test\Finished;
 use PHPUnit\Event\TestRunner\ExecutionFinished;
+use PHPUnit\Event\TestRunner\ExecutionStarted;
+use PHPUnit\Event\TestSuite\TestSuite;
+use PHPUnit\Event\TestSuite\TestSuiteWithName;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use ReflectionProperty;
+use Studio\Gesso\Baseline\ViolationBaseline;
+use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
+use Studio\Gesso\Baseline\ViolationBaselineFile;
+use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
 use Studio\Gesso\Coverage\CoverageSidecarReader;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Internal\Deprecations;
+use Studio\Gesso\Internal\PartialRunDecision;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
+use Studio\Gesso\PHPUnit\TestRunCompletionTracer;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Throwable;
 
+use function array_map;
 use function file_get_contents;
 use function file_put_contents;
 use function function_exists;
@@ -39,6 +52,7 @@ use function putenv;
 use function restore_error_handler;
 use function rmdir;
 use function set_error_handler;
+use function sort;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -109,6 +123,18 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         OpenApiSpecLoader::reset();
         Deprecations::resetForTesting();
         parent::tearDown();
+    }
+
+    /** @return iterable<string, array{list<string>, string, null|string, null|string}> */
+    public static function provideAn_enforcing_worker_stages_its_hits_with_its_partial_reasonCases(): iterable
+    {
+        // A paratest worker gets the orchestrator's flags: every signal counts.
+        yield 'paratest worker' => [['TEST_TOKEN=3'], '--filter, --testsuite', '--filter, --testsuite', null];
+        // A named shard selects its share with --testsuite by design.
+        yield 'named shard' => [['GESSO_SIDECAR_TOKEN=a'], '--filter, --testsuite', '--filter', 'a'];
+        yield 'named shard by suite only' => [['GESSO_SIDECAR_TOKEN=a'], '--testsuite', null, 'a'];
+        // paratest inside a shard: each worker is its own sidecar.
+        yield 'paratest inside a named shard' => [['GESSO_SIDECAR_TOKEN=a', 'TEST_TOKEN=2'], '--testsuite', null, 'a/2'];
     }
 
     #[Test]
@@ -886,14 +912,124 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         @rmdir($expectedSidecar);
     }
 
-    private function workerSubscriber(): CoverageReportSubscriber
+    /** @param list<string> $env */
+    #[Test]
+    #[DataProvider('provideAn_enforcing_worker_stages_its_hits_with_its_partial_reasonCases')]
+    public function an_enforcing_worker_stages_its_hits_with_its_partial_reason(array $env, string $partial, ?string $expected, ?string $shard): void
     {
+        // Issue #740: the merge evaluates staleness on the union of hits.
+        $hit = new ViolationFingerprint('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', 'response.body', '/a', 'type');
+        $baseline = new ViolationBaseline();
+        $baseline->add($hit);
+        $baseline->add(new ViolationFingerprint('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', 'response.body', '/b', 'type'));
+        $enforcer = new ViolationBaselineEnforcer($baseline);
+        $enforcer->markHits((static function () use ($hit): ViolationBaseline {
+            $hits = new ViolationBaseline();
+            $hits->add($hit);
+
+            return $hits;
+        })());
+        ViolationBaselineEnforcer::setCurrent($enforcer);
+        foreach ($env as $assignment) {
+            putenv($assignment);
+        }
+        $tracer = new TestRunCompletionTracer();
+        $tracer->trace(self::executionStarted(1));
+        $tracer->trace((new ReflectionClass(Finished::class))->newInstanceWithoutConstructor());
+
+        try {
+            $this->workerSubscriber(
+                baselineCompletionTracer: $tracer,
+                partialRun: PartialRunDecision::partial($partial),
+                namedShardPartialRun: $partial === '--testsuite' ? null : PartialRunDecision::partial('--filter'),
+            )->notify($this->fakeExecutionFinished());
+        } finally {
+            ViolationBaselineEnforcer::resetCurrent();
+        }
+
+        $half = CoverageSidecarReader::readDir($this->tmpDir)[0]['baselineHits'];
+        $this->assertSame($expected, $half['partialRun']);
+        $this->assertNull($half['incomplete']);
+        $this->assertSame($shard, $half['shard']);
+        $this->assertSame(ViolationBaselineFile::toDocument($baseline), $half['enforced']);
+        $state = ViolationBaselineEnforcer::parseState($half);
+        $this->assertSame(1, $state['hits']->count());
+        $this->assertTrue($state['hits']->contains($hit));
+    }
+
+    #[Test]
+    public function an_enforcing_worker_that_cannot_prove_a_clean_run_says_so(): void
+    {
+        ViolationBaselineEnforcer::setCurrent(new ViolationBaselineEnforcer(new ViolationBaseline()));
+        putenv('TEST_TOKEN=1');
+
+        try {
+            $this->workerSubscriber(baselineCompletionTracer: new TestRunCompletionTracer())->notify($this->fakeExecutionFinished());
+            putenv('TEST_TOKEN=2');
+            $this->workerSubscriber()->notify($this->fakeExecutionFinished());
+        } finally {
+            ViolationBaselineEnforcer::resetCurrent();
+        }
+
+        $incomplete = array_map(
+            static fn(array $sidecar): mixed => $sidecar['baselineHits']['incomplete'],
+            CoverageSidecarReader::readDir($this->tmpDir),
+        );
+        sort($incomplete);
+        $this->assertSame(['completion unknown', 'test plan unknown'], $incomplete);
+    }
+
+    #[Test]
+    public function a_worker_that_ran_no_tests_is_not_evidence(): void
+    {
+        // An unknown --testsuite plans zero tests: nothing failed, nothing ran.
+        ViolationBaselineEnforcer::setCurrent(new ViolationBaselineEnforcer(new ViolationBaseline()));
+        putenv('GESSO_SIDECAR_TOKEN=a');
+        $tracer = new TestRunCompletionTracer();
+        $tracer->trace(self::executionStarted(0));
+
+        try {
+            $this->workerSubscriber(baselineCompletionTracer: $tracer)->notify($this->fakeExecutionFinished());
+        } finally {
+            ViolationBaselineEnforcer::resetCurrent();
+        }
+
+        $this->assertSame('no tests ran', CoverageSidecarReader::readDir($this->tmpDir)[0]['baselineHits']['incomplete']);
+    }
+
+    #[Test]
+    public function a_worker_without_an_enforcer_stages_no_hits(): void
+    {
+        putenv('TEST_TOKEN=1');
+        $this->workerSubscriber()->notify($this->fakeExecutionFinished());
+
+        $this->assertArrayNotHasKey('baselineHits', CoverageSidecarReader::readDir($this->tmpDir)[0]);
+    }
+
+    private static function executionStarted(int $plannedTests): ExecutionStarted
+    {
+        $suite = (new ReflectionClass(TestSuiteWithName::class))->newInstanceWithoutConstructor();
+        (new ReflectionProperty(TestSuite::class, 'count'))->setValue($suite, $plannedTests);
+        $event = (new ReflectionClass(ExecutionStarted::class))->newInstanceWithoutConstructor();
+        (new ReflectionProperty(ExecutionStarted::class, 'testSuite'))->setValue($event, $suite);
+
+        return $event;
+    }
+
+    private function workerSubscriber(
+        ?TestRunCompletionTracer $baselineCompletionTracer = null,
+        ?PartialRunDecision $partialRun = null,
+        ?PartialRunDecision $namedShardPartialRun = null,
+    ): CoverageReportSubscriber {
         return new CoverageReportSubscriber(
             specs: ['petstore-3.0'],
             outputFile: null,
             consoleOutput: ConsoleOutput::DEFAULT,
             githubSummaryPath: null,
             sidecarDir: $this->tmpDir,
+            partialRun: $partialRun,
+            baselineCompletionTracer: $baselineCompletionTracer,
+            namedShardPartialRun: $namedShardPartialRun,
         );
     }
 

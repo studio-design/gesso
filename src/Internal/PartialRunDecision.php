@@ -72,6 +72,10 @@ final readonly class PartialRunDecision
      * its partial verdict so the escape hatch can't silently relax
      * unrelated selections. Default `false` preserves pre-#236 behavior.
      *
+     * Issue #740: `$hasTestFilesFile` (`--test-files-file`), `$hasTestIdFilter`
+     * (`--run-test-id`) and `$hasTestIdFilterFile` (`--test-id-filter-file`)
+     * are PHPUnit 13 selections; PHPUnit 12 never sets them.
+     *
      * @param list<non-empty-string> $includeTestSuites
      * @param list<non-empty-string> $excludeTestSuites
      */
@@ -88,6 +92,9 @@ final readonly class PartialRunDecision
         bool $hasTestsRequiringPhpExtension,
         ?string $defaultTestSuite = null,
         bool $treatDefaultTestSuiteAsFull = false,
+        bool $hasTestFilesFile = false,
+        bool $hasTestIdFilter = false,
+        bool $hasTestIdFilterFile = false,
     ): ?self {
         // Reason fragments emitted in declaration order so output is
         // stable across runs and tests can rely on substring assertions
@@ -128,6 +135,15 @@ final readonly class PartialRunDecision
         }
         if ($hasTestsRequiringPhpExtension) {
             $reasons[] = '--requires-php-extension';
+        }
+        if ($hasTestFilesFile) {
+            $reasons[] = '--test-files-file';
+        }
+        if ($hasTestIdFilter) {
+            $reasons[] = '--run-test-id';
+        }
+        if ($hasTestIdFilterFile) {
+            $reasons[] = '--test-id-filter-file';
         }
 
         if ($reasons === []) {
