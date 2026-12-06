@@ -1199,7 +1199,7 @@ final class OpenApiCoverageTracker
      *
      * A row is vacuous (issue #776) when its declared media type validates
      * against nothing AND a validated observation was recorded under exactly
-     * this row's status and content-type keys. A `200` validation that only
+     * (case-sensitively) this row's status and content-type keys. A `200` validation that only
      * reaches a `2XX` / `default` row through range matching, or a recording
      * without a content type, says nothing about this row's schema.
      *
@@ -1239,10 +1239,12 @@ final class OpenApiCoverageTracker
                     }
                     $bestState = ResponseCoverageState::Validated;
                     $skipReason = null;
+                    // Exact, unlike the matching above: the validator records the
+                    // spec keys it selected verbatim, so `application/json` and
+                    // `Application/JSON` declared side by side stay apart.
                     $directlyValidated = $directlyValidated || (
-                        strcasecmp($declared['statusKey'], $recordedStatus) === 0 &&
-                        $recordedContent !== self::ANY_CONTENT_TYPE &&
-                        strcasecmp($declared['contentTypeKey'], $recordedContent) === 0
+                        $declared['statusKey'] === $recordedStatus &&
+                        $declared['contentTypeKey'] === $recordedContent
                     );
 
                     continue;

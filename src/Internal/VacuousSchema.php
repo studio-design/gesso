@@ -14,9 +14,8 @@ use function in_array;
 use function str_starts_with;
 
 /**
- * Issue #776: whether a declared response media type validates its body
- * against nothing, so a passing validation proves only status, content type,
- * body presence and headers.
+ * Issue #776: whether a declared response media type's body schema
+ * constrains nothing, so a passing validation says nothing about the body.
  *
  * Syntactic and fail-closed: only an omitted `schema`, or a schema object
  * whose every key carries no validation weight, qualifies. Anything the

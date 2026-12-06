@@ -192,14 +192,13 @@ attribute. Whether a missing reason warns or fails is
 ## Vacuous responses
 
 A response row is **vacuous** when it was validated, but its declared body
-schema accepts every JSON value, so the body check proved nothing. The row
-still counts as covered: status, content type, body presence, and headers
-were checked. The flag is about the body schema only.
+schema accepts every JSON value. The row's covered state is unchanged; the
+flag only says that the body schema constrains nothing.
 
 A row is flagged when all of these hold:
 
 - A test validated a response that Gesso matched to exactly this row's
-  status key and content-type key. A `200` validation that reaches a `2XX` or
+  status key and content-type key, compared case-sensitively. A `200` validation that reaches a `2XX` or
   `default` row only through range matching does not flag that row; a
   response that really selects `default` does.
 - The content-type key is JSON (`application/json` or a `+json` suffix) or
@@ -238,8 +237,12 @@ threshold gate and the [coverage baseline](baseline.md) ignore the flag. To
 fail CI on a vacuous row, check the JSON report:
 
 ```bash
-jq -e '.aggregate | .response_covered > 0 and .response_vacuous == 0' build/coverage.json
+jq -e '.aggregate.response_vacuous == 0' build/coverage.json
 ```
+
+This passes when nothing was validated at all. To also require at least one
+validated response, check that separately, for example with
+`jq -e '.aggregate.response_covered > 0' build/coverage.json`.
 
 ## Coverage threshold gate
 

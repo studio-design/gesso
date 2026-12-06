@@ -110,6 +110,17 @@ final class VacuousResponseCoverageTest extends TestCase
     }
 
     #[Test]
+    public function validating_one_key_does_not_flag_an_empty_key_that_differs_only_in_case(): void
+    {
+        $this->assertTrue($this->validator->validate('vacuous-case-keys', 'GET', '/case', 200, ['id' => 1], 'application/json')->isValid());
+
+        $this->assertSame(
+            ['GET /case 200 application/json' => false, 'GET /case 200 Application/JSON' => false],
+            $this->vacuousFlags($this->tracker->computeCoverageOn('vacuous-case-keys')),
+        );
+    }
+
+    #[Test]
     public function an_observation_without_a_content_type_does_not_make_the_json_row_vacuous(): void
     {
         $this->tracker->recordResponseOn(self::SPEC, 'GET', '/empty', '200', null, schemaValidated: true);
