@@ -101,6 +101,15 @@ vendor/bin/gesso coverage:merge \
 > the per-format keys above for artifact uploads and `report_output['markdown']` /
 > `github_step_summary` for the in-PR summary.
 
+## Baseline growth
+
+Stale-entry checks keep a baseline from holding entries it no longer needs,
+but nothing in a test run stops a pull request from adding entries.
+`gesso baseline:diff` compares the baseline file with the base branch's copy
+and fails when entries were added. The step is in
+[Violation baseline](baseline.md#stopping-the-baseline-from-growing) and
+[Coverage baseline](coverage-baseline.md#stopping-the-baseline-from-growing).
+
 ## Spec patch coverage gate
 
 `gesso coverage:gate` fails the build when a pull request changes an operation
