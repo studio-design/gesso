@@ -567,6 +567,9 @@ final class OpenApiCoverageExtension implements Extension
         // leaves its responses uncovered, which would be reported as a
         // regression on top of the failure the user is already looking at.
         //
+        // Issue #858: violation generation needs it to see process-isolated
+        // tests, whose violations never reach this process's collector.
+        //
         // Issue #598: Pest's parallel runner seals PHPUnit's event facade
         // before paratest's SuiteLoader bootstraps extensions in the
         // orchestrator, so both registrations below throw there. That process
@@ -574,7 +577,7 @@ final class OpenApiCoverageExtension implements Extension
         // other sealed context is rethrown and stays a PHPUnit warning.
         try {
             $baselineCompletionTracer = null;
-            if (ViolationBaselineEnforcer::current() !== null || $coverageBaseline !== null) {
+            if (ViolationBaselineEnforcer::current() !== null || $baselineGeneratePath !== null || $coverageBaseline !== null) {
                 $baselineCompletionTracer = new TestRunCompletionTracer();
                 $facade->registerTracer($baselineCompletionTracer);
             }

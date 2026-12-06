@@ -85,9 +85,10 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   (stale values: `off` | `note` | `fail`, default `note`). The enforcement semantics
   are part of the contract too: with `baseline.violations` configured, a failing
   assertion is suppressed only when **every** one of its violations is
-  baselined, and entries that no longer occur during a full run are reported
-  as stale per `baseline_stale.violations` — under a parallel runner by
-  `gesso coverage:merge`, which exits `1` under `fail` and takes
+  baselined, and entries that no longer occur during a full, clean run are
+  reported as stale per `baseline_stale.violations` (a run with a
+  process-isolated test, where the baseline is not applied, skips this) —
+  under a parallel runner by `gesso coverage:merge`, which exits `1` under `fail` and takes
   `--baseline-stale="violations=…"` as an override (added in v3.x; earlier
   merges did not evaluate stale violation-baseline entries). Unknown
   `baseline_version` values are rejected.
