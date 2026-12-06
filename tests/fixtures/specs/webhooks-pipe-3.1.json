@@ -1,0 +1,19 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Webhook name with a Markdown table delimiter",
+    "version": "1.0.0"
+  },
+  "paths": {},
+  "webhooks": {
+    "a|b": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Received"
+          }
+        }
+      }
+    }
+  }
+}

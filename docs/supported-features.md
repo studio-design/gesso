@@ -128,7 +128,9 @@ test names the Path Item as a target (`OpenApiPathItem::webhook()` /
 `OpenApiPathItem::callback()`): request, response, headers, and security work
 as for any operation. Request paths never reach them, callback runtime
 expressions are not evaluated, and callbacks nested in a webhook or callback
-are not addressable. See [Webhooks and callbacks](webhooks-and-callbacks.md).
+are not addressable. Their operations are coverage rows and are gated by
+`coverage:gate` under their address. See
+[Webhooks and callbacks](webhooks-and-callbacks.md).
 
 ## Spec features not consulted
 Server URL templating (`servers` with `variables`; their base paths take part in request-path matching, with each variable's `default` — see [Server base paths](setup.md#server-base-paths)), Examples (`example` / `examples`, including 3.2 `dataValue` / `serializedValue` — not used for fuzzing or validation), 3.2 tag hierarchy (`summary` / `parent` / `kind`), `externalDocs`, and vendor extensions (`x-*` keys, ignored harmlessly). OAuth2 device authorization and other OAuth/OpenID schemes remain on the existing `[security]` warning path.

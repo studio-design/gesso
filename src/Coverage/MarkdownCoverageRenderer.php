@@ -83,7 +83,7 @@ final class MarkdownCoverageRenderer
                         $lines[] = sprintf(
                             '| %s | `%s` | %s |',
                             CoverageTotals::marker($endpoint['state'], self::MARKERS),
-                            $endpoint['endpoint'],
+                            self::escapeCell($endpoint['endpoint']),
                             self::endpointResponsesSummary($endpoint),
                         );
                     }

@@ -17,6 +17,7 @@ use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
+use function array_column;
 use function dirname;
 
 /**
@@ -148,6 +149,7 @@ class WithOpenApiTargetIntegrationTest extends TestCase
         $target = OpenApiPathItem::callback('POST', '/subscribe', 'onData', '{$request.query.callbackUrl}/data');
 
         $this->withOpenApiTarget($target)->postJson('/receiver/data', ['value' => 2])->assertOk();
+        $this->assertSame(1, array_column(OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/paths/~1subscribe/post/callbacks/onData/{$request.query.callbackUrl}~1data']['responses'][0]['hits']);
 
         $this->expectException(AssertionFailedError::class);
         $this->withOpenApiTarget($target)->postJson('/receiver/data', ['value' => 'x']);

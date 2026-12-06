@@ -1,0 +1,18 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Webhooks without paths",
+    "version": "1.0.0"
+  },
+  "webhooks": {
+    "ping": {
+      "post": {
+        "responses": {
+          "204": {
+            "description": "Received"
+          }
+        }
+      }
+    }
+  }
+}

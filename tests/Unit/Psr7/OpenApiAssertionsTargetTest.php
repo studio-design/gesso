@@ -11,12 +11,14 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
+use Studio\Gesso\Coverage\EndpointCoverageState;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\Psr7\OpenApiAssertions;
 use Studio\Gesso\Psr7\OpenApiPsr7Validator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
+use function array_column;
 use function array_map;
 use function sort;
 
@@ -104,6 +106,7 @@ final class OpenApiAssertionsTargetTest extends TestCase
         $request = new Request('POST', 'https://receiver.test/hooks', self::HEADERS, '{"id":1,"name":"Rex"}');
 
         $this->assertOpenApiExchange($request, new Response(200, ['Content-Type' => 'application/json', 'X-Ack' => '1'], '{"received":true}'), OpenApiPathItem::webhook('newPet'));
+        $this->assertSame(EndpointCoverageState::AllCovered, array_column(OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/webhooks/newPet']['state']);
 
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('POST #/webhooks/newPet');

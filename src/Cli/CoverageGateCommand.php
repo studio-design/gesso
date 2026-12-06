@@ -21,9 +21,11 @@ use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
+use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
+use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Throwable;
 
 use function array_is_list;
@@ -181,8 +183,8 @@ final class CoverageGateCommand
         $coveragePath = $options['coverage'];
 
         try {
-            $baseIndex = $this->index(CliDocuments::loadSpec($this->absolutise($basePath), $basePath));
-            $headIndex = $this->index(CliDocuments::loadSpec($this->absolutise($headPath), $headPath));
+            $baseIndex = $this->index(CliDocuments::loadSpec($this->absolutise($basePath), $basePath), $basePath);
+            $headIndex = $this->index(CliDocuments::loadSpec($this->absolutise($headPath), $headPath), $headPath);
         } catch (Throwable $e) {
             return $this->usageError($e->getMessage());
         }
@@ -222,6 +224,15 @@ final class CoverageGateCommand
     }
 
     /**
+     * A webhook name or callback expression in an address may hold `|`,
+     * which would split the table cell.
+     */
+    private static function escapeCell(string $value): string
+    {
+        return str_replace(['|', "\n", "\r"], ['\\|', '<br>', ''], $value);
+    }
+
+    /**
      * Fingerprint every declared operation and response tuple.
      *
      * `shape` covers the operation's *effective* request contract, not just
@@ -237,10 +248,22 @@ final class CoverageGateCommand
      *
      * @return array<string, IndexedOperation>
      */
-    private function index(array $spec): array
+    private function index(array $spec, string $specPath): array
     {
-        /** @var array<string, mixed> $paths */
-        $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
+        // Webhook and callback operations are indexed under their address,
+        // the path the coverage report gives them. A malformed node is left
+        // out like a malformed `paths` entry, but announced: its operations
+        // would otherwise read as deleted (or added) without a word.
+        $pathItems = OpenApiPathItems::of($spec);
+        foreach ($pathItems->defects as $defect) {
+            $this->writeStderr(sprintf(
+                "[Gesso] WARNING: spec '%s': %s is not an object (got %s); omitted from the gate.\n",
+                $specPath,
+                $defect['label'],
+                MalformedSpecNode::describe($defect['node']),
+            ));
+        }
+        $paths = $pathItems->withPaths($spec);
         $rootSecurity = $spec['security'] ?? null;
         $rootServers = $spec['servers'] ?? null;
         $components = is_array($spec['components'] ?? null) ? $spec['components'] : [];
@@ -656,14 +679,14 @@ final class CoverageGateCommand
 
         foreach ($operations as $operation) {
             if ($operation['responses'] === []) {
-                $lines[] = sprintf('| `%s` | %s | — | — |', $operation['endpoint'], $operation['change']);
+                $lines[] = sprintf('| `%s` | %s | — | — |', self::escapeCell($operation['endpoint']), $operation['change']);
 
                 continue;
             }
             foreach ($operation['responses'] as $response) {
                 $lines[] = sprintf(
                     '| `%s` | %s | `%s` | %s |',
-                    $operation['endpoint'],
+                    self::escapeCell($operation['endpoint']),
                     $response['change'],
                     $this->describeResponse($response),
                     $this->describeState($response) . ($response['code'] !== null ? sprintf(' ([%s](%s))', $response['code'], (string) $response['docs_url']) : ''),
