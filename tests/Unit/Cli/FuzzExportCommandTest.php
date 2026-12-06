@@ -1,0 +1,223 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Studio\Gesso\Tests\Unit\Cli;
+
+use const JSON_THROW_ON_ERROR;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Cli\FuzzExportCommand;
+use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
+
+use function array_column;
+use function array_filter;
+use function array_keys;
+use function array_unique;
+use function array_values;
+use function dirname;
+use function file_get_contents;
+use function json_decode;
+use function sys_get_temp_dir;
+use function uniqid;
+use function unlink;
+
+final class FuzzExportCommandTest extends TestCase
+{
+    private const FIXTURE = __DIR__ . '/../../fixtures/specs/fuzz-export.json';
+    private string $stdout = '';
+    private string $stderr = '';
+
+    protected function setUp(): void
+    {
+        OpenApiSpecLoader::reset();
+        SdkExerciseCoverageTracker::resetCurrent();
+    }
+
+    protected function tearDown(): void
+    {
+        OpenApiSpecLoader::reset();
+        SdkExerciseCoverageTracker::resetCurrent();
+    }
+
+    /** @return iterable<string, array{list<string>, string}> */
+    public static function provideUsage_errors_exit_2Cases(): iterable
+    {
+        yield 'missing spec' => [[], '--spec is required.'];
+        yield 'unknown flag' => [['--spec=' . self::FIXTURE, '--nope'], 'Unknown argument(s): --nope'];
+        yield 'format' => [['--spec=' . self::FIXTURE, '--format=jsonl'], 'Unsupported --format=jsonl.'];
+        yield 'side' => [['--spec=' . self::FIXTURE, '--side=all'], 'Unsupported --side=all.'];
+        yield 'seed' => [['--spec=' . self::FIXTURE, '--seed=x'], '--seed must be an integer.'];
+        yield 'cases' => [['--spec=' . self::FIXTURE, '--cases=0'], '--cases must be an integer of at least 1.'];
+        yield 'unreadable spec' => [['--spec=/nonexistent/openapi.json'], 'Spec is not a readable file'];
+        yield 'unwritable output' => [['--spec=' . self::FIXTURE, '--output-file=/nonexistent/out.json'], 'Cannot write --output-file'];
+    }
+
+    #[Test]
+    public function the_same_spec_and_seed_give_identical_bytes(): void
+    {
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::FIXTURE, '--cases=3']));
+        $first = $this->stdout;
+
+        $this->stdout = '';
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::FIXTURE, '--cases=3']));
+
+        $this->assertSame($first, $this->stdout);
+    }
+
+    #[Test]
+    public function the_seed_reaches_every_case(): void
+    {
+        $this->export(['--spec=' . self::FIXTURE, '--side=requests', '--cases=2', '--seed=7']);
+        $document = $this->document();
+
+        $this->assertSame(7, $document['seed']);
+        $valid = array_values(array_filter(
+            $document['requests'],
+            static fn(array $record): bool => $record['kind'] === 'valid' && $record['path'] === '/prices',
+        ));
+        // The exported case is the one a PHP explorer replays from the same seed.
+        OpenApiSpecLoader::configure(dirname(self::FIXTURE));
+        $replayed = OpenApiEndpointExplorer::explore('fuzz-export', 'GET', '/prices', 2, $valid[0]['seed']);
+        $this->assertSame($replayed->cases[1]->uri(), $valid[1]['uri']);
+    }
+
+    #[Test]
+    public function responses_carry_the_declared_status_and_keep_empty_objects(): void
+    {
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::FIXTURE, '--side=responses']));
+        $document = $this->document();
+
+        $this->assertSame([], $document['requests']);
+        $response = $document['responses'][0];
+        $this->assertSame(
+            ['method', 'path', 'operation_id', 'status', 'declared_status', 'content_type', 'seed', 'case', 'pinned_branch', 'body'],
+            array_keys($response),
+        );
+        $this->assertSame(['GET', '/prices', 'listPrices', 200, '200', 'application/json'], [
+            $response['method'], $response['path'], $response['operation_id'],
+            $response['status'], $response['declared_status'], $response['content_type'],
+        ]);
+        $this->assertStringContainsString('"meta": {}', $this->stdout);
+        $this->assertSame([[
+            'scope' => 'response',
+            'method' => 'GET',
+            'path' => '/prices',
+            'operation_id' => 'listPrices',
+            'status' => '204',
+            'content_type' => null,
+            'reason' => 'NoContent: the response declares no content block',
+        ]], $document['skips']);
+        $this->assertStringContainsString('1 declared request or response shape(s) skipped', $this->stderr);
+    }
+
+    #[Test]
+    public function the_export_records_no_sdk_exercise_coverage(): void
+    {
+        $this->export(['--spec=' . self::FIXTURE, '--side=responses']);
+
+        $this->assertSame([], SdkExerciseCoverageTracker::current()->observationsForSpecOn('fuzz-export'));
+    }
+
+    #[Test]
+    public function requests_send_no_body_as_null_and_forms_as_their_wire_string(): void
+    {
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::FIXTURE, '--side=requests', '--cases=2']));
+        $document = $this->document();
+
+        $this->assertSame(['valid', 'invalid'], array_values(array_unique(array_column($document['requests'], 'kind'))));
+        $this->assertStringContainsString('"headers": {}', $this->stdout);
+
+        $forms = array_values(array_filter(
+            $document['requests'],
+            static fn(array $record): bool => $record['path'] === '/tokens',
+        ));
+        $this->assertSame('application/x-www-form-urlencoded', $forms[0]['content_type']);
+        $this->assertSame('grant_type=client_credentials&scopes%5B0%5D=read&scopes%5B1%5D=write', $forms[0]['body']);
+        // The missing-required-body probe goes out with no body at all.
+        $removed = array_values(array_filter($forms, static fn(array $record): bool => $record['kind'] === 'invalid' && $record['body'] === null));
+        $this->assertNotSame([], $removed);
+        $this->assertNull($removed[0]['content_type']);
+
+        $query = array_values(array_filter($document['requests'], static fn(array $record): bool => $record['path'] === '/prices'));
+        $this->assertSame('/prices?ratio=0.123456789012', $query[0]['uri']);
+        $this->assertNull($query[0]['body']);
+        $this->assertNull($query[0]['content_type']);
+    }
+
+    #[Test]
+    public function the_output_file_holds_the_same_bytes_as_stdout(): void
+    {
+        $file = sys_get_temp_dir() . '/gesso-fuzz-export-' . uniqid() . '.json';
+
+        try {
+            $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::FIXTURE, '--output-file=' . $file]));
+            $this->assertSame('', $this->stdout);
+
+            $this->export(['--spec=' . self::FIXTURE]);
+            $this->assertSame($this->stdout, file_get_contents($file));
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    #[Test]
+    public function a_generation_failure_exits_1_with_no_export(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/fuzz-generation-failure.json';
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $this->export(['--spec=' . $spec, '--side=requests']));
+        $this->assertSame('', $this->stdout);
+        $this->assertStringContainsString('Whole-spec input generation failed', $this->stderr);
+    }
+
+    #[Test]
+    public function a_spec_without_any_generatable_case_exits_1(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/fuzz-generation-failure.json';
+
+        // Its only response is a bodiless 204: one skip, no case.
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $this->export(['--spec=' . $spec, '--side=responses']));
+        $this->assertSame('', $this->stdout);
+        $this->assertStringContainsString('The spec yields no case to export.', $this->stderr);
+    }
+
+    /** @param list<string> $argv */
+    #[Test]
+    #[DataProvider('provideUsage_errors_exit_2Cases')]
+    public function usage_errors_exit_2(array $argv, string $message): void
+    {
+        $this->assertSame(FuzzExportCommand::EXIT_USAGE, $this->export($argv));
+        $this->assertStringContainsString($message, $this->stderr);
+        $this->assertStringContainsString('gesso fuzz:export --spec=<path>', $this->stderr);
+    }
+
+    /** @param list<string> $argv */
+    private function export(array $argv): int
+    {
+        $command = new FuzzExportCommand(
+            function (string $out): void {
+                $this->stdout .= $out;
+            },
+            function (string $err): void {
+                $this->stderr .= $err;
+            },
+        );
+
+        return $command->run(FuzzExportCommand::parseArgv($argv));
+    }
+
+    /** @return array<string, mixed> */
+    private function document(): array
+    {
+        $document = json_decode($this->stdout, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($document);
+        $this->assertSame(FuzzExportCommand::JSON_SCHEMA_VERSION, $document['schema_version']);
+
+        return $document;
+    }
+}

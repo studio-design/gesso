@@ -147,6 +147,10 @@ tests call `$this->exploreResponseSpec()` for the same builder. See the
 [SDK round-trip guide](sdk-roundtrip.md#exercise-every-mapped-response-in-a-spec)
 for callback and reporting details.
 
+An SDK in another language can replay the same request and response cases from
+the JSON that `gesso fuzz:export` writes; see
+[Non-PHP clients](sdk-roundtrip.md#non-php-clients-export-the-cases).
+
 ## Explore a whole spec
 
 `exploreSpec()` enumerates the Path Item operations defined by OpenAPI,

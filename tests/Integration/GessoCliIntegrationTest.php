@@ -49,7 +49,7 @@ final class GessoCliIntegrationTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function provideEvery_subcommand_help_lists_the_shared_output_flags_and_exit_codesCases(): iterable
     {
-        foreach (['doctor', 'coverage:merge', 'coverage:gate', 'stubs', 'explain'] as $command) {
+        foreach (['doctor', 'coverage:merge', 'coverage:gate', 'stubs', 'explain', 'fuzz:export'] as $command) {
             yield $command => [$command];
         }
     }
@@ -202,6 +202,30 @@ final class GessoCliIntegrationTest extends TestCase
         $this->assertSame(2, $errorExit);
         $this->assertSame('', $errorStdout);
         $this->assertStringContainsString('[Gesso] --spec is required.', $errorStderr);
+    }
+
+    #[Test]
+    public function fuzz_export_bytes_do_not_depend_on_php_ini(): void
+    {
+        $spec = $this->repoRoot . '/tests/fixtures/specs/fuzz-export.json';
+        $outputs = [];
+        foreach ([[], ['-d', 'precision=5', '-d', 'serialize_precision=17', '-d', 'arg_separator.output=;']] as $ini) {
+            $process = proc_open(
+                [PHP_BINARY, ...$ini, $this->repoRoot . '/bin/gesso', 'fuzz:export', '--spec=' . $spec, '--cases=3'],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                $this->repoRoot,
+            );
+            $this->assertIsResource($process);
+            $outputs[] = (string) stream_get_contents($pipes[1]);
+            foreach ($pipes as $pipe) {
+                fclose($pipe);
+            }
+            $this->assertSame(0, proc_close($process));
+        }
+
+        $this->assertStringContainsString('ratio=0.123456789012', $outputs[0]);
+        $this->assertSame($outputs[0], $outputs[1]);
     }
 
     #[Test]

@@ -13,6 +13,7 @@ subcommands share. Each command's own page has its full option list.
 | `gesso stubs` | Write test stubs for the responses that no test covers. | [Stubs](stubs.md) |
 | `gesso config:migrate` | Move a v2 or competitor validator setup to `gesso.php`. | [below](#migrate-a-configuration-configmigrate) |
 | `gesso explain` | Explain a failure code such as `GSO212`. | [Failure codes](failure-codes.md) |
+| `gesso fuzz:export` | Export generated request and response cases as JSON for non-PHP clients. | [SDK round trips](sdk-roundtrip.md#non-php-clients-export-the-cases) |
 
 `gesso --help` lists the commands, and `gesso --version` prints the installed
 version. `--help` on a subcommand prints that command's usage, including its exit codes.
@@ -44,9 +45,10 @@ It also takes `--output-file` to write that report to a file instead of stdout.
 | `coverage:gate` | `text`, `markdown`, `json` | `text` | the gate report |
 | `stubs` | `text`, `json` | `text` | the run summary (written, skipped, and not-stubbed files) |
 | `explain` | `text`, `json` | `text` | the explanation, or the list of codes |
+| `fuzz:export` | `json` | `json` | the exported cases |
 | `coverage:merge` | `text`, `markdown`, `json`, `junit`, `html` | `text`; `markdown` when `--output-file` is given | the primary report |
 
-These rules apply to all five. `config:migrate` takes `--format=text|json`
+These rules apply to all six. `config:migrate` takes `--format=text|json`
 but no `--output-file`: its file output is `gesso.php` itself, written by
 `--write`.
 
@@ -150,8 +152,8 @@ An unknown code exits `2` and prints the closest known codes on stderr.
 In these documents, `tool` follows the same `unknown` rule as the
 [doctor](doctor.md#machine-readable-output) and
 [coverage](coverage-json-schema.md) JSON. Each document has its own
-`schema_version`: `2` for gate and stubs, `1` for explain and
-`config:migrate`. Additive changes keep it. Removals, renames and type
+`schema_version`: `2` for gate and stubs, `1` for explain,
+`config:migrate` and `fuzz:export`. Additive changes keep it. Removals, renames and type
 changes increase it.
 
 ## Migrate a configuration: config:migrate
@@ -315,7 +317,7 @@ Gesso 3.0, `coverage:merge` ignored one with a warning.
 
 ## Exit codes
 
-All five commands use `0` for success, `1` for a "no" answer, and `2` for a
+All seven commands use `0` for success, `1` for a "no" answer, and `2` for a
 usage error. What counts as `1` differs by command:
 
 | Command | `0` | `1` | `2` |
@@ -326,6 +328,7 @@ usage error. What counts as `1` differs by command:
 | `stubs` | Stubs were written, or there was nothing left to stub. | Reserved; not returned. | Invalid usage, an unreadable input, or an output file that cannot be written. |
 | `config:migrate` | Done. With `--check`, nothing is left to migrate. | With `--check`: a legacy setting, flag, test runner, or competitor package remains. | Invalid usage, a non-empty `gesso.php` without `--force`, a proposal that does not validate, or a `gesso.php` that cannot be written. |
 | `explain` | The code was explained, or every code was listed. | Reserved; not returned. | An unknown code, invalid usage, or an unwritable `--output-file`. |
+| `fuzz:export` | The cases were written. Skips are listed in the document. | Case generation failed, or the spec yields no case. | Invalid usage, an unreadable spec, or an unwritable `--output-file`. |
 
 An I/O failure of `coverage:merge` is a sidecar that cannot be read, a report
 or baseline file that cannot be written, a coverage baseline that cannot be
