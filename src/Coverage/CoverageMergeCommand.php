@@ -830,8 +830,6 @@ final class CoverageMergeCommand
 
                 return self::EXIT_FAILURE;
             }
-
-            $payloads = array_map(CoverageSidecarReader::read(...), $sidecarPaths);
         } catch (RuntimeException $e) {
             $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: %s\n", $e->getMessage()));
             $this->ioFailed = true;
@@ -850,13 +848,13 @@ final class CoverageMergeCommand
         // visible from here. Evaluated before the empty-payloads branch below
         // so "every shard died" fails for the same reason as "one shard did",
         // and before cleanup so the surviving sidecars stay for a retry.
-        if ($expectSidecars !== null && count($payloads) !== $expectSidecars) {
+        if ($expectSidecars !== null && count($sidecarPaths) !== $expectSidecars) {
             $this->writeStderr(sprintf(
                 '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO405') . " expected %d sidecar(s) in %s but found %d; the merged report would %s. Check for a cancelled or failed shard, or correct --expect-sidecars.\n",
                 $expectSidecars,
                 $sidecarDir,
-                count($payloads),
-                count($payloads) < $expectSidecars
+                count($sidecarPaths),
+                count($sidecarPaths) < $expectSidecars
                     ? 'under-count coverage'
                     : 'include sidecars from another run',
             ));
@@ -864,7 +862,7 @@ final class CoverageMergeCommand
             return self::EXIT_FAILURE;
         }
 
-        if ($payloads === []) {
+        if ($sidecarPaths === []) {
             // Issue #417: a generation run that produced no sidecars cannot
             // yield a baseline — but the workers already demoted every
             // failure, so returning 0 without a file would hide all of them.
@@ -944,12 +942,18 @@ final class CoverageMergeCommand
         $sidecarsWithoutDeprecations = 0;
         $deprecationStates = [];
         $hitUnion = new ViolationBaselineHitUnion();
-        // Each decoded payload is dropped once folded in, so peak memory is
-        // the merged state plus one sidecar rather than every sidecar.
-        $sidecarCount = count($payloads);
-        foreach (array_keys($payloads) as $index) {
-            $payload = $payloads[$index];
-            unset($payloads[$index]);
+        // Each sidecar is read and folded in turn, so peak memory is the
+        // merged state plus one decoded sidecar rather than every sidecar.
+        $sidecarCount = count($sidecarPaths);
+        foreach ($sidecarPaths as $sidecarPath) {
+            try {
+                $payload = CoverageSidecarReader::read($sidecarPath);
+            } catch (RuntimeException $e) {
+                $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: %s\n", $e->getMessage()));
+                $this->ioFailed = true;
+
+                return self::EXIT_FAILURE;
+            }
 
             try {
                 $parsed = CoverageSidecarEnvelope::parse($payload);
@@ -1338,19 +1342,19 @@ final class CoverageMergeCommand
         bool $shardCountExpected,
         ?string $githubSummaryPath,
     ): bool {
-        if ($union->count() === 0 && $baselineFile === null) {
-            return true;
-        }
-
-        // Decided before the file is opened: a configured path that only the
-        // workers can resolve must not fail a merge that cannot evaluate.
         $withoutHits = $sidecarCount - $union->count();
-        if ($baselineFile !== null && $withoutHits > 0) {
-            $this->writeStderr(sprintf(
-                "[Gesso] NOTE: violation-baseline stale evaluation is skipped because %d of %d worker sidecar(s) carry no violation-baseline hit data (no baseline.violations in that worker, or a Gesso version that does not stage hits). Run every worker with the same Gesso version and configuration as the merge step.\n",
-                $withoutHits,
-                $sidecarCount,
-            ));
+        $missingHitData = sprintf(
+            "[Gesso] NOTE: violation-baseline stale evaluation is skipped because %d of %d worker sidecar(s) carry no violation-baseline hit data (no baseline.violations in that worker, or a Gesso version that does not stage hits). Run every worker with the same Gesso version and configuration as the merge step.\n",
+            $withoutHits,
+            $sidecarCount,
+        );
+        if ($union->count() === 0) {
+            // Decided without opening the file: a configured path that only
+            // the workers can resolve must not fail a merge with nothing to
+            // evaluate.
+            if ($baselineFile !== null) {
+                $this->writeStderr($missingHitData);
+            }
 
             return true;
         }
@@ -1390,6 +1394,14 @@ final class CoverageMergeCommand
                 ViolationBaselineEnforcer::renderStaleListing($stillOccurring),
             ));
             $removedFailure = $isFatal;
+        }
+
+        // The hits that were recorded are evidence even when another
+        // sidecar has none; only the stale evaluation needs every worker.
+        if ($withoutHits > 0) {
+            $this->writeStderr($missingHitData);
+
+            return !$removedFailure;
         }
 
         $enforcer = new ViolationBaselineEnforcer($baseline);

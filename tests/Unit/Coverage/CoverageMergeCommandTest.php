@@ -3544,6 +3544,25 @@ class CoverageMergeCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_removed_entry_that_still_occurs_fails_even_when_another_worker_has_no_hit_data(): void
+    {
+        // The recorded hits are evidence; only the stale evaluation needs
+        // every worker's share.
+        $this->writeEnforcementConfig('fail');
+        $this->recordOneWorker();
+        $this->writeHitsSidecar('2', [$this->entryA()]);
+        $this->writeBaselineFile([$this->entryB(), $this->entryC()]);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString("still occurred in this run and would no longer be suppressed:\n  - " . $this->entryA()->describe() . "\n", $stderr);
+        $this->assertStringContainsString('violation-baseline stale evaluation is skipped because 1 of 2 worker sidecar(s) carry no violation-baseline hit data', $stderr);
+        $this->assertCount(2, $this->sidecars());
+    }
+
+    #[Test]
     public function a_named_shard_that_arrived_twice_skips_the_violation_stale_gate(): void
     {
         // --expect-sidecars counts files: a retried shard plus a missing one

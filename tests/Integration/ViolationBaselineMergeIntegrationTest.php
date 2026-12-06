@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration;
 
+use const PHP_BINARY;
+
 use PHPUnit\Framework\Attributes\RequiresMethod;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -12,14 +14,12 @@ use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Tests\Integration\Fixture\ViolationBaseline\ShardATest;
 
-use function escapeshellarg;
 use function fclose;
 use function file_exists;
 use function file_get_contents;
 use function file_put_contents;
 use function getenv;
 use function glob;
-use function implode;
 use function is_dir;
 use function is_resource;
 use function mkdir;
@@ -195,12 +195,7 @@ final class ViolationBaselineMergeIntegrationTest extends TestCase
             $inherited['OPENAPI_BASELINE_GENERATE'],
             $inherited['GITHUB_STEP_SUMMARY'],
         );
-        $quoted = [];
-        foreach ($command as $part) {
-            $quoted[] = escapeshellarg($part);
-        }
-
-        $process = proc_open(implode(' ', $quoted), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->repoRoot, [...$inherited, ...$env]);
+        $process = proc_open([PHP_BINARY, ...$command], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->repoRoot, [...$inherited, ...$env]);
         if (!is_resource($process)) {
             $this->fail('Could not spawn ' . $command[0]);
         }
