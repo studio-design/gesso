@@ -7,6 +7,7 @@ namespace Studio\Gesso\Coverage;
 use const SORT_STRING;
 
 use InvalidArgumentException;
+use stdClass;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 
@@ -39,7 +40,7 @@ use function substr;
  * @phpstan-type SchemaBranchWireRow array{kind: string, outcomes: list<array{token: string, seen: bool}>}
  * @phpstan-type SchemaBranchState array{
  *     version: int,
- *     observations: array<string, array<string, array<string, array<string, SchemaBranchWireRow>>>>,
+ *     observations: object,
  * }
  * @phpstan-type SchemaBranchOneSided array{
  *     endpoint: string,
@@ -138,7 +139,10 @@ final class SchemaBranchTracker
             }
         }
 
-        return ['version' => self::STATE_FORMAT_VERSION, 'observations' => $observations];
+        // An object, not an array: spec names "0", "1", … would otherwise
+        // encode as a JSON list. The keys below are "METHOD path",
+        // "status:type" and "/pointer", which are never list indexes.
+        return ['version' => self::STATE_FORMAT_VERSION, 'observations' => (object) $observations];
     }
 
     /**
@@ -159,7 +163,12 @@ final class SchemaBranchTracker
             ));
         }
         $observations = $state['observations'] ?? null;
-        if (!self::isMap($observations)) {
+        // Spec names "0", "1", … decode to a list-shaped array, so this level
+        // takes any array; the levels below must be objects.
+        if ($observations instanceof stdClass) {
+            $observations = (array) $observations;
+        }
+        if (!is_array($observations)) {
             throw new InvalidArgumentException('Schema-branch state "observations" must be an object map.');
         }
 
@@ -207,19 +216,23 @@ final class SchemaBranchTracker
     }
 
     /**
-     * The same block on each SDK result, so the JSON report of a spec with
-     * SDK results but no HTTP result still says the run recorded (with
-     * nothing observed) without inventing HTTP figures for it.
+     * The same block on the SDK result of each spec without an HTTP result,
+     * so its JSON report still says the run recorded (with nothing
+     * observed) without inventing HTTP figures for it.
      *
      * @template K of array-key
      *
      * @param array<K, SdkExerciseCoverageResult> $sdkResults
+     * @param array<array-key, mixed> $results the HTTP results, by spec
      *
      * @return array<K, SdkExerciseCoverageResult>
      */
-    public function attachToSdk(array $sdkResults, int $workersMissing): array
+    public function attachToSdk(array $sdkResults, array $results, int $workersMissing): array
     {
         foreach ($sdkResults as $spec => $result) {
+            if (isset($results[$spec])) {
+                continue;
+            }
             $result['schemaBranches'] = $this->reportOn((string) $spec, $workersMissing);
             $sdkResults[$spec] = $result;
         }

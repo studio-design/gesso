@@ -18,7 +18,7 @@ final class SchemaBranchObserverTest extends TestCase
     /** @return iterable<string, array{array<string, mixed>}> */
     public static function provideLocations_under_keywords_that_can_rule_out_a_side_are_skippedCases(): iterable
     {
-        foreach (['allOf', 'anyOf', 'oneOf', 'not', 'if', 'discriminator', 'patternProperties', '$ref'] as $keyword) {
+        foreach (['allOf', 'anyOf', 'oneOf', 'not', 'if', 'discriminator', 'patternProperties', '$ref', '$dynamicRef', '$recursiveRef'] as $keyword) {
             yield "ancestor with {$keyword}" => [['type' => 'object', $keyword => [], 'properties' => ['a' => self::NULLABLE_31]]];
         }
         yield 'enum on the node' => [['type' => 'object', 'properties' => ['a' => self::NULLABLE_31 + ['enum' => ['x', null]]]]];

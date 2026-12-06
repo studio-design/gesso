@@ -13,6 +13,8 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\Coverage\SdkExerciseCoverageReportBuilder;
+use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function is_array;
@@ -63,23 +65,23 @@ final class SchemaBranchTrackerTest extends TestCase
         $tracker->recordOn('api', 'get', '/pets', '200', 'application/json', ['/a' => self::row(null: true)]);
         $state = $tracker->exportStateOn();
 
-        $this->assertSame([
+        $this->assertSame(self::wire([
             'version' => 1,
             'observations' => ['api' => ['GET /pets' => ['200:application/json' => [
                 '/a' => ['kind' => 'nullable', 'outcomes' => [['token' => 'non_null', 'seen' => false], ['token' => 'null', 'seen' => true]]],
                 '/b' => ['kind' => 'nullable', 'outcomes' => [['token' => 'non_null', 'seen' => true], ['token' => 'null', 'seen' => false]]],
             ]]]],
-        ], $state);
+        ]), self::wire($state));
 
         $wire = json_decode((string) json_encode(CoverageSidecarEnvelope::build(['version' => 1, 'specs' => []], null, schemaBranchesState: $state)), true, flags: JSON_THROW_ON_ERROR);
         $this->assertIsArray($wire);
         /** @var array<string, mixed> $wire */
         $parsed = CoverageSidecarEnvelope::parse($wire)['schemaBranches'];
-        $this->assertSame($state, $parsed);
+        $this->assertSame(self::wire($state), self::wire($parsed));
 
         $imported = new SchemaBranchTracker();
         $imported->importStateOn($parsed);
-        $this->assertSame($state, $imported->exportStateOn());
+        $this->assertSame(self::wire($state), self::wire($imported->exportStateOn()));
     }
 
     #[Test]
@@ -95,7 +97,7 @@ final class SchemaBranchTrackerTest extends TestCase
         $backward->importStateOn($stringSide);
         $backward->importStateOn($nullSide);
 
-        $this->assertSame($forward->exportStateOn(), $backward->exportStateOn());
+        $this->assertSame(self::wire($forward->exportStateOn()), self::wire($backward->exportStateOn()));
         $this->assertSame(['locationsObserved' => 1, 'locationsOneSided' => 0, 'workersMissing' => 0, 'oneSided' => []], $forward->reportOn('api'));
     }
 
@@ -117,7 +119,7 @@ final class SchemaBranchTrackerTest extends TestCase
         } catch (InvalidArgumentException) {
         }
 
-        $this->assertSame($before, $tracker->exportStateOn());
+        $this->assertSame(self::wire($before), self::wire($tracker->exportStateOn()));
     }
 
     #[Test]
@@ -135,6 +137,48 @@ final class SchemaBranchTrackerTest extends TestCase
         $attached = $merged->attachTo(['2026' => $result], 0);
 
         $this->assertSame(1, $attached['2026']['schemaBranches']['locationsOneSided'] ?? null);
+    }
+
+    #[Test]
+    public function spec_names_that_look_like_list_indexes_stay_an_object_on_the_wire(): void
+    {
+        foreach ([['0'], ['0', '1']] as $specs) {
+            $worker = new SchemaBranchTracker();
+            foreach ($specs as $spec) {
+                $worker->recordOn($spec, 'GET', '/pets', '200', 'application/json', ['/a' => self::row(nonNull: true)]);
+            }
+            $json = (string) json_encode(CoverageSidecarEnvelope::build(['version' => 1, 'specs' => []], null, schemaBranchesState: $worker->exportStateOn()));
+            $this->assertStringContainsString('"observations":{"0":', $json);
+
+            $wire = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            $this->assertIsArray($wire);
+            /** @var array<string, mixed> $wire */
+            $parsed = CoverageSidecarEnvelope::parse($wire)['schemaBranches'];
+            $this->assertNotNull($parsed);
+            $merged = new SchemaBranchTracker();
+            $merged->importStateOn($parsed);
+            foreach ($specs as $spec) {
+                $this->assertSame(1, $merged->reportOn($spec)['locationsOneSided'], "spec {$spec}");
+            }
+        }
+    }
+
+    #[Test]
+    public function only_specs_without_an_http_result_get_the_block_on_their_sdk_result(): void
+    {
+        $sdk = SdkExerciseCoverageReportBuilder::build('schema-branches-3.2', new SdkExerciseCoverageTracker());
+        $http = (new OpenApiCoverageTracker())->computeCoverageOn('schema-branches-3.2');
+
+        $attached = (new SchemaBranchTracker())->attachToSdk(['with-http' => $sdk, 'sdk-only' => $sdk], ['with-http' => $http], 0);
+
+        $this->assertArrayNotHasKey('schemaBranches', $attached['with-http']);
+        $this->assertArrayHasKey('schemaBranches', $attached['sdk-only']);
+    }
+
+    /** @param array<string, mixed> $state the exported state as it goes on the wire */
+    private static function wire(array $state): string
+    {
+        return json_encode($state, JSON_THROW_ON_ERROR);
     }
 
     private static function tracker(string $pointer, bool $null = false, bool $nonNull = false): SchemaBranchTracker

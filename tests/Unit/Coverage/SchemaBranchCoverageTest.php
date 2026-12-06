@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use Studio\Gesso\Coverage\ConsoleCoverageRenderer;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
+use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
@@ -216,6 +217,25 @@ final class SchemaBranchCoverageTest extends TestCase
         $this->assertSame([], $json[$spec]['endpoints'], 'no HTTP figures are invented');
         $this->assertSame(0, $json[$spec]['aggregates']['endpoint_total']);
         $this->assertSame(self::block(0, 0, []), $json[$spec]['schema_branches']);
+    }
+
+    #[Test]
+    public function control_characters_are_escaped_in_the_console_but_exact_in_json(): void
+    {
+        $pointer = "/properties/a\nb\e[31m/type";
+        $branches = new SchemaBranchTracker();
+        $branches->recordOn('schema-branches-3.2', 'GET', "/pet\r", '200', 'application/json', [
+            $pointer => ['kind' => 'nullable', 'outcomes' => ['non_null' => true, 'null' => false]],
+        ]);
+        $results = $branches->attachTo(['schema-branches-3.2' => (new OpenApiCoverageTracker())->computeCoverageOn('schema-branches-3.2')], 0);
+
+        $console = ConsoleCoverageRenderer::render($results);
+        $this->assertStringContainsString("  GET /pet\\x0D  200  application/json\n    /properties/a\\x0Ab\\x1B[31m/type  nullable: never null\n", $console);
+        $this->assertStringNotContainsString("\e", $console);
+
+        $json = json_decode(JsonCoverageRenderer::render($results), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($json);
+        $this->assertSame($pointer, $json['specs']['schema-branches-3.2']['schema_branches']['one_sided'][0]['schema_pointer']);
     }
 
     #[Test]

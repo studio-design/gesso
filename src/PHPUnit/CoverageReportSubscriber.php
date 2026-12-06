@@ -234,7 +234,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         // no HTTP result.
         if ($this->schemaBranchTracker->isRecording()) {
             $reportResults = $this->schemaBranchTracker->attachTo($reportResults, 0);
-            $sdkResults = $this->schemaBranchTracker->attachToSdk($sdkResults, 0);
+            $sdkResults = $this->schemaBranchTracker->attachToSdk($sdkResults, $reportResults, 0);
         }
 
         // Free cached spec data now that coverage has been computed. The

@@ -48,7 +48,7 @@ final class SchemaBranchObserver
         'if' => true, 'then' => true, 'else' => true,
         'dependentSchemas' => true, 'dependencies' => true, 'patternProperties' => true,
         'contains' => true, 'minContains' => true, 'maxContains' => true,
-        'enum' => true, 'const' => true, 'discriminator' => true, '$ref' => true, '$dynamicRef' => true,
+        'enum' => true, 'const' => true, 'discriminator' => true, '$ref' => true, '$dynamicRef' => true, '$recursiveRef' => true,
     ];
 
     private function __construct() {}

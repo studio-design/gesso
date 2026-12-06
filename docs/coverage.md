@@ -269,6 +269,9 @@ Schema branches: 2 of 41 observed location(s) were only ever seen one way
 - Only accepted JSON bodies count. A failing response, a status skipped by
   `validation.skip_response_codes`, a media type without a schema, a form body
   and an OpenAPI 3.2 `itemSchema` stream are not observed.
+- Validating the same decoded object twice can count a `default` the first
+  validation wrote into it as a sent `null`
+  ([#860](https://github.com/studio-design/gesso/issues/860)).
 - The block follows each spec's endpoint list in every console mode but
   `summary`, and lists at most 20 rows; the
   [JSON report](coverage-json-schema.md#schema-branches) has all of them.

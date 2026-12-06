@@ -1067,7 +1067,7 @@ final class CoverageMergeCommand
         // in the report; the others are counted, not read as "saw nothing".
         if ($sidecarsWithoutSchemaBranches < $sidecarCount) {
             $reportResults = $schemaBranchTracker->attachTo($reportResults, $sidecarsWithoutSchemaBranches);
-            $sdkResults = $schemaBranchTracker->attachToSdk($sdkResults, $sidecarsWithoutSchemaBranches);
+            $sdkResults = $schemaBranchTracker->attachToSdk($sdkResults, $reportResults, $sidecarsWithoutSchemaBranches);
             if ($sidecarsWithoutSchemaBranches > 0) {
                 $this->writeStderr(sprintf(
                     "[Gesso] NOTE: %d worker sidecar(s) carry no schema-branch observations; the schema-branch report covers the other workers only.\n",

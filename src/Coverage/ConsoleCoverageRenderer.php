@@ -12,16 +12,20 @@ use Studio\Gesso\PHPUnit\ConsoleOutput;
 
 use function array_column;
 use function array_keys;
+use function array_map;
 use function array_slice;
 use function array_sum;
 use function array_unique;
 use function count;
 use function implode;
+use function ord;
 use function preg_replace;
+use function preg_replace_callback;
 use function sprintf;
 use function str_pad;
 use function str_repeat;
 use function str_replace;
+use function str_split;
 
 /**
  * @internal Output is exposed through the PHPUnit extension and merge CLI.
@@ -197,16 +201,16 @@ final class ConsoleCoverageRenderer
         );
         $group = null;
         foreach (array_slice($report['oneSided'], 0, self::SCHEMA_BRANCH_ROWS) as $row) {
-            $heading = sprintf("  %s  %s  %s\n", $row['endpoint'], $row['statusKey'], $row['contentTypeKey']);
+            $heading = sprintf("  %s  %s  %s\n", self::visible($row['endpoint']), self::visible($row['statusKey']), self::visible($row['contentTypeKey']));
             if ($heading !== $group) {
                 $output .= $heading;
                 $group = $heading;
             }
             $output .= sprintf(
                 "    %s  %s: never %s\n",
-                $row['schemaPointer'],
-                $row['kind'],
-                implode(', ', str_replace('_', '-', $row['unseen'])),
+                self::visible($row['schemaPointer']),
+                self::visible($row['kind']),
+                self::visible(implode(', ', str_replace('_', '-', $row['unseen']))),
             );
         }
         $hidden = count($report['oneSided']) - self::SCHEMA_BRANCH_ROWS;
@@ -215,6 +219,20 @@ final class ConsoleCoverageRenderer
         }
 
         return $output;
+    }
+
+    /**
+     * Spec-controlled text (property names in pointers, paths) with each
+     * control character shown as `\xHH`, so it cannot break or restyle the
+     * terminal line. The JSON report keeps the exact text.
+     */
+    private static function visible(string $text): string
+    {
+        return preg_replace_callback(
+            '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]/',
+            static fn(array $m): string => implode('', array_map(static fn(string $byte): string => sprintf('\\x%02X', ord($byte)), str_split($m[0]))),
+            $text,
+        ) ?? $text;
     }
 
     /**
