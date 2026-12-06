@@ -188,11 +188,13 @@ a new envelope version.
 | `baselineHits` | violation-baseline hit state `version: 1` (enforcing workers only) |
 
 The `baselineHits` half (#740) is
-`{"version": 1, "enforced": <violation-baseline document>, "hits": <violation-baseline document>, "partialRun": string|null, "incomplete": string|null, "namedShard": bool}`.
+`{"version": 1, "enforced": <violation-baseline document>, "hits": <violation-baseline document>, "partialRun": string|null, "incomplete": string|null, "shard": string|null}`.
 Every field is required; a missing field, a wrong type, or an explicit `null`
 half is an invalid sidecar. `enforced` is the baseline the worker enforced, so
 the merge can evaluate a file that only lost entries since (a re-merge after
 ratcheting down) and skip one that lists an entry a worker never enforced.
+`shard` is the `GESSO_SIDECAR_TOKEN` value (with `/<TEST_TOKEN>` appended when
+paratest runs inside the shard), or `null` for a paratest worker.
 
 Coverage state `version: 1` carries an optional `attributeSkips` key (#741):
 per spec, `operations` maps `"METHOD /path"` to a list of

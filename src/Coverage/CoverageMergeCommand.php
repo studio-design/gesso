@@ -15,6 +15,7 @@ use Studio\Gesso\Baseline\CoverageBaselineFile;
 use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
+use Studio\Gesso\Baseline\ViolationBaselineHitUnion;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Config\ConfigurationBridge;
 use Studio\Gesso\Config\GessoConfig;
@@ -81,7 +82,6 @@ use function unlink;
  *
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
  * @phpstan-import-type SdkExerciseCoverageResult from SdkExerciseCoverageReportBuilder
- * @phpstan-import-type HitState from ViolationBaselineEnforcer
  *
  * @phpstan-type MergeOptions array{
  *     sidecar_dir?: string,
@@ -943,8 +943,14 @@ final class CoverageMergeCommand
         $sidecarsWithoutSdkExercise = 0;
         $sidecarsWithoutDeprecations = 0;
         $deprecationStates = [];
-        $hitStates = [];
-        foreach ($payloads as $payload) {
+        $hitUnion = new ViolationBaselineHitUnion();
+        // Each decoded payload is dropped once folded in, so peak memory is
+        // the merged state plus one sidecar rather than every sidecar.
+        $sidecarCount = count($payloads);
+        foreach (array_keys($payloads) as $index) {
+            $payload = $payloads[$index];
+            unset($payloads[$index]);
+
             try {
                 $parsed = CoverageSidecarEnvelope::parse($payload);
                 $coverageTracker->importStateOn($parsed['coverage']);
@@ -979,7 +985,7 @@ final class CoverageMergeCommand
                     $sidecarsWithoutBaseline++;
                 }
                 if ($parsed['baselineHits'] !== null) {
-                    $hitStates[] = ViolationBaselineEnforcer::parseState($parsed['baselineHits']);
+                    $hitUnion->add(ViolationBaselineEnforcer::parseState($parsed['baselineHits']));
                 }
             } catch (InvalidArgumentException $e) {
                 $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: invalid sidecar payload: %s\n", $e->getMessage()));
@@ -992,7 +998,7 @@ final class CoverageMergeCommand
         // non-zero: a parallel run's deprecation report is the only place the
         // residual count surfaces at all, so it must not depend on the merge
         // succeeding. Issue #499.
-        $this->reportDeprecations($deprecationStates, $sidecarsWithoutDeprecations, count($payloads));
+        $this->reportDeprecations($deprecationStates, $sidecarsWithoutDeprecations, $sidecarCount);
 
         // Issue #741: a pre-#741 worker wrote no skip record, which is not
         // the same as recording none.
@@ -1001,7 +1007,7 @@ final class CoverageMergeCommand
             $this->writeStderr(sprintf(
                 "[Gesso] NOTE: %d of %d worker sidecar(s) carry no #[SkipOpenApi] record (written by an older Gesso), so the skipped-request counts are a lower bound.\n",
                 $statesWithoutSkips,
-                count($payloads),
+                $sidecarCount,
             ));
         }
 
@@ -1009,16 +1015,16 @@ final class CoverageMergeCommand
         // the #417 contract and its FATALs unchanged; only an enforcement
         // fleet's merge evaluates the hits.
         $violationStaleFailure = false;
-        if ($baselineFile !== null || $sidecarsWithoutBaseline < count($payloads) || BaselineFileFormat::generationRequested()) {
-            if (!$this->handleBaseline($baselineFile, $mergedBaseline, $sidecarsWithoutBaseline, count($payloads))) {
+        if ($baselineFile !== null || $sidecarsWithoutBaseline < $sidecarCount || BaselineFileFormat::generationRequested()) {
+            if (!$this->handleBaseline($baselineFile, $mergedBaseline, $sidecarsWithoutBaseline, $sidecarCount)) {
                 return self::EXIT_FAILURE;
             }
         } else {
             $violationStaleFailure = !$this->handleViolationBaselineStale(
                 $violationBaselineFile,
                 $violationBaselineStaleMode,
-                $hitStates,
-                count($payloads),
+                $hitUnion,
+                $sidecarCount,
                 $expectSidecars !== null,
                 $githubSummaryPath,
             );
@@ -1045,7 +1051,7 @@ final class CoverageMergeCommand
         // reports still list the skips. Only rendering reads these; every
         // gate below keeps reading $results.
         $reportResults = $results === [] ? $writer->computeResults($specs, $coverageTracker, forReports: true) : $results;
-        $hasSdkState = $sidecarsWithoutSdkExercise < count($payloads);
+        $hasSdkState = $sidecarsWithoutSdkExercise < $sidecarCount;
         $sdkResults = $hasSdkState || $minSdkExercisePct !== null
             ? $writer->computeSdkResults($specs, $sdkExerciseCoverageTracker)
             : [];
@@ -1069,7 +1075,7 @@ final class CoverageMergeCommand
                 $githubSummaryPath,
                 $strictAdditionalPropertiesTracker,
                 $sidecarsWithoutStrictAdditionalProperties,
-                count($payloads),
+                $sidecarCount,
             );
             $this->writeStderr(sprintf(
                 '[OpenAPI Coverage] %s: ' . FailureCatalogue::tag('GSO406') . " no contract test coverage was recorded; %s\n",
@@ -1142,14 +1148,14 @@ final class CoverageMergeCommand
             $githubSummaryPath,
             $strictRequiredTracker,
             $sidecarsWithoutStrictRequired,
-            count($payloads),
+            $sidecarCount,
         );
         $strictAdditionalPropertiesFailure = $this->evaluateStrictAdditionalPropertiesGate(
             $strictAdditionalPropertiesMode,
             $githubSummaryPath,
             $strictAdditionalPropertiesTracker,
             $sidecarsWithoutStrictAdditionalProperties,
-            count($payloads),
+            $sidecarCount,
         );
 
         $coverageBaselineFailure = $coverageBaselineFile !== null && !$this->handleCoverageBaseline(
@@ -1313,29 +1319,32 @@ final class CoverageMergeCommand
      * union of the hits enforcing workers staged — no single worker saw the
      * whole suite. Returns `false` when the merge must exit non-zero.
      *
-     * Skipped with a NOTE (never "no hits") unless every sidecar proves its
-     * share: each must carry hit data, have enforced every entry the file
-     * still lists (entries removed since are fine), ran its whole
-     * selection cleanly, and named shards need `--expect-sidecars` so a shard
-     * that never reported is visible.
-     *
-     * @param list<HitState> $hitStates
+     * Two findings, both gated by the stale mode (`off` silences them,
+     * `fail` makes them fatal):
+     *  - entries removed from the file that a worker still hit: they would
+     *    no longer be suppressed, so the workers' next run fails on them;
+     *  - stale entries no worker hit. Reported only when every sidecar proves
+     *    its share — otherwise a NOTE says why, never "no hits": each must
+     *    carry hit data, have enforced every entry the file still lists
+     *    (entries removed since are fine, so kept sidecars re-merge after
+     *    ratcheting down), ran its whole selection cleanly, and named shards
+     *    need `--expect-sidecars` and must each arrive once.
      */
     private function handleViolationBaselineStale(
         ?string $baselineFile,
         BaselineStaleMode $staleMode,
-        array $hitStates,
+        ViolationBaselineHitUnion $union,
         int $sidecarCount,
         bool $shardCountExpected,
         ?string $githubSummaryPath,
     ): bool {
-        if ($hitStates === [] && $baselineFile === null) {
+        if ($union->count() === 0 && $baselineFile === null) {
             return true;
         }
 
         // Decided before the file is opened: a configured path that only the
         // workers can resolve must not fail a merge that cannot evaluate.
-        $withoutHits = $sidecarCount - count($hitStates);
+        $withoutHits = $sidecarCount - $union->count();
         if ($baselineFile !== null && $withoutHits > 0) {
             $this->writeStderr(sprintf(
                 "[Gesso] NOTE: violation-baseline stale evaluation is skipped because %d of %d worker sidecar(s) carry no violation-baseline hit data (no baseline.violations in that worker, or a Gesso version that does not stage hits). Run every worker with the same Gesso version and configuration as the merge step.\n",
@@ -1349,7 +1358,7 @@ final class CoverageMergeCommand
         if ($baselineFile === null) {
             $this->writeStderr(sprintf(
                 "[Gesso] NOTE: %d of %d worker sidecar(s) staged violation-baseline hits but the merge has no baseline to compare them with; stale evaluation is skipped. Set baseline.violations in gesso.php.\n",
-                count($hitStates),
+                $union->count(),
                 $sidecarCount,
             ));
 
@@ -1365,48 +1374,53 @@ final class CoverageMergeCommand
             return false;
         }
 
-        $enforcer = new ViolationBaselineEnforcer($baseline);
-        // A worker proves an entry gone only if it enforced that entry. The
-        // file may have lost entries since (a re-merge after ratcheting
-        // down), but none it lists may be unknown to a worker.
-        $unknownToWorkers = [];
-        $workersLacking = 0;
-        $named = 0;
-        $partial = [];
-        $incomplete = [];
-        foreach ($hitStates as $state) {
-            $enforcer->markHits($state['hits']);
-            $lacking = array_filter(
-                $baseline->sorted(),
-                static fn(ViolationFingerprint $entry): bool => !$state['enforced']->contains($entry),
-            );
-            foreach ($lacking as $entry) {
-                $unknownToWorkers[$entry->key()] = true;
-            }
-            $workersLacking += $lacking === [] ? 0 : 1;
-            $named += $state['namedShard'] ? 1 : 0;
-            if ($state['partialRun'] !== null) {
-                $partial[] = $state['partialRun'];
-            }
-            if ($state['incomplete'] !== null) {
-                $incomplete[] = $state['incomplete'];
-            }
+        $isFatal = $staleMode === BaselineStaleMode::Fail;
+        $removedFailure = false;
+        $stillOccurring = array_values(array_filter(
+            $union->hits()->sorted(),
+            static fn(ViolationFingerprint $hit): bool => !$baseline->contains($hit),
+        ));
+        if ($stillOccurring !== [] && $staleMode !== BaselineStaleMode::Off) {
+            $this->writeStderr(sprintf(
+                "[Gesso] %s: %d baseline %s removed from %s still occurred in this run and would no longer be suppressed:\n%s\n",
+                $isFatal ? 'FATAL' : 'NOTE',
+                count($stillOccurring),
+                count($stillOccurring) === 1 ? 'entry' : 'entries',
+                $baselineFile,
+                ViolationBaselineEnforcer::renderStaleListing($stillOccurring),
+            ));
+            $removedFailure = $isFatal;
         }
+
+        $enforcer = new ViolationBaselineEnforcer($baseline);
+        $enforcer->markHits($union->hits());
+        $unenforced = count(array_filter(
+            $baseline->sorted(),
+            static fn(ViolationFingerprint $entry): bool => !$union->enforcedByEveryWorker($entry),
+        ));
+        $duplicates = [];
+        foreach ($union->duplicateShards() as $shard => $times) {
+            $duplicates[] = sprintf('shard "%s" arrived %d times', $shard, $times);
+        }
+        $partial = $union->partialRuns();
+        $named = $union->namedShardCount();
 
         $counts = sprintf('[Gesso] baseline: %d entries, %d hit.', $baseline->count(), $enforcer->hitCount());
         $skip = match (true) {
-            $unknownToWorkers !== [] => sprintf(
-                '%d of %d worker(s) enforced a baseline that lacks %d %s of %s. Re-run the workers against the current baseline.',
-                $workersLacking,
-                $sidecarCount,
-                count($unknownToWorkers),
-                count($unknownToWorkers) === 1 ? 'entry' : 'entries',
+            $unenforced > 0 => sprintf(
+                'a worker enforced a baseline that lacks %d %s of %s. Re-run the workers against the current baseline.',
+                $unenforced,
+                $unenforced === 1 ? 'entry' : 'entries',
                 $baselineFile,
             ),
             $named > 0 && !$shardCountExpected => sprintf(
                 '%d of %d worker(s) are named shards (GESSO_SIDECAR_TOKEN); stale evaluation across named shards needs --expect-sidecars=<N> so the merge can tell every shard arrived.',
                 $named,
                 $sidecarCount,
+            ),
+            $duplicates !== [] => sprintf(
+                '%s (a retried job?), so --expect-sidecars cannot tell every shard arrived. Keep one sidecar per shard.',
+                implode(', ', $duplicates),
             ),
             $partial !== [] => sprintf(
                 '%d of %d worker(s) ran a partial selection (%s); a subset run cannot prove an entry no longer occurs. Run the full suite to evaluate removable entries.',
@@ -1419,7 +1433,7 @@ final class CoverageMergeCommand
         if ($skip !== null) {
             $this->writeStderr("{$counts} NOTE: stale evaluation is skipped because {$skip}\n");
 
-            return true;
+            return !$removedFailure;
         }
 
         if ($staleMode === BaselineStaleMode::Off) {
@@ -1429,6 +1443,7 @@ final class CoverageMergeCommand
         }
 
         // Checked after `off`, mirroring the sequential summary.
+        $incomplete = $union->incomplete();
         if ($incomplete !== []) {
             $this->writeStderr(sprintf(
                 "%s NOTE: stale evaluation is skipped because %d of %d worker(s) did not complete cleanly (%s). Re-run with all tests passing to evaluate removable entries.\n",
@@ -1438,7 +1453,7 @@ final class CoverageMergeCommand
                 implode('; ', array_unique($incomplete)),
             ));
 
-            return true;
+            return !$removedFailure;
         }
 
         $stale = $enforcer->staleEntries();
@@ -1449,10 +1464,9 @@ final class CoverageMergeCommand
             count($stale),
         ));
         if ($stale === []) {
-            return true;
+            return !$removedFailure;
         }
 
-        $isFatal = $staleMode === BaselineStaleMode::Fail;
         $this->writeStderr(ViolationBaselineEnforcer::renderStaleMessage($stale, $isFatal));
         Diagnostics::appendGithubStepSummaryBaselineStaleBlock(
             $githubSummaryPath,
@@ -1461,7 +1475,7 @@ final class CoverageMergeCommand
             'the merge failed',
         );
 
-        return !$isFatal;
+        return !$removedFailure && !$isFatal;
     }
 
     /**

@@ -216,6 +216,18 @@ entries since is still evaluated. The merge reads the file only from
 baseline. A `baseline_stale['violations']` (or the flag) without
 `baseline.violations` exits `2`, as it does in the PHPUnit extension.
 
+The merge also reports entries that were removed from the file while a worker
+still hit them, since the workers' next run would fail on them:
+
+```text
+[Gesso] FATAL: 1 baseline entry removed from gesso-baseline.json still occurred in this run and would no longer be suppressed:
+  - <entry>
+```
+
+It follows the same mode: `FATAL` and exit `1` (sidecars kept) under `fail`,
+`NOTE` under `note`, nothing under `off`. A hit is evidence even from a partial
+run, so this is reported when stale evaluation is skipped too.
+
 The merge skips stale evaluation with a NOTE, and the `fail` gate never
 trips, when a worker cannot prove its share:
 
@@ -230,10 +242,15 @@ trips, when a worker cannot prove its share:
   flag. A named shard (`GESSO_SIDECAR_TOKEN`) selects its share with
   `--testsuite`, so only `--testsuite` / `--exclude-testsuite` are ignored
   and every other flag (`--filter`, `--group`, paths, …) counts;
-- a worker did not complete cleanly (the same rules as a sequential run);
+- a worker did not complete cleanly (the same rules as a sequential run), or
+  ran no tests at all (for example a `--testsuite` name that matches nothing);
 - the sidecars come from named shards and the merge was not given
   `--expect-sidecars=<N>`: without the shard count, a shard that never
-  reported is invisible and its entries would look stale.
+  reported is invisible and its entries would look stale;
+- one named shard wrote more than one sidecar (a retried job whose first
+  attempt's sidecar was also downloaded): `--expect-sidecars` counts files, so
+  the duplicate could hide a shard that never arrived. When paratest runs
+  inside a named shard, each of its workers counts separately.
 
 Without `baseline.violations` in the merge's `gesso.php` the hits are noted
 and not evaluated.

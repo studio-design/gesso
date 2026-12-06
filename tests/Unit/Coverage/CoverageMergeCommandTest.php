@@ -66,12 +66,17 @@ class CoverageMergeCommandTest extends TestCase
     private string $sidecarDir = '';
     private string $outputFile = '';
     private false|string $previousRunId = false;
+    private false|string $previousStepSummary = false;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->previousRunId = getenv('GESSO_RUN_ID');
         putenv('GESSO_RUN_ID');
+        // The merge falls back to GITHUB_STEP_SUMMARY; a CI runner's own
+        // summary must not receive these tests' blocks.
+        $this->previousStepSummary = getenv('GITHUB_STEP_SUMMARY');
+        putenv('GITHUB_STEP_SUMMARY');
         OpenApiCoverageTracker::reset();
         StrictRequiredTracker::reset();
         StrictAdditionalPropertiesTracker::resetCurrent();
@@ -108,6 +113,7 @@ class CoverageMergeCommandTest extends TestCase
         SdkExerciseCoverageTracker::resetCurrent();
         OpenApiSpecLoader::reset();
         putenv($this->previousRunId === false ? 'GESSO_RUN_ID' : 'GESSO_RUN_ID=' . $this->previousRunId);
+        putenv($this->previousStepSummary === false ? 'GITHUB_STEP_SUMMARY' : 'GITHUB_STEP_SUMMARY=' . $this->previousStepSummary);
         parent::tearDown();
     }
 
@@ -147,7 +153,7 @@ class CoverageMergeCommandTest extends TestCase
             '[Gesso] baseline: 3 entries, 2 hit. NOTE: stale evaluation is skipped because 1 of 2 worker(s) did not complete cleanly (1 failed)',
         ];
         yield 'named shard without a shard count' => [
-            ['namedShard' => true],
+            ['shard' => 'b'],
             'stale evaluation across named shards needs --expect-sidecars=<N> so the merge can tell every shard arrived',
         ];
     }
@@ -162,8 +168,16 @@ class CoverageMergeCommandTest extends TestCase
             return $half;
         }];
         yield 'unknown version' => [static fn(array $half): array => [...$half, 'version' => 2]];
-        yield 'wrong type' => [static fn(array $half): array => [...$half, 'namedShard' => 'yes']];
+        yield 'wrong type' => [static fn(array $half): array => [...$half, 'shard' => 1]];
         yield 'bad hits document' => [static fn(array $half): array => [...$half, 'hits' => ['baseline_version' => 9, 'violations' => []]]];
+    }
+
+    /** @return iterable<string, array{string, int, null|string}> */
+    public static function provideAn_entry_removed_while_it_still_occurs_is_reportedCases(): iterable
+    {
+        yield 'fail' => ['fail', 1, '[Gesso] FATAL: 1 baseline entry removed from '];
+        yield 'note' => ['note', 0, '[Gesso] NOTE: 1 baseline entry removed from '];
+        yield 'off' => ['off', 0, null];
     }
 
     #[Test]
@@ -3380,9 +3394,8 @@ class CoverageMergeCommandTest extends TestCase
     public function named_shards_are_evaluated_when_the_shard_count_is_expected(): void
     {
         $this->writeEnforcementConfig('fail');
-        $named = static fn(array $half): array => [...$half, 'namedShard' => true];
-        $this->writeHitsSidecar('a', [$this->entryA()], $named);
-        $this->writeHitsSidecar('b', [$this->entryB()], $named);
+        $this->writeHitsSidecar('a', [$this->entryA()], static fn(array $half): array => [...$half, 'shard' => 'a']);
+        $this->writeHitsSidecar('b', [$this->entryB()], static fn(array $half): array => [...$half, 'shard' => 'b']);
 
         $stderr = '';
         $exit = $this->runMerge(['config' => $this->configPath(), 'expect_sidecars' => 2], $stderr);
@@ -3499,6 +3512,55 @@ class CoverageMergeCommandTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('provideAn_entry_removed_while_it_still_occurs_is_reportedCases')]
+    public function an_entry_removed_while_it_still_occurs_is_reported(string $mode, int $exitAfterRemoval, ?string $report): void
+    {
+        // The workers hit A and not B. Deleting both from the file removes
+        // B correctly, but A still occurs: the next run would fail on it.
+        $this->writeEnforcementConfig($mode);
+        $enforced = new ViolationBaseline();
+        $enforced->add($this->entryA());
+        $enforced->add($this->entryB());
+        $this->writeBaselineFile([$this->entryA(), $this->entryB()]);
+        $this->writeHitsSidecar('1', [$this->entryA()], enforced: $enforced);
+        $stderr = '';
+        $this->assertSame($mode === 'fail' ? 1 : 0, $this->runMerge(['config' => $this->configPath(), 'cleanup' => false], $stderr), $stderr);
+
+        $this->writeBaselineFile([]);
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
+
+        $this->assertSame($exitAfterRemoval, $exit, $stderr);
+        if ($report === null) {
+            $this->assertStringNotContainsString('still occurred', $stderr);
+
+            return;
+        }
+        // The path is printed as gesso.php resolved it (symlinks included).
+        $this->assertStringContainsString($report, $stderr);
+        $this->assertStringContainsString("baseline.json still occurred in this run and would no longer be suppressed:\n  - " . $this->entryA()->describe() . "\n", $stderr);
+        $this->assertStringNotContainsString('  - ' . $this->entryB()->describe(), $stderr);
+        $this->assertCount($exitAfterRemoval === 1 ? 1 : 0, $this->sidecars(), 'a failed merge keeps the sidecars');
+    }
+
+    #[Test]
+    public function a_named_shard_that_arrived_twice_skips_the_violation_stale_gate(): void
+    {
+        // --expect-sidecars counts files: a retried shard plus a missing one
+        // would pass it.
+        $this->writeEnforcementConfig('fail');
+        $this->writeHitsSidecar('a', [$this->entryA()], static fn(array $half): array => [...$half, 'shard' => 'a']);
+        $this->writeHitsSidecar('a2', [$this->entryA()], static fn(array $half): array => [...$half, 'shard' => 'a']);
+
+        $stderr = '';
+        $exit = $this->runMerge(['config' => $this->configPath(), 'expect_sidecars' => 2], $stderr);
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertStringContainsString('NOTE: stale evaluation is skipped because shard "a" arrived 2 times (a retried job?)', $stderr);
+        $this->assertStringNotContainsString('no longer occurred', $stderr);
+    }
+
+    #[Test]
     public function a_baseline_entry_no_worker_enforced_skips_the_violation_stale_gate(): void
     {
         // An entry added after the workers ran was never enforced, so no
@@ -3512,7 +3574,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
 
         $this->assertSame(0, $exit, $stderr);
-        $this->assertStringContainsString('NOTE: stale evaluation is skipped because 2 of 2 worker(s) enforced a baseline that lacks 1 entry of ', $stderr);
+        $this->assertStringContainsString('NOTE: stale evaluation is skipped because a worker enforced a baseline that lacks 1 entry of ', $stderr);
         $this->assertStringNotContainsString('no longer occurred', $stderr);
     }
 
@@ -3771,7 +3833,7 @@ class CoverageMergeCommandTest extends TestCase
             'hits' => ViolationBaselineFile::toDocument($hitSet),
             'partialRun' => null,
             'incomplete' => null,
-            'namedShard' => false,
+            'shard' => null,
         ];
         CoverageSidecarWriter::write($this->sidecarDir, $token, [
             ...self::coverageOnlySidecar($coverage->exportStateOn()),

@@ -68,6 +68,12 @@ final class TestRunCompletionTracer implements Tracer
         };
     }
 
+    /** Tests planned so far, or null before the first `ExecutionStarted`. */
+    public function plannedTests(): ?int
+    {
+        return $this->plannedTests;
+    }
+
     public function completedCleanly(): bool
     {
         return $this->plannedTests !== null &&

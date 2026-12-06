@@ -53,7 +53,6 @@ use function restore_error_handler;
 use function rmdir;
 use function set_error_handler;
 use function sort;
-use function str_starts_with;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -126,14 +125,16 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         parent::tearDown();
     }
 
-    /** @return iterable<string, array{string, null|string, null|string}> */
+    /** @return iterable<string, array{list<string>, string, null|string, null|string}> */
     public static function provideAn_enforcing_worker_stages_its_hits_with_its_partial_reasonCases(): iterable
     {
         // A paratest worker gets the orchestrator's flags: every signal counts.
-        yield 'paratest worker' => ['TEST_TOKEN=3', '--filter, --testsuite', '--filter, --testsuite'];
+        yield 'paratest worker' => [['TEST_TOKEN=3'], '--filter, --testsuite', '--filter, --testsuite', null];
         // A named shard selects its share with --testsuite by design.
-        yield 'named shard' => ['GESSO_SIDECAR_TOKEN=a', '--filter, --testsuite', '--filter'];
-        yield 'named shard by suite only' => ['GESSO_SIDECAR_TOKEN=a', '--testsuite', null];
+        yield 'named shard' => [['GESSO_SIDECAR_TOKEN=a'], '--filter, --testsuite', '--filter', 'a'];
+        yield 'named shard by suite only' => [['GESSO_SIDECAR_TOKEN=a'], '--testsuite', null, 'a'];
+        // paratest inside a shard: each worker is its own sidecar.
+        yield 'paratest inside a named shard' => [['GESSO_SIDECAR_TOKEN=a', 'TEST_TOKEN=2'], '--testsuite', null, 'a/2'];
     }
 
     #[Test]
@@ -911,9 +912,10 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         @rmdir($expectedSidecar);
     }
 
+    /** @param list<string> $env */
     #[Test]
     #[DataProvider('provideAn_enforcing_worker_stages_its_hits_with_its_partial_reasonCases')]
-    public function an_enforcing_worker_stages_its_hits_with_its_partial_reason(string $token, string $partial, ?string $expected): void
+    public function an_enforcing_worker_stages_its_hits_with_its_partial_reason(array $env, string $partial, ?string $expected, ?string $shard): void
     {
         // Issue #740: the merge evaluates staleness on the union of hits.
         $hit = new ViolationFingerprint('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', 'response.body', '/a', 'type');
@@ -928,7 +930,9 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
             return $hits;
         })());
         ViolationBaselineEnforcer::setCurrent($enforcer);
-        putenv($token);
+        foreach ($env as $assignment) {
+            putenv($assignment);
+        }
         $tracer = new TestRunCompletionTracer();
         $tracer->trace(self::executionStarted(1));
         $tracer->trace((new ReflectionClass(Finished::class))->newInstanceWithoutConstructor());
@@ -946,7 +950,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         $half = CoverageSidecarReader::readDir($this->tmpDir)[0]['baselineHits'];
         $this->assertSame($expected, $half['partialRun']);
         $this->assertNull($half['incomplete']);
-        $this->assertSame(str_starts_with($token, 'GESSO_SIDECAR_TOKEN='), $half['namedShard']);
+        $this->assertSame($shard, $half['shard']);
         $this->assertSame(ViolationBaselineFile::toDocument($baseline), $half['enforced']);
         $state = ViolationBaselineEnforcer::parseState($half);
         $this->assertSame(1, $state['hits']->count());
@@ -973,6 +977,24 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         );
         sort($incomplete);
         $this->assertSame(['completion unknown', 'test plan unknown'], $incomplete);
+    }
+
+    #[Test]
+    public function a_worker_that_ran_no_tests_is_not_evidence(): void
+    {
+        // An unknown --testsuite plans zero tests: nothing failed, nothing ran.
+        ViolationBaselineEnforcer::setCurrent(new ViolationBaselineEnforcer(new ViolationBaseline()));
+        putenv('GESSO_SIDECAR_TOKEN=a');
+        $tracer = new TestRunCompletionTracer();
+        $tracer->trace(self::executionStarted(0));
+
+        try {
+            $this->workerSubscriber(baselineCompletionTracer: $tracer)->notify($this->fakeExecutionFinished());
+        } finally {
+            ViolationBaselineEnforcer::resetCurrent();
+        }
+
+        $this->assertSame('no tests ran', CoverageSidecarReader::readDir($this->tmpDir)[0]['baselineHits']['incomplete']);
     }
 
     #[Test]

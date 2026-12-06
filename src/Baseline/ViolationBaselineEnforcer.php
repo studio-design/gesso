@@ -15,7 +15,6 @@ use function count;
 use function get_debug_type;
 use function implode;
 use function is_array;
-use function is_bool;
 use function is_string;
 use function sprintf;
 
@@ -47,7 +46,7 @@ use function sprintf;
  *     hits: ViolationBaseline,
  *     partialRun: string|null,
  *     incomplete: string|null,
- *     namedShard: bool,
+ *     shard: string|null,
  * }
  */
 final class ViolationBaselineEnforcer
@@ -96,7 +95,7 @@ final class ViolationBaselineEnforcer
                 get_debug_type($state['version'] ?? null),
             ));
         }
-        foreach (['enforced', 'hits', 'partialRun', 'incomplete', 'namedShard'] as $field) {
+        foreach (['enforced', 'hits', 'partialRun', 'incomplete', 'shard'] as $field) {
             if (!array_key_exists($field, $state)) {
                 throw new InvalidArgumentException(sprintf('Sidecar "baselineHits" is missing "%s".', $field));
             }
@@ -105,16 +104,16 @@ final class ViolationBaselineEnforcer
         $hits = $state['hits'];
         $partialRun = $state['partialRun'];
         $incomplete = $state['incomplete'];
-        $namedShard = $state['namedShard'];
+        $shard = $state['shard'];
         if (
             !is_array($enforced) ||
             !is_array($hits) ||
             ($partialRun !== null && !is_string($partialRun)) ||
             ($incomplete !== null && !is_string($incomplete)) ||
-            !is_bool($namedShard)
+            ($shard !== null && !is_string($shard))
         ) {
             throw new InvalidArgumentException(
-                'Sidecar "baselineHits" fields must be enforced: object, hits: object, partialRun: string|null, incomplete: string|null, namedShard: bool.',
+                'Sidecar "baselineHits" fields must be enforced: object, hits: object, partialRun: string|null, incomplete: string|null, shard: string|null.',
             );
         }
 
@@ -123,7 +122,7 @@ final class ViolationBaselineEnforcer
             'hits' => ViolationBaselineFile::parseDocument($hits),
             'partialRun' => $partialRun,
             'incomplete' => $incomplete,
-            'namedShard' => $namedShard,
+            'shard' => $shard,
         ];
     }
 
@@ -269,11 +268,12 @@ final class ViolationBaselineEnforcer
      * not prove an entry stale (`$partialRun`, `$incomplete`; the merge skips
      * evaluation when any worker sets one). Carrying the enforced baseline,
      * not a digest, lets the merge re-evaluate kept sidecars after entries
-     * were removed from the file.
+     * were removed from the file. `$shard` names a named shard (null for a
+     * paratest worker), so the merge can spot one shard arriving twice.
      *
-     * @return array{version: int, enforced: array<string, mixed>, hits: array<string, mixed>, partialRun: null|string, incomplete: null|string, namedShard: bool}
+     * @return array{version: int, enforced: array<string, mixed>, hits: array<string, mixed>, partialRun: null|string, incomplete: null|string, shard: null|string}
      */
-    public function exportState(?string $partialRun, ?string $incomplete, bool $namedShard): array
+    public function exportState(?string $partialRun, ?string $incomplete, ?string $shard): array
     {
         $hits = new ViolationBaseline();
         foreach ($this->baseline->sorted() as $fingerprint) {
@@ -288,7 +288,7 @@ final class ViolationBaselineEnforcer
             'hits' => ViolationBaselineFile::toDocument($hits),
             'partialRun' => $partialRun,
             'incomplete' => $incomplete,
-            'namedShard' => $namedShard,
+            'shard' => $shard,
         ];
     }
 }

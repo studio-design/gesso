@@ -551,8 +551,10 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      * they might not prove anything. A named shard (`GESSO_SIDECAR_TOKEN`)
      * selects its share with `--testsuite` by design, so only its other
      * selection signals count as partial; a paratest worker gets the
-     * orchestrator's flags, so every signal counts. Without a tracer the
-     * worker cannot prove it ran clean.
+     * orchestrator's flags, so every signal counts. Without a tracer, or
+     * when no test was planned (an unknown `--testsuite`), the worker proves
+     * nothing. The shard name, plus `/<TEST_TOKEN>` when paratest runs inside
+     * the shard, identifies the sidecar so the merge can spot a duplicate.
      *
      * @return null|array<string, mixed>
      */
@@ -563,17 +565,23 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             return null;
         }
 
-        $namedShard = trim((string) getenv('GESSO_SIDECAR_TOKEN')) !== '';
+        $shard = trim((string) getenv('GESSO_SIDECAR_TOKEN'));
+        $paratestWorker = trim((string) getenv('TEST_TOKEN'));
         $tracer = $this->baselineCompletionTracer;
 
         return $enforcer->exportState(
-            partialRun: ($namedShard ? $this->namedShardPartialRun : $this->partialRun)?->reason,
+            partialRun: ($shard !== '' ? $this->namedShardPartialRun : $this->partialRun)?->reason,
             incomplete: match (true) {
                 $tracer === null => 'completion unknown',
+                $tracer->plannedTests() === 0 => 'no tests ran',
                 $tracer->completedCleanly() => null,
                 default => $tracer->describe(),
             },
-            namedShard: $namedShard,
+            shard: match (true) {
+                $shard === '' => null,
+                $paratestWorker === '' => $shard,
+                default => "{$shard}/{$paratestWorker}",
+            },
         );
     }
 
