@@ -149,6 +149,7 @@ require both Bearer and an API key.
 | `coverage.report_output.markdown` / `.json` / `.junit` / `.html` | Report files |
 | `coverage.console_report` | [Console report](coverage.md#console-modes) rows; `summary` under a detected coding agent when unset |
 | `coverage.sidecar_dir` | [Parallel](parallel.md) sidecar directory |
+| `coverage.schema_branches` | [Schema branches](coverage.md#schema-branches): list the nullable locations responses only ever returned one way (default `false`) |
 | `baseline.violations` / `baseline.coverage` / `baseline.enum_bindings` | [Baseline](baseline.md) files ([enum bindings](enum-drift.md#binding-baseline)) |
 | `baseline_stale.violations` / `baseline_stale.coverage` / `baseline_stale.enum_bindings` | Stale-entry handling |
 | `enum_drift.enabled` / `.scan_namespaces` / `.fail_on_drift` | [Enum drift](enum-drift.md) |

@@ -316,6 +316,13 @@ outcome, category, and instancePath, never message prose (`AGENTS.md`).
   `src/PHPUnit/OpenApiCoverageExtension.php`, and `docs/coverage.md` /
   `docs/coverage-json-schema.md`.
 - In scope under ADR 0004: it checks the implementation against the spec.
+- Status (2026-12-07, issue #742): the first increment records the `nullable`
+  kind only, as an opt-in `coverage.schema_branches` report (console and JSON
+  `schema_branches`, sidecar key `schemaBranches` with its own inner version
+  instead of a `format_version` bump). It walks `properties` and `items` with
+  no re-validation and no shared-walker extraction; the other kinds, the gate,
+  and the HTML / Markdown sections remain. See
+  [Schema branches](../coverage.md#schema-branches).
 
 ### 4.2 Webhooks and callbacks validation — M
 

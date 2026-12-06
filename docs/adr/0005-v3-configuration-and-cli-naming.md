@@ -229,6 +229,12 @@ Laravel trait reads the attribute; under `validation` or `strict` a Symfony
 user could set `fail` and get nothing. It is not a `strict.*` leaf, whose
 leaves are run-level gates with `run` / `per_call` halves.
 
+Amendment, 2026-12-07: `coverage.schema_branches` (#742) is a new boolean
+leaf with no v2 spelling, default `false`. It adds a block to the coverage
+reports naming the schema locations the validated responses only ever showed
+one way. It sits under `coverage` rather than `strict` because it reports and
+never gates.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

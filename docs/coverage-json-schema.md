@@ -16,7 +16,7 @@ A sample document is committed at [`samples/coverage.json`](samples/coverage.jso
 | `generated_at` | `string` | ISO-8601 timestamp (`DateTimeImmutable::ATOM`) for when the document was rendered. |
 | `tool` | `object` | `{ "name": "studio-design/gesso", "version": "<installed version or 'unknown'>" }`. The version is the release tag without its leading `v` (`3.0.0`, `3.0.0-beta.1`), or the branch name for a branch install (`dev-main`); see [Installed version](cli.md#installed-version). Useful for downstream consumers diagnosing format drift. `"unknown"` is emitted when Composer's `InstalledVersions` metadata is unavailable (e.g. running from a vendored checkout without `composer install`, or `replace`d in a parent project); the field is always a string so downstream JSON schema validators do not need a nullable type. |
 | `aggregate` | `object` | Rollup across every spec in the document. Lets consumers read one "total" without re-summing. See [aggregate fields](#aggregate-fields). |
-| `specs` | `object` | Keyed by spec name. Each value is `{ "aggregates": …, "endpoints": [...], "unmatched_attribute_skips": [...], "sdk_exercise": … }`. `unmatched_attribute_skips` lists the [attribute skips](#attribute-skip) of calls that matched no operation the report lists. |
+| `specs` | `object` | Keyed by spec name. Each value is `{ "aggregates": …, "endpoints": [...], "unmatched_attribute_skips": [...], "sdk_exercise": … }`. `unmatched_attribute_skips` lists the [attribute skips](#attribute-skip) of calls that matched no operation the report lists. A run with `coverage.schema_branches` on adds [`schema_branches`](#schema-branches). |
 
 ## Aggregate fields
 
@@ -125,9 +125,34 @@ Each `responses` row has:
 Each SDK `unexpected_observations` row contains `endpoint`, `status_key`,
 `content_type_key`, and `hits`.
 
+## Schema branches
+
+`specs.<name>.schema_branches` is present only when the run had
+[`coverage.schema_branches`](coverage.md#schema-branches) on (for a merge:
+when at least one worker sidecar carried schema-branch observations).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `locations_observed` | `integer` | Schema locations at least one accepted response reached. |
+| `locations_one_sided` | `integer` | Of those, the locations with at least one outcome no response showed. |
+| `workers_missing` | `integer` | Worker sidecars of a merged run that carried no schema-branch observations; `0` for a sequential run. When it is not `0`, every "unseen" covers only the other workers. |
+| `one_sided` | `array` | One row per one-sided location, sorted by endpoint, response, then pointer. |
+
+Each `one_sided` row has:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `endpoint` | `string` | `"{METHOD} {path}"` identity. |
+| `status_key` | `string` | Matched spec response key. |
+| `content_type_key` | `string` | Matched spec media-type key. |
+| `schema_pointer` | `string` | RFC 6901 pointer to the declaration, relative to the media-type schema. |
+| `kind` | `string` | What the location decides. Currently always `nullable`; new kinds may appear. |
+| `seen` | `array<string>` | Outcomes at least one response showed. |
+| `unseen` | `array<string>` | Outcomes no response showed. For `nullable`: `null` and `non_null`. |
+
 ## Compatibility policy
 
-- Additive changes (new fields, new enum values for `endpoint_state` / `response_state`) keep `schema_version` at `3`.
+- Additive changes (new fields, new enum values for `endpoint_state` / `response_state`, new schema-branch `kind` and outcome values) keep `schema_version` at `3`.
 - Removals, renames, or shape changes bump `schema_version`.
 - Schema version 3 adds the top-level aggregate and per-spec SDK exercise
   structures. All version 2 HTTP fields retain their names, types, and

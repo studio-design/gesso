@@ -12,13 +12,20 @@ use Studio\Gesso\PHPUnit\ConsoleOutput;
 
 use function array_column;
 use function array_keys;
+use function array_map;
+use function array_slice;
 use function array_sum;
 use function array_unique;
+use function count;
 use function implode;
+use function ord;
 use function preg_replace;
+use function preg_replace_callback;
 use function sprintf;
 use function str_pad;
 use function str_repeat;
+use function str_replace;
+use function str_split;
 
 /**
  * @internal Output is exposed through the PHPUnit extension and merge CLI.
@@ -29,9 +36,13 @@ use function str_repeat;
  * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
  * @phpstan-import-type ResponseRow from OpenApiCoverageTracker
  * @phpstan-import-type SdkExerciseCoverageResult from SdkExerciseCoverageReportBuilder
+ * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
  */
 final class ConsoleCoverageRenderer
 {
+    /** Rows the schema-branch block prints before pointing at the JSON report. */
+    private const SCHEMA_BRANCH_ROWS = 20;
+
     /** @see CoverageTotals::marker() */
     private const MARKERS = [
         'allCovered' => '✓',
@@ -128,6 +139,9 @@ final class ConsoleCoverageRenderer
                 if ($result['attributeSkippedRequests'] > 0) {
                     $output .= self::attributeSkipBlock(CoverageTotals::attributeSkipRows($result));
                 }
+                if (isset($result['schemaBranches'])) {
+                    $output .= self::schemaBranchBlock($result['schemaBranches']);
+                }
             }
             if ($sdkResult !== null && ($consoleOutput === ConsoleOutput::ALL || $consoleOutput === ConsoleOutput::UNCOVERED_ONLY)) {
                 $output .= self::renderSdkResponses($sdkResult, $consoleOutput);
@@ -162,6 +176,63 @@ final class ConsoleCoverageRenderer
         }
 
         return sprintf("[Gesso] NOTE: no contract validation ran, but %d request(s) were skipped by #[SkipOpenApi]:\n", $total) . $blocks;
+    }
+
+    /**
+     * Issue #742: the locations validated responses only ever showed one way,
+     * grouped by response. Rows arrive sorted; the cap applies after sorting.
+     *
+     * @param SchemaBranchReport $report
+     */
+    private static function schemaBranchBlock(array $report): string
+    {
+        $observed = $report['locationsObserved'];
+        if ($observed === 0) {
+            return "Schema branches: no schema location observed\n";
+        }
+        if ($report['oneSided'] === []) {
+            return sprintf("Schema branches: all %d observed location(s) were seen both ways\n", $observed);
+        }
+
+        $output = sprintf(
+            "Schema branches: %d of %d observed location(s) were only ever seen one way\n",
+            $report['locationsOneSided'],
+            $observed,
+        );
+        $group = null;
+        foreach (array_slice($report['oneSided'], 0, self::SCHEMA_BRANCH_ROWS) as $row) {
+            $heading = sprintf("  %s  %s  %s\n", self::visible($row['endpoint']), self::visible($row['statusKey']), self::visible($row['contentTypeKey']));
+            if ($heading !== $group) {
+                $output .= $heading;
+                $group = $heading;
+            }
+            $output .= sprintf(
+                "    %s  %s: never %s\n",
+                self::visible($row['schemaPointer']),
+                self::visible($row['kind']),
+                self::visible(implode(', ', str_replace('_', '-', $row['unseen']))),
+            );
+        }
+        $hidden = count($report['oneSided']) - self::SCHEMA_BRANCH_ROWS;
+        if ($hidden > 0) {
+            $output .= sprintf("  ... %d more (see `schema_branches.one_sided` in the JSON report)\n", $hidden);
+        }
+
+        return $output;
+    }
+
+    /**
+     * Spec-controlled text (property names in pointers, paths) with each
+     * control character shown as `\xHH`, so it cannot break or restyle the
+     * terminal line. The JSON report keeps the exact text.
+     */
+    private static function visible(string $text): string
+    {
+        return preg_replace_callback(
+            '/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]/',
+            static fn(array $m): string => implode('', array_map(static fn(string $byte): string => sprintf('\\x%02X', ord($byte)), str_split($m[0]))),
+            $text,
+        ) ?? $text;
     }
 
     /**

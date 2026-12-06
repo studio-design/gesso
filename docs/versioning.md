@@ -186,6 +186,7 @@ a new envelope version.
 | `deprecations` | deprecation state `version: 1` |
 | `baseline` | violation-baseline document `baseline_version: 1` (generation runs only) |
 | `baselineHits` | violation-baseline hit state `version: 1` (enforcing workers only) |
+| `schemaBranches` | schema-branch state `version: 1` (only when `coverage.schema_branches` is on) |
 
 The `baselineHits` half (#740) is
 `{"version": 1, "enforced": <violation-baseline document>, "hits": <violation-baseline document>, "partialRun": string|null, "incomplete": string|null, "shard": string|null}`.
@@ -195,6 +196,14 @@ the merge can evaluate a file that only lost entries since (a re-merge after
 ratcheting down) and skip one that lists an entry a worker never enforced.
 `shard` is the `GESSO_SIDECAR_TOKEN` value (with `/<TEST_TOKEN>` appended when
 paratest runs inside the shard), or `null` for a paratest worker.
+
+Schema-branch state `version: 1` maps spec name, then `"METHOD /path"`, then
+`"statusKey:contentTypeKey"`, then schema pointer to
+`{"kind": string, "outcomes": [{"token": string, "seen": bool}, …]}`. Outcomes
+are a list rather than a token-keyed object so a numeric-looking token cannot
+turn into a JSON array. New `kind` and `token` values are additive; the reader
+validates the shape, not a closed list of kinds. A shape change bumps the
+inner version.
 
 Coverage state `version: 1` carries an optional `attributeSkips` key (#741):
 per spec, `operations` maps `"METHOD /path"` to a list of
@@ -218,7 +227,9 @@ has no `attributeSkips` key; `coverage:merge --baseline="violations=…"` refuse
 sidecar lacks the baseline half; violation-baseline stale evaluation is
 skipped with a NOTE when any sidecar lacks the `baselineHits` half; a strict parallel SDK exercise threshold
 rejects any worker sidecar without the SDK half, while warn-only SDK gating
-reports the missing-worker count and evaluates the available observations.
+reports the missing-worker count and evaluates the available observations; the
+schema-branch report counts the sidecars without that half in a NOTE and in the
+JSON report's `workers_missing`.
 `--strict-required` and `--strict-additional-properties` name how many
 sidecars lack that half: `fail` exits non-zero, as it does when no worker
 exported an observation, and `warn` evaluates the workers that recorded

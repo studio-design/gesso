@@ -927,6 +927,7 @@ final class CoverageMergeCommand
         $strictRequiredTracker = new StrictRequiredTracker();
         $strictAdditionalPropertiesTracker = new StrictAdditionalPropertiesTracker();
         $sdkExerciseCoverageTracker = new SdkExerciseCoverageTracker();
+        $schemaBranchTracker = new SchemaBranchTracker();
         OpenApiCoverageTracker::resetCurrent();
         StrictRequiredTracker::resetCurrent();
         StrictAdditionalPropertiesTracker::resetCurrent();
@@ -941,6 +942,7 @@ final class CoverageMergeCommand
         $sidecarsWithoutStrictAdditionalProperties = 0;
         $sidecarsWithoutSdkExercise = 0;
         $sidecarsWithoutDeprecations = 0;
+        $sidecarsWithoutSchemaBranches = 0;
         $deprecationStates = [];
         $hitUnion = new ViolationBaselineHitUnion();
         // Each sidecar is read and folded in turn, so peak memory is the
@@ -969,6 +971,11 @@ final class CoverageMergeCommand
                     $sdkExerciseCoverageTracker->importStateOn($parsed['sdkExercise']);
                 } else {
                     $sidecarsWithoutSdkExercise++;
+                }
+                if ($parsed['schemaBranches'] !== null) {
+                    $schemaBranchTracker->importStateOn($parsed['schemaBranches']);
+                } else {
+                    $sidecarsWithoutSchemaBranches++;
                 }
                 if ($parsed['deprecations'] !== null) {
                     $deprecationStates[] = $parsed['deprecations'];
@@ -1056,6 +1063,18 @@ final class CoverageMergeCommand
         $sdkResults = $hasSdkState || $minSdkExercisePct !== null
             ? $writer->computeSdkResults($specs, $sdkExerciseCoverageTracker)
             : [];
+        // Issue #742: any worker that recorded schema branches puts the block
+        // in the report; the others are counted, not read as "saw nothing".
+        if ($sidecarsWithoutSchemaBranches < $sidecarCount) {
+            $reportResults = $schemaBranchTracker->attachTo($reportResults, $sidecarsWithoutSchemaBranches);
+            $sdkResults = $schemaBranchTracker->attachToSdk($sdkResults, $reportResults, $sidecarsWithoutSchemaBranches);
+            if ($sidecarsWithoutSchemaBranches > 0) {
+                $this->writeStderr(sprintf(
+                    "[Gesso] NOTE: %d worker sidecar(s) carry no schema-branch observations; the schema-branch report covers the other workers only.\n",
+                    $sidecarsWithoutSchemaBranches,
+                ));
+            }
+        }
         if ($results === [] && $sdkResults === []) {
             // No report is rendered here, so skips are listed on STDERR.
             $skipRows = [];

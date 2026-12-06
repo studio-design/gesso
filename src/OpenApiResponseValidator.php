@@ -8,6 +8,8 @@ use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\SchemaBranchObserver;
+use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Validation\Response\ResponseBodyValidationResult;
@@ -51,6 +53,7 @@ final class OpenApiResponseValidator
     private readonly StatusCodePatternSet $skipPatterns;
     private readonly StrictAdditionalPropertiesTracker $strictAdditionalPropertiesTracker;
     private readonly StrictRequiredTracker $strictRequiredTracker;
+    private readonly SchemaBranchTracker $schemaBranchTracker;
 
     /**
      * @param null|int $maxErrors Maximum number of reported errors (0 =
@@ -85,6 +88,7 @@ final class OpenApiResponseValidator
         $this->headerValidator = new ResponseHeaderValidator($runner);
         $this->strictRequiredTracker = $strictRequiredTracker;
         $this->strictAdditionalPropertiesTracker = StrictAdditionalPropertiesTracker::current();
+        $this->schemaBranchTracker = SchemaBranchTracker::current();
     }
 
     /**
@@ -442,6 +446,19 @@ final class OpenApiResponseValidator
                     $jsonSchemaDialect,
                 );
             }
+            // Only a JSON body the schema itself judged: not a form body's
+            // coerced fields, a stream's items, or a media type without a schema.
+            if ($resolution->outcome === ResponseSchemaResolutionOutcome::Resolved) {
+                $this->maybeRecordSchemaBranches(
+                    $resolution,
+                    $specName,
+                    $method,
+                    $matchedPath,
+                    $statusCodeStr,
+                    $bodyResult,
+                    $version,
+                );
+            }
 
             return OpenApiValidationResult::success(
                 $matchedPath,
@@ -626,6 +643,35 @@ final class OpenApiResponseValidator
     }
 
     /**
+     * Issue #742: record which side of each nullable location this accepted
+     * body took. Reads the body validator's copy taken before validation, so
+     * the legacy root `[]` counts as the `{}` it was validated as and a
+     * `default` opis filled in is not mistaken for a sent `null`.
+     */
+    private function maybeRecordSchemaBranches(
+        ResponseSchemaResolution $resolution,
+        string $specName,
+        string $method,
+        string $matchedPath,
+        string $statusKey,
+        ResponseBodyValidationResult $bodyResult,
+        OpenApiVersion $version,
+    ): void {
+        if (!$this->schemaBranchTracker->isRecording() || $resolution->schema === null || $bodyResult->matchedContentType === null) {
+            return;
+        }
+
+        $this->schemaBranchTracker->recordOn(
+            $specName,
+            $method,
+            $matchedPath,
+            $statusKey,
+            $bodyResult->matchedContentType,
+            SchemaBranchObserver::observe($bodyResult->observedBody, $resolution->schema, $version),
+        );
+    }
+
+    /**
      * Map a post-entry response-schema resolution onto the historical body
      * result shape. Content negotiation, media-type guards, and schema
      * selection already ran in {@see ResponseSchemaResolver}; only the
@@ -716,6 +762,7 @@ final class OpenApiResponseValidator
                 // The resolution came from the loader's cached spec, so its
                 // schema can be remembered by where it sits (issue #724).
                 serialize([$specName, $method, $matchedPath]),
+                $this->schemaBranchTracker->isRecording(),
             );
         } catch (RuntimeException $e) {
             return new ResponseBodyValidationResult(

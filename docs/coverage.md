@@ -244,6 +244,72 @@ This passes when nothing was validated at all. To also require at least one
 validated response, check that separately, for example with
 `jq -e '.aggregate.response_covered > 0' build/coverage.json`.
 
+## Schema branches
+
+A response row can be covered while a whole side of its schema never was: a
+`nickname` declared as `string | null` that every test response returned as a
+string has never had its `null` side checked. With `coverage.schema_branches`
+set to `true` in `gesso.php` (it is off by default), every response body the
+validator accepts is walked against its schema, and the report names each
+location the run only ever saw one way:
+
+```
+Schema branches: 2 of 41 observed location(s) were only ever seen one way
+  GET /v1/pets  200  application/json
+    /properties/data/items/properties/nickname/type  nullable: never null
+    /properties/owner/type  nullable: never non-null
+```
+
+- A location is the schema pointer of the declaration, relative to the
+  media-type schema: `<node>/nullable` for an OpenAPI 3.0 `nullable: true`,
+  `<node>/type` for a 3.1 / 3.2 `type` list that holds `"null"`. Items of a
+  list share one `/items` pointer.
+- A property counts only when it is present. An absent property says nothing
+  about `null`, so a response that leaves `nickname` out keeps the row.
+- Only accepted JSON bodies count. A failing response, a status skipped by
+  `validation.skip_response_codes`, a media type without a schema, a form body
+  and an OpenAPI 3.2 `itemSchema` stream are not observed.
+- Validating the same decoded object twice can count a `default` the first
+  validation wrote into it as a sent `null`
+  ([#860](https://github.com/studio-design/gesso/issues/860)).
+- The block follows each spec's endpoint list in every console mode but
+  `summary`, and lists at most 20 rows; the
+  [JSON report](coverage-json-schema.md#schema-branches) has all of them.
+  When every observed location was seen both ways it reads
+  `Schema branches: all N observed location(s) were seen both ways`, and
+  `Schema branches: no schema location observed` when nothing was recorded.
+- Parallel workers export their observations in the sidecar and
+  `gesso coverage:merge` unions them: a location one worker saw as `null` and
+  another as a string is seen both ways. See [Parallel](parallel.md#sidecar-compatibility).
+- It reports and never gates. There is no percentage and no threshold.
+
+This is the first part of [issue #742](https://github.com/studio-design/gesso/issues/742):
+only nullable declarations are recorded. Optional properties seen present and
+absent, `enum` values, `oneOf` / `anyOf` branches and empty / non-empty arrays
+are not recorded yet.
+
+The walk follows plain `properties` and schema-form `items` only, and skips a
+location when one side may be impossible by the schema itself, because there
+"never null" would describe the schema rather than a gap in the tests:
+
+- a node with `allOf`, `anyOf`, `oneOf`, `not`, `if` / `then` / `else`,
+  `dependentSchemas`, `patternProperties`, `contains` / `minContains` /
+  `maxContains`, `discriminator`, `enum` or `const`, and everything below it.
+  The check runs on the schema after reference resolution. An OpenAPI 3.1 /
+  3.2 `$ref` with sibling keywords usually resolves to one merged schema,
+  which is walked; only when the siblings cannot be merged without changing
+  their meaning are they kept as an `allOf` branch, and then the node is
+  skipped;
+- a `null` that comes from an `anyOf` / `oneOf` branch rather than from
+  `nullable` or the `type` list;
+- `items` next to `prefixItems`, and tuple-form `items`;
+- an OpenAPI 3.0 `nullable: true` without a `type`, and a 3.1 `type` list that
+  holds only `"null"`.
+
+Recording costs one walk over each accepted body; with the setting off the
+validator does no extra work. See the
+[benchmark](benchmarks/schema-branches.md).
+
 ## Coverage threshold gate
 
 Optional CI gate that fails the run when contract or SDK exercise coverage drops below a configured percentage — the contract-testing analogue of PHPUnit's own `--coverage-threshold`. All metrics are aggregated across every spec listed in `spec.names`. The thresholds are the members of `coverage.min_coverage` in `gesso.php`:
