@@ -62,6 +62,7 @@ final class GessoServiceProviderIntegrationTest extends TestCase
         $this->assertSame('application-spec', config('gesso.spec.default'));
         $this->assertSame(7, config('gesso.validation.max_errors'));
         $this->assertFalse(config('gesso.laravel.auto_assert'));
+        $this->assertSame('warn', config('gesso.laravel.require_skip_reason'));
     }
 
     #[Test]

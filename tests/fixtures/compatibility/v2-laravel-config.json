@@ -80,6 +80,7 @@
         "auto_assert": false,
         "auto_validate_request": false,
         "auto_inject_dummy_credentials": false,
+        "require_skip_reason": "warn",
         "route_parity": {
             "external_operation_ids": [],
             "external_openapi_paths": [],

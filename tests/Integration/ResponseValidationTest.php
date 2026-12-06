@@ -15,6 +15,9 @@ use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
+/**
+ * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
+ */
 class ResponseValidationTest extends TestCase
 {
     private OpenApiResponseValidator $validator;
@@ -336,9 +339,9 @@ class ResponseValidationTest extends TestCase
     }
 
     /**
-     * @param list<array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}> $endpoints
+     * @param list<EndpointSummary> $endpoints
      *
-     * @return array<string, array{endpoint: string, method: string, path: string, operationId: ?string, state: EndpointCoverageState, requestReached: bool, responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string}>, coveredResponseCount: int, skippedResponseCount: int, totalResponseCount: int, unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>}>
+     * @return array<string, EndpointSummary>
      */
     private function indexEndpoints(array $endpoints): array
     {

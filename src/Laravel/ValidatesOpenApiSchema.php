@@ -16,9 +16,12 @@ use JsonException;
 use RuntimeException;
 use Studio\Gesso\Attribute\SkipOpenApi;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\CurlCommandFormatter;
+use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
@@ -32,9 +35,12 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Symfony\HttpFoundationBody;
 use Studio\Gesso\Validation\Request\AcknowledgedSecuritySchemes;
 use Studio\Gesso\Validation\Request\SecuritySchemeIntrospector;
+use Studio\Gesso\Validation\Strict\ConfigEnumParser;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\DiscriminatorEnforcement;
 use Studio\Gesso\Validation\Support\HeaderNormalizer;
+use Studio\Gesso\ValidationOutput;
+use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use WeakMap;
@@ -54,6 +60,7 @@ use function strlen;
 use function strtolower;
 use function strtoupper;
 use function trigger_error;
+use function trim;
 use function var_export;
 
 trait ValidatesOpenApiSchema
@@ -126,6 +133,25 @@ trait ValidatesOpenApiSchema
     // the next HTTP call, like the skip flags.
     private bool $expectInvalidNextRequest = false;
     private bool $expectInvalidNextResponse = false;
+
+    /**
+     * @internal Issue #741: the raw dispatch method and path of the call in
+     * flight, so a `#[SkipOpenApi]` skip of a method {@see HttpMethod} does
+     * not list (`HEAD`, `OPTIONS`) can still be recorded under its operation.
+     */
+    private ?string $attributeSkipDispatchMethod = null;
+
+    /** @internal See {@see self::$attributeSkipDispatchMethod}. */
+    private ?string $attributeSkipDispatchPath = null;
+
+    /**
+     * @internal Set when the request hook noted a `#[SkipOpenApi]` skip, so
+     * the response hook of the same dispatch does not note it again.
+     */
+    private bool $attributeSkipNoted = false;
+
+    /** @internal The `warn` line of `laravel.require_skip_reason` prints once per test. */
+    private bool $skipReasonWarned = false;
 
     /** @internal Set by withOpenApiTarget(), bound to the next request createTestRequest() builds. */
     private ?OpenApiPathItem $nextOpenApiTarget = null;
@@ -488,8 +514,17 @@ trait ValidatesOpenApiSchema
         // consumed at the HTTP boundary before the response hook gets a chance
         // to (defensively) clear it. The response status is forwarded so the
         // request validator can apply the documented-4xx downgrade (issue #179).
-        $this->maybeAutoValidateOpenApiRequest($validationRequest, $method, $path, $response->getStatusCode());
-        $this->maybeAutoAssertOpenApiSchema($testResponse, $method, $path);
+        $this->attributeSkipNoted = false;
+        $this->attributeSkipDispatchMethod = $validationRequest?->getMethod();
+        $this->attributeSkipDispatchPath = $path;
+
+        try {
+            $this->maybeAutoValidateOpenApiRequest($validationRequest, $method, $path, $response->getStatusCode());
+            $this->maybeAutoAssertOpenApiSchema($testResponse, $method, $path);
+        } finally {
+            $this->attributeSkipDispatchMethod = null;
+            $this->attributeSkipDispatchPath = null;
+        }
 
         return $testResponse;
     }
@@ -547,7 +582,28 @@ trait ValidatesOpenApiSchema
             return;
         }
 
-        if ($this->findSkipOpenApiAttribute() !== null) {
+        $skipAttribute = $this->findSkipOpenApiAttribute();
+        if ($skipAttribute !== null) {
+            $this->attributeSkipNoted = true;
+            $passed = false;
+
+            try {
+                $message = $this->noteSkippedByAttribute($skipAttribute, $method, $path);
+                if ($message !== null) {
+                    CleanTraceAssert::fail($message);
+                }
+                $passed = true;
+            } finally {
+                // A failure here (a missing reason, an invalid mode) means the
+                // response hook that would consume these will not run.
+                if (!$passed) {
+                    $this->skipNextResponseValidation = false;
+                    $this->skipNextResponseCodes = [];
+                    $this->expectInvalidNextResponse = false;
+                    $this->attributeSkipNoted = false;
+                }
+            }
+
             return;
         }
 
@@ -566,11 +622,13 @@ trait ValidatesOpenApiSchema
         $skipResponse = $this->skipNextResponseValidation;
         $extraSkipCodes = $this->skipNextResponseCodes;
         $expectInvalid = $this->expectInvalidNextResponse;
+        $attributeSkipNoted = $this->attributeSkipNoted;
         $this->skipNextRequestValidation = false;
         $this->skipNextResponseValidation = false;
         $this->skipNextResponseCodes = [];
         $this->expectInvalidNextRequest = false;
         $this->expectInvalidNextResponse = false;
+        $this->attributeSkipNoted = false;
 
         if ($expectInvalid) {
             $this->assertInvalid('response', fn() => $this->validateOpenApiResponse($response, $method, $path, $extraSkipCodes));
@@ -586,10 +644,17 @@ trait ValidatesOpenApiSchema
             return;
         }
 
-        // #[SkipOpenApi] opts the test out of auto-assert entirely — no
-        // validation, no coverage recording. Explicit calls to
+        // #[SkipOpenApi] opts the test out of auto-assert: no validation and
+        // no coverage observation, only a skip record (issue #741) and the
+        // `laravel.require_skip_reason` check. Explicit calls to
         // assertOpenApiResponse() still run but emit a warning.
-        if ($this->findSkipOpenApiAttribute() !== null) {
+        $skipAttribute = $this->findSkipOpenApiAttribute();
+        if ($skipAttribute !== null) {
+            $message = $attributeSkipNoted ? null : $this->noteSkippedByAttribute($skipAttribute, $method, $path);
+            if ($message !== null) {
+                CleanTraceAssert::fail($message);
+            }
+
             return;
         }
 
@@ -1016,7 +1081,7 @@ trait ValidatesOpenApiSchema
             return [];
         }
 
-        $matchedOperation = $this->findOperationForRequest($paths, $method, $path, OpenApiSpecLoader::serverBasePaths($specName));
+        $matchedOperation = $this->findOperationForRequest($paths, $method, $path, OpenApiSpecLoader::serverBasePaths($specName))['operation'] ?? null;
         if ($matchedOperation === null) {
             return [];
         }
@@ -1068,7 +1133,7 @@ trait ValidatesOpenApiSchema
      * @param array<string, mixed> $paths
      * @param array<string, list<string>> $serverBasePaths
      *
-     * @return null|array<string, mixed>
+     * @return null|array{operation: array<string, mixed>, path: string} the operation and its path template
      */
     private function findOperationForRequest(array $paths, string $method, string $path, array $serverBasePaths): ?array
     {
@@ -1097,7 +1162,112 @@ trait ValidatesOpenApiSchema
         $resolved = OpenApiOperationResolver::resolve($pathSpec, $method);
         $operation = $resolved['operation'];
 
-        return $resolved['found'] && is_array($operation) ? $operation : null;
+        return $resolved['found'] && is_array($operation) ? ['operation' => $operation, 'path' => $matched] : null;
+    }
+
+    /**
+     * Issue #741: one automatic validation `#[SkipOpenApi]` suppressed.
+     * Checks the reason before touching any spec, so an empty spec name or a
+     * broken spec cannot hide a missing one, then records the skip and
+     * applies `laravel.require_skip_reason`.
+     *
+     * @internal Laravel dispatch plumbing.
+     *
+     * @return null|string the failure message in `fail` mode
+     */
+    private function noteSkippedByAttribute(SkipOpenApi $attribute, ?HttpMethod $method, ?string $path): ?string
+    {
+        $mode = $this->requireSkipReasonMode();
+        $missing = trim($attribute->reason) === '';
+
+        $this->recordAttributeSkip(
+            $attribute->reason,
+            $method?->value ?? $this->attributeSkipDispatchMethod,
+            $path ?? $this->attributeSkipDispatchPath,
+        );
+
+        if (!$missing || $mode === 'off') {
+            return null;
+        }
+
+        $test = static::class . '::' . $this->name(); // @phpstan-ignore method.notFound
+        if ($mode === 'warn') {
+            if (!$this->skipReasonWarned) {
+                $this->skipReasonWarned = true;
+                Diagnostics::stderr(sprintf(
+                    "[Gesso] WARNING: %s %s is marked #[SkipOpenApi] without a reason. Add `reason:`; set laravel.require_skip_reason to `fail` to enforce it or `off` to silence this.\n",
+                    FailureCatalogue::tag('GSO002'),
+                    $test,
+                ));
+            }
+
+            return null;
+        }
+
+        return sprintf(
+            "%s %s is marked #[SkipOpenApi] without a reason.\n"
+            . "Add one, e.g. #[SkipOpenApi(reason: 'OAuth callback, not in the spec')], or remove the attribute.\n"
+            . '(laravel.require_skip_reason = fail)',
+            FailureCatalogue::tag('GSO002'),
+            $test,
+        ) . (ValidationOutput::format() === ValidationOutputFormat::Agent ? "\nExplain: vendor/bin/gesso explain GSO002" : '');
+    }
+
+    /**
+     * Best-effort: no spec name, or a spec that does not load, records
+     * nothing and never fails the test. A call that matches no operation
+     * goes to the spec's unmatched bucket.
+     *
+     * @internal Laravel dispatch plumbing.
+     */
+    private function recordAttributeSkip(string $reason, ?string $method, ?string $path): void
+    {
+        $specName = $this->resolveOpenApiSpec();
+        if ($specName === '') {
+            return;
+        }
+
+        try {
+            $spec = OpenApiSpecLoader::load($specName);
+        } catch (RuntimeException) {
+            return;
+        }
+
+        $paths = $spec['paths'] ?? null;
+
+        try {
+            $matched = $method !== null && $path !== null && is_array($paths)
+                ? $this->findOperationForRequest($paths, $method, $path, OpenApiSpecLoader::serverBasePaths($specName))
+                : null;
+        } catch (InvalidArgumentException) {
+            // A path template the matcher cannot compile. The validator
+            // reports it when validation runs; a skip is only counted.
+            $matched = null;
+        }
+
+        OpenApiCoverageTracker::recordAttributeSkip($specName, $matched === null ? null : $method, $matched['path'] ?? null, $reason);
+    }
+
+    /**
+     * `laravel.require_skip_reason`, normalised the way `gesso.php` is
+     * (trimmed, lower-cased); anything else fails loudly.
+     *
+     * @internal Laravel config plumbing.
+     *
+     * @return 'fail'|'off'|'warn'
+     */
+    private function requireSkipReasonMode(): string
+    {
+        $raw = LaravelConfig::get('laravel.require_skip_reason', 'warn');
+        $mode = is_string($raw) ? ConfigEnumParser::normalize($raw) : null;
+
+        return match ($mode) {
+            'off', 'warn', 'fail' => $mode,
+            default => CleanTraceAssert::fail(sprintf(
+                'gesso.laravel.require_skip_reason must be one of off, warn, fail, got %s.',
+                var_export($raw, true),
+            )),
+        };
     }
 
     private function getOrCreateValidator(): OpenApiResponseValidator

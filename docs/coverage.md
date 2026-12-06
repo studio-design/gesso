@@ -123,6 +123,11 @@ place of the endpoint and response totals:
 Gesso coverage: endpoints 12/45 (26.7%, 25 uncovered), responses 38/120 (31.7%, 78 uncovered, 4 skipped), gate passed
 ```
 
+When a `#[SkipOpenApi]` test suppressed automatic validation, the line adds
+`, N requests skipped by #[SkipOpenApi]` just before the gate. It counts HTTP
+calls, unlike `N skipped`, which counts responses (see
+[below](#skipopenapi-in-the-report)).
+
 When `coverage.console_report` and `GESSO_CONSOLE_OUTPUT` are both unset and
 a [coding agent is detected](setup.md#agent-failure-output), `summary` is the
 mode; any explicit value wins.
@@ -138,6 +143,44 @@ Or via environment variable (takes priority over `gesso.php`):
 ```bash
 GESSO_CONSOLE_OUTPUT=uncovered_only vendor/bin/phpunit
 ```
+
+## `#[SkipOpenApi]` in the report
+
+A call whose automatic validation [`#[SkipOpenApi]`](setup.md#opting-out-with-skipopenapi)
+suppressed is not a coverage observation, but it is listed, so skipped tests
+cannot hide an operation. The report counts calls per operation and per
+reason:
+
+```
+  ✗ GET /v1/pets/{petId}  (0/2 responses, 3 requests skipped by #[SkipOpenApi])
+Skipped by #[SkipOpenApi]: 4 request(s)
+  GET /v1/pets/{petId}  x1  (no reason)
+  GET /v1/pets/{petId}  x2  legacy shape
+  (no matching operation)  x1  OAuth callback
+```
+
+- The endpoint line gains `N requests skipped by #[SkipOpenApi]`, and the block
+  follows each spec's endpoint list in every mode but `summary`, which
+  [counts](#summary-mode) the calls instead.
+- In `all` and `uncovered_only`, an uncovered response of an operation that
+  only skipped tests reached reads
+  `uncovered (operation only reached by #[SkipOpenApi] tests)`.
+- A call that matches no operation the coverage report lists (an undocumented
+  path, or a `HEAD` / `OPTIONS` call, which coverage does not track) is counted
+  under `(no matching operation)` without its path.
+- `active_only` treats a spec with skips as active.
+- The Markdown report adds a `Skipped by #[SkipOpenApi]` table per spec, and the
+  [JSON report](coverage-json-schema.md) has the same counts.
+- When every HTTP call was skipped, the reports are still written with the
+  skips in them, but the skips are not coverage: the threshold gate, the
+  coverage baseline and `GSO406` treat the run as one that recorded no HTTP
+  coverage. If no report is written at all, the run (and
+  `gesso coverage:merge`) prints the listing on STDERR instead:
+  `[Gesso] NOTE: no contract validation ran, but N request(s) were skipped by #[SkipOpenApi]:`.
+
+Only the Laravel `ValidatesOpenApiSchema` trait (and Pest through it) reads the
+attribute. Whether a missing reason warns or fails is
+[`laravel.require_skip_reason`](setup.md#requiring-a-reason).
 
 ## Coverage threshold gate
 
