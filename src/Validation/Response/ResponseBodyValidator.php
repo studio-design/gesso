@@ -106,14 +106,15 @@ final class ResponseBodyValidator
             $bodyValue = new stdClass();
         }
 
-        $violations = $this->validateResolved($resolution, ObjectConverter::convert($bodyValue), $scope);
+        $bodyValue = ObjectConverter::convert($bodyValue);
+        $violations = $this->validateResolved($resolution, $bodyValue, $scope);
 
         $errors = [];
         foreach ($violations as $violation) {
             $errors[] = "[{$violation->displayPath()}] {$violation->message}";
         }
 
-        return new ResponseBodyValidationResult($errors, $jsonContentType, violations: $violations);
+        return new ResponseBodyValidationResult($errors, $jsonContentType, violations: $violations, validatedBody: $bodyValue);
     }
 
     /**

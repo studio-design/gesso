@@ -46,6 +46,7 @@ use function sprintf;
  * @phpstan-import-type EndpointSummary from OpenApiCoverageTracker
  * @phpstan-import-type ResponseRow from OpenApiCoverageTracker
  * @phpstan-import-type SdkExerciseCoverageResult from SdkExerciseCoverageReportBuilder
+ * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
  *
  * @phpstan-type JsonAggregate array{
  *     endpoint_total: int,
@@ -94,6 +95,13 @@ use function sprintf;
  *     endpoints: list<JsonEndpoint>,
  *     unmatched_attribute_skips: list<JsonAttributeSkip>,
  *     sdk_exercise: array<string, mixed>,
+ *     schema_branches?: JsonSchemaBranches,
+ * }
+ * @phpstan-type JsonSchemaBranches array{
+ *     locations_observed: int,
+ *     locations_one_sided: int,
+ *     workers_missing: int,
+ *     one_sided: list<array{endpoint: string, status_key: string, content_type_key: string, schema_pointer: string, kind: string, seen: list<string>, unseen: list<string>}>,
  * }
  */
 final class JsonCoverageRenderer
@@ -210,9 +218,41 @@ final class JsonCoverageRenderer
                 'unmatched_attribute_skips' => $result['unmatchedAttributeSkips'] ?? [],
                 'sdk_exercise' => self::serialiseSdkExercise($sdkResults[$specName] ?? null),
             ];
+            // Issue #742: present only when the run recorded schema branches.
+            if (isset($result['schemaBranches'])) {
+                $specs[$specName]['schema_branches'] = self::serialiseSchemaBranches($result['schemaBranches']);
+            }
         }
 
         return $specs;
+    }
+
+    /**
+     * @param SchemaBranchReport $report
+     *
+     * @return JsonSchemaBranches
+     */
+    private static function serialiseSchemaBranches(array $report): array
+    {
+        $rows = [];
+        foreach ($report['oneSided'] as $row) {
+            $rows[] = [
+                'endpoint' => $row['endpoint'],
+                'status_key' => $row['statusKey'],
+                'content_type_key' => $row['contentTypeKey'],
+                'schema_pointer' => $row['schemaPointer'],
+                'kind' => $row['kind'],
+                'seen' => $row['seen'],
+                'unseen' => $row['unseen'],
+            ];
+        }
+
+        return [
+            'locations_observed' => $report['locationsObserved'],
+            'locations_one_sided' => $report['locationsOneSided'],
+            'workers_missing' => $report['workersMissing'],
+            'one_sided' => $rows,
+        ];
     }
 
     /**

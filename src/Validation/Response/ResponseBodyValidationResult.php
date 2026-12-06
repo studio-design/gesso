@@ -63,6 +63,10 @@ final readonly class ResponseBodyValidationResult
         // response (issue #488) — what the strict trackers should observe
         // in place of the raw urlencoded string. Null otherwise.
         public mixed $formData = null,
+        // The JSON body exactly as the schema judged it (objects as stdClass,
+        // the legacy root `[]` already read as `{}`), for the schema-branch
+        // observer (issue #742). Null otherwise, and for a literal `null` body.
+        public mixed $validatedBody = null,
     ) {
         if ($skipReason !== null && $errors !== []) {
             throw new InvalidArgumentException(

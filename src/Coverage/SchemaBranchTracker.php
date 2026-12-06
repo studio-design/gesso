@@ -1,0 +1,339 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Studio\Gesso\Coverage;
+
+use const SORT_STRING;
+
+use InvalidArgumentException;
+use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\Spec\OpenApiOperationResolver;
+
+use function array_is_list;
+use function array_key_exists;
+use function count;
+use function get_debug_type;
+use function is_array;
+use function is_bool;
+use function is_int;
+use function is_string;
+use function ksort;
+use function sprintf;
+use function strlen;
+use function strpos;
+use function substr;
+
+/**
+ * Which side of each schema location the validated responses took
+ * (issue #742). Opt-in through `coverage.schema_branches`; only the
+ * `nullable` kind is recorded so far, but every row names its kind and
+ * carries its own outcome universe, so later kinds add rows, not shapes.
+ *
+ * @internal Owned by the PHPUnit extension and parallel merge protocol.
+ *
+ * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
+ *
+ * @phpstan-type SchemaBranchRow array{kind: string, outcomes: array<string, bool>}
+ * @phpstan-type SchemaBranchWireRow array{kind: string, outcomes: list<array{token: string, seen: bool}>}
+ * @phpstan-type SchemaBranchState array{
+ *     version: int,
+ *     observations: array<string, array<string, array<string, array<string, SchemaBranchWireRow>>>>,
+ * }
+ * @phpstan-type SchemaBranchOneSided array{
+ *     endpoint: string,
+ *     statusKey: string,
+ *     contentTypeKey: string,
+ *     schemaPointer: string,
+ *     kind: string,
+ *     seen: list<string>,
+ *     unseen: list<string>,
+ * }
+ * @phpstan-type SchemaBranchReport array{
+ *     locationsObserved: int,
+ *     locationsOneSided: int,
+ *     workersMissing: int,
+ *     oneSided: list<SchemaBranchOneSided>,
+ * }
+ */
+final class SchemaBranchTracker
+{
+    public const STATE_FORMAT_VERSION = 1;
+    private static ?self $current = null;
+
+    /**
+     * spec => "METHOD path" => "statusKey:contentTypeKey" => schema pointer => row
+     *
+     * @var array<string, array<string, array<string, array<string, SchemaBranchRow>>>>
+     */
+    private array $observations = [];
+    private bool $recording = false;
+
+    public static function current(): self
+    {
+        return self::$current ??= new self();
+    }
+
+    public static function setCurrent(self $tracker): void
+    {
+        self::$current = $tracker;
+    }
+
+    public static function resetCurrent(): void
+    {
+        self::$current = null;
+    }
+
+    /**
+     * Whether {@see OpenApiResponseValidator} walks validated bodies for this
+     * tracker. Off unless the PHPUnit extension turns it on, so a run that
+     * did not ask for the report pays nothing.
+     */
+    public function isRecording(): bool
+    {
+        return $this->recording;
+    }
+
+    public function setRecording(bool $recording): void
+    {
+        $this->recording = $recording;
+    }
+
+    /**
+     * @param array<string, SchemaBranchRow> $rows schema pointer => row
+     */
+    public function recordOn(
+        string $specName,
+        string $method,
+        string $path,
+        string $statusKey,
+        string $contentTypeKey,
+        array $rows,
+    ): void {
+        $endpoint = OpenApiOperationResolver::normalizeMethodForKey($method) . ' ' . $path;
+        $response = $statusKey . ':' . $contentTypeKey;
+        foreach ($rows as $pointer => $row) {
+            self::mergeRow($this->observations, $specName, $endpoint, $response, $pointer, $row);
+        }
+    }
+
+    /**
+     * @return SchemaBranchState
+     */
+    public function exportStateOn(): array
+    {
+        $observations = [];
+        foreach (self::sorted($this->observations) as $spec => $endpoints) {
+            foreach (self::sorted($endpoints) as $endpoint => $responses) {
+                foreach (self::sorted($responses) as $response => $pointers) {
+                    foreach (self::sorted($pointers) as $pointer => $row) {
+                        $outcomes = [];
+                        foreach (self::sorted($row['outcomes']) as $token => $seen) {
+                            $outcomes[] = ['token' => (string) $token, 'seen' => $seen];
+                        }
+                        $observations[$spec][$endpoint][$response][$pointer] = ['kind' => $row['kind'], 'outcomes' => $outcomes];
+                    }
+                }
+            }
+        }
+
+        return ['version' => self::STATE_FORMAT_VERSION, 'observations' => $observations];
+    }
+
+    /**
+     * Union another tracker's state into this one: an outcome is seen when
+     * any worker saw it. The whole payload is validated before any of it is
+     * applied.
+     *
+     * @param array<string, mixed> $state
+     */
+    public function importStateOn(array $state): void
+    {
+        $version = $state['version'] ?? null;
+        if ($version !== self::STATE_FORMAT_VERSION) {
+            throw new InvalidArgumentException(sprintf(
+                'Unsupported schema-branch state version: got %s, expected %d.',
+                is_int($version) ? (string) $version : get_debug_type($version),
+                self::STATE_FORMAT_VERSION,
+            ));
+        }
+        $observations = $state['observations'] ?? null;
+        if (!self::isMap($observations)) {
+            throw new InvalidArgumentException('Schema-branch state "observations" must be an object map.');
+        }
+
+        $merged = $this->observations;
+        foreach ($observations as $spec => $endpoints) {
+            if (!is_string($spec) || !self::isMap($endpoints)) {
+                throw new InvalidArgumentException('Schema-branch state contains a malformed spec row.');
+            }
+            foreach ($endpoints as $endpoint => $responses) {
+                if (!is_string($endpoint) || !self::splits($endpoint, ' ') || !self::isMap($responses)) {
+                    throw new InvalidArgumentException('Schema-branch state contains a malformed endpoint row.');
+                }
+                foreach ($responses as $response => $pointers) {
+                    if (!is_string($response) || !self::splits($response, ':') || !self::isMap($pointers)) {
+                        throw new InvalidArgumentException('Schema-branch state contains a malformed response row.');
+                    }
+                    foreach ($pointers as $pointer => $row) {
+                        self::mergeRow($merged, $spec, $endpoint, $response, (string) $pointer, self::parseWireRow($pointer, $row));
+                    }
+                }
+            }
+        }
+        $this->observations = $merged;
+    }
+
+    /**
+     * Add each result's `schemaBranches` block.
+     *
+     * @param array<string, CoverageResult> $results
+     * @param int $workersMissing sidecars of a merged run that carried no schema-branch state
+     *
+     * @return array<string, CoverageResult>
+     */
+    public function attachTo(array $results, int $workersMissing): array
+    {
+        foreach ($results as $spec => $result) {
+            $result['schemaBranches'] = $this->reportOn($spec, $workersMissing);
+            $results[$spec] = $result;
+        }
+
+        return $results;
+    }
+
+    /**
+     * @return SchemaBranchReport
+     */
+    public function reportOn(string $specName, int $workersMissing = 0): array
+    {
+        $observed = 0;
+        $oneSided = [];
+        foreach (self::sorted($this->observations[$specName] ?? []) as $endpoint => $responses) {
+            foreach (self::sorted($responses) as $response => $pointers) {
+                $colon = (int) strpos($response, ':');
+                foreach (self::sorted($pointers) as $pointer => $row) {
+                    $observed++;
+                    $seen = [];
+                    $unseen = [];
+                    foreach (self::sorted($row['outcomes']) as $token => $wasSeen) {
+                        if ($wasSeen) {
+                            $seen[] = (string) $token;
+                        } else {
+                            $unseen[] = (string) $token;
+                        }
+                    }
+                    if ($unseen === []) {
+                        continue;
+                    }
+                    $oneSided[] = [
+                        'endpoint' => $endpoint,
+                        'statusKey' => substr($response, 0, $colon),
+                        'contentTypeKey' => substr($response, $colon + 1),
+                        'schemaPointer' => $pointer,
+                        'kind' => $row['kind'],
+                        'seen' => $seen,
+                        'unseen' => $unseen,
+                    ];
+                }
+            }
+        }
+
+        return [
+            'locationsObserved' => $observed,
+            'locationsOneSided' => count($oneSided),
+            'workersMissing' => $workersMissing,
+            'oneSided' => $oneSided,
+        ];
+    }
+
+    /**
+     * @param array<string, array<string, array<string, array<string, SchemaBranchRow>>>> $observations
+     * @param SchemaBranchRow $row
+     */
+    private static function mergeRow(array &$observations, string $spec, string $endpoint, string $response, string $pointer, array $row): void
+    {
+        if ($pointer === '' || $row['kind'] === '' || $row['outcomes'] === []) {
+            throw new InvalidArgumentException('Schema-branch rows require a non-empty pointer, kind, and outcome list.');
+        }
+        $existing = $observations[$spec][$endpoint][$response][$pointer] ?? null;
+        if ($existing === null) {
+            $observations[$spec][$endpoint][$response][$pointer] = $row;
+
+            return;
+        }
+        if ($existing['kind'] !== $row['kind']) {
+            throw new InvalidArgumentException(sprintf(
+                "Schema-branch pointer '%s' changed kind from '%s' to '%s'.",
+                $pointer,
+                $existing['kind'],
+                $row['kind'],
+            ));
+        }
+        foreach ($row['outcomes'] as $token => $seen) {
+            $existing['outcomes'][$token] = ($existing['outcomes'][$token] ?? false) || $seen;
+        }
+        $observations[$spec][$endpoint][$response][$pointer] = $existing;
+    }
+
+    /**
+     * @return SchemaBranchRow
+     */
+    private static function parseWireRow(int|string $pointer, mixed $row): array
+    {
+        if (
+            !is_string($pointer) ||
+            !is_array($row) ||
+            !is_string($row['kind'] ?? null) ||
+            !is_array($row['outcomes'] ?? null) ||
+            !array_is_list($row['outcomes'])
+        ) {
+            throw new InvalidArgumentException('Schema-branch state contains a malformed location row.');
+        }
+        $outcomes = [];
+        foreach ($row['outcomes'] as $outcome) {
+            if (
+                !is_array($outcome) ||
+                !is_string($outcome['token'] ?? null) ||
+                $outcome['token'] === '' ||
+                !is_bool($outcome['seen'] ?? null) ||
+                array_key_exists($outcome['token'], $outcomes)
+            ) {
+                throw new InvalidArgumentException(sprintf("Schema-branch location '%s' has a malformed outcome list.", $pointer));
+            }
+            $outcomes[$outcome['token']] = $outcome['seen'];
+        }
+
+        return ['kind' => $row['kind'], 'outcomes' => $outcomes];
+    }
+
+    /**
+     * @template K of array-key
+     * @template V
+     *
+     * @param array<K, V> $map
+     *
+     * @return array<K, V>
+     */
+    private static function sorted(array $map): array
+    {
+        ksort($map, SORT_STRING);
+
+        return $map;
+    }
+
+    /**
+     * @phpstan-assert-if-true array<array-key, mixed> $value
+     */
+    private static function isMap(mixed $value): bool
+    {
+        return is_array($value) && ($value === [] || !array_is_list($value));
+    }
+
+    private static function splits(string $key, string $separator): bool
+    {
+        $at = strpos($key, $separator);
+
+        return $at !== false && $at !== 0 && $at !== strlen($key) - 1;
+    }
+}

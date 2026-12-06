@@ -190,10 +190,11 @@ it owns those decisions for the whole matrix.
 Sidecars are a versioned worker-to-merge protocol, separate from the coverage
 report produced by `json_output`. The current writer emits
 `envelopeVersion: 10`: `coverage` is required, and `strictRequired`,
-`strictAdditionalProperties`, `sdkExercise`, `deprecations`, `baseline` and
-`baselineHits` are optional keys whose absence means the worker had no such
-tracker, or, for the two strict halves, that the worker did not record (its own
-`strict.*` settings were all `off`). Only a
+`strictAdditionalProperties`, `sdkExercise`, `deprecations`, `baseline`,
+`baselineHits` and `schemaBranches` are optional keys whose absence means the
+worker had no such tracker, or, for the two strict halves and `schemaBranches`,
+that the worker did not record (its own `strict.*` settings were all `off`, or
+`coverage.schema_branches` was off). Only a
 baseline-generation run (`GESSO_BASELINE_GENERATE=1`) writes `baseline`; only a
 worker enforcing `baseline.violations` writes `baselineHits` (the entries it
 hit, the baseline it enforced, whether its run was partial or incomplete,
@@ -224,6 +225,12 @@ has none (it ran a Gesso from before the key existed), the merge prints
 `[Gesso] NOTE: N of M worker sidecar(s) carry no #[SkipOpenApi] record …` and
 the skipped-request counts in the report are a lower bound. See
 [`#[SkipOpenApi]` in the report](coverage.md#skipopenapi-in-the-report).
+
+[Schema-branch](coverage.md#schema-branches) observations are unioned across
+the workers that recorded them. When some worker sidecars carry none, the
+merge prints `[Gesso] NOTE: N worker sidecar(s) carry no schema-branch
+observations; the schema-branch report covers the other workers only.` and the
+JSON report's `workers_missing` holds the same count.
 
 Unknown envelope or tracker versions fail the merge rather than being guessed.
 Strict-required state `version: 1` is also rejected because merging it with the

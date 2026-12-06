@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use ReflectionProperty;
+use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -68,6 +69,7 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
         }
         ValidationPolicyDefaults::reset();
         SchemaValueValidator::configureCacheMemory(null);
+        SchemaBranchTracker::resetCurrent();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -102,6 +104,16 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
         $this->bootstrap(['max_errors' => '0']);
 
         $this->assertSame(0, ValidationPolicyDefaults::maxErrors());
+    }
+
+    #[Test]
+    public function schema_branch_recording_follows_the_opt_in_setting(): void
+    {
+        $this->bootstrap();
+        $this->assertFalse(SchemaBranchTracker::current()->isRecording(), 'off by default');
+
+        $this->bootstrap(['schema_branches' => true]);
+        $this->assertTrue(SchemaBranchTracker::current()->isRecording());
     }
 
     #[Test]
@@ -212,7 +224,7 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
         return (new ReflectionProperty(SchemaValueValidator::class, 'maxCachedBytes'))->getValue();
     }
 
-    /** @param array<string, int|string> $extra */
+    /** @param array<string, bool|int|string> $extra */
     private function bootstrap(array $extra = [], string $specs = 'refs-valid'): void
     {
         $extension = new OpenApiCoverageExtension();

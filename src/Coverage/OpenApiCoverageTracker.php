@@ -39,6 +39,8 @@ use function trim;
 use function usort;
 
 /**
+ * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
+ *
  * @phpstan-type RecordedResponseCoverage array{
  *     state: ResponseCoverageState,
  *     hits: int,
@@ -91,6 +93,7 @@ use function usort;
  *     responseUnconstrained: int,
  *     unmatchedAttributeSkips: list<AttributeSkipEntry>,
  *     attributeSkippedRequests: int,
+ *     schemaBranches?: SchemaBranchReport,
  * }
  * @phpstan-type CoverageStatePayload array{
  *     version: int,

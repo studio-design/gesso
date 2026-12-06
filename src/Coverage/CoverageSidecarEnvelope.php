@@ -34,7 +34,8 @@ use function sprintf;
  *   "sdkExercise":                { "version": 1, "...": { } },
  *   "deprecations":               { "version": 1, "deprecations": { } },
  *   "baseline":                   { "baseline_version": 1, "violations": [ ] },
- *   "baselineHits":               { "version": 1, "baselineDigest": "…", "hits": { }, "...": null }
+ *   "baselineHits":               { "version": 1, "baselineDigest": "…", "hits": { }, "...": null },
+ *   "schemaBranches":             { "version": 1, "observations": { } }
  * }
  * ```
  *
@@ -44,7 +45,7 @@ use function sprintf;
  * `version` fields stay owned by their trackers ({@see StrictRequiredTracker},
  * {@see StrictAdditionalPropertiesTracker}, {@see Deprecations},
  * {@see ViolationBaselineFile}, {@see ViolationBaselineEnforcer} for
- * `baselineHits`) and evolve independently.
+ * `baselineHits`, {@see SchemaBranchTracker}) and evolve independently.
  *
  * Gesso 3 reads only envelope 10 (#505): the legacy envelopes 2-9 and the
  * bare v1 coverage state are rejected. Sidecars are per-run artifacts, so the
@@ -56,6 +57,7 @@ use function sprintf;
  * @phpstan-import-type CoverageStatePayload from OpenApiCoverageTracker
  * @phpstan-import-type StrictRequiredStatePayload from StrictRequiredTracker
  * @phpstan-import-type StrictAdditionalPropertiesState from StrictAdditionalPropertiesTracker
+ * @phpstan-import-type SchemaBranchState from SchemaBranchTracker
  *
  * @phpstan-type SidecarEnvelopePayload array{
  *     envelopeVersion: int,
@@ -66,6 +68,7 @@ use function sprintf;
  *     deprecations?: array<string, mixed>,
  *     baseline?: array<string, mixed>,
  *     baselineHits?: array<string, mixed>,
+ *     schemaBranches?: SchemaBranchState,
  * }
  * @phpstan-type ParsedEnvelope array{
  *     coverage: array<string, mixed>,
@@ -75,6 +78,7 @@ use function sprintf;
  *     deprecations: array<string, mixed>|null,
  *     baseline: array<string, mixed>|null,
  *     baselineHits: array<string, mixed>|null,
+ *     schemaBranches: array<string, mixed>|null,
  * }
  */
 final class CoverageSidecarEnvelope
@@ -102,6 +106,7 @@ final class CoverageSidecarEnvelope
      * @phpstan-param CoverageStatePayload $coverageState
      * @phpstan-param null|StrictRequiredStatePayload $strictRequiredState
      * @phpstan-param null|StrictAdditionalPropertiesState $strictAdditionalPropertiesState
+     * @phpstan-param null|SchemaBranchState $schemaBranchesState
      *
      * @return SidecarEnvelopePayload
      */
@@ -113,6 +118,7 @@ final class CoverageSidecarEnvelope
         ?array $sdkExerciseState = null,
         ?array $deprecationsState = null,
         ?array $baselineHitsState = null,
+        ?array $schemaBranchesState = null,
     ): array {
         $payload = [
             'envelopeVersion' => self::ENVELOPE_VERSION,
@@ -126,6 +132,7 @@ final class CoverageSidecarEnvelope
             'deprecations' => $deprecationsState,
             'baseline' => $baselineDocument,
             'baselineHits' => $baselineHitsState,
+            'schemaBranches' => $schemaBranchesState,
         ] as $key => $half) {
             if ($half !== null) {
                 $payload[$key] = $half;
@@ -166,6 +173,7 @@ final class CoverageSidecarEnvelope
             'deprecations' => self::presentHalf($payload, 'deprecations'),
             'baseline' => self::presentHalf($payload, 'baseline'),
             'baselineHits' => self::presentHalf($payload, 'baselineHits'),
+            'schemaBranches' => self::presentHalf($payload, 'schemaBranches'),
         ];
     }
 

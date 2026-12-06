@@ -21,6 +21,7 @@ use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
 use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\CoverageThresholdEvaluator;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageReportBuilder;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Internal\CoverageReportWriter;
@@ -56,6 +57,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
     private StrictAdditionalPropertiesTracker $strictAdditionalPropertiesTracker;
     private StrictRequiredTracker $strictRequiredTracker;
     private SdkExerciseCoverageTracker $sdkExerciseCoverageTracker;
+    private SchemaBranchTracker $schemaBranchTracker;
 
     /** @var null|array<string, mixed> */
     private ?array $loaderConfiguration;
@@ -148,6 +150,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         private ?string $coverageBaselineGeneratePath = null,
         private BaselineStaleMode $coverageBaselineStaleMode = BaselineStaleMode::Note,
         private ?PartialRunDecision $namedShardPartialRun = null,
+        ?SchemaBranchTracker $schemaBranchTracker = null,
     ) {
         // Eager resolution at construction time keeps the readonly invariant
         // honest: by the time any other method runs, $coverageTracker and
@@ -160,6 +163,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $this->strictRequiredTracker = $strictRequiredTracker ?? StrictRequiredTracker::current();
         $this->strictAdditionalPropertiesTracker = $strictAdditionalPropertiesTracker ?? StrictAdditionalPropertiesTracker::current();
         $this->sdkExerciseCoverageTracker = $sdkExerciseCoverageTracker ?? SdkExerciseCoverageTracker::current();
+        $this->schemaBranchTracker = $schemaBranchTracker ?? SchemaBranchTracker::current();
 
         $this->loaderConfiguration = OpenApiSpecLoader::exportConfiguration();
     }
@@ -224,6 +228,10 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $reportResults = $results === []
             ? $this->reportWriter()->computeResults($this->specs, $this->coverageTracker, forReports: true)
             : $results;
+        // Issue #742: the opt-in schema-branch block rides on the rendered results.
+        if ($this->schemaBranchTracker->isRecording()) {
+            $reportResults = $this->schemaBranchTracker->attachTo($reportResults, 0);
+        }
         $sdkResults = $this->computeAllSdkResults();
 
         // Free cached spec data now that coverage has been computed. The
@@ -627,6 +635,9 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             sdkExerciseState: $this->sdkExerciseCoverageTracker->exportStateOn(),
             deprecationsState: Deprecations::exportState(),
             baselineHitsState: $this->baselineHitsState(),
+            schemaBranchesState: $this->schemaBranchTracker->isRecording()
+                ? $this->schemaBranchTracker->exportStateOn()
+                : null,
         );
 
         try {

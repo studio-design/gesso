@@ -33,6 +33,7 @@ use Studio\Gesso\Coverage\CoverageThresholdEvaluator;
 use Studio\Gesso\Coverage\InvalidCoverageOutputPathException;
 use Studio\Gesso\Coverage\InvalidThresholdConfigurationException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Exception\EnumBindingException;
 use Studio\Gesso\Exception\EnumBindingReason;
@@ -410,14 +411,19 @@ final class OpenApiCoverageExtension implements Extension
         $strictRequiredTracker = new StrictRequiredTracker();
         $strictAdditionalPropertiesTracker = new StrictAdditionalPropertiesTracker();
         $sdkExerciseCoverageTracker = new SdkExerciseCoverageTracker();
+        $schemaBranchTracker = new SchemaBranchTracker();
         OpenApiCoverageTracker::resetCurrent();
         StrictRequiredTracker::resetCurrent();
         StrictAdditionalPropertiesTracker::resetCurrent();
         SdkExerciseCoverageTracker::resetCurrent();
+        SchemaBranchTracker::resetCurrent();
         OpenApiCoverageTracker::setCurrent($coverageTracker);
         StrictRequiredTracker::setCurrent($strictRequiredTracker);
         StrictAdditionalPropertiesTracker::setCurrent($strictAdditionalPropertiesTracker);
         SdkExerciseCoverageTracker::setCurrent($sdkExerciseCoverageTracker);
+        SchemaBranchTracker::setCurrent($schemaBranchTracker);
+        // Issue #742: opt-in, so a run that did not ask walks no bodies.
+        $schemaBranchTracker->setRecording(self::resolveBooleanFlag($parameters, 'schema_branches', false));
 
         // Issue #224: schema under-description detection mode is read from
         // phpunit.xml here so a misspelled `strict_required=` value
@@ -600,6 +606,7 @@ final class OpenApiCoverageExtension implements Extension
                 coverageBaselineGeneratePath: $coverageBaselineGeneratePath,
                 coverageBaselineStaleMode: $coverageBaselineStaleMode,
                 namedShardPartialRun: $namedShardPartialRun,
+                schemaBranchTracker: $schemaBranchTracker,
             ));
         } catch (EventFacadeIsSealedException $e) {
             if (!self::isPestParallelOrchestrator()) {

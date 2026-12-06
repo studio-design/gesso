@@ -53,7 +53,8 @@
             "html": null
         },
         "console_report": "default",
-        "sidecar_dir": null
+        "sidecar_dir": null,
+        "schema_branches": false
     },
     "baseline": {
         "violations": null,
