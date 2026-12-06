@@ -348,15 +348,18 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`:
   filter on it if your HTTP stub rejects such statuses. `content_type` is the
   declared media type and can be a range such as `application/*`.
 - `seed` and `case` are the per-operation seed and the case index. With
-  them, `OpenApiResponseExplorer::explore()` or
-  `OpenApiEndpointExplorer::explore()` regenerates the case in PHP.
+  them, PHP regenerates the case: `OpenApiResponseExplorer::explore()` for a
+  response, `OpenApiEndpointExplorer::explore()` for a `valid` request, and
+  `OpenApiEndpointExplorer::exploreInvalid()` with expected status classes
+  `[4]` for an `invalid` one.
 - `requests[].kind` is `valid` or `invalid`, the generator's classification.
   An invalid case breaks one constraint. One that removes a required path
   parameter leaves its `{placeholder}` in `uri`, so it cannot be sent as is.
-- `requests[].body` is `null` when the request carries no body: the
-  operation declares none, or the case removed a required body.
-  `content_type` is then `null` too. A JSON body is the JSON value; an empty
-  object stays `{}`. A form body is the encoded string Gesso sends.
+- `requests[].content_type` is `null` when the request carries no body: the
+  operation declares none, or the case removed a required body. Otherwise
+  send `body` with that content type. A JSON body is the JSON value, so a
+  `null` body with a content type is a JSON `null`, and an empty object stays
+  `{}`. A form body is the encoded string Gesso sends.
 - `skips[].scope` is `response`, `request.valid`, or `request.invalid`.
   `reason` is diagnostic prose, not a contract.
 - Deprecated operations are left out, as in the PHP explorers, and are not

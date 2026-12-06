@@ -225,6 +225,7 @@ final class GessoCliIntegrationTest extends TestCase
         }
 
         $this->assertStringContainsString('ratio=0.123456789012', $outputs[0]);
+        $this->assertStringContainsString('grant_type=client_credentials', $outputs[0]);
         $this->assertSame($outputs[0], $outputs[1]);
     }
 

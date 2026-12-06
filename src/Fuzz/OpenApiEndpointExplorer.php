@@ -275,6 +275,18 @@ final class OpenApiEndpointExplorer
     }
 
     /**
+     * Whether the operation's cases carry a generated body. A case whose body
+     * is null is then a JSON `null` body, unless it is the missing-required-body
+     * probe; otherwise it is a request without a body.
+     *
+     * @internal for `gesso fuzz:export`, which must tell the two apart.
+     */
+    public static function generatesRequestBody(string $specName, string $method, string $path): bool
+    {
+        return self::schemasForOperation($specName, $method, $path)[0] !== null;
+    }
+
+    /**
      * For a form body, a check that judges a case the way the runtime
      * validator judges what it receives: the body serialized as a form and
      * read back through {@see RequestBodyValidator} — coercion, `encoding`,

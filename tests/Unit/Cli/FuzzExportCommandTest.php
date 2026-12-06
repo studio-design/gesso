@@ -17,6 +17,7 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use function array_column;
 use function array_filter;
 use function array_keys;
+use function array_map;
 use function array_unique;
 use function array_values;
 use function dirname;
@@ -103,15 +104,12 @@ final class FuzzExportCommandTest extends TestCase
             $response['status'], $response['declared_status'], $response['content_type'],
         ]);
         $this->assertStringContainsString('"meta": {}', $this->stdout);
-        $this->assertSame([[
-            'scope' => 'response',
-            'method' => 'GET',
-            'path' => '/prices',
-            'operation_id' => 'listPrices',
-            'status' => '204',
-            'content_type' => null,
-            'reason' => 'NoContent: the response declares no content block',
-        ]], $document['skips']);
+        $this->assertCount(1, $document['skips']);
+        $skip = $document['skips'][0];
+        $this->assertSame(['response', 'GET', '/prices', 'listPrices', '204', null], [
+            $skip['scope'], $skip['method'], $skip['path'], $skip['operation_id'], $skip['status'], $skip['content_type'],
+        ]);
+        $this->assertNotSame('', $skip['reason']);
         $this->assertStringContainsString('1 declared request or response shape(s) skipped', $this->stderr);
     }
 
@@ -147,6 +145,24 @@ final class FuzzExportCommandTest extends TestCase
         $this->assertSame('/prices?ratio=0.123456789012', $query[0]['uri']);
         $this->assertNull($query[0]['body']);
         $this->assertNull($query[0]['content_type']);
+    }
+
+    #[Test]
+    public function a_json_null_body_keeps_its_content_type_and_a_removed_body_has_none(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/links-malformed.json';
+        $this->export(['--spec=' . $spec, '--side=requests', '--cases=1']);
+        $records = array_values(array_filter(
+            $this->document()['requests'],
+            static fn(array $record): bool => $record['path'] === '/null-body' && $record['body'] === null,
+        ));
+
+        // The schema is `type: null`: the valid case sends JSON `null`, the
+        // missing-required-body probe sends nothing.
+        $this->assertSame(
+            [['valid', 'application/json'], ['invalid', null]],
+            array_map(static fn(array $record): array => [$record['kind'], $record['content_type']], $records),
+        );
     }
 
     #[Test]
