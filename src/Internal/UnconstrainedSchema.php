@@ -20,17 +20,17 @@ use function str_starts_with;
  * Syntactic and fail-closed: only an omitted `schema`, or a schema object
  * whose every key carries no validation weight, qualifies. Anything the
  * validator might still reject (a type, a combiner, a malformed node, root
- * `true`, which the validator refuses) is not vacuous.
+ * `true`, which the validator refuses) is not unconstrained.
  *
  * @internal Coverage report implementation detail.
  */
-final class VacuousSchema
+final class UnconstrainedSchema
 {
     /**
      * @param string $contentTypeKey the spec's media-type key, as declared
      * @param mixed $media the resolved Media Type Object
      */
-    public static function isVacuousMediaType(string $contentTypeKey, mixed $media): bool
+    public static function isUnconstrainedMediaType(string $contentTypeKey, mixed $media): bool
     {
         // Only media types whose body the validator judges by `schema`; a
         // non-JSON entry without one is never validated, so it stays honest.

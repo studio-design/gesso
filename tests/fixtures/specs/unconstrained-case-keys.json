@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Vacuous responses with case-differing keys",
+    "title": "Unconstrained responses with case-differing keys",
     "version": "1.0.0"
   },
   "paths": {

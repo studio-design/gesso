@@ -125,7 +125,7 @@ final class HtmlCoverageRenderer
             $totals['endpointUncovered'],
             $totals['endpointRequestOnly'],
             // Issue #776: only when a validated row checked nothing.
-            $totals['responseVacuous'] > 0 ? sprintf(', %d vacuous', $totals['responseVacuous']) : '',
+            $totals['responseUnconstrained'] > 0 ? sprintf(', %d unconstrained', $totals['responseUnconstrained']) : '',
         );
     }
 
@@ -302,11 +302,11 @@ final class HtmlCoverageRenderer
                 $lines[] = sprintf(
                     '<tr class="state-%s%s"><td>%s</td><td>%s</td><td>%s%s</td><td>%d</td><td>%s</td></tr>',
                     self::escape($row['state']->value),
-                    $row['vacuous'] ? ' vacuous' : '',
+                    $row['unconstrained'] ? ' unconstrained' : '',
                     self::escape($row['statusKey']),
                     self::escape($row['contentTypeKey']),
                     self::escape($row['state']->value),
-                    $row['vacuous'] ? ' (vacuous)' : '',
+                    $row['unconstrained'] ? ' (unconstrained)' : '',
                     $row['hits'],
                     $row['skipReason'] !== null ? self::escape($row['skipReason']) : '',
                 );
@@ -367,7 +367,7 @@ final class HtmlCoverageRenderer
             '.state-uncovered{border-left:4px solid #d73a49;padding-left:0.5rem;}',
             '.state-request-only{border-left:4px solid #6f42c1;padding-left:0.5rem;}',
             '.state-skipped{border-left:4px solid #aaa;padding-left:0.5rem;}',
-            '.vacuous{border-left-style:dashed;}',
+            '.unconstrained{border-left-style:dashed;}',
             '.endpoint{margin:0.5rem 0;padding:0.5rem;border:1px solid #eee;border-radius:4px;}',
             '.endpoint summary{cursor:pointer;}',
             '.endpoint .op-id{color:#666;}',

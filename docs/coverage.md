@@ -28,7 +28,7 @@ appear only when the run recorded an SDK exercise observation, an
 the JSON report always includes the SDK figures. See [SDK round-trip testing](sdk-roundtrip.md#sdk-exercise-coverage).
 
 - [Console modes](#console-modes)
-- [Vacuous responses](#vacuous-responses)
+- [Unconstrained responses](#unconstrained-responses)
 - [Coverage threshold gate](#coverage-threshold-gate)
 - Output formats — see [`ci.md`](ci.md#coverage-output-formats), [`coverage-html-output.md`](coverage-html-output.md), [`coverage-json-schema.md`](coverage-json-schema.md)
 - Parallel-runner merge — see [`parallel.md`](parallel.md)
@@ -189,9 +189,9 @@ Only the Laravel `ValidatesOpenApiSchema` trait (and Pest through it) reads the
 attribute. Whether a missing reason warns or fails is
 [`laravel.require_skip_reason`](setup.md#requiring-a-reason).
 
-## Vacuous responses
+## Unconstrained responses
 
-A response row is **vacuous** when it was validated, but its declared body
+A response row is **unconstrained** when it was validated, but its declared body
 schema accepts every JSON value. The row's covered state is unchanged; the
 flag only says that the body schema constrains nothing.
 
@@ -208,7 +208,7 @@ A row is flagged when all of these hold:
   `examples`, `externalDocs`, `xml`), `x-*` extensions, `readOnly`, or
   `additionalProperties: true` / `{}`. A `$ref` counts as its target.
 
-Anything that can reject a value is not vacuous, including
+Anything that can reject a value is not unconstrained, including
 `{type: object, additionalProperties: true}`, `nullable`, `default`, and any
 combiner (`allOf`, `anyOf`, `oneOf`). Rows with no content (`*`), non-JSON
 media types without a schema, and wildcard keys (`application/*`, `*/*`) are
@@ -219,25 +219,25 @@ The console prints the count only when it is not zero:
 
 ```
 [front] endpoints: 12/45 fully covered (26.7%), 8 partial, 25 uncovered
-        responses: 38/120 covered (31.7%), 4 skipped, 78 uncovered, 2 vacuous
-  ✓ GET /v1/legacy  (1/1 responses, 1 vacuous)
-      ✓ 200    application/json                  [12] vacuous
+        responses: 38/120 covered (31.7%), 4 skipped, 78 uncovered, 2 unconstrained
+  ✓ GET /v1/legacy  (1/1 responses, 1 unconstrained)
+      ✓ 200    application/json                  [12] unconstrained
 ```
 
-`summary` mode adds `, N vacuous` inside the responses part. The Markdown
-report adds `N vacuous` to the summary line, the endpoint cell, and
-`validated (N hits, vacuous)` to the row; the HTML report adds a `vacuous`
-class and `validated (vacuous)` to the row; the
-[JSON report](coverage-json-schema.md) always carries `response_vacuous`,
-`vacuous_response_count`, and the per-row `vacuous` flag. JUnit output is
+`summary` mode adds `, N unconstrained` inside the responses part. The Markdown
+report adds `N unconstrained` to the summary line, the endpoint cell, and
+`validated (N hits, unconstrained)` to the row; the HTML report adds an `unconstrained`
+class and `validated (unconstrained)` to the row; the
+[JSON report](coverage-json-schema.md) always carries `response_unconstrained`,
+`unconstrained_response_count`, and the per-row `unconstrained` flag. JUnit output is
 unchanged.
 
-To fix a vacuous row, declare the response's shape in the spec. The
+To fix an unconstrained row, declare the response's shape in the spec. The
 threshold gate and the [coverage baseline](baseline.md) ignore the flag. To
-fail CI on a vacuous row, check the JSON report:
+fail CI on an unconstrained row, check the JSON report:
 
 ```bash
-jq -e '.aggregate.response_vacuous == 0' build/coverage.json
+jq -e '.aggregate.response_unconstrained == 0' build/coverage.json
 ```
 
 This passes when nothing was validated at all. To also require at least one

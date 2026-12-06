@@ -106,7 +106,7 @@ final class ConsoleCoverageRenderer
                     $responsePct,
                     $result['responseSkipped'],
                     $result['responseUncovered'],
-                    self::vacuousSuffix($result['responseVacuous']),
+                    self::unconstrainedSuffix($result['responseUnconstrained']),
                 );
             }
 
@@ -215,7 +215,7 @@ final class ConsoleCoverageRenderer
             CoverageTotals::percentage($t['responseCovered'], $t['responseTotal']),
             $t['responseUncovered'],
             $t['responseSkipped'],
-            self::vacuousSuffix($t['responseVacuous']),
+            self::unconstrainedSuffix($t['responseUnconstrained']),
         );
         if ($sdkResults !== []) {
             $exercised = array_sum(array_column($sdkResults, 'responseExercised'));
@@ -367,7 +367,7 @@ final class ConsoleCoverageRenderer
         if ($endpoint['skippedResponseCount'] > 0) {
             $tail .= sprintf(', %d skipped', $endpoint['skippedResponseCount']);
         }
-        $tail .= self::vacuousSuffix($endpoint['vacuousResponseCount']);
+        $tail .= self::unconstrainedSuffix($endpoint['unconstrainedResponseCount']);
         if ($skips !== null) {
             $tail .= ', ' . $skips;
         }
@@ -376,12 +376,12 @@ final class ConsoleCoverageRenderer
     }
 
     /**
-     * Issue #776: `, N vacuous`, printed only when a validated row checked
+     * Issue #776: `, N unconstrained`, printed only when a validated row checked
      * its body against an empty schema, so a clean report reads as before.
      */
-    private static function vacuousSuffix(int $count): string
+    private static function unconstrainedSuffix(int $count): string
     {
-        return $count > 0 ? sprintf(', %d vacuous', $count) : '';
+        return $count > 0 ? sprintf(', %d unconstrained', $count) : '';
     }
 
     /**
@@ -391,7 +391,7 @@ final class ConsoleCoverageRenderer
     private static function responseTail(array $row, bool $onlyAttributeSkipped): string
     {
         return match ($row['state']) {
-            ResponseCoverageState::Validated => sprintf($row['vacuous'] ? '[%d] vacuous' : '[%d]', $row['hits']),
+            ResponseCoverageState::Validated => sprintf($row['unconstrained'] ? '[%d] unconstrained' : '[%d]', $row['hits']),
             ResponseCoverageState::Skipped => $row['skipReason'] !== null
                 ? sprintf('skipped: %s', $row['skipReason'])
                 : 'skipped',

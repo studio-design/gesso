@@ -25,9 +25,9 @@ A sample document is committed in the repository at [`docs/samples/coverage.html
   `state-partial`, `state-uncovered`, `state-request-only`. Response-row
   classes mirror `ResponseCoverageState`: `state-validated`, `state-skipped`,
   `state-uncovered`. Only `state-uncovered` is shared between the two enums.
-  A [vacuous](coverage.md#vacuous-responses) response row also carries the
-  `vacuous` class (dashed border) and reads `validated (vacuous)`; the summary
-  adds `, N vacuous` when any row is.
+  An [unconstrained](coverage.md#unconstrained-responses) response row also carries the
+  `unconstrained` class (dashed border) and reads `validated (unconstrained)`; the summary
+  adds `, N unconstrained` when any row is.
 
 ## Generating the file
 

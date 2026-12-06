@@ -24,14 +24,14 @@ use function substr_count;
 
 /**
  * Issue #776: a response validated only against a schema that accepts every
- * JSON value is covered, and flagged as vacuous.
+ * JSON value is covered, and flagged as unconstrained.
  *
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
  * @phpstan-import-type ResponseRow from OpenApiCoverageTracker
  */
-final class VacuousResponseCoverageTest extends TestCase
+final class UnconstrainedResponseCoverageTest extends TestCase
 {
-    private const SPEC = 'vacuous-responses';
+    private const SPEC = 'unconstrained-responses';
     private OpenApiCoverageTracker $tracker;
     private OpenApiResponseValidator $validator;
 
@@ -53,7 +53,7 @@ final class VacuousResponseCoverageTest extends TestCase
     }
 
     #[Test]
-    public function validated_empty_schema_responses_are_reported_vacuous(): void
+    public function validated_empty_schema_responses_are_reported_unconstrained(): void
     {
         $this->validateEveryPlainPath();
 
@@ -68,25 +68,25 @@ final class VacuousResponseCoverageTest extends TestCase
             'GET /text 200 text/plain' => false,
             'GET /typed 200 application/json' => false,
             'GET /untyped 200 application/json' => true,
-        ], $this->vacuousFlags($result, exclude: 'GET /fallback'));
+        ], $this->unconstrainedFlags($result, exclude: 'GET /fallback'));
         $this->assertSame(8, $result['responseCovered']);
-        $this->assertSame(5, $result['responseVacuous']);
+        $this->assertSame(5, $result['responseUnconstrained']);
         foreach ($result['endpoints'] as $endpoint) {
             if ($endpoint['endpoint'] === 'GET /empty') {
-                $this->assertSame(1, $endpoint['vacuousResponseCount']);
+                $this->assertSame(1, $endpoint['unconstrainedResponseCount']);
             }
             if ($endpoint['endpoint'] === 'GET /typed') {
-                $this->assertSame(0, $endpoint['vacuousResponseCount']);
+                $this->assertSame(0, $endpoint['unconstrainedResponseCount']);
             }
         }
     }
 
     #[Test]
-    public function a_range_or_default_row_validated_only_through_another_status_is_not_vacuous(): void
+    public function a_range_or_default_row_validated_only_through_another_status_is_not_unconstrained(): void
     {
         $this->validator->validate(self::SPEC, 'GET', '/fallback', 200, ['id' => 1], 'application/json');
 
-        $flags = $this->vacuousFlags($this->tracker->computeCoverageOn(self::SPEC), only: 'GET /fallback');
+        $flags = $this->unconstrainedFlags($this->tracker->computeCoverageOn(self::SPEC), only: 'GET /fallback');
 
         $this->assertSame([
             'GET /fallback 200 application/json' => false,
@@ -97,7 +97,7 @@ final class VacuousResponseCoverageTest extends TestCase
     }
 
     #[Test]
-    public function a_response_that_selects_the_range_or_default_row_makes_it_vacuous(): void
+    public function a_response_that_selects_the_range_or_default_row_makes_it_unconstrained(): void
     {
         $this->validator->validate(self::SPEC, 'GET', '/fallback', 201, 'anything', 'application/json');
         $this->validator->validate(self::SPEC, 'GET', '/fallback', 404, 'anything', 'application/json');
@@ -106,44 +106,44 @@ final class VacuousResponseCoverageTest extends TestCase
             'GET /fallback 200 application/json' => false,
             'GET /fallback 2XX application/json' => true,
             'GET /fallback default application/json' => true,
-        ], $this->vacuousFlags($this->tracker->computeCoverageOn(self::SPEC), only: 'GET /fallback'));
+        ], $this->unconstrainedFlags($this->tracker->computeCoverageOn(self::SPEC), only: 'GET /fallback'));
     }
 
     #[Test]
     public function validating_one_key_does_not_flag_an_empty_key_that_differs_only_in_case(): void
     {
-        $this->assertTrue($this->validator->validate('vacuous-case-keys', 'GET', '/case', 200, ['id' => 1], 'application/json')->isValid());
+        $this->assertTrue($this->validator->validate('unconstrained-case-keys', 'GET', '/case', 200, ['id' => 1], 'application/json')->isValid());
 
         $this->assertSame(
             ['GET /case 200 application/json' => false, 'GET /case 200 Application/JSON' => false],
-            $this->vacuousFlags($this->tracker->computeCoverageOn('vacuous-case-keys')),
+            $this->unconstrainedFlags($this->tracker->computeCoverageOn('unconstrained-case-keys')),
         );
     }
 
     #[Test]
-    public function an_observation_without_a_content_type_does_not_make_the_json_row_vacuous(): void
+    public function an_observation_without_a_content_type_does_not_make_the_json_row_unconstrained(): void
     {
         $this->tracker->recordResponseOn(self::SPEC, 'GET', '/empty', '200', null, schemaValidated: true);
 
         $row = $this->row('GET /empty', '200');
         $this->assertSame(ResponseCoverageState::Validated, $row['state']);
-        $this->assertFalse($row['vacuous']);
+        $this->assertFalse($row['unconstrained']);
     }
 
     #[Test]
-    public function uncovered_and_skipped_empty_schema_rows_are_not_vacuous(): void
+    public function uncovered_and_skipped_empty_schema_rows_are_not_unconstrained(): void
     {
         $this->tracker->recordResponseOn(self::SPEC, 'GET', '/empty', '200', 'application/json', schemaValidated: false, skipReason: 'skip');
 
         $result = $this->tracker->computeCoverageOn(self::SPEC);
 
-        $this->assertSame(0, $result['responseVacuous']);
-        $this->assertFalse($this->row('GET /empty', '200')['vacuous']);
-        $this->assertFalse($this->row('GET /missing', '200')['vacuous']);
+        $this->assertSame(0, $result['responseUnconstrained']);
+        $this->assertFalse($this->row('GET /empty', '200')['unconstrained']);
+        $this->assertFalse($this->row('GET /missing', '200')['unconstrained']);
     }
 
     #[Test]
-    public function a_skip_and_validations_from_two_workers_merge_into_one_vacuous_row_in_either_order(): void
+    public function a_skip_and_validations_from_two_workers_merge_into_one_unconstrained_row_in_either_order(): void
     {
         $first = new OpenApiCoverageTracker();
         $first->recordResponseOn(self::SPEC, 'GET', '/empty', '200', 'application/json', schemaValidated: true);
@@ -158,54 +158,54 @@ final class VacuousResponseCoverageTest extends TestCase
             $merged->importStateOn($b->exportStateOn());
             $result = $merged->computeCoverageOn(self::SPEC);
 
-            $this->assertSame(1, $result['responseVacuous']);
-            $this->assertSame(['GET /empty 200 application/json' => true], $this->vacuousFlags($result, only: 'GET /empty'));
+            $this->assertSame(1, $result['responseUnconstrained']);
+            $this->assertSame(['GET /empty 200 application/json' => true], $this->unconstrainedFlags($result, only: 'GET /empty'));
         }
     }
 
     #[Test]
-    public function every_renderer_shows_the_vacuous_rows(): void
+    public function every_renderer_shows_the_unconstrained_rows(): void
     {
         $this->validateEveryPlainPath();
         $results = [self::SPEC => $this->tracker->computeCoverageOn(self::SPEC)];
 
         $console = ConsoleCoverageRenderer::render($results, ConsoleOutput::ALL);
-        $this->assertStringContainsString("        responses: 8/11 covered (72.7%), 0 skipped, 3 uncovered, 5 vacuous\n", $console);
-        $this->assertStringContainsString("  ✓ GET /empty  (1/1 responses, 1 vacuous)\n", $console);
+        $this->assertStringContainsString("        responses: 8/11 covered (72.7%), 0 skipped, 3 uncovered, 5 unconstrained\n", $console);
+        $this->assertStringContainsString("  ✓ GET /empty  (1/1 responses, 1 unconstrained)\n", $console);
         $this->assertStringContainsString("  ✓ GET /typed  (1/1 responses)\n", $console);
-        $this->assertStringContainsString("      ✓ 200    application/json                [1] vacuous\n", $console);
+        $this->assertStringContainsString("      ✓ 200    application/json                [1] unconstrained\n", $console);
         $this->assertStringContainsString(
-            'responses 8/11 (72.7%, 3 uncovered, 0 skipped, 5 vacuous)',
+            'responses 8/11 (72.7%, 3 uncovered, 0 skipped, 5 unconstrained)',
             ConsoleCoverageRenderer::render($results, ConsoleOutput::SUMMARY),
         );
 
         $markdown = MarkdownCoverageRenderer::render($results);
-        $this->assertStringContainsString('_responses: 8/11 covered (72.7%) — 0 skipped, 3 uncovered, 5 vacuous, ', $markdown);
-        $this->assertStringContainsString('| :white_check_mark: | `GET /empty` | 1/1 (1 vacuous) |', $markdown);
+        $this->assertStringContainsString('_responses: 8/11 covered (72.7%) — 0 skipped, 3 uncovered, 5 unconstrained, ', $markdown);
+        $this->assertStringContainsString('| :white_check_mark: | `GET /empty` | 1/1 (1 unconstrained) |', $markdown);
         $this->assertStringContainsString('| :white_check_mark: | `GET /typed` | 1/1 |', $markdown);
-        $this->assertStringContainsString('| :white_check_mark: 200 | application/json | validated (1 hits, vacuous) |', $markdown);
+        $this->assertStringContainsString('| :white_check_mark: 200 | application/json | validated (1 hits, unconstrained) |', $markdown);
 
         $html = HtmlCoverageRenderer::render($results);
-        $this->assertStringContainsString('<tr class="state-validated vacuous"><td>200</td><td>application/json</td><td>validated (vacuous)</td>', $html);
+        $this->assertStringContainsString('<tr class="state-validated unconstrained"><td>200</td><td>application/json</td><td>validated (unconstrained)</td>', $html);
         $this->assertStringContainsString('<tr class="state-validated"><td>200</td><td>application/json</td><td>validated</td>', $html);
-        $this->assertStringContainsString(', 5 vacuous</p>', $html);
+        $this->assertStringContainsString(', 5 unconstrained</p>', $html);
 
         /** @var array{aggregate: array<string, mixed>, specs: array<string, array{aggregates: array<string, mixed>, endpoints: list<array<string, mixed>>}>} $json */
         $json = json_decode(JsonCoverageRenderer::render($results), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(5, $json['aggregate']['response_vacuous']);
-        $this->assertSame(5, $json['specs'][self::SPEC]['aggregates']['response_vacuous']);
+        $this->assertSame(5, $json['aggregate']['response_unconstrained']);
+        $this->assertSame(5, $json['specs'][self::SPEC]['aggregates']['response_unconstrained']);
         $endpoints = [];
         foreach ($json['specs'][self::SPEC]['endpoints'] as $endpoint) {
             $endpoints[$endpoint['endpoint']] = $endpoint;
         }
-        $this->assertSame(1, $endpoints['GET /empty']['vacuous_response_count']);
-        $this->assertTrue($endpoints['GET /empty']['responses'][0]['vacuous']);
-        $this->assertSame(0, $endpoints['GET /typed']['vacuous_response_count']);
-        $this->assertFalse($endpoints['GET /typed']['responses'][0]['vacuous']);
+        $this->assertSame(1, $endpoints['GET /empty']['unconstrained_response_count']);
+        $this->assertTrue($endpoints['GET /empty']['responses'][0]['unconstrained']);
+        $this->assertSame(0, $endpoints['GET /typed']['unconstrained_response_count']);
+        $this->assertFalse($endpoints['GET /typed']['responses'][0]['unconstrained']);
     }
 
     #[Test]
-    public function renderers_print_no_vacuous_text_when_no_row_is_vacuous(): void
+    public function renderers_print_no_unconstrained_text_when_no_row_is_unconstrained(): void
     {
         $this->validator->validate(self::SPEC, 'GET', '/typed', 200, ['id' => 1], 'application/json');
         $results = [self::SPEC => $this->tracker->computeCoverageOn(self::SPEC)];
@@ -216,17 +216,17 @@ final class VacuousResponseCoverageTest extends TestCase
             MarkdownCoverageRenderer::render($results),
         ] as $rendered) {
             // The only mention left is the spec name itself.
-            $this->assertSame(substr_count($rendered, self::SPEC), substr_count($rendered, 'vacuous'));
+            $this->assertSame(substr_count($rendered, self::SPEC), substr_count($rendered, 'unconstrained'));
         }
         $html = HtmlCoverageRenderer::render($results);
-        $this->assertStringNotContainsString(' vacuous"', $html);
-        $this->assertStringNotContainsString('(vacuous)', $html);
-        $this->assertStringNotContainsString(' vacuous</p>', $html);
+        $this->assertStringNotContainsString(' unconstrained"', $html);
+        $this->assertStringNotContainsString('(unconstrained)', $html);
+        $this->assertStringNotContainsString(' unconstrained</p>', $html);
 
         /** @var array{aggregate: array<string, mixed>, specs: array<string, array{aggregates: array<string, mixed>}>} $json */
         $json = json_decode(JsonCoverageRenderer::render($results), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertSame(0, $json['aggregate']['response_vacuous']);
-        $this->assertSame(0, $json['specs'][self::SPEC]['aggregates']['response_vacuous']);
+        $this->assertSame(0, $json['aggregate']['response_unconstrained']);
+        $this->assertSame(0, $json['specs'][self::SPEC]['aggregates']['response_unconstrained']);
     }
 
     private function validateEveryPlainPath(): void
@@ -246,7 +246,7 @@ final class VacuousResponseCoverageTest extends TestCase
      *
      * @return array<string, bool>
      */
-    private function vacuousFlags(array $result, ?string $only = null, ?string $exclude = null): array
+    private function unconstrainedFlags(array $result, ?string $only = null, ?string $exclude = null): array
     {
         $flags = [];
         foreach ($result['endpoints'] as $endpoint) {
@@ -254,7 +254,7 @@ final class VacuousResponseCoverageTest extends TestCase
                 continue;
             }
             foreach ($endpoint['responses'] as $row) {
-                $flags[$endpoint['endpoint'] . ' ' . $row['statusKey'] . ' ' . $row['contentTypeKey']] = $row['vacuous'];
+                $flags[$endpoint['endpoint'] . ' ' . $row['statusKey'] . ' ' . $row['contentTypeKey']] = $row['unconstrained'];
             }
         }
 

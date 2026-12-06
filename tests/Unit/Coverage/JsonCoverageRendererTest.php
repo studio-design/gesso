@@ -352,7 +352,7 @@ class JsonCoverageRendererTest extends TestCase
             'response_covered',
             'response_skipped',
             'response_uncovered',
-            'response_vacuous',
+            'response_unconstrained',
             'attribute_skipped_requests',
         ];
 
@@ -439,14 +439,14 @@ class JsonCoverageRendererTest extends TestCase
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
             'responseUncovered' => $responseUncovered,
-            'responseVacuous' => 0,
+            'responseUnconstrained' => 0,
             'unmatchedAttributeSkips' => [],
             'attributeSkippedRequests' => 0,
         ];
     }
 
     /**
-     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, vacuous: bool}> $responses
+     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}> $responses
      * @param list<array{statusKey: string, contentTypeKey: string}> $unexpectedObservations
      *
      * @return EndpointSummary
@@ -474,7 +474,7 @@ class JsonCoverageRendererTest extends TestCase
             'responses' => $responses,
             'coveredResponseCount' => $coveredResponseCount,
             'skippedResponseCount' => $skippedResponseCount,
-            'vacuousResponseCount' => 0,
+            'unconstrainedResponseCount' => 0,
             'totalResponseCount' => $totalResponseCount,
             'unexpectedObservations' => $unexpectedObservations,
             'attributeSkips' => [],
@@ -483,7 +483,7 @@ class JsonCoverageRendererTest extends TestCase
     }
 
     /**
-     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, vacuous: bool}
+     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}
      */
     private static function row(
         string $statusKey,
@@ -498,7 +498,7 @@ class JsonCoverageRendererTest extends TestCase
             'state' => ResponseCoverageState::from($state),
             'hits' => $hits,
             'skipReason' => $skipReason,
-            'vacuous' => false,
+            'unconstrained' => false,
         ];
     }
 

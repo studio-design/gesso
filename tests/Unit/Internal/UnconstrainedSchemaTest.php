@@ -7,14 +7,14 @@ namespace Studio\Gesso\Tests\Unit\Internal;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Studio\Gesso\Internal\VacuousSchema;
+use Studio\Gesso\Internal\UnconstrainedSchema;
 
-final class VacuousSchemaTest extends TestCase
+final class UnconstrainedSchemaTest extends TestCase
 {
     /**
      * @return iterable<string, array{string, mixed}>
      */
-    public static function provideVacuous_media_nodesCases(): iterable
+    public static function provideUnconstrained_media_nodesCases(): iterable
     {
         yield 'empty schema' => ['application/json', ['schema' => []]];
         yield 'schema omitted' => ['application/json', []];
@@ -30,7 +30,7 @@ final class VacuousSchemaTest extends TestCase
     /**
      * @return iterable<string, array{string, mixed}>
      */
-    public static function provideNon_vacuous_media_nodesCases(): iterable
+    public static function provideConstrained_media_nodesCases(): iterable
     {
         yield 'typed object' => ['application/json', ['schema' => ['type' => 'object', 'additionalProperties' => true]]];
         yield 'root true is malformed' => ['application/json', ['schema' => true]];
@@ -61,16 +61,16 @@ final class VacuousSchemaTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('provideVacuous_media_nodesCases')]
-    public function vacuous_media_nodes(string $contentType, mixed $media): void
+    #[DataProvider('provideUnconstrained_media_nodesCases')]
+    public function unconstrained_media_nodes(string $contentType, mixed $media): void
     {
-        $this->assertTrue(VacuousSchema::isVacuousMediaType($contentType, $media));
+        $this->assertTrue(UnconstrainedSchema::isUnconstrainedMediaType($contentType, $media));
     }
 
     #[Test]
-    #[DataProvider('provideNon_vacuous_media_nodesCases')]
-    public function non_vacuous_media_nodes(string $contentType, mixed $media): void
+    #[DataProvider('provideConstrained_media_nodesCases')]
+    public function constrained_media_nodes(string $contentType, mixed $media): void
     {
-        $this->assertFalse(VacuousSchema::isVacuousMediaType($contentType, $media));
+        $this->assertFalse(UnconstrainedSchema::isUnconstrainedMediaType($contentType, $media));
     }
 }
