@@ -10,6 +10,7 @@ use JsonException;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
@@ -19,6 +20,7 @@ use Studio\Gesso\Tests\Helpers\BodyBoundaryCases;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function json_decode;
+use function json_encode;
 
 final class BodyBoundaryCompatibilityTest extends TestCase
 {
@@ -57,6 +59,44 @@ final class BodyBoundaryCompatibilityTest extends TestCase
         }
         $body = $wire === '' ? DecodedBody::absent() : DecodedBody::fromJsonValue(json_decode($wire, false, flags: JSON_THROW_ON_ERROR));
         $this->assertBody($path, $body, $valid);
+    }
+
+    #[Test]
+    public function request_validation_leaves_the_callers_body_without_schema_defaults(): void
+    {
+        foreach (self::bodiesMissingDefaultedProperties() as $label => [$value, $body]) {
+            $result = (new OpenApiRequestValidator())->validate('body-defaults', 'POST', '/profiles', [], [], $body, 'application/json');
+
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+            $this->assertSame('{"items":[{}]}', json_encode($value), $label);
+        }
+    }
+
+    #[Test]
+    public function response_validation_leaves_the_callers_body_without_schema_defaults(): void
+    {
+        foreach (self::bodiesMissingDefaultedProperties() as $label => [$value, $body]) {
+            $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate('body-defaults', 'POST', '/profiles', 200, $body, 'application/json');
+
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+            $this->assertSame('{"items":[{}]}', json_encode($value), $label);
+        }
+    }
+
+    /**
+     * Each body omits `nickname` and `items[0].role`, both of which carry a
+     * schema `default` that opis writes into the object it validates.
+     *
+     * @return iterable<string, array{object, mixed}>
+     */
+    private static function bodiesMissingDefaultedProperties(): iterable
+    {
+        $decoded = json_decode('{"items":[{}]}', false, flags: JSON_THROW_ON_ERROR);
+        yield 'decoded JSON object' => [$decoded, DecodedBody::fromJsonValue($decoded)];
+
+        $item = new stdClass();
+        $holder = (object) ['items' => [$item]];
+        yield 'array holding an object' => [$holder, ['items' => [$item]]];
     }
 
     private function assertBody(string $path, mixed $body, bool $valid): void

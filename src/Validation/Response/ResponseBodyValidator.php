@@ -108,7 +108,7 @@ final class ResponseBodyValidator
             $bodyValue = new stdClass();
         }
 
-        $observedBody = $keepObservedBody ? ObjectConverter::detachedCopy($bodyValue) : null;
+        $observedBody = $keepObservedBody ? ObjectConverter::convert($bodyValue) : null;
         $violations = $this->validateResolved($resolution, ObjectConverter::convert($bodyValue), $scope);
 
         $errors = [];
@@ -122,8 +122,9 @@ final class ResponseBodyValidator
     /**
      * Whether a JSON body (objects as `stdClass`) passes the same schema,
      * at the same cached location, as {@see self::validate()} checks for
-     * `$resolution` (issue #857). opis may write `default` values into
-     * `$body`; pass a copy.
+     * `$resolution` (issue #857). Unlike {@see self::validate()}, `$body`
+     * reaches opis as is, and opis may write `default` values into it; pass
+     * a copy.
      */
     public function accepts(ResponseSchemaResolution $resolution, mixed $body, ?string $scope): bool
     {

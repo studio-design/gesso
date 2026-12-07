@@ -210,7 +210,7 @@ final class SchemaBranchObserver
     {
         $candidates = $outcome === self::PRESENT || $outcome === self::NON_EMPTY ? self::candidates($child) : [null];
         foreach ($candidates as $candidate) {
-            $copy = ObjectConverter::detachedCopy($body);
+            $copy = ObjectConverter::convert($body);
             $target = &$copy;
             foreach ($path as $segment) {
                 if ($target instanceof stdClass) {
@@ -274,7 +274,7 @@ final class SchemaBranchObserver
                 $value = $value[0];
             }
             // A copy: opis writes `default` values into what it validates.
-            $candidates[] = ObjectConverter::detachedCopy($value);
+            $candidates[] = ObjectConverter::convert($value);
             break;
         }
 
