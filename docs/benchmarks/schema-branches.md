@@ -2,36 +2,74 @@
 
 Measured on 2026-12-07 with PHP 8.5.12 (ARM64, `pcre.jit` off, no opcache)
 and opis/json-schema 2.6.3, with `benchmarks/schema-branches.php`. "main" is
-1446d83, the revision the change for issue #742 started from; it has no
-recording, so only its "off" rows exist.
+7bb9bc5, which records the `nullable` kind only; "#857" adds the `array` and
+`property` kinds. Both columns ran the same script; for main, its `src/` was
+loaded in place of the branch's.
 
-The script generates an OpenAPI 3.1 spec whose `Pet` schema has three
-nullable locations (`nickname`, `email`, `owner.displayName`) and validates a
-single `Pet` and a 100-item list of them through the public response
-validator, building a new validator for every call as the framework adapters
-do. Times are the median of five batches of 2,000 calls, in microseconds per
-call.
+The script generates an OpenAPI 3.1 spec and validates each body through the
+public response validator, building a new validator for every call as the
+framework adapters do. Times are the median of five batches of 200 calls, in
+microseconds per call.
 
-| Body | main | Recording off | Recording on |
-|---|---:|---:|---:|
-| Single object | 22.9 | 23.5 | 33.0 |
-| 100-item list | 1,399.3 | 1,390.1 | 1,738.2 |
+- `Pet` has three nullable locations, five optional properties (one in a
+  nested object) and one array, as a single object and as a 100-item list. Every outcome the bodies do not
+  show can be proven.
+- `WideN` has one required `id` and N optional `{"type": "integer",
+  "minimum": 1}` properties the bodies leave out, so no value is ever proven
+  possible for them. "skipped": the properties declare no `example`, and the
+  observer does not try a zero value `minimum` could reject. "bad example":
+  each declares `example: 0`, which is tried, and rejected, on every call.
+
+Three modes: "off" is the default; "on" keeps one tracker for all calls, as a
+test run does, so an outcome proven once is not proven again; "first" starts
+every call with an empty tracker, so every proof runs again (the cost of the
+first response of each endpoint).
+
+| Body | main off | main on | main first | #857 off | #857 on | #857 first |
+|---|---:|---:|---:|---:|---:|---:|
+| Pet, single object | 25.5 | 36.7 | 35.5 | 24.2 | 39.7 | 128.1 |
+| Pet, 100-item list | 1,413.6 | 1,747.8 | 1,883.9 | 1,405.5 | 1,871.1 | 10,453.3 |
+| Wide10 skipped, single | 11.7 | 13.1 | 13.1 | 11.6 | 21.1 | 20.7 |
+| Wide10 skipped, 100-item list | 297.7 | 374.8 | 372.3 | 300.6 | 563.9 | 579.0 |
+| Wide100 skipped, single | 13.5 | 17.0 | 17.1 | 13.5 | 90.0 | 82.9 |
+| Wide100 skipped, 100-item list | 466.0 | 787.9 | 794.6 | 474.9 | 2,461.1 | 2,570.6 |
+| Wide10 bad example, single | 11.3 | 12.7 | 12.8 | 12.0 | 93.9 | 90.5 |
+| Wide10 bad example, 100-item list | 297.2 | 379.1 | 367.6 | 294.3 | 3,567.4 | 3,519.1 |
+| Wide100 bad example, single | 13.8 | 16.8 | 17.7 | 14.6 | 986.2 | 969.2 |
+| Wide100 bad example, 100-item list | 472.5 | 765.6 | 754.3 | 481.2 | 48,576.2 | 49,472.5 |
 
 With `coverage.schema_branches` off, the default, the validator checks one
-flag and does nothing else; the off rows match main within run-to-run noise.
+flag and does nothing else; the off columns match within run-to-run noise.
 
 With it on, every JSON body is copied before validation (opis writes
 `default` values into the body it validates, and the copy keeps them out of
-the observation), and every accepted body is walked once more against its
-schema: about 10 µs for the single object and about 3.5 µs per list item,
-roughly 40% more than validating the single object and a quarter more for the
-list. Neither step validates anything, so the cost grows with the size of the
-body and the schema, not with the number of nullable locations. It reads
-the schema the validator already resolved and keeps no body values; the
-tracker holds one row per nullable location per response.
+the observation) and walked once more against its schema. For the `Pet`
+bodies in a running suite ("on") that is about 15 µs for the single object
+and about 4.7 µs per list item, against about 11 µs and 3.3 µs on main.
+
+Each outcome a body did not show costs one validation of a changed copy of
+the whole body until it is proven, because a change in one place can fail
+anywhere (`uniqueItems` on an ancestor, `$data`, `dependentRequired`). The
+first `Pet` response pays six of them: about 0.1 ms for the single object
+and 9 ms for the list, once per response of each endpoint.
+
+A location whose other outcome cannot be proven is tried again on every
+response, since another body (or another worker) may prove it; remembering
+the failure would make a sequential run and the same work split across
+workers disagree. Without the zero-value rule, the "skipped" bodies cost what
+the "bad example" rows show: one whole-body validation per such property and
+response: 3.6 ms instead of 0.56 ms for the 100-item Wide10 list, and 49 ms
+instead of 2.5 ms for Wide100. The observer now tries a type's zero value only when
+the schema has no keyword that could reject it (`format`, `pattern`,
+`minimum`, `minLength`, `required`, `writeOnly`, …), so these cost only the
+walk (rows "skipped"). What still pays on every response is a declared
+`const` / `enum` / `default` / `example` the schema does not accept there,
+(`gesso doctor` reports an `example` its schema rejects), and a property or array that
+another keyword keeps on one side (`dependentRequired`, `minProperties`, a
+`$data` reference): one whole-body validation each.
 
 Reproduce with:
 
 ```bash
-php benchmarks/schema-branches.php 2000
+php benchmarks/schema-branches.php 200
 ```

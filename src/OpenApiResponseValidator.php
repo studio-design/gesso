@@ -643,10 +643,12 @@ final class OpenApiResponseValidator
     }
 
     /**
-     * Issue #742: record which side of each nullable location this accepted
+     * Issue #742: record which side of each schema location this accepted
      * body took. Reads the body validator's copy taken before validation, so
      * the legacy root `[]` counts as the `{}` it was validated as and a
-     * `default` opis filled in is not mistaken for a sent `null`.
+     * `default` opis filled in is not mistaken for a sent `null`. An outcome
+     * the body did not show is added only when a changed copy passes the
+     * same body validation (issue #857).
      */
     private function maybeRecordSchemaBranches(
         ResponseSchemaResolution $resolution,
@@ -661,13 +663,21 @@ final class OpenApiResponseValidator
             return;
         }
 
+        // The same scope as validateResolvedBody(), so the proofs reuse the cached schema.
+        $scope = serialize([$specName, $method, $matchedPath]);
         $this->schemaBranchTracker->recordOn(
             $specName,
             $method,
             $matchedPath,
             $statusKey,
             $bodyResult->matchedContentType,
-            SchemaBranchObserver::observe($bodyResult->observedBody, $resolution->schema, $version),
+            SchemaBranchObserver::observe(
+                $bodyResult->observedBody,
+                $resolution->schema,
+                $version,
+                fn(mixed $body): bool => $this->bodyValidator->accepts($resolution, $body, $scope),
+                $this->schemaBranchTracker->rowsOn($specName, $method, $matchedPath, $statusKey, $bodyResult->matchedContentType),
+            ),
         );
     }
 

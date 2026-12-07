@@ -179,23 +179,30 @@ final class ConsoleCoverageRenderer
     }
 
     /**
-     * Issue #742: the locations validated responses only ever showed one way,
-     * grouped by response. Rows arrive sorted; the cap applies after sorting.
+     * Issue #742: the locations with an outcome no validated response showed,
+     * grouped by response, then how many reached locations were not judged
+     * (issue #857). Rows arrive sorted; the cap applies after sorting.
      *
      * @param SchemaBranchReport $report
      */
     private static function schemaBranchBlock(array $report): string
     {
         $observed = $report['locationsObserved'];
+        $unproven = $report['locationsUnproven'];
+        $unjudged = $unproven === 0
+            ? ''
+            : sprintf("  %d reached location(s) not judged: no response or counterfactual showed their other outcome\n", $unproven);
         if ($observed === 0) {
-            return "Schema branches: no schema location observed\n";
+            return $unproven === 0
+                ? "Schema branches: no schema location observed\n"
+                : "Schema branches: no observed location could be judged\n" . $unjudged;
         }
         if ($report['oneSided'] === []) {
-            return sprintf("Schema branches: all %d observed location(s) were seen both ways\n", $observed);
+            return sprintf("Schema branches: all %d observed location(s) showed every outcome\n", $observed) . $unjudged;
         }
 
         $output = sprintf(
-            "Schema branches: %d of %d observed location(s) were only ever seen one way\n",
+            "Schema branches: %d of %d observed location(s) have an outcome no response showed\n",
             $report['locationsOneSided'],
             $observed,
         );
@@ -218,7 +225,7 @@ final class ConsoleCoverageRenderer
             $output .= sprintf("  ... %d more (see `schema_branches.one_sided` in the JSON report)\n", $hidden);
         }
 
-        return $output;
+        return $output . $unjudged;
     }
 
     /**

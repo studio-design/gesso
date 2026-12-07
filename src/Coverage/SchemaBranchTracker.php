@@ -27,9 +27,11 @@ use function substr;
 
 /**
  * Which side of each schema location the validated responses took
- * (issue #742). Opt-in through `coverage.schema_branches`; only the
- * `nullable` kind is recorded so far, but every row names its kind and
- * carries its own outcome universe, so later kinds add rows, not shapes.
+ * (issue #742). Opt-in through `coverage.schema_branches`; the `nullable`,
+ * `array` and `property` kinds are recorded. Every row names its kind and
+ * lists the outcomes proven possible there, each seen or not; a row with one
+ * outcome was reached, but nothing proved its other outcome possible, so it
+ * is counted as unproven rather than judged (issue #857).
  *
  * @internal Owned by the PHPUnit extension and parallel merge protocol.
  *
@@ -54,6 +56,7 @@ use function substr;
  * @phpstan-type SchemaBranchReport array{
  *     locationsObserved: int,
  *     locationsOneSided: int,
+ *     locationsUnproven: int,
  *     workersMissing: int,
  *     oneSided: list<SchemaBranchOneSided>,
  * }
@@ -117,6 +120,16 @@ final class SchemaBranchTracker
         foreach ($rows as $pointer => $row) {
             self::mergeRow($this->observations, $specName, $endpoint, $response, $pointer, $row);
         }
+    }
+
+    /**
+     * The rows already held for one response, keyed by schema pointer.
+     *
+     * @return array<string, SchemaBranchRow>
+     */
+    public function rowsOn(string $specName, string $method, string $path, string $statusKey, string $contentTypeKey): array
+    {
+        return $this->observations[$specName][OpenApiOperationResolver::normalizeMethodForKey($method) . ' ' . $path][$statusKey . ':' . $contentTypeKey] ?? [];
     }
 
     /**
@@ -246,11 +259,17 @@ final class SchemaBranchTracker
     public function reportOn(string $specName, int $workersMissing = 0): array
     {
         $observed = 0;
+        $unproven = 0;
         $oneSided = [];
         foreach (self::sorted($this->observations[$specName] ?? []) as $endpoint => $responses) {
             foreach (self::sorted($responses) as $response => $pointers) {
                 $colon = (int) strpos($response, ':');
                 foreach (self::sorted($pointers) as $pointer => $row) {
+                    if (count($row['outcomes']) < 2) {
+                        $unproven++;
+
+                        continue;
+                    }
                     $observed++;
                     $seen = [];
                     $unseen = [];
@@ -280,6 +299,7 @@ final class SchemaBranchTracker
         return [
             'locationsObserved' => $observed,
             'locationsOneSided' => count($oneSided),
+            'locationsUnproven' => $unproven,
             'workersMissing' => $workersMissing,
             'oneSided' => $oneSided,
         ];

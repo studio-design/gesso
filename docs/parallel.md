@@ -227,7 +227,9 @@ the skipped-request counts in the report are a lower bound. See
 [`#[SkipOpenApi]` in the report](coverage.md#skipopenapi-in-the-report).
 
 [Schema-branch](coverage.md#schema-branches) observations are unioned across
-the workers that recorded them. When some worker sidecars carry none, the
+the workers that recorded them: an outcome is seen when any worker saw it, and
+proven possible when any worker proved it, so a location one worker could not
+judge can be judged by another. When some worker sidecars carry none, the
 merge prints `[Gesso] NOTE: N worker sidecar(s) carry no schema-branch
 observations; the schema-branch report covers the other workers only.` and the
 JSON report's `workers_missing` holds the same count.

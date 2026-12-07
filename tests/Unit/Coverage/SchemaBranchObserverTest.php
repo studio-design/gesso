@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Coverage;
 
+use const JSON_THROW_ON_ERROR;
+
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Support\ObjectConverter;
+use TypeError;
+
+use function array_filter;
+use function json_encode;
 
 final class SchemaBranchObserverTest extends TestCase
 {
@@ -102,13 +109,109 @@ final class SchemaBranchObserverTest extends TestCase
         );
     }
 
+    #[Test]
+    public function without_a_validator_property_and_array_rows_hold_only_what_the_body_showed(): void
+    {
+        $schema = ['type' => 'object', 'required' => ['id', 'least'], 'properties' => [
+            'id' => ['type' => 'integer'],
+            'nick' => ['type' => 'string'],
+            'tags' => ['type' => 'array', 'items' => ['type' => 'string']],
+            'least' => ['type' => 'array', 'minItems' => 1, 'items' => ['type' => 'string']],
+            'tuple' => ['type' => 'array', 'items' => [['type' => 'string']]],
+        ]];
+
+        $this->assertSame([
+            '/properties/nick' => ['kind' => 'property', 'outcomes' => ['absent' => true]],
+            '/properties/tags' => ['kind' => 'property', 'outcomes' => ['present' => true]],
+            '/properties/tags/items' => ['kind' => 'array', 'outcomes' => ['empty' => true]],
+            '/properties/tuple' => ['kind' => 'property', 'outcomes' => ['present' => true]],
+        ], SchemaBranchObserver::observe(ObjectConverter::convert(['id' => 1, 'tags' => [], 'least' => ['a'], 'tuple' => ['a']]), $schema, OpenApiVersion::V3_1));
+    }
+
+    #[Test]
+    public function only_the_first_instance_is_tried_and_known_outcomes_are_not_proven_again(): void
+    {
+        $schema = ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string'], 'b' => ['type' => 'string']]]];
+        $body = ObjectConverter::convert([['a' => 'x', 'b' => 'y'], ['a' => 'z', 'b' => 'w']]);
+        $tried = [];
+        $accepts = static function (mixed $copy) use (&$tried): bool {
+            $tried[] = json_encode($copy, JSON_THROW_ON_ERROR);
+
+            return true;
+        };
+
+        $rows = SchemaBranchObserver::observe($body, $schema, OpenApiVersion::V3_1, $accepts, [
+            '/items/properties/b' => ['kind' => 'property', 'outcomes' => ['absent' => true]],
+        ]);
+
+        $this->assertSame(['[]', '[{"b":"y"},{"a":"z","b":"w"}]'], $tried);
+        $this->assertSame([
+            '/items' => ['kind' => 'array', 'outcomes' => ['non_empty' => true, 'empty' => false]],
+            '/items/properties/a' => ['kind' => 'property', 'outcomes' => ['present' => true, 'absent' => false]],
+            '/items/properties/b' => ['kind' => 'property', 'outcomes' => ['present' => true]],
+        ], $rows);
+    }
+
+    #[Test]
+    public function every_candidate_gets_its_own_copy_and_the_observed_body_is_untouched(): void
+    {
+        $schema = ['type' => 'object', 'properties' => ['p' => ['type' => 'integer', 'example' => 7]]];
+        $body = ObjectConverter::convert(['q' => 1]);
+        $tried = [];
+        $accepts = static function (mixed $copy) use (&$tried): bool {
+            $tried[] = json_encode($copy, JSON_THROW_ON_ERROR);
+            // as opis does with `default`, and as a throwing keyword would
+            $copy->filled = true;
+
+            throw new TypeError('rejected');
+        };
+
+        $rows = SchemaBranchObserver::observe($body, $schema, OpenApiVersion::V3_1, $accepts);
+
+        $this->assertSame(['{"q":1,"p":7}', '{"q":1,"p":0}'], $tried);
+        $this->assertSame(['/properties/p' => ['kind' => 'property', 'outcomes' => ['absent' => true]]], $rows);
+        $this->assertSame('{"q":1}', json_encode($body, JSON_THROW_ON_ERROR));
+    }
+
+    #[Test]
+    public function a_zero_value_a_keyword_could_reject_is_not_tried(): void
+    {
+        $calls = 0;
+        $accepts = static function () use (&$calls): bool {
+            $calls++;
+
+            return true;
+        };
+        $outcomes = static fn(array|bool $child): array => SchemaBranchObserver::observe(
+            new stdClass(),
+            ['type' => 'object', 'properties' => ['p' => $child]],
+            OpenApiVersion::V3_1,
+            $accepts,
+        )['/properties/p']['outcomes'];
+
+        foreach ([['type' => 'string', 'format' => 'date-time'], ['type' => 'object', 'required' => ['id']], ['type' => 'string', 'writeOnly' => true], false] as $child) {
+            $this->assertSame(['absent' => true], $outcomes($child));
+        }
+        $this->assertSame(0, $calls, 'nothing was validated');
+
+        foreach ([[], true, ['type' => 'string', 'maxLength' => 3, 'x-note' => 1], ['type' => 'string', 'format' => 'date-time', 'example' => '2026-01-01T00:00:00Z']] as $child) {
+            $this->assertSame(['absent' => true, 'present' => false], $outcomes($child));
+        }
+        $this->assertSame(4, $calls);
+    }
+
     /**
+     * The nullable rows only: these cases are about nullable locations.
+     *
      * @param array<string, mixed> $schema
      *
      * @return array<string, mixed>
      */
     private static function observe(mixed $body, array $schema, OpenApiVersion $version): array
     {
-        return SchemaBranchObserver::observe(ObjectConverter::convert($body), $schema, $version);
+        return array_filter(
+            SchemaBranchObserver::observe(ObjectConverter::convert($body), $schema, $version),
+            static fn(array $row): bool => $row['kind'] === SchemaBranchObserver::KIND_NULLABLE,
+        );
     }
 }
