@@ -29,6 +29,7 @@ use function rtrim;
 use function str_starts_with;
 use function strtolower;
 use function strtoupper;
+use function strval;
 use function trim;
 
 /**
@@ -207,7 +208,7 @@ final class LaravelRouteParityAnalyzer
         }
 
         return new RouteParityResult(
-            specs: array_keys($specs),
+            specs: array_map(strval(...), array_keys($specs)),
             matched: $matched,
             documentedButNotRegistered: $openApiOnly,
             externalOperations: $externalOperations,
@@ -254,6 +255,8 @@ final class LaravelRouteParityAnalyzer
         $operations = [];
 
         foreach ($specs as $specName => $spec) {
+            // PHP stores a numeric spec name such as "0" as an int key.
+            $specName = (string) $specName;
             $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
             $prefixedPaths = [];
             foreach (OpenApiServerBasePaths::fromSpec($spec) as $basePath => $templates) {

@@ -228,23 +228,31 @@ final class LaravelRouteParityAnalyzerTest extends TestCase
     }
 
     /**
-     * A numeric spec name becomes a PHP integer key, so it is emitted as a
-     * JSON integer. The published schema accepts that until #872 fixes it.
+     * A numeric spec name becomes a PHP integer array key; it must still be
+     * emitted as a JSON string everywhere a spec name appears.
      */
     #[Test]
-    public function a_numeric_spec_name_is_emitted_as_an_integer(): void
+    public function a_numeric_spec_name_is_emitted_as_a_string(): void
     {
         // The spec name of `0.json`, as the command derives it.
         $specName = pathinfo('specs/0.json', PATHINFO_FILENAME);
         $result = (new LaravelRouteParityAnalyzer())->analyze(
-            [$specName => $this->spec(['/pets' => ['get' => []], '/owners' => ['get' => []]])],
-            [new Route(['GET'], 'pets', static fn() => null)],
+            [$specName => $this->spec([
+                '/pets' => ['get' => []],
+                '/owners' => ['get' => []],
+                '/pets/{id}' => ['get' => []],
+                '/pets/{petId}' => ['get' => []],
+            ])],
+            [new Route(['GET'], 'pets', static fn() => null), new Route(['GET'], 'pets/{id}', static fn() => null)],
+            filters: ['excluded_openapi_paths' => ['/owners']],
         );
 
+        $this->assertSame(['0'], $result->specs);
         $document = self::assertMatchesPublishedSchema('laravel-routes', json_encode($result, JSON_THROW_ON_ERROR));
-        $this->assertSame([0], $document['specs']);
-        $this->assertSame(0, $document['matched'][0]['spec']);
-        $this->assertSame(0, $document['documented_but_not_registered'][0]['spec']);
+        $this->assertSame(['0'], $document['specs']);
+        $this->assertSame('0', $document['matched'][0]['spec']);
+        $this->assertSame('0', $document['external_operations'][0]['spec']);
+        $this->assertSame(['0', '0'], array_column($document['ambiguous'][0]['candidates'], 'spec'));
     }
 
     #[Test]
