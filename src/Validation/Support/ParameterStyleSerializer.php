@@ -24,6 +24,8 @@ use function http_build_query;
 use function implode;
 use function is_array;
 use function is_bool;
+use function is_finite;
+use function is_float;
 use function is_scalar;
 use function is_string;
 use function json_encode;
@@ -47,8 +49,10 @@ use function str_replace;
  *   write is written as {@see RequestUriBuilder} always has: `http_build_query`
  *   for queries, `rawurlencode` for path segments.
  *
- * The writer never throws: whether a value round-trips is for the caller to
- * check by reading it back.
+ * The writer does not throw for a declared parameter: whether a value
+ * round-trips is for the caller to check by reading it back. The undeclared
+ * fallback keeps {@see RequestUriBuilder}'s behaviour as it is, warnings and
+ * errors for a non-scalar path value included.
  *
  * @internal Not part of the package's public API. Do not use from user code.
  */
@@ -73,7 +77,7 @@ final class ParameterStyleSerializer
         }
         if (($parameter['style'] ?? null) === 'deepObject') {
             if ($php) {
-                return self::legacyPairs($name, $value);
+                return self::legacyPairs($name, self::plain($value));
             }
             $style = null;
         } else {
@@ -105,7 +109,7 @@ final class ParameterStyleSerializer
         if ($style->style === 'form' && $style->explode) {
             if ($kind === 'array') {
                 if ($php && !str_ends_with($name, '[]')) {
-                    return self::legacyPairs($name, $value);
+                    return self::legacyPairs($name, self::plain($value));
                 }
 
                 return array_map(static fn(mixed $item): array => [$key, rawurlencode(self::piece($item))], $payload);
@@ -115,7 +119,9 @@ final class ParameterStyleSerializer
             foreach ($payload as $property => $item) {
                 $property = (string) $property;
                 if ($php && !is_scalar($item)) {
-                    $pairs = [...$pairs, ...self::legacyPairs($property, $item)];
+                    foreach (self::legacyPairs($property, self::plain($item)) as $pair) {
+                        $pairs[] = $pair;
+                    }
                 } else {
                     $pairs[] = [rawurlencode($property), rawurlencode(self::piece($item))];
                 }
@@ -229,7 +235,8 @@ final class ParameterStyleSerializer
             $prefix .= '=';
         }
         if (is_string($payload)) {
-            return $prefix . $encode($payload);
+            // Style Examples: the empty string is `;color`, not `;color=`.
+            return ($payload === '' && $style->style === 'matrix' ? $style->prefix(null, $name) : $prefix) . $encode($payload);
         }
 
         $delimiter = $style->delimiter($kind, $name);
@@ -262,9 +269,31 @@ final class ParameterStyleSerializer
             : (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_PARTIAL_OUTPUT_ON_ERROR);
     }
 
+    /**
+     * A float is written with the shortest digits that read back as the same
+     * float (`serialize_precision`), not `(string)`'s 14 (`1.000000000000001`
+     * would become `1`).
+     */
     private static function scalar(bool|float|int|string $value): string
     {
-        return is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+        return match (true) {
+            is_bool($value) => $value ? 'true' : 'false',
+            is_float($value) && is_finite($value) => (string) json_encode($value),
+            default => (string) $value,
+        };
+    }
+
+    /**
+     * Objects as arrays all the way down, so the bracket syntax spells their
+     * booleans as {@see RequestUriBuilder::serialise()} does for arrays.
+     */
+    private static function plain(mixed $value): mixed
+    {
+        if ($value instanceof stdClass) {
+            $value = get_object_vars($value);
+        }
+
+        return is_array($value) ? array_map(self::plain(...), $value) : $value;
     }
 
     /**
@@ -274,7 +303,7 @@ final class ParameterStyleSerializer
      */
     private static function legacyPairs(string $name, mixed $value): array
     {
-        $query = http_build_query([$name => RequestUriBuilder::serialise($value)]);
+        $query = http_build_query([$name => RequestUriBuilder::serialise($value)], '', '&');
         if ($query === '') {
             return [];
         }

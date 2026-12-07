@@ -21,6 +21,7 @@ use function basename;
 use function file_get_contents;
 use function html_entity_decode;
 use function implode;
+use function ini_set;
 use function is_array;
 use function json_decode;
 use function ksort;
@@ -165,6 +166,42 @@ final class ParameterStyleSerializerTest extends TestCase
         $this->assertSame([], ParameterStyleSerializer::queryPairs('c', new stdClass(), $form, false));
         $this->assertNull(ParameterStyleSerializer::pathSegment('c', null, ['name' => 'c', 'in' => 'path']));
         $this->assertNull(ParameterStyleSerializer::headerValue([], ['name' => 'c', 'in' => 'header']));
+    }
+
+    #[Test]
+    public function a_matrix_empty_string_drops_the_equals_sign(): void
+    {
+        $this->assertSame(';color', ParameterStyleSerializer::pathSegment('color', '', ['name' => 'color', 'in' => 'path', 'style' => 'matrix']));
+    }
+
+    #[Test]
+    public function a_float_keeps_the_digits_that_read_back_as_itself(): void
+    {
+        $this->assertSame('1.000000000000001', ParameterStyleSerializer::text(1.000000000000001));
+        $this->assertSame([['x', '1.000000000000001']], ParameterStyleSerializer::queryPairs('x', 1.000000000000001, ['name' => 'x', 'in' => 'query'], false));
+        $this->assertSame('1', ParameterStyleSerializer::text(1.0));
+    }
+
+    #[Test]
+    public function php_brackets_spell_object_booleans_like_array_booleans(): void
+    {
+        $deep = ['name' => 'f', 'in' => 'query', 'style' => 'deepObject', 'explode' => true];
+        $object = new stdClass();
+        $object->on = false;
+
+        $this->assertSame('f%5Bon%5D=false', self::write('query', $deep, $object, true));
+    }
+
+    #[Test]
+    public function pairs_do_not_depend_on_arg_separator_output(): void
+    {
+        $previous = (string) ini_set('arg_separator.output', ';');
+
+        try {
+            $this->assertSame([['tags%5B0%5D', 'a'], ['tags%5B1%5D', 'b']], ParameterStyleSerializer::queryPairs('tags', ['a', 'b'], null, true));
+        } finally {
+            ini_set('arg_separator.output', $previous);
+        }
     }
 
     #[Test]
