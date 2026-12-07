@@ -40,6 +40,7 @@ use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use function array_diff;
 use function array_filter;
 use function array_intersect;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_unique;
@@ -615,6 +616,29 @@ final class CoverageMergeCommand
     }
 
     /**
+     * Read a generation half's `separateProcess`: why the worker's process
+     * missed process-isolated tests, `null` when it ran none, or `false` when
+     * the key is absent (a worker older than issue #863).
+     *
+     * @param array<string, mixed> $baseline
+     *
+     * @throws InvalidArgumentException when the value is not a string or null
+     */
+    private static function separateProcess(array $baseline): null|false|string
+    {
+        if (!array_key_exists('separateProcess', $baseline)) {
+            return false;
+        }
+
+        $value = $baseline['separateProcess'];
+        if ($value !== null && !is_string($value)) {
+            throw new InvalidArgumentException('Sidecar "baseline" field "separateProcess" must be a string or null.');
+        }
+
+        return $value;
+    }
+
+    /**
      * @param MergeOptions $options
      *
      * @phpstan-impure sets `$ioFailed`, which run() reads afterwards
@@ -938,6 +962,8 @@ final class CoverageMergeCommand
         SdkExerciseCoverageTracker::setCurrent($sdkExerciseCoverageTracker);
         $mergedBaseline = new ViolationBaseline();
         $sidecarsWithoutBaseline = 0;
+        $separateProcessReasons = [];
+        $sidecarsWithoutSeparateProcess = 0;
         $sidecarsWithoutStrictRequired = 0;
         $sidecarsWithoutStrictAdditionalProperties = 0;
         $sidecarsWithoutSdkExercise = 0;
@@ -989,6 +1015,13 @@ final class CoverageMergeCommand
                     foreach (ViolationBaselineFile::parseDocument($parsed['baseline'])->sorted() as $fingerprint) {
                         $mergedBaseline->add($fingerprint);
                     }
+                    // Issue #863: an additive key, so an older worker omits it.
+                    $separateProcess = self::separateProcess($parsed['baseline']);
+                    if ($separateProcess === false) {
+                        $sidecarsWithoutSeparateProcess++;
+                    } elseif ($separateProcess !== null) {
+                        $separateProcessReasons[] = $separateProcess;
+                    }
                 } else {
                     $sidecarsWithoutBaseline++;
                 }
@@ -1024,7 +1057,7 @@ final class CoverageMergeCommand
         // fleet's merge evaluates the hits.
         $violationStaleFailure = false;
         if ($baselineFile !== null || $sidecarsWithoutBaseline < $sidecarCount || BaselineFileFormat::generationRequested()) {
-            if (!$this->handleBaseline($baselineFile, $mergedBaseline, $sidecarsWithoutBaseline, $sidecarCount)) {
+            if (!$this->handleBaseline($baselineFile, $mergedBaseline, $sidecarsWithoutBaseline, $separateProcessReasons, $sidecarsWithoutSeparateProcess, $sidecarCount)) {
                 return self::EXIT_FAILURE;
             }
         } else {
@@ -1301,11 +1334,18 @@ final class CoverageMergeCommand
      *    (a non-generation or pre-#417 worker): the union would be a
      *    partial baseline — the exact incomplete-file hazard the
      *    sequential path refuses partial runs for.
+     *  - a worker ran a process-isolated test, or does not say whether it
+     *    did (issue #863): those tests record nothing in the worker's
+     *    process, as in the sequential refusal of issue #858.
+     *
+     * @param list<string> $separateProcessReasons
      */
     private function handleBaseline(
         ?string $baselineFile,
         ViolationBaseline $merged,
         int $sidecarsWithoutBaseline,
+        array $separateProcessReasons,
+        int $sidecarsWithoutSeparateProcess,
         int $sidecarCount,
     ): bool {
         $sidecarsWithBaseline = $sidecarCount - $sidecarsWithoutBaseline;
@@ -1328,6 +1368,27 @@ final class CoverageMergeCommand
             $this->writeStderr(sprintf(
                 "[Gesso] FATAL: --baseline=\"violations=…\" requested but %d of %d sidecar(s) carry no baseline data; the union would be an incomplete baseline. Ensure every worker ran with GESSO_BASELINE_GENERATE=1 on a library version that stages baseline sidecars. No baseline was written.\n",
                 $sidecarsWithoutBaseline,
+                $sidecarCount,
+            ));
+
+            return false;
+        }
+
+        if ($separateProcessReasons !== []) {
+            $this->writeStderr(sprintf(
+                "[Gesso] FATAL: baseline generation refused because %d of %d worker sidecar(s) ran process-isolated tests (%s) — the baseline would lose the violations those tests meet. No baseline was written.\n",
+                count($separateProcessReasons),
+                $sidecarCount,
+                implode('; ', array_unique($separateProcessReasons)),
+            ));
+
+            return false;
+        }
+
+        if ($sidecarsWithoutSeparateProcess > 0) {
+            $this->writeStderr(sprintf(
+                "[Gesso] FATAL: baseline generation refused because %d of %d worker sidecar(s) do not say whether process-isolated tests ran (written by an older Gesso version) — the baseline could lose the violations those tests meet. Run every worker on the same Gesso version as the merge step. No baseline was written.\n",
+                $sidecarsWithoutSeparateProcess,
                 $sidecarCount,
             ));
 

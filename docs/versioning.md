@@ -203,6 +203,14 @@ ratcheting down) and skip one that lists an entry a worker never enforced.
 `shard` is the `GESSO_SIDECAR_TOKEN` value (with `/<TEST_TOKEN>` appended when
 paratest runs inside the shard), or `null` for a paratest worker.
 
+The `baseline` half carries one key beyond the violation-baseline document
+(#863): `"separateProcess": string|null`, why the worker's process missed
+process-isolated tests (`null` when it started no child process). The
+document reader ignores unknown top-level keys, so the key is additive and
+`baseline_version` stays 1. The writer always emits it; the merge refuses to
+write the union when any sidecar's value is a string, or when the key is absent
+(a worker too old to report it), and rejects a value of any other type.
+
 Schema-branch state `version: 1` maps spec name, then `"METHOD /path"`, then
 `"statusKey:contentTypeKey"`, then schema pointer to
 `{"kind": string, "outcomes": [{"token": string, "seen": bool}, …]}`. Outcomes
@@ -239,7 +247,7 @@ Absence is reported, never treated as "this worker recorded none". The merge
 says its deprecation count is a lower bound when a sidecar has no deprecation
 half, and its `#[SkipOpenApi]` counts are a lower bound when a coverage state
 has no `attributeSkips` key; `coverage:merge --baseline="violations=…"` refuses to write a union when any
-sidecar lacks the baseline half; violation-baseline stale evaluation is
+sidecar lacks the baseline half or its `separateProcess` key; violation-baseline stale evaluation is
 skipped with a NOTE when any sidecar lacks the `baselineHits` half; a strict parallel SDK exercise threshold
 rejects any worker sidecar without the SDK half, while warn-only SDK gating
 reports the missing-worker count and evaluates the available observations; the

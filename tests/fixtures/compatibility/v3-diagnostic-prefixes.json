@@ -13,7 +13,7 @@
         "src/Cli/FuzzExportCommand.php": 3,
         "src/Cli/StubsCommand.php": 3,
         "src/Coverage/ConsoleCoverageRenderer.php": 1,
-        "src/Coverage/CoverageMergeCommand.php": 29,
+        "src/Coverage/CoverageMergeCommand.php": 31,
         "src/Fuzz/SchemaDataGenerator.php": 1,
         "src/Internal/CliIo.php": 1,
         "src/Internal/Diagnostics.php": 2,

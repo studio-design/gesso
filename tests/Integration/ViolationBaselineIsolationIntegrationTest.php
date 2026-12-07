@@ -175,6 +175,26 @@ final class ViolationBaselineIsolationIntegrationTest extends TestCase
     }
 
     /**
+     * Issue #863: a worker's generation half holds only what its own process
+     * saw, so the merge must refuse like the sequential run does.
+     */
+    #[Test]
+    public function merged_generation_with_an_isolated_test_in_a_worker_keeps_the_committed_baseline(): void
+    {
+        $this->commitBaseline();
+        $committed = (string) file_get_contents($this->dir . '/baseline.json');
+        $this->configure(['IsolatedTest']);
+
+        [$exit, $output] = $this->phpunit(['GESSO_SIDECAR_TOKEN' => 'a', 'GESSO_BASELINE_GENERATE' => '1']);
+        $this->assertSame(0, $exit, $output);
+        [$exit, $stderr] = $this->merge(['--baseline=violations=' . $this->dir . '/baseline.json']);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: baseline generation refused because 1 of 1 worker sidecar(s) ran process-isolated tests (1 child process(es) ran', $stderr);
+        $this->assertSame($committed, (string) file_get_contents($this->dir . '/baseline.json'));
+    }
+
+    /**
      * The baseline both shard fixtures generate in a plain run — the two
      * violations every fixture here repeats — plus an entry nothing produces.
      */
@@ -227,14 +247,19 @@ final class ViolationBaselineIsolationIntegrationTest extends TestCase
         return $this->runCommand($env, ['vendor/bin/phpunit', '-c', $this->dir . '/phpunit.xml']);
     }
 
-    /** @return array{int, string} */
-    private function merge(): array
+    /**
+     * @param list<string> $options
+     *
+     * @return array{int, string}
+     */
+    private function merge(array $options = []): array
     {
         return $this->runCommand([], [
             'bin/gesso',
             'coverage:merge',
             '--config=' . $this->dir . '/gesso.php',
             '--expect-sidecars=1',
+            ...$options,
         ]);
     }
 
