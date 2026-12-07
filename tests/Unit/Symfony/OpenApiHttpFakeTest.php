@@ -149,6 +149,19 @@ final class OpenApiHttpFakeTest extends TestCase
     }
 
     #[Test]
+    public function unparseable_json_body_reports_the_body_parse_code(): void
+    {
+        $client = new MockHttpClient(OpenApiHttpFake::respond('consumer-fake'));
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('[GSO116]');
+        $client->request('POST', 'https://pets.example/v1/pets?idempotency=k', [
+            'body' => '{"name":',
+            'headers' => ['Content-Type' => 'application/json'],
+        ]);
+    }
+
+    #[Test]
     public function no_content_response_has_empty_body(): void
     {
         $response = (new MockHttpClient(OpenApiHttpFake::respond('consumer-fake')))

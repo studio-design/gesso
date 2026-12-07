@@ -9,6 +9,7 @@ use const PHP_URL_QUERY;
 
 use Closure;
 use JsonException;
+use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\FailureOutput;
@@ -20,6 +21,7 @@ use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\ParameterStyleDeserializer;
+use Studio\Gesso\ValidationIssue;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 use function explode;
@@ -94,7 +96,10 @@ final class OpenApiHttpFake
 
             $result = $decodeError === null
                 ? $validator->validate($specName, $method, $path, $query, $headers, $decoded, $contentType, ParameterStyleDeserializer::parseCookieHeader($headers['cookie'] ?? []), null, $rawQuery, $target)
-                : OpenApiValidationResult::failure([$decodeError]);
+                : OpenApiValidationResult::failure(
+                    [$decodeError],
+                    issues: [new ValidationIssue('request.body', $decodeError, keyword: ViolationFingerprint::KEYWORD_PARSE, method: $method)],
+                );
             if (!$result->isValid()) {
                 CleanTraceAssert::fail(FailureOutput::compose(
                     sprintf('OpenAPI fake rejected outgoing request %s %s (spec: %s)', $method, $path, $specName),
