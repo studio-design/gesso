@@ -300,7 +300,6 @@ final class StubRenderer
         $imports = match ($this->adapter) {
             'phpunit' => [
                 'Studio\Gesso\OpenApiResponseValidator',
-                'Studio\Gesso\Validation\Strict\StrictRequiredTracker',
             ],
             'laravel' => [
                 'Studio\Gesso\Attribute\OpenApiSpec',
@@ -576,7 +575,7 @@ final class StubRenderer
             $arguments[] = $this->literal($tuple['wire_content_type']);
         }
 
-        $lines[] = '$result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate(';
+        $lines[] = '$result = (new OpenApiResponseValidator())->validate(';
         foreach ($arguments as $argument) {
             $lines[] = '    ' . $argument . ',';
         }

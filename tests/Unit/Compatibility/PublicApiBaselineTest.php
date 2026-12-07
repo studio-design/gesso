@@ -435,13 +435,14 @@ final class PublicApiBaselineTest extends TestCase
             $expected[OpenApiRequestValidator::class]['methods']['__construct']['parameters'],
         );
         $expected[OpenApiResponseValidator::class]['methods']['__construct']['parameters'] = [
+            // #882: optional; `null` reads StrictRequiredTracker::current().
             [
                 'name' => 'strictRequiredTracker',
-                'type' => StrictRequiredTracker::class,
-                'optional' => false,
+                'type' => '?' . StrictRequiredTracker::class,
+                'optional' => true,
                 'variadic' => false,
                 'by_reference' => false,
-                'default' => ['unavailable' => true],
+                'default' => null,
                 'attributes' => [],
             ],
             $maxErrors,

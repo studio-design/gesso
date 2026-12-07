@@ -8828,13 +8828,11 @@
                 "parameters": [
                     {
                         "name": "strictRequiredTracker",
-                        "type": "Studio\\Gesso\\Validation\\Strict\\StrictRequiredTracker",
-                        "optional": false,
+                        "type": "?Studio\\Gesso\\Validation\\Strict\\StrictRequiredTracker",
+                        "optional": true,
                         "variadic": false,
                         "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
+                        "default": null,
                         "attributes": []
                     },
                     {

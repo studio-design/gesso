@@ -40,7 +40,7 @@ Requires PHP 8.3 or later. MIT licensed. Runs in your test suite only.
    expect($this->getJson('/pets'))->toMatchOpenApiResponseSchema();
    ```
    ```php [Core / PHPUnit]
-   $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate(
+   $result = (new OpenApiResponseValidator())->validate(
        'petstore', 'GET', '/pets', 200,
        [['id' => 1, 'name' => 'Fido']],
        'application/json',
