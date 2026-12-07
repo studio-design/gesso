@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "schema_version": { "const": 2 },
-    "specs": { "type": "array", "items": { "type": ["string", "integer"], "description": "Spec name. An integer only for numeric spec names; see https://github.com/studio-design/gesso/issues/872." } },
+    "specs": { "type": "array", "items": { "type": ["string", "integer"], "description": "Spec name. Emitted as a string; an integer appears only in reports from 3.0.0-beta.3 and earlier, which emitted numeric spec names such as \"0\" as integers (https://github.com/studio-design/gesso/issues/872)." } },
     "summary": {
       "type": "object",
       "properties": {
@@ -24,7 +24,7 @@
       "items": {
         "type": "object",
         "properties": {
-          "spec": { "type": ["string", "integer"], "description": "Spec name. An integer only for numeric spec names; see https://github.com/studio-design/gesso/issues/872." },
+          "spec": { "type": ["string", "integer"], "description": "Spec name. Emitted as a string; an integer appears only in reports from 3.0.0-beta.3 and earlier, which emitted numeric spec names such as \"0\" as integers (https://github.com/studio-design/gesso/issues/872)." },
           "method": { "type": "string" },
           "openapi_path": { "type": "string" },
           "operation_id": { "type": ["string", "null"] },
@@ -65,7 +65,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "spec": { "type": ["string", "integer"], "description": "Spec name. An integer only for numeric spec names; see https://github.com/studio-design/gesso/issues/872." },
+                "spec": { "type": ["string", "integer"], "description": "Spec name. Emitted as a string; an integer appears only in reports from 3.0.0-beta.3 and earlier, which emitted numeric spec names such as \"0\" as integers (https://github.com/studio-design/gesso/issues/872)." },
                 "method": { "type": "string" },
                 "openapi_path": { "type": "string" }
               },
@@ -96,7 +96,7 @@
     "operation": {
       "type": "object",
       "properties": {
-        "spec": { "type": ["string", "integer"], "description": "Spec name. An integer only for numeric spec names; see https://github.com/studio-design/gesso/issues/872." },
+        "spec": { "type": ["string", "integer"], "description": "Spec name. Emitted as a string; an integer appears only in reports from 3.0.0-beta.3 and earlier, which emitted numeric spec names such as \"0\" as integers (https://github.com/studio-design/gesso/issues/872)." },
         "method": { "type": "string" },
         "openapi_path": { "type": "string" },
         "operation_id": { "type": ["string", "null"] }

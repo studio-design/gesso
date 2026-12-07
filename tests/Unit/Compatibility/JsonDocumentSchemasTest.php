@@ -111,7 +111,7 @@ final class JsonDocumentSchemasTest extends TestCase
             [OpenApiRoutesCommandIntegrationTest::class, 'json_output_is_versioned_and_supports_multiple_specs'],
             [OpenApiRoutesCommandIntegrationTest::class, 'configured_route_side_exclusions_apply_without_the_option', 'routeParityJson'],
             [LaravelRouteParityAnalyzerTest::class, 'ambiguous_and_unsupported_rows_match_the_published_schema'],
-            [LaravelRouteParityAnalyzerTest::class, 'a_numeric_spec_name_is_emitted_as_an_integer'],
+            [LaravelRouteParityAnalyzerTest::class, 'a_numeric_spec_name_is_emitted_as_a_string'],
         ]],
     ];
 
