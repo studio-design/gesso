@@ -547,12 +547,45 @@ class OpenApiEndpointExplorerTest extends TestCase
     #[Test]
     public function keeps_a_max_items_mutation_of_a_query_array(): void
     {
+        // Issue #843: a lone `ids=not-an-array` is the valid one-item list
+        // `["not-an-array"]`, so it is not a wrong-type case.
         $targets = [];
         foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids', [4], 4, seed: 7) as $case) {
             $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+            $this->assertRejectedOnWire($case);
         }
 
         $this->assertContains('query maxItems', $targets);
+    }
+
+    #[Test]
+    public function every_nested_array_parameter_case_is_rejected_on_the_wire(): void
+    {
+        // Issue #843: the validator reads a lone value as a one-item list
+        // inside a deepObject property too.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids-nested', [4], 20, seed: 7) as $case) {
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+            $this->assertRejectedOnWire($case);
+        }
+
+        $this->assertContains('query/tags maxItems', $targets);
+        // `codes=not-an-array` is a list whose item is no integer: not an array type case.
+        $this->assertNotContains('query/codes type', $targets);
+    }
+
+    #[Test]
+    public function keeps_a_type_mutation_of_an_array_under_an_untyped_object_parameter(): void
+    {
+        // Without `type: object` on the parent the validator does not coerce
+        // `tags`, so a lone `filter[tags]=not-an-array` stays a string (#843).
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids-untyped-parent', [4], 4, seed: 7) as $case) {
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+            $this->assertRejectedOnWire($case);
+        }
+
+        $this->assertContains('query/tags type', $targets);
     }
 
     #[Test]
