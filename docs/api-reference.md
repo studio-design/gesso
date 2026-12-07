@@ -165,9 +165,9 @@ $requestResult = $exchange->requestResult();
 $responseResult = $exchange->responseResult();
 ```
 
-The optional `maxErrors` and skip-code constructor arguments work as on the
-core validators; an omitted `maxErrors` reads `validation.max_errors` (else
-`20`).
+An omitted `maxErrors` constructor argument reads `validation.max_errors`
+(else `20`), as on the core validators. The skip-code arguments default to the
+built-in patterns, not to `validation.skip_*`.
 
 Use `validateRequest()`, `validateResponse()`, or
 `validateResponseForOperation()` when only one side is available. See the

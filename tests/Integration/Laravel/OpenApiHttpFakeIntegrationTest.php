@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration\Laravel;
 
+use Closure;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Studio\Gesso\Attribute\OpenApiSpec;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
@@ -45,6 +47,12 @@ class OpenApiHttpFakeIntegrationTest extends TestCase
         OpenApiSpecLoader::reset();
         OpenApiCoverageTracker::reset();
         parent::tearDown();
+    }
+
+    /** @return iterable<string, array{Closure}> */
+    public static function provideA_fake_built_before_the_application_reads_max_errors_on_its_first_requestCases(): iterable
+    {
+        yield 'respond() in a data provider' => [OpenApiHttpFake::respond('max-errors')];
     }
 
     #[Test]
@@ -114,6 +122,21 @@ class OpenApiHttpFakeIntegrationTest extends TestCase
 
         config()->set('gesso.validation.max_errors', 5);
         $this->assertSame(5, $this->rejectedIssueCount('capped.example'));
+    }
+
+    #[Test]
+    #[DataProvider('provideA_fake_built_before_the_application_reads_max_errors_on_its_first_requestCases')]
+    public function a_fake_built_before_the_application_reads_max_errors_on_its_first_request(Closure $fake): void
+    {
+        config()->set('gesso.validation.max_errors', 5);
+        Http::fake($fake);
+
+        try {
+            Http::post('https://numbers.example/numbers', array_fill(0, 30, 'x'));
+            $this->fail('The fake should reject a body of 30 strings.');
+        } catch (AssertionFailedError $e) {
+            $this->assertSame(5, substr_count($e->getMessage(), '[GSO112]'));
+        }
     }
 
     #[Test]
