@@ -243,6 +243,19 @@ final class JsonDocumentSchemasTest extends TestCase
         ));
     }
 
+    /** `specs` is a map keyed by spec name, never a JSON array (#871). */
+    #[Test]
+    public function coverage_rejects_specs_encoded_as_an_array(): void
+    {
+        $report = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/fixtures/compatibility/v3-coverage-report.json'), false, flags: JSON_THROW_ON_ERROR);
+        $report->specs = [$report->specs->front];
+
+        $this->assertNotSame([], self::jsonDocumentSchemaErrors(
+            self::publishedJsonDocumentSchema('coverage', 3),
+            json_encode($report, JSON_THROW_ON_ERROR),
+        ));
+    }
+
     /** `tool.name` is fixed; version 2 renamed it from the pre-Gesso package name. */
     #[Test]
     public function coverage_rejects_another_tool_name(): void

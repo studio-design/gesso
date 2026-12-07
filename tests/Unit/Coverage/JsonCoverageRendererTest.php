@@ -364,21 +364,16 @@ class JsonCoverageRendererTest extends TestCase
         $this->assertSame($expectedKeys, array_keys($payload['specs']['front']['aggregates']));
     }
 
-    /**
-     * Spec names `"0"`, `"1"`, … become PHP list keys, so `specs` encodes as
-     * a JSON array. The published schema accepts that form; this pins it
-     * until #871 fixes the encoding.
-     */
+    /** Spec names `"0"`, `"1"`, … become PHP list keys; `specs` stays a JSON object (#871). */
     #[Test]
-    public function specs_named_by_consecutive_integers_from_zero_encode_as_a_json_list(): void
+    public function specs_named_by_consecutive_integers_from_zero_encode_as_a_json_object(): void
     {
         // The spec name of `0.json`, as the CLI derives it.
         $specName = pathinfo('specs/0.json', PATHINFO_FILENAME);
         $json = JsonCoverageRenderer::render([], $this->fixedNow(), [$specName => SdkExerciseCoverageResultFixture::result()]);
 
-        $payload = $this->decode($json);
-
-        $this->assertStringContainsString('"specs": [', $json);
+        $this->assertStringContainsString("\"specs\": {\n        \"0\": {", $json);
+        $payload = self::assertMatchesPublishedSchema('coverage', $json);
         $this->assertSame(2, $payload['specs'][0]['sdk_exercise']['response_total']);
     }
 
