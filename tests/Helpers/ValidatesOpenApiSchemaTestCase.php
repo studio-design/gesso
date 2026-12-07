@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Studio\Gesso\Tests\Helpers;
+
+use Orchestra\Testbench\TestCase;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Laravel\GessoServiceProvider;
+use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
+
+use function dirname;
+
+/**
+ * A project's base test case: it uses the trait, and its subclasses override
+ * the trait's hooks. Only a real subclass makes PHP check an override's
+ * signature against the trait's, which a method declared in the using class
+ * itself does not.
+ */
+abstract class ValidatesOpenApiSchemaTestCase extends TestCase
+{
+    use ValidatesOpenApiSchema;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        OpenApiSpecLoader::reset();
+        OpenApiSpecLoader::configure(dirname(__DIR__) . '/fixtures/specs');
+        OpenApiCoverageTracker::reset();
+        config()->set('gesso.spec.default', 'petstore-3.0');
+    }
+
+    protected function tearDown(): void
+    {
+        OpenApiSpecLoader::reset();
+        OpenApiCoverageTracker::reset();
+        parent::tearDown();
+    }
+
+    /** @return array<int, class-string> */
+    protected function getPackageProviders($app): array
+    {
+        return [GessoServiceProvider::class];
+    }
+}
