@@ -97,14 +97,19 @@ final class SharedConfigurationTest extends TestCase
         yield 'exception' => ["<?php throw new RuntimeException('config failed');", 'config failed'];
     }
 
-    /** @return iterable<string, array{array<string, mixed>, null, list<string>}> */
-    public static function providePrefixes_without_shared_base_path_preserve_bootstrap_loader_settingsCases(): iterable
+    /** @return iterable<string, array{array<string, mixed>, null, list<string>, int}> */
+    public static function provideShared_spec_settings_preserve_bootstrap_loader_settingsCases(): iterable
     {
-        yield 'shared prefixes' => [['strip_prefixes' => ['/api']], null, ['/api']];
-        yield 'null base path' => [['base_path' => null, 'strip_prefixes' => ['/api']], null, ['/api']];
-        yield 'comma stays in prefix' => [['strip_prefixes' => ['/api,v2']], null, ['/api,v2']];
-        yield 'explicit empty list clears bootstrap prefixes' => [['strip_prefixes' => []], null, []];
-        yield 'omitted prefixes preserve bootstrap prefixes' => [[], null, ['/bootstrap']];
+        // Without a shared base path the loader and its cached spec are kept: one fetch.
+        yield 'shared prefixes' => [['strip_prefixes' => ['/api']], null, ['/api'], 1];
+        yield 'null base path' => [['base_path' => null, 'strip_prefixes' => ['/api']], null, ['/api'], 1];
+        yield 'comma stays in prefix' => [['strip_prefixes' => ['/api,v2']], null, ['/api,v2'], 1];
+        yield 'explicit empty list clears bootstrap prefixes' => [['strip_prefixes' => []], null, [], 1];
+        yield 'omitted prefixes preserve bootstrap prefixes' => [[], null, ['/bootstrap'], 1];
+        // A shared base path re-configures the loader, which evicts the cache: the eager load fetches again.
+        yield 'shared base path keeps remote settings and bootstrap prefixes' => [['base_path' => 'shared-specs'], null, ['/bootstrap'], 2];
+        yield 'shared base path with prefixes' => [['base_path' => 'specs', 'strip_prefixes' => ['/api']], null, ['/api'], 2];
+        yield 'shared base path with empty list clears bootstrap prefixes' => [['base_path' => 'specs', 'strip_prefixes' => []], null, [], 2];
     }
 
     /**
@@ -112,12 +117,14 @@ final class SharedConfigurationTest extends TestCase
      * @param list<string> $expectedPrefixes
      */
     #[Test]
-    #[DataProvider('providePrefixes_without_shared_base_path_preserve_bootstrap_loader_settingsCases')]
-    public function prefixes_without_shared_base_path_preserve_bootstrap_loader_settings(
+    #[DataProvider('provideShared_spec_settings_preserve_bootstrap_loader_settingsCases')]
+    public function shared_spec_settings_preserve_bootstrap_loader_settings(
         array $specSettings,
         ?string $xmlPrefixes,
         array $expectedPrefixes,
+        int $bootFetches,
     ): void {
+        mkdir($this->directory . '/shared-specs');
         file_put_contents($this->directory . '/gesso.php', '<?php return ' . var_export([
             'spec' => $specSettings + ['names' => ['api']],
         ], true) . ';');
@@ -160,11 +167,11 @@ final class SharedConfigurationTest extends TestCase
                 public function test_bootstrap_settings(): void {
                     $expected = EXPECTED_PREFIXES;
                     self::assertSame($expected, OpenApiSpecLoader::getStripPrefixes());
-                    self::assertSame(__DIR__ . '/specs', OpenApiSpecLoader::getBasePath());
-                    self::assertCount(1, $GLOBALS['sharedConfigHttpClient']->sentUrls());
+                    self::assertSame(__DIR__ . '/' . EXPECTED_BASE, OpenApiSpecLoader::getBasePath());
+                    self::assertCount(BOOT_FETCHES, $GLOBALS['sharedConfigHttpClient']->sentUrls());
                     OpenApiSpecLoader::clearCache();
                     self::assertSame('remote', OpenApiSpecLoader::load('api')['info']['title']);
-                    self::assertCount(2, $GLOBALS['sharedConfigHttpClient']->sentUrls());
+                    self::assertCount(BOOT_FETCHES + 1, $GLOBALS['sharedConfigHttpClient']->sentUrls());
                     $result = (new OpenApiRequestValidator())->validate(
                         'api', 'GET', ($expected[0] ?? '') . '/v1/pets', [], [], null,
                     );
@@ -179,6 +186,8 @@ final class SharedConfigurationTest extends TestCase
             }
             PHP);
         $this->replace('ContractTest.php', 'EXPECTED_PREFIXES', var_export($expectedPrefixes, true));
+        $this->replace('ContractTest.php', 'BOOT_FETCHES', (string) $bootFetches);
+        $this->replace('ContractTest.php', 'EXPECTED_BASE', var_export($specSettings['base_path'] ?? 'specs', true));
         $this->replace('ContractTest.php', 'SHARED_PREFIXES', var_export($specSettings['strip_prefixes'] ?? [], true));
 
         $process = $this->runPhpunit($this->directory);
