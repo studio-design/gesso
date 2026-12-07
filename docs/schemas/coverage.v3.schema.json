@@ -40,7 +40,7 @@
     },
     "specs": {
       "type": ["object", "array"],
-      "description": "Per-spec results keyed by spec name. Spec names \"0\", \"1\", … in that order encode as a JSON array instead of an object.",
+      "description": "Per-spec results keyed by spec name. Spec names \"0\", \"1\", … in that order encode as a JSON array instead of an object; see https://github.com/studio-design/gesso/issues/871.",
       "additionalProperties": { "$ref": "#/$defs/spec" },
       "items": { "$ref": "#/$defs/spec" }
     }
@@ -50,7 +50,7 @@
     "tool": {
       "type": "object",
       "properties": {
-        "name": { "type": "string" },
+        "name": { "const": "studio-design/gesso" },
         "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
       },
       "required": ["name", "version"]

@@ -9,7 +9,7 @@ use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use ReflectionClass;
+use ReflectionMethod;
 use Studio\Gesso\Cli\BaselineDiffCommand;
 use Studio\Gesso\Cli\ConfigMigrateCommand;
 use Studio\Gesso\Cli\CoverageGateCommand;
@@ -21,6 +21,7 @@ use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\JsonValidationResultRenderer;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Integration\ConfigMigrateCliIntegrationTest;
+use Studio\Gesso\Tests\Integration\DoctorCliIntegrationTest;
 use Studio\Gesso\Tests\Integration\Laravel\GessoConfigMigrateCommandIntegrationTest;
 use Studio\Gesso\Tests\Integration\Laravel\OpenApiRoutesCommandIntegrationTest;
 use Studio\Gesso\Tests\Unit\Cli\BaselineDiffCommandTest;
@@ -36,11 +37,13 @@ use Studio\Gesso\Tests\Unit\Laravel\LaravelRouteParityAnalyzerTest;
 use Studio\Gesso\Tests\Unit\PHPUnit\CoverageReportSubscriberThresholdTest;
 use Studio\Gesso\Tests\Unit\ValidatesOpenApiSchemaJsonOutputTest;
 
+use function array_slice;
 use function basename;
-use function class_uses;
 use function dirname;
+use function file;
 use function file_get_contents;
 use function glob;
+use function implode;
 use function json_decode;
 use function json_encode;
 use function preg_match;
@@ -59,24 +62,27 @@ final class JsonDocumentSchemasTest extends TestCase
     private const string ID_BASE = 'https://studio-design.github.io/gesso/3.x/schemas/';
 
     /**
-     * Current documents: the `schema_version` producers emit today, and the
-     * entry points whose tests validate real output against the schema.
+     * Current documents: the `schema_version` producers emit today, and one
+     * test per output path that validates real output against the schema.
+     * A third element names the helper the test reads the output through.
      *
-     * @var array<string, array{int, list<array{class-string<TestCase>, string}>}>
+     * @var array<string, array{int, list<array{0: class-string<TestCase>, 1: string, 2?: string}>}>
      */
     private const array DOCUMENTS = [
         'coverage' => [JsonCoverageRenderer::SCHEMA_VERSION, [
-            [JsonCoverageRendererTest::class, 'render_emits_per_spec_aggregates_and_endpoints'],
+            [JsonCoverageRendererTest::class, 'render_emits_per_spec_aggregates_and_endpoints', 'decode'],
             [CoverageReportSubscriberThresholdTest::class, 'persistent_json_output_receives_sdk_results_without_http_results'],
             [CoverageMergeCommandTest::class, 'writes_json_to_configured_path'],
             [CoverageMergeCommandTest::class, 'format_json_without_output_file_writes_the_json_report_to_stdout'],
+            [CoverageMergeCommandTest::class, 'merge_hides_sdk_exercise_from_stdout_when_no_worker_used_the_harness'],
         ]],
         'validation' => [JsonValidationResultRenderer::SCHEMA_VERSION, [
-            [JsonValidationResultRendererTest::class, 'failure_serialises_issues_with_all_fields'],
+            [JsonValidationResultRendererTest::class, 'failure_serialises_issues_with_all_fields', 'decode'],
             [ValidatesOpenApiSchemaJsonOutputTest::class, 'response_assertion_failure_renders_the_json_document_after_the_header'],
         ]],
         'doctor' => [DoctorCommand::JSON_SCHEMA_VERSION, [
-            [DoctorCommandTest::class, 'http_bearer_with_uppercase_scheme_is_not_reported_as_skipped'],
+            [DoctorCommandTest::class, 'http_bearer_with_uppercase_scheme_is_not_reported_as_skipped', 'runJsonDoctor'],
+            [DoctorCliIntegrationTest::class, 'composer_bin_diagnoses_json_yaml_local_refs_and_multiple_specs'],
         ]],
         'coverage-gate' => [CoverageGateCommand::JSON_SCHEMA_VERSION, [
             [CoverageGateCommandTest::class, 'json_format_reports_the_touched_operations'],
@@ -94,19 +100,22 @@ final class JsonDocumentSchemasTest extends TestCase
         ]],
         'config-migrate' => [ConfigMigrateCommand::JSON_SCHEMA_VERSION, [
             [ConfigMigrateCliIntegrationTest::class, 'every_fixture_project_migrates'],
+            [ConfigMigrateCliIntegrationTest::class, 'a_clean_project_passes_the_check'],
             [GessoConfigMigrateCommandIntegrationTest::class, 'artisan_forwards_the_json_format'],
         ]],
         'fuzz-export' => [FuzzExportCommand::JSON_SCHEMA_VERSION, [
-            [FuzzExportCommandTest::class, 'the_seed_reaches_every_case'],
+            [FuzzExportCommandTest::class, 'the_seed_reaches_every_case', 'document'],
         ]],
         // RouteParityResult::jsonSerialize() emits the literal 2.
         'laravel-routes' => [2, [
             [OpenApiRoutesCommandIntegrationTest::class, 'json_output_is_versioned_and_supports_multiple_specs'],
+            [OpenApiRoutesCommandIntegrationTest::class, 'configured_route_side_exclusions_apply_without_the_option', 'routeParityJson'],
             [LaravelRouteParityAnalyzerTest::class, 'ambiguous_and_unsupported_rows_match_the_published_schema'],
+            [LaravelRouteParityAnalyzerTest::class, 'a_numeric_spec_name_is_emitted_as_an_integer'],
         ]],
     ];
 
-    /** @return iterable<string, array{string, int, list<array{class-string<TestCase>, string}>}> */
+    /** @return iterable<string, array{string, int, list<array{0: class-string<TestCase>, 1: string, 2?: string}>}> */
     public static function provideEvery_current_document_has_a_schema_checked_against_real_outputCases(): iterable
     {
         foreach (self::DOCUMENTS as $document => [$version, $entryPoints]) {
@@ -122,20 +131,23 @@ final class JsonDocumentSchemasTest extends TestCase
         }
     }
 
-    /** @param list<array{class-string<TestCase>, string}> $entryPoints */
+    /** @param list<array{0: class-string<TestCase>, 1: string, 2?: string}> $entryPoints */
     #[Test]
     #[DataProvider('provideEvery_current_document_has_a_schema_checked_against_real_outputCases')]
     public function every_current_document_has_a_schema_checked_against_real_output(string $document, int $version, array $entryPoints): void
     {
         $this->assertFileExists(self::jsonDocumentSchemaFile($document, $version));
-        foreach ($entryPoints as [$class, $method]) {
-            $reflection = new ReflectionClass($class);
-            $this->assertTrue($reflection->hasMethod($method), "{$class}::{$method}() is gone");
-            $this->assertContains(AssertsJsonDocumentSchema::class, class_uses($class));
+        foreach ($entryPoints as $entryPoint) {
+            [$class, $method] = $entryPoint;
+            $validator = $method;
+            if (isset($entryPoint[2])) {
+                $this->assertStringContainsString("{$entryPoint[2]}(", self::methodSource($class, $method), "{$class}::{$method}() does not read its output through {$entryPoint[2]}()");
+                $validator = $entryPoint[2];
+            }
             $this->assertStringContainsString(
                 "assertMatchesPublishedSchema('{$document}'",
-                (string) file_get_contents((string) $reflection->getFileName()),
-                "{$class} does not validate {$document} output",
+                self::methodSource($class, $validator),
+                "{$class}::{$validator}() does not validate {$document} output",
             );
         }
     }
@@ -231,6 +243,19 @@ final class JsonDocumentSchemasTest extends TestCase
         ));
     }
 
+    /** `tool.name` is fixed; version 2 renamed it from the pre-Gesso package name. */
+    #[Test]
+    public function coverage_rejects_another_tool_name(): void
+    {
+        $report = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/fixtures/compatibility/v3-coverage-report.json'), false, flags: JSON_THROW_ON_ERROR);
+        $report->tool->name = 'studio-design/openapi-contract-testing';
+
+        $this->assertNotSame([], self::jsonDocumentSchemaErrors(
+            self::publishedJsonDocumentSchema('coverage', 3),
+            json_encode($report, JSON_THROW_ON_ERROR),
+        ));
+    }
+
     #[Test]
     #[DataProvider('schemaFiles')]
     public function the_cli_reference_and_llms_txt_link_every_schema(string $file): void
@@ -243,6 +268,15 @@ final class JsonDocumentSchemasTest extends TestCase
             sprintf('(https://studio-design.github.io/gesso/schemas/%s)', $name),
             (string) file_get_contents($root . '/docs/public/llms.txt'),
         );
+    }
+
+    /** @param class-string $class */
+    private static function methodSource(string $class, string $method): string
+    {
+        $reflection = new ReflectionMethod($class, $method);
+        $lines = file((string) $reflection->getFileName()) ?: [];
+
+        return implode('', array_slice($lines, (int) $reflection->getStartLine() - 1, (int) $reflection->getEndLine() - (int) $reflection->getStartLine() + 1));
     }
 
     /** @param callable(object): void $mutate */

@@ -9,7 +9,7 @@
     "tool": {
       "type": "object",
       "properties": {
-        "name": { "type": "string" },
+        "name": { "const": "studio-design/gesso" },
         "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
       },
       "required": ["name", "version"]

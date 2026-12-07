@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Tests\Unit\Laravel;
 
 use const JSON_THROW_ON_ERROR;
+use const PATHINFO_FILENAME;
 
 use Illuminate\Routing\Route;
 use PHPUnit\Framework\Attributes\Test;
@@ -14,6 +15,7 @@ use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_column;
 use function json_encode;
+use function pathinfo;
 
 final class LaravelRouteParityAnalyzerTest extends TestCase
 {
@@ -223,6 +225,26 @@ final class LaravelRouteParityAnalyzerTest extends TestCase
         $this->assertSame(['fallback_route', 'multiple_openapi_operations'], array_column($document['ambiguous'], 'kind'));
         $this->assertCount(2, $document['ambiguous'][1]['candidates']);
         $this->assertCount(1, $document['unsupported']);
+    }
+
+    /**
+     * A numeric spec name becomes a PHP integer key, so it is emitted as a
+     * JSON integer. The published schema accepts that until #872 fixes it.
+     */
+    #[Test]
+    public function a_numeric_spec_name_is_emitted_as_an_integer(): void
+    {
+        // The spec name of `0.json`, as the command derives it.
+        $specName = pathinfo('specs/0.json', PATHINFO_FILENAME);
+        $result = (new LaravelRouteParityAnalyzer())->analyze(
+            [$specName => $this->spec(['/pets' => ['get' => []], '/owners' => ['get' => []]])],
+            [new Route(['GET'], 'pets', static fn() => null)],
+        );
+
+        $document = self::assertMatchesPublishedSchema('laravel-routes', json_encode($result, JSON_THROW_ON_ERROR));
+        $this->assertSame([0], $document['specs']);
+        $this->assertSame(0, $document['matched'][0]['spec']);
+        $this->assertSame(0, $document['documented_but_not_registered'][0]['spec']);
     }
 
     #[Test]

@@ -336,6 +336,11 @@ class BaselineDiffCommandTest extends TestCase
         $swapped = json_encode($document, JSON_THROW_ON_ERROR);
 
         $this->assertNotSame([], self::jsonDocumentSchemaErrors($schema, $swapped));
+
+        // An unknown kind would select no entry shape, so it fails instead.
+        $document = self::decode($this->stdout);
+        $document['kind'] = 'violation';
+        $this->assertNotSame([], self::jsonDocumentSchemaErrors($schema, json_encode($document, JSON_THROW_ON_ERROR)));
     }
 
     #[Test]

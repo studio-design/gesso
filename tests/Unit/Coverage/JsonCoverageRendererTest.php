@@ -367,7 +367,7 @@ class JsonCoverageRendererTest extends TestCase
     /**
      * Spec names `"0"`, `"1"`, … become PHP list keys, so `specs` encodes as
      * a JSON array. The published schema accepts that form; this pins it
-     * until the encoding is fixed.
+     * until #871 fixes the encoding.
      */
     #[Test]
     public function specs_named_by_consecutive_integers_from_zero_encode_as_a_json_list(): void

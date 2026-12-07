@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://studio-design.github.io/gesso/3.x/schemas/config-migrate.v1.schema.json",
   "title": "Gesso config:migrate JSON, schema_version 1",
-  "description": "Report of gesso config:migrate --format=json and php artisan gesso:config-migrate --format=json. Field reference: https://studio-design.github.io/gesso/3.x/cli#config-migrate-json. Objects are open: consumers ignore fields they do not recognise.",
+  "description": "Report of gesso config:migrate --format=json and php artisan gesso:config-migrate --format=json. Field reference: https://studio-design.github.io/gesso/3.x/cli#configmigrate-json. Objects are open: consumers ignore fields they do not recognise.",
   "type": "object",
   "properties": {
     "schema_version": { "const": 1 },
     "tool": {
       "type": "object",
       "properties": {
-        "name": { "type": "string" },
+        "name": { "const": "studio-design/gesso" },
         "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
       },
       "required": ["name", "version"]
