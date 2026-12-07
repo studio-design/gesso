@@ -14,6 +14,7 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 use Studio\Gesso\Cli\ConfigMigrateCommand;
 use Studio\Gesso\Config\ConfigMigrator;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_column;
 use function array_unique;
@@ -42,6 +43,8 @@ use function unlink;
 
 final class ConfigMigrateCliIntegrationTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     private const FIXTURES = __DIR__ . '/../fixtures/config-migrate';
 
     /** @var list<string> */
@@ -125,7 +128,7 @@ final class ConfigMigrateCliIntegrationTest extends TestCase
         $this->assertSame('', $checkStdout, '--check prints only the report');
 
         [$jsonExit, $json] = $this->migrate(self::FIXTURES . '/' . $fixture, ['--format=json']);
-        $document = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        $document = self::assertMatchesPublishedSchema('config-migrate', $json);
         $this->assertSame(0, $jsonExit);
         $this->assertSame(ConfigMigrateCommand::JSON_SCHEMA_VERSION, $document['schema_version']);
         $this->assertFalse($document['clean']);
@@ -169,7 +172,7 @@ final class ConfigMigrateCliIntegrationTest extends TestCase
         $this->assertSame("[Gesso] config:migrate: nothing left to migrate.\n", $stderr);
 
         [$jsonExit, $json] = $this->migrate(self::FIXTURES . '/clean', ['--check', '--format=json']);
-        $document = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        $document = self::assertMatchesPublishedSchema('config-migrate', $json);
         $this->assertSame(0, $jsonExit);
         $this->assertTrue($document['clean']);
         $this->assertNull($document['config']);

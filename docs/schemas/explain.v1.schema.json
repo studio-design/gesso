@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/explain.v1.schema.json",
+  "title": "Gesso explain JSON, schema_version 1",
+  "description": "Output of gesso explain --format=json: one failure code's entry (gesso explain <code>), or every entry under `codes` (no argument). Field reference: https://studio-design.github.io/gesso/3.x/cli#explain-json. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "code": { "type": "string" },
+    "title": { "type": "string" },
+    "summary": { "type": "string" },
+    "source": { "type": "string" },
+    "causes": { "type": "array", "items": { "type": "string" } },
+    "fix": { "type": "array", "items": { "type": "string" } },
+    "do_not": { "type": "string" },
+    "docs_url": { "type": "string" },
+    "codes": { "type": "array", "items": { "$ref": "#/$defs/entry" } }
+  },
+  "required": ["schema_version", "tool"],
+  "oneOf": [
+    { "required": ["code", "title", "summary", "source", "causes", "fix", "do_not", "docs_url"] },
+    { "required": ["codes"] }
+  ],
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "source": { "type": "string" },
+        "causes": { "type": "array", "items": { "type": "string" } },
+        "fix": { "type": "array", "items": { "type": "string" } },
+        "do_not": { "type": "string" },
+        "docs_url": { "type": "string" }
+      },
+      "required": ["code", "title", "summary", "source", "causes", "fix", "do_not", "docs_url"]
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/validation.v1.schema.json",
+  "title": "Gesso validation JSON, schema_version 1",
+  "description": "One validation result, rendered by JsonValidationResultRenderer and by the adapters' json failure output. Field reference: https://studio-design.github.io/gesso/3.x/validation-json-schema. Objects are open: consumers ignore fields they do not recognise. `required` lists what every producer of version 1 emits; fields added later within version 1 are declared but not required.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "outcome": { "type": "string", "description": "Currently \"success\", \"failure\" or \"skipped\"." },
+    "matched": {
+      "type": "object",
+      "properties": {
+        "path": { "type": ["string", "null"] },
+        "status_code": { "type": ["string", "null"] },
+        "content_type": { "type": ["string", "null"] }
+      },
+      "required": ["path", "status_code", "content_type"]
+    },
+    "skip_reason": { "type": ["string", "null"] },
+    "reproduce_command": { "type": ["string", "null"] },
+    "issues": { "type": "array", "items": { "$ref": "#/$defs/issue" } },
+    "truncated": { "type": "boolean" }
+  },
+  "required": ["schema_version", "tool", "outcome", "matched", "skip_reason", "reproduce_command", "issues"],
+  "$defs": {
+    "issue": {
+      "type": "object",
+      "properties": {
+        "code": { "type": ["string", "null"], "description": "Failure code such as GSO212. New codes may appear in minor releases." },
+        "docs_url": { "type": ["string", "null"] },
+        "category": { "type": "string", "description": "New categories may appear in minor releases." },
+        "message": { "type": "string" },
+        "instance_path": { "type": ["string", "null"] },
+        "keyword": { "type": ["string", "null"], "description": "New keywords may appear in minor releases." },
+        "schema_pointer": { "type": ["string", "null"] },
+        "actual": { "type": ["string", "null"] },
+        "expected": { "type": ["string", "null"] },
+        "parameter": { "type": ["string", "null"] },
+        "method": { "type": ["string", "null"] },
+        "path": { "type": ["string", "null"] },
+        "status_code": { "type": ["string", "null"] },
+        "content_type": { "type": ["string", "null"] }
+      },
+      "required": ["category", "message", "instance_path", "keyword", "parameter", "method", "path", "status_code", "content_type"]
+    }
+  }
+}

@@ -13,12 +13,12 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Cli\BaselineDiffCommand;
 use Studio\Gesso\Internal\ToolVersion;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_merge;
 use function file_get_contents;
 use function file_put_contents;
 use function glob;
-use function json_decode;
 use function json_encode;
 use function mkdir;
 use function rmdir;
@@ -29,6 +29,8 @@ use function unlink;
 
 class BaselineDiffCommandTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     private const VIOLATION = [
         'spec' => 'front',
         'method' => 'GET',
@@ -302,6 +304,7 @@ class BaselineDiffCommandTest extends TestCase
         $this->write('head.json', 'violations', [$shared, self::VIOLATION]);
 
         $this->assertSame(1, $this->diff(['--format=json']));
+        self::assertMatchesPublishedSchema('baseline-diff', $this->stdout);
         $this->assertSame('', $this->stderr);
         $this->assertSame(
             json_encode([
@@ -320,6 +323,22 @@ class BaselineDiffCommandTest extends TestCase
     }
 
     #[Test]
+    public function json_schema_takes_the_entry_shape_from_the_report_kind(): void
+    {
+        $this->write('base.json', 'violations', []);
+        $this->write('head.json', 'violations', [self::VIOLATION]);
+        $this->assertSame(1, $this->diff(['--format=json']));
+        $schema = self::publishedJsonDocumentSchema('baseline-diff', 1);
+        $this->assertSame([], self::jsonDocumentSchemaErrors($schema, $this->stdout));
+
+        $document = self::decode($this->stdout);
+        $document['added'] = [self::COVERAGE];
+        $swapped = json_encode($document, JSON_THROW_ON_ERROR);
+
+        $this->assertNotSame([], self::jsonDocumentSchemaErrors($schema, $swapped));
+    }
+
+    #[Test]
     public function json_report_for_coverage(): void
     {
         // The shared entry sorts first, so a filter without array_values()
@@ -329,6 +348,7 @@ class BaselineDiffCommandTest extends TestCase
         $this->write('head.json', 'coverage', [$shared, self::COVERAGE]);
 
         $this->assertSame(1, $this->diff(['--format=json']));
+        self::assertMatchesPublishedSchema('baseline-diff', $this->stdout);
         $this->assertSame(
             json_encode([
                 'schema_version' => 1,
@@ -444,8 +464,7 @@ class BaselineDiffCommandTest extends TestCase
     /** @return array<string, mixed> */
     private static function decode(string $json): array
     {
-        /** @var array<string, mixed> */
-        return json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        return self::assertMatchesPublishedSchema('baseline-diff', $json);
     }
 
     /** @param list<array<string, null|string>> $entries */

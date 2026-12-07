@@ -303,7 +303,8 @@ case's `body`, `query`, and `headers`.
 
 ### Document format
 
-An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`:
+An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
+(the JSON Schema is [`schemas/fuzz-export.v1.schema.json`](schemas/fuzz-export.v1.schema.json)):
 
 ```json
 {

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/baseline-diff.v1.schema.json",
+  "title": "Gesso baseline:diff JSON, schema_version 1",
+  "description": "Report of gesso baseline:diff --format=json. Field reference: https://studio-design.github.io/gesso/3.x/cli#baseline-diff-json. `kind` selects the shape of the `added` and `removed` entries. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "kind": { "type": "string", "description": "\"violations\" or \"coverage\": the kind of the compared baseline files." },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "base": { "type": "integer" },
+        "head": { "type": "integer" },
+        "added": { "type": "integer" },
+        "removed": { "type": "integer" }
+      },
+      "required": ["base", "head", "added", "removed"]
+    },
+    "allow_growth": { "type": "boolean" },
+    "code": { "type": ["string", "null"], "description": "Failure code when the command fails on growth, else null." },
+    "docs_url": { "type": ["string", "null"] },
+    "added": { "type": "array" },
+    "removed": { "type": "array" }
+  },
+  "required": ["schema_version", "tool", "kind", "summary", "allow_growth", "code", "docs_url", "added", "removed"],
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "violations" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "added": { "items": { "$ref": "#/$defs/violation" } },
+          "removed": { "items": { "$ref": "#/$defs/violation" } }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "coverage" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "added": { "items": { "$ref": "#/$defs/coverage" } },
+          "removed": { "items": { "$ref": "#/$defs/coverage" } }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "violation": {
+      "type": "object",
+      "description": "Violation baseline fingerprint.",
+      "properties": {
+        "spec": { "type": "string" },
+        "method": { "type": "string" },
+        "path": { "type": "string" },
+        "status_code": { "type": ["string", "null"] },
+        "content_type": { "type": ["string", "null"] },
+        "category": { "type": "string" },
+        "parameter": { "type": ["string", "null"] },
+        "instance_path": { "type": ["string", "null"] },
+        "keyword": { "type": ["string", "null"] }
+      },
+      "required": ["spec", "method", "path", "status_code", "content_type", "category", "parameter", "instance_path", "keyword"]
+    },
+    "coverage": {
+      "type": "object",
+      "description": "Coverage baseline entry.",
+      "properties": {
+        "spec": { "type": "string" },
+        "method": { "type": "string" },
+        "path": { "type": "string" },
+        "status": { "type": "string" },
+        "content_type": { "type": "string" }
+      },
+      "required": ["spec", "method", "path", "status", "content_type"]
+    }
+  }
+}

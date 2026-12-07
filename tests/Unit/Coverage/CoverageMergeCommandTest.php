@@ -23,6 +23,7 @@ use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
@@ -58,6 +59,8 @@ use function var_export;
  */
 class CoverageMergeCommandTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     /** A sidecar string carrying CSI, OSC 52 + BEL, 8-bit CSI, DEL, CR and BS around printable UTF-8. */
     private const HOSTILE = "red\e[31m\e]52;c;cHduZWQ=\x07\xC2\x9B2J\x7F\r\x08 é日本\tok";
 
@@ -869,8 +872,7 @@ class CoverageMergeCommandTest extends TestCase
         $this->assertSame(0, $exit);
         $this->assertFileExists($jsonPath);
 
-        $decoded = json_decode((string) file_get_contents($jsonPath), true);
-        $this->assertIsArray($decoded);
+        $decoded = self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($jsonPath));
         $this->assertSame(3, $decoded['schema_version']);
         $this->assertSame('studio-design/gesso', $decoded['tool']['name']);
         $this->assertArrayHasKey('petstore-3.0', $decoded['specs']);
@@ -1168,8 +1170,7 @@ class CoverageMergeCommandTest extends TestCase
         [$exit, $stdout] = $this->mergeOneWorker(['format' => 'json']);
 
         $this->assertSame(CoverageMergeCommand::EXIT_OK, $exit);
-        $report = json_decode($stdout, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($report);
+        $report = self::assertMatchesPublishedSchema('coverage', $stdout);
         $this->assertSame(JsonCoverageRenderer::SCHEMA_VERSION, $report['schema_version']);
         $this->assertStringNotContainsString(str_repeat('=', 50), $stdout);
     }
@@ -1766,7 +1767,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         /** @var array<string, mixed> $payload */
-        $payload = json_decode((string) file_get_contents($jsonPath), true);
+        $payload = self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($jsonPath));
         @unlink($jsonPath);
         $this->assertSame(0, $exit);
         $this->assertStringContainsString('[sdk-exercise-coverage] endpoints:', $stdout);

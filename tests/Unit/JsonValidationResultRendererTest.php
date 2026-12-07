@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit;
 
-use const JSON_THROW_ON_ERROR;
-
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\DecodedBody;
@@ -13,13 +11,15 @@ use Studio\Gesso\JsonValidationResultRenderer;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\ValidationIssue;
 
 use function file_get_contents;
-use function json_decode;
 
 class JsonValidationResultRendererTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     #[Test]
     public function failure_serialises_issues_with_all_fields(): void
     {
@@ -215,8 +215,7 @@ class JsonValidationResultRendererTest extends TestCase
      */
     private static function decode(string $document): array
     {
-        /** @var array<string, mixed> */
-        return json_decode($document, true, flags: JSON_THROW_ON_ERROR);
+        return self::assertMatchesPublishedSchema('validation', $document);
     }
 
     /**

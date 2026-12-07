@@ -182,6 +182,32 @@ In these documents, `tool` follows the same `unknown` rule as the
 `config:migrate` and `fuzz:export`. Additive changes keep it. Removals, renames and type
 changes increase it.
 
+### JSON Schemas
+
+Every versioned JSON document Gesso writes has a [JSON Schema](https://json-schema.org/draft/2020-12)
+(draft 2020-12) in `docs/schemas/`, shipped with the Composer package and
+served under `https://studio-design.github.io/gesso/3.x/schemas/`, each
+schema's `$id`. The file name carries the `schema_version` it describes.
+
+| Document | Schema | Written by |
+|---|---|---|
+| Coverage report | [`coverage.v3.schema.json`](schemas/coverage.v3.schema.json) | the PHPUnit extension's JSON report, `coverage:merge --report=json:<path>` and `--format=json` |
+| Validation result | [`validation.v1.schema.json`](schemas/validation.v1.schema.json) | `JsonValidationResultRenderer` and the `json` failure output |
+| Doctor | [`doctor.v2.schema.json`](schemas/doctor.v2.schema.json) | `doctor --format=json` |
+| Gate | [`coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) | `coverage:gate --format=json` |
+| Baseline diff | [`baseline-diff.v1.schema.json`](schemas/baseline-diff.v1.schema.json) | `baseline:diff --format=json` |
+| Stubs | [`stubs.v2.schema.json`](schemas/stubs.v2.schema.json) | `stubs --format=json` |
+| Explain | [`explain.v1.schema.json`](schemas/explain.v1.schema.json) | `explain [<code>] --format=json` |
+| Config migration | [`config-migrate.v1.schema.json`](schemas/config-migrate.v1.schema.json) | `config:migrate --format=json`, `php artisan gesso:config-migrate --format=json` |
+| Fuzz export | [`fuzz-export.v1.schema.json`](schemas/fuzz-export.v1.schema.json) | `fuzz:export` |
+| Laravel route parity | [`laravel-routes.v2.schema.json`](schemas/laravel-routes.v2.schema.json) | `php artisan gesso:routes --format=json` |
+
+The schemas are open: an object accepts fields it does not declare, so a
+document from a later release with an added field still validates. `required`
+lists only the fields every release writing that `schema_version` emits; a
+field added later is declared but not required. Additive changes update the
+schema in place. A new `schema_version` adds a new file, and the old one stays.
+
 ## Migrate a configuration: config:migrate
 
 `gesso config:migrate` reads the project in the current directory and prints

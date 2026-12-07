@@ -12,13 +12,13 @@ use Studio\Gesso\Cli\CoverageGateCommand;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_keys;
 use function array_map;
 use function file_get_contents;
 use function file_put_contents;
 use function glob;
-use function json_decode;
 use function json_encode;
 use function mkdir;
 use function rmdir;
@@ -28,6 +28,8 @@ use function unlink;
 
 class CoverageGateCommandTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     private const CALLBACK = '#/paths/~1subscribe/post/callbacks/onData/{$request.query.url}';
     private string $workDir;
     private string $stdout = '';
@@ -559,8 +561,7 @@ class CoverageGateCommandTest extends TestCase
 
         $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(format: 'json'));
 
-        $report = json_decode($this->stdout, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($report);
+        $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
         $this->assertSame(['schema_version', 'tool', 'summary', 'operations'], array_keys($report));
         $this->assertSame(CoverageGateCommand::JSON_SCHEMA_VERSION, $report['schema_version']);
         $this->assertSame(1, $report['summary']['uncovered']);
@@ -581,8 +582,7 @@ class CoverageGateCommandTest extends TestCase
 
         $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate(format: 'json'));
 
-        $report = json_decode($this->stdout, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($report);
+        $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
         $this->assertSame(0, $report['summary']['operations']);
         $this->assertSame([], $report['operations']);
     }

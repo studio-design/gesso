@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_map;
 use function count;
@@ -28,6 +29,8 @@ use function trim;
 
 final class OpenApiRoutesCommandIntegrationTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -115,7 +118,7 @@ final class OpenApiRoutesCommandIntegrationTest extends TestCase
         ]);
 
         $this->assertSame(0, $exitCode);
-        $decoded = json_decode(trim(Artisan::output()), true, flags: JSON_THROW_ON_ERROR);
+        $decoded = self::assertMatchesPublishedSchema('laravel-routes', Artisan::output());
         $this->assertSame(2, $decoded['schema_version']);
         $this->assertSame(['route-parity', 'route-parity-admin'], $decoded['specs']);
         $this->assertSame(6, $decoded['summary']['matched']);
@@ -382,6 +385,6 @@ final class OpenApiRoutesCommandIntegrationTest extends TestCase
         $output = Artisan::output();
         $this->assertSame(0, $exitCode, $output);
 
-        return json_decode(trim($output), true, flags: JSON_THROW_ON_ERROR);
+        return self::assertMatchesPublishedSchema('laravel-routes', $output);
     }
 }

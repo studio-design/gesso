@@ -138,6 +138,11 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   - v3.x: adds `fuzz:export` (its flags, exit codes, and `schema_version` JSON)
   - v3.x: adds `baseline:diff` (its flags, exit codes, and `schema_version` JSON)
 - The Laravel `gesso:routes`, `gesso:stubs`, and `gesso:config-migrate` command surfaces (flags, exit codes, and versioned JSON output)
+- The [JSON Schemas](cli.md#json-schemas) of those versioned JSON documents
+  (`docs/schemas/<document>.v<schema_version>.schema.json`) and their `$id`
+  URLs follow the `schema_version` of the document they describe: an additive
+  change updates the file in place, and a new `schema_version` adds a file
+  while the previous one stays published.
 - The five environment variables Gesso owns — `GESSO_VALIDATION_FORMAT`,
   `GESSO_CONSOLE_OUTPUT`, `GESSO_BASELINE_GENERATE`, `GESSO_SIDECAR_TOKEN`, and
   `GESSO_RUN_ID` — and the values each accepts. `TEST_TOKEN` and `GITHUB_STEP_SUMMARY` are

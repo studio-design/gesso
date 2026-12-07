@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/laravel-routes.v2.schema.json",
+  "title": "Gesso Laravel route parity JSON, schema_version 2",
+  "description": "Report of php artisan gesso:routes --format=json. Field reference: https://studio-design.github.io/gesso/3.x/laravel-route-parity. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 2 },
+    "specs": { "type": "array", "items": { "type": "string" } },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "matched": { "type": "integer" },
+        "documented_but_not_registered": { "type": "integer" },
+        "external_operations": { "type": "integer" },
+        "registered_but_undocumented": { "type": "integer" },
+        "ambiguous": { "type": "integer" },
+        "unsupported": { "type": "integer" }
+      },
+      "required": ["matched", "documented_but_not_registered", "external_operations", "registered_but_undocumented", "ambiguous", "unsupported"]
+    },
+    "matched": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "spec": { "type": "string" },
+          "method": { "type": "string" },
+          "openapi_path": { "type": "string" },
+          "operation_id": { "type": ["string", "null"] },
+          "route_uri": { "type": "string" },
+          "route_name": { "type": ["string", "null"] },
+          "domain": { "type": ["string", "null"] }
+        },
+        "required": ["spec", "method", "openapi_path", "operation_id", "route_uri", "route_name", "domain"]
+      }
+    },
+    "documented_but_not_registered": { "type": "array", "items": { "$ref": "#/$defs/operation" } },
+    "external_operations": { "type": "array", "items": { "$ref": "#/$defs/operation" } },
+    "registered_but_undocumented": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "method": { "type": "string" },
+          "route_uri": { "type": "string" },
+          "route_name": { "type": ["string", "null"] },
+          "domain": { "type": ["string", "null"] }
+        },
+        "required": ["method", "route_uri", "route_name", "domain"]
+      }
+    },
+    "ambiguous": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "description": "Currently \"fallback_route\" or \"multiple_openapi_operations\"." },
+          "method": { "type": ["string", "null"] },
+          "route_uri": { "type": "string" },
+          "route_name": { "type": ["string", "null"] },
+          "domain": { "type": ["string", "null"] },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "spec": { "type": "string" },
+                "method": { "type": "string" },
+                "openapi_path": { "type": "string" }
+              },
+              "required": ["spec", "method", "openapi_path"]
+            }
+          }
+        },
+        "required": ["kind", "method", "route_uri", "route_name", "domain", "candidates"]
+      }
+    },
+    "unsupported": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "method": { "type": "string" },
+          "route_uri": { "type": "string" },
+          "route_name": { "type": ["string", "null"] },
+          "domain": { "type": ["string", "null"] },
+          "reason": { "type": "string" }
+        },
+        "required": ["method", "route_uri", "route_name", "domain", "reason"]
+      }
+    }
+  },
+  "required": ["schema_version", "specs", "summary", "matched", "documented_but_not_registered", "external_operations", "registered_but_undocumented", "ambiguous", "unsupported"],
+  "$defs": {
+    "operation": {
+      "type": "object",
+      "properties": {
+        "spec": { "type": "string" },
+        "method": { "type": "string" },
+        "openapi_path": { "type": "string" },
+        "operation_id": { "type": ["string", "null"] }
+      },
+      "required": ["spec", "method", "openapi_path", "operation_id"]
+    }
+  }
+}

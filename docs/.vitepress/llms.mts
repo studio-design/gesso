@@ -40,9 +40,12 @@ export async function emitMarkdown(config: SiteConfig<DefaultTheme.Config>): Pro
   }
 
   const { sidebar = [], nav = [] } = config.site.themeConfig
+  // Every published JSON Schema is listed too (issue #777).
+  const schemas = (await readdir(join(srcDir, 'schemas'))).map((file) => `${sourceBase}schemas/${file}`)
   const expected = new Set(
     [...sidebarLinks(sidebar as DefaultTheme.SidebarItem[]), ...navLinks(nav)]
       .map(markdownUrl)
+      .concat(schemas)
   )
   const index = await readFile(join(srcDir, 'public/llms.txt'), 'utf8')
   const listed = [...index.matchAll(/\]\((https:\/\/studio-design\.github\.io\/gesso\/[^)]*)\)/g)].map(([, url]) => url)

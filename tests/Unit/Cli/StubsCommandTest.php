@@ -18,6 +18,7 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Stubs\StubRenderer;
 use Studio\Gesso\Symfony\HttpFoundationBody;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Helpers\RemovesDirectories;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
@@ -52,6 +53,8 @@ use function var_export;
 
 class StubsCommandTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     use RemovesDirectories;
     private string $workDir;
     private string $stdout = '';
@@ -728,8 +731,7 @@ class StubsCommandTest extends TestCase
         ]));
 
         $this->assertSame(StubsCommand::EXIT_OK, $exit);
-        $report = json_decode($this->stdout, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($report);
+        $report = self::assertMatchesPublishedSchema('stubs', $this->stdout);
         $this->assertSame(['schema_version', 'tool', 'dry_run', 'output_dir', 'written', 'skipped', 'not_stubbed'], array_keys($report));
         $this->assertSame(StubsCommand::JSON_SCHEMA_VERSION, $report['schema_version']);
         $this->assertTrue($report['dry_run']);
@@ -754,8 +756,7 @@ class StubsCommandTest extends TestCase
         ]));
 
         $this->assertSame(StubsCommand::EXIT_OK, $exit);
-        $report = json_decode($this->stdout, true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($report);
+        $report = self::assertMatchesPublishedSchema('stubs', $this->stdout);
         $this->assertSame([], $report['written']);
         $this->assertSame([], $report['skipped']);
     }

@@ -4,15 +4,21 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Laravel;
 
+use const JSON_THROW_ON_ERROR;
+
 use Illuminate\Routing\Route;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Laravel\RouteParity\LaravelRouteParityAnalyzer;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_column;
+use function json_encode;
 
 final class LaravelRouteParityAnalyzerTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     #[Test]
     public function matches_parameterized_route_after_runtime_prefix_normalization(): void
     {
@@ -198,6 +204,25 @@ final class LaravelRouteParityAnalyzerTest extends TestCase
 
         $this->assertSame('fallback_route', $result->ambiguous[0]['kind']);
         $this->assertSame('CONNECT', $result->unsupported[0]['method']);
+    }
+
+    #[Test]
+    public function ambiguous_and_unsupported_rows_match_the_published_schema(): void
+    {
+        $fallback = new Route(['GET'], '{fallbackPlaceholder}', static fn() => null);
+        $fallback->fallback();
+        $custom = new Route(['CONNECT'], 'tunnel', static fn() => null);
+        $pet = new Route(['GET'], 'pets/{id}', static fn() => null);
+
+        $result = (new LaravelRouteParityAnalyzer())->analyze(
+            ['front' => $this->spec(['/pets/{id}' => ['get' => []], '/pets/{petId}' => ['get' => []]])],
+            [$fallback, $custom, $pet],
+        );
+
+        $document = self::assertMatchesPublishedSchema('laravel-routes', json_encode($result, JSON_THROW_ON_ERROR));
+        $this->assertSame(['fallback_route', 'multiple_openapi_operations'], array_column($document['ambiguous'], 'kind'));
+        $this->assertCount(2, $document['ambiguous'][1]['candidates']);
+        $this->assertCount(1, $document['unsupported']);
     }
 
     #[Test]
