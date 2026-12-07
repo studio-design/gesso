@@ -1,0 +1,32 @@
+=== run <repo>/vendor/bin/phpunit -c phpunit.xml --filter lists_pets
+--- exit 0
+--- stdout
+PHPUnit <version> by Sebastian Bergmann and contributors.
+
+Runtime: <runtime>
+Configuration: <project>/phpunit.xml
+
+.                                                                   1 / 1 (100%)
+
+OpenAPI Contract Test Coverage
+==================================================
+
+[golden] endpoints: 1/4 fully covered (25%), 0 partial, 3 uncovered
+        responses: 1/5 covered (20%), 0 skipped, 4 uncovered
+--------------------------------------------------
+Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only  *=any/no content-type
+  ✗ GET /either  (0/1 responses)
+  ✓ GET /pets  (1/1 responses)
+  ✗ GET /pets/{id}  (0/2 responses)
+  ✗ POST /pets  (0/1 responses)
+
+
+
+Time: <time>, Memory: <memory>
+
+OK (1 test, 1 assertion)
+
+--- stderr
+[OpenAPI Coverage] WARNING: Skipping output_file, json_output, GITHUB_STEP_SUMMARY write because PHPUnit is running a partial subset (--filter). Coverage reports are not written on partial runs to avoid overwriting persistent docs with subset data. Re-run the full suite to refresh.
+[OpenAPI Strict Required] NOTE: strict_required is skipped on partial runs (--filter / --testsuite / etc.) because the intersection requires the full suite to be reliable. Run without filters to evaluate the gate.
+
