@@ -39,9 +39,10 @@
       ]
     },
     "specs": {
-      "type": "object",
-      "description": "Per-spec results keyed by spec name.",
-      "additionalProperties": { "$ref": "#/$defs/spec" }
+      "type": ["object", "array"],
+      "description": "Per-spec results keyed by spec name, emitted as an object. Reports from 2.3.0 through 3.0.0-beta.3 encode spec names \"0\", \"1\", … in that order as a JSON array instead; see https://github.com/studio-design/gesso/issues/871.",
+      "additionalProperties": { "$ref": "#/$defs/spec" },
+      "items": { "$ref": "#/$defs/spec" }
     }
   },
   "required": ["schema_version", "generated_at", "tool", "aggregate", "specs"],

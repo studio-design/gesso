@@ -243,14 +243,14 @@ final class JsonDocumentSchemasTest extends TestCase
         ));
     }
 
-    /** `specs` is a map keyed by spec name, never a JSON array (#871). */
+    /** 2.3.0 through 3.0.0-beta.3 encoded spec names "0", "1", … as a JSON array (#871). */
     #[Test]
-    public function coverage_rejects_specs_encoded_as_an_array(): void
+    public function coverage_accepts_the_list_shaped_specs_of_older_releases(): void
     {
         $report = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/fixtures/compatibility/v3-coverage-report.json'), false, flags: JSON_THROW_ON_ERROR);
         $report->specs = [$report->specs->front];
 
-        $this->assertNotSame([], self::jsonDocumentSchemaErrors(
+        $this->assertSame([], self::jsonDocumentSchemaErrors(
             self::publishedJsonDocumentSchema('coverage', 3),
             json_encode($report, JSON_THROW_ON_ERROR),
         ));
