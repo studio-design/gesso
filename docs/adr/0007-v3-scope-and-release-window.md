@@ -167,7 +167,8 @@ evidence it asks for and a deprecation in a tagged v2 or v3 release.
 
 The owner decided the rest of 3.0 on 2026-12-07. The design, its evidence and
 the work breakdown are in
-[the consolidated design note](../research/2026-12-07-v3-consolidated-design.md);
+[the consolidated design note](https://github.com/studio-design/gesso/blob/main/docs/research/2026-12-07-v3-consolidated-design.md)
+(not shipped in the package);
 tracking issue [#874](https://github.com/studio-design/gesso/issues/874).
 
 1. **Scope and order.** The additive checks that the 2026-11-15 work order put

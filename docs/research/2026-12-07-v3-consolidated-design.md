@@ -183,7 +183,7 @@ One PR per row on the `2.x` branch. Each notice goes through `Deprecations::noti
 | --- | --- |
 | X1 | None. An issue needs a category; the notice and `UPGRADING.md` show the call |
 | X2 | For `validate()` on the two validator classes, the body argument by position or by its name (`responseBody`, `requestBody`). A literal `null` becomes `DecodedBody::absent()`. Any other literal becomes `DecodedBody::present(<literal>)`. Any other expression `$x` becomes `DecodedBody::fromLegacy($x)`. An argument that is already a `DecodedBody::…()` call is left, so a second run changes nothing |
-| X3 | `HasAnyCoverageToCurrentTrackerRector` generalised to the four names. A direct call becomes `OpenApiCoverageTracker::current()->…On(…)`. A callable form (`OpenApiCoverageTracker::recordRequest(...)`, `[OpenApiCoverageTracker::class, 'recordRequest']`, or the `'Class::method'` string) becomes `static fn (mixed ...$args) => OpenApiCoverageTracker::current()->recordRequestOn(...$args)`, so the tracker is looked up when the callable runs |
+| X3 | `HasAnyCoverageToCurrentTrackerRector` generalised to the four names. A direct call becomes `OpenApiCoverageTracker::current()->…On(…)`. A callable form (`OpenApiCoverageTracker::recordRequest(...)`, `[OpenApiCoverageTracker::class, 'recordRequest']`, or the `'Class::method'` string) becomes `static fn (mixed ...$args) => OpenApiCoverageTracker::current()->recordRequestOn(...$args)`, so the tracker is looked up when the callable runs A callable inside a constant expression (class constant, property or parameter default, attribute argument) cannot become a closure on PHP 8.3; the rule leaves it and reports it for manual migration, and a fixture pins that |
 | X4 | Renames the two methods only on a call chain that starts at `expect(…)` |
 
 Fixtures for each rule: positional and named arguments, a second run, and for X3 a callable taken before a `setCurrent()` swap that must record into the new tracker.
@@ -439,8 +439,8 @@ One PR per item unless a row says otherwise. "∥" marks items that can run in p
 | V0 | Deprecation counts held in an unserializable holder installed at extension boot | #875 | first | With `backupStaticProperties="true"`, a notice raised in test 1 is still in the end-of-run line and in the sidecar's `deprecations` half | A two-test fixture suite; existing deprecation tests unmodified |
 | V1 | Notice on `failure()` without issues; Symfony fake passes an explicit `unknown` issue | #876 | ∥ V2–V4 | A call without `issues:` raises one notice; the fake raises none and its failure text is unchanged | `DeprecationRegistryTest`; a fake test |
 | V2 | Notice on bare bodies; validators normalise only non-envelopes; PHPUnit stub template, `examples/core`, `docs/api-reference.md` | #877 | ∥ | A bare array or `null` raises one notice per validator; a `DecodedBody` raises none; verdicts unchanged; a generated PHPUnit stub runs with no notice | Registry test; generated-stub run |
-| V3 | Notices on the four static tracker methods; library call sites use the instance; `current()` public; `examples/pest`, docs | #878 | ∥ | Each static raises its notice; a suite using only validators raises none | Registry test; `v2-public-api.json` unchanged |
-| V4 | New Pest names; notices on the old; bridge selection by name set; Pest stub template, `examples/pest`, `docs/quickstarts/pest.md` | #879 | ∥ | Both names pass the same Laravel request and response cases; the old ones raise a notice; a generated Pest stub runs with no notice | Pest lane on 2.x; generated-stub run |
+| V3 | Notices on the four static tracker methods; library call sites use the instance; `current()` public; `examples/pest`, docs | #878 | ∥ | Each static raises its notice; a suite using only validators raises none | Registry test; `v2-public-api.json` gains only `OpenApiCoverageTracker::current()` |
+| V4 | New Pest names; notices on the old; bridge selection by name set; Pest stub template, `examples/pest`, `docs/quickstarts/pest.md`, `README.md`, the `pestphp/pest` entry of `composer.json` `suggest` | #879 | ∥ | Both names pass the same Laravel request and response cases; the old ones raise a notice; a generated Pest stub runs with no notice | Pest lane on 2.x; generated-stub run |
 | V5 | #798 docs; release 2.12.0 | #798 | after V0–V4 | The release conditions in §3.2 | Release checklist |
 
 ### beta.4 — bugs, verdicts, compatibility (independent of 2.12.0)
@@ -513,7 +513,7 @@ After beta.7 only fixes merge. One downstream suite installs it.
 | G1 | Skill and Boost guideline | #785 | The three #511 tasks, rerun with the skill, use the CLI where it applies | Drift test against `v3-gesso-help.txt`; `PackageArchivePolicyTest` |
 | G2 | `llms.txt`, `docs/agents.md` | #786 | As filed, without `context7.json` | Sidebar test |
 | G3 | Comparison, benchmark, README; supported-runner table | #787, #788, #789 | As filed | — |
-| G4 | Release gates checked: every removal against a tagged v2 deprecation, `unstaged_count` 0, runner matrix green, ADR 0004 table green, no removed surface left in `examples/`, `docs/` or generated stubs | — | ADR 0007 window | Release checklist; a `grep` for the removed names over `examples/`, `docs/` and the stub templates |
+| G4 | Release gates checked: every removal against a tagged v2 deprecation, `unstaged_count` 0, runner matrix green, ADR 0004 table green, no removed surface left in current usage guidance | — | ADR 0007 window | Release checklist; a `grep` for the removed names over `README.md`, `composer.json`, `examples/`, the stub templates and `docs/` excluding `docs/research/`, `docs/adr/` and `docs/migration/` (records and migration guides keep the old names on purpose) |
 
 ## 11. Open points
 
