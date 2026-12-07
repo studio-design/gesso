@@ -183,6 +183,13 @@ class CoverageMergeCommandTest extends TestCase
         yield 'off' => ['off', 0, null];
     }
 
+    /** @return iterable<string, array{false|string, string}> */
+    public static function provideA_worker_that_missed_process_isolated_tests_refuses_the_merged_baselineCases(): iterable
+    {
+        yield 'isolated test' => ['1 child process(es) ran', 'refused because 1 of 2 worker sidecar(s) ran process-isolated tests (1 child process(es) ran)'];
+        yield 'older worker' => [false, 'refused because 1 of 2 worker sidecar(s) do not say whether process-isolated tests ran'];
+    }
+
     #[Test]
     public function stale_sidecars_from_an_earlier_run_are_ignored_with_a_note(): void
     {
@@ -1961,7 +1968,7 @@ class CoverageMergeCommandTest extends TestCase
         $envelope = $this->sdkEnvelope([
             ['GET', '/pets', '200', 'application/json'],
         ]);
-        $envelope['baseline'] = ViolationBaselineFile::toDocument(new ViolationBaseline());
+        $envelope['baseline'] = [...ViolationBaselineFile::toDocument(new ViolationBaseline()), 'separateProcess' => null];
         CoverageSidecarWriter::write($this->sidecarDir, '1', $envelope);
         $baselinePath = dirname($this->sidecarDir) . '/baseline.json';
         $command = new CoverageMergeCommand(
@@ -2956,6 +2963,45 @@ class CoverageMergeCommandTest extends TestCase
         @unlink($baselinePath);
     }
 
+    /**
+     * Issue #863: a worker that ran a process-isolated test, or one too old
+     * to say, would leave the union without those tests' violations.
+     */
+    #[Test]
+    #[DataProvider('provideA_worker_that_missed_process_isolated_tests_refuses_the_merged_baselineCases')]
+    public function a_worker_that_missed_process_isolated_tests_refuses_the_merged_baseline(false|string $separateProcess, string $expected): void
+    {
+        $this->writeBaselineWorkerSidecar('1', [$this->baselineFingerprint('GET', '/v1/pets', '/data/*/id')]);
+        $this->writeBaselineWorkerSidecar('2', [], $separateProcess);
+        $baselinePath = dirname($this->sidecarDir) . '/gesso-baseline.json';
+        file_put_contents($baselinePath, 'committed');
+        $stderr = '';
+
+        $exit = $this->runMerge(['specs' => ['petstore-3.0'], 'baseline_file' => $baselinePath], $stderr);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString($expected, $stderr);
+        $this->assertSame('committed', file_get_contents($baselinePath));
+        $this->assertCount(2, $this->sidecars(), 'the sidecars survive for a retry');
+        @unlink($baselinePath);
+    }
+
+    #[Test]
+    public function a_non_string_separate_process_is_an_invalid_sidecar(): void
+    {
+        $this->writeBaselineWorkerSidecar('1', [], null);
+        $path = $this->sidecars()[0];
+        $payload = json_decode((string) file_get_contents($path), true);
+        $payload['baseline']['separateProcess'] = 1;
+        file_put_contents($path, json_encode($payload));
+        $stderr = '';
+
+        $exit = $this->runMerge(['specs' => ['petstore-3.0'], 'baseline_file' => dirname($this->sidecarDir) . '/gesso-baseline.json'], $stderr);
+
+        $this->assertSame(1, $exit, $stderr);
+        $this->assertStringContainsString('field "separateProcess" must be a string or null', $stderr);
+    }
+
     #[Test]
     public function exits_one_when_baseline_file_requested_but_a_sidecar_lacks_baseline_data(): void
     {
@@ -3761,11 +3807,12 @@ class CoverageMergeCommandTest extends TestCase
     /**
      * Write a v3 worker sidecar staging baseline fingerprints (issue #417),
      * with a minimal coverage recording so the merged report stays
-     * representative of a real generation-mode worker.
+     * representative of a real generation-mode worker. `$separateProcess`
+     * is the issue #863 key; `false` leaves it out, as an older worker does.
      *
      * @param list<ViolationFingerprint> $fingerprints
      */
-    private function writeBaselineWorkerSidecar(string $token, array $fingerprints): void
+    private function writeBaselineWorkerSidecar(string $token, array $fingerprints, null|false|string $separateProcess = null): void
     {
         OpenApiCoverageTracker::reset();
         StrictRequiredTracker::reset();
@@ -3783,10 +3830,14 @@ class CoverageMergeCommandTest extends TestCase
             $baseline->add($fingerprint);
         }
 
+        $document = ViolationBaselineFile::toDocument($baseline);
+        if ($separateProcess !== false) {
+            $document['separateProcess'] = $separateProcess;
+        }
         $envelope = CoverageSidecarEnvelope::build(
             OpenApiCoverageTracker::exportState(),
             StrictRequiredTracker::exportState(),
-            ViolationBaselineFile::toDocument($baseline),
+            $document,
         );
         CoverageSidecarWriter::write($this->sidecarDir, $token, $envelope);
         OpenApiCoverageTracker::reset();

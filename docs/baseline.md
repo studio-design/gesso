@@ -107,6 +107,8 @@ writing a wrong or missing baseline when:
 - `--baseline="violations=…"` was given but some sidecar carries no baseline data
   (a worker ran without generation mode, or on a pre-2.2 library version) —
   the union would be an incomplete baseline;
+- a worker ran a process-isolated test, whose violations never reach the
+  worker's sidecar, or its Gesso version is too old to say whether it did;
 - `--baseline="violations=…"` was given but no sidecars exist at all.
 
 Because generation demotes failures per worker, the merge step is what makes
@@ -393,8 +395,9 @@ unchanged.
   fails them and stale evaluation is skipped (see above). A sequential
   generation run that starts one is refused with a WARNING, writes no file,
   and exits non-zero, so the committed baseline does not lose their entries.
-  Under parallel runners the workers still stage what they recorded, and
-  the merged baseline lacks the entries of isolated tests.
+  Under parallel runners `gesso coverage:merge` refuses the same way with a
+  FATAL when any worker started one, or when a worker's Gesso version is too
+  old to say whether it did.
 - The completion check counts failed, errored, skipped and incomplete tests
   and the finished-test count; a broken data provider or a risky-test
   timeout is not counted, so such a run can still look clean.

@@ -610,6 +610,9 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $collector = $this->baselineGeneratePath === null ? null : ViolationBaselineCollector::current();
         if ($collector !== null) {
             $baselineDocument = ViolationBaselineFile::toDocument($collector->baseline());
+            // Issue #863: a process-isolated test recorded nothing here, so
+            // the merge refuses this half like the sequential write does.
+            $baselineDocument['separateProcess'] = $this->baselineCompletionTracer?->separateProcessReason();
             $this->writeStderr(sprintf(
                 "[Gesso] baseline: %d violation(s) staged in this worker's sidecar. Run `gesso coverage:merge --baseline=\"violations=%s\"` after the parallel run to write the merged baseline.\n",
                 $collector->baseline()->count(),
