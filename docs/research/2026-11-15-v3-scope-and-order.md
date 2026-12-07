@@ -56,6 +56,10 @@ SemVer break" clause of `docs/versioning.md`.
 
 ## Work order
 
+Steps 3 and 4 were superseded on 2026-12-07 by
+[the consolidated design note](2026-12-07-v3-consolidated-design.md); kept as
+the plan at the time.
+
 Longest lead time first. Each step is a milestone.
 
 | Step | Milestone | Issues |

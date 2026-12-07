@@ -162,3 +162,54 @@ neither is removed in v3.
 
 Rule 3(b) is unchanged: a later proposal to remove either surface needs the
 evidence it asks for and a deprecation in a tagged v2 or v3 release.
+
+### 2026-12-07 — 3.0 scope, late removals, internal restructuring
+
+The owner decided the rest of 3.0 on 2026-12-07. The design, its evidence and
+the work breakdown are in
+[the consolidated design note](https://github.com/studio-design/gesso/blob/main/docs/research/2026-12-07-v3-consolidated-design.md)
+(not shipped in the package);
+tracking issue [#874](https://github.com/studio-design/gesso/issues/874).
+
+1. **Scope and order.** The additive checks that the 2026-11-15 work order put
+   in beta.4 ship in 3.0, after the internal restructuring. GA waits for them.
+   This confirms owner decision 2 of 2026-11-15.
+2. **Late removals (rule 3).** Four surfaces are removed in 3.0:
+   `OpenApiValidationResult::failure()` called without issues; a body that is
+   not a `DecodedBody` passed to the request or response validator; the static
+   `OpenApiCoverageTracker::recordRequest()`, `recordResponse()`,
+   `getCovered()` and `computeCoverage()`; and the Pest expectations
+   `toMatchOpenApiResponseSchema` and `toMatchOpenApiRequestSchema`. Each
+   removal merges into `main` only after 2.12.0 is tagged with its notice,
+   ledger entry and `UPGRADING.md` row. 2.12.0 is released only when its
+   deprecation counts survive PHPUnit's static backup and the library, its
+   stub templates, its examples and its docs raise none of its own notices.
+   Rule 3(b) evidence is recorded per surface in the research note; the Pest
+   rename rests on the owner's decision.
+3. **Rule 5, internal restructuring.** Authorized by owner decision without
+   the benchmark-or-bug bar, for a closed list: the `RunState` holder for
+   run-level tracker slots and deprecation counts; `SpecRepository` behind
+   `OpenApiSpecLoader`, with `using()` for the named CLI commands; the
+   strict-required and coverage-baseline evaluator methods; one
+   coverage-target predicate. Conditions:
+   - `@internal` only;
+   - behaviour-identical as measured in the research note, whose fixture
+     policy is part of this rule;
+   - named exceptions F0, F1, F2, F3 and F5, each with a test and an
+     `UPGRADING.md` line;
+   - benchmark tolerances of ±3% per call and ±1% peak memory;
+   - sidecar and JSON formats byte-compatible.
+4. **Still not authorized.** A package split; an `opis/json-schema` major
+   without evidence; rewriting the validators or the coverage engine;
+   changing how configured values are normalised; changing how Laravel's
+   per-test settings reach the validators.
+5. **Non-goals narrowed (owner decision 2 of 2026-11-01).** ADR 0004's "spec
+   generation" non-goal becomes "automatic generation or application of a
+   spec". "An Overlay merge engine" stands. `gesso suggest` may emit an
+   OpenAPI Overlay whose actions are each backed by named observations from a
+   run and marked with an applicability level. It writes `overlay: 1.0.0`
+   with `update` and `remove` actions unless a later decision needs more. It
+   never applies an Overlay and never edits a spec.
+6. **Release window, added gate.** CI is green on PHPUnit 12 and 13, Pest 4
+   and 5, and PHP 8.3 to 8.6. The `phpunit/phpunit >=14` conflict is widened
+   in a 3.x minor once a lane is green.
