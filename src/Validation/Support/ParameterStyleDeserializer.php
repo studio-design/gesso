@@ -7,14 +7,16 @@ namespace Studio\Gesso\Validation\Support;
 use Opis\JsonSchema\Helper;
 
 use function array_chunk;
+use function array_filter;
 use function array_key_exists;
 use function array_map;
 use function array_pad;
+use function array_values;
 use function count;
 use function explode;
-use function in_array;
+use function implode;
 use function is_array;
-use function is_bool;
+use function is_scalar;
 use function is_string;
 use function ltrim;
 use function preg_match;
@@ -70,16 +72,6 @@ use function urldecode;
  */
 final class ParameterStyleDeserializer
 {
-    private const DELIMITERS = [
-        'simple' => ',',
-        'form' => ',',
-        'label' => ',',
-        'matrix' => ',',
-        'pipeDelimited' => '|',
-        'spaceDelimited' => ' ',
-        'cookie' => ',',
-    ];
-
     /**
      * @param array<string, mixed> $parameter
      * @param array<string, mixed> $schema
@@ -102,14 +94,13 @@ final class ParameterStyleDeserializer
         };
         $untouched = $decode($wire);
 
-        $serialization = self::serialization($parameter);
-        if ($serialization === null) {
+        $style = ParameterStyle::of($parameter);
+        if ($style === null) {
             return $untouched;
         }
-        [$style, $explode] = $serialization;
         $kind = self::kind($schema);
 
-        $pieces = self::pieces($wire, $style, $explode, $kind, self::name($parameter), $wire === $rawValue);
+        $pieces = self::pieces($wire, $style, $kind, self::name($parameter), $wire === $rawValue);
         if ($pieces === null) {
             return $untouched;
         }
@@ -123,7 +114,7 @@ final class ParameterStyleDeserializer
         }
 
         $object = [];
-        if ($explode) {
+        if ($style->explode) {
             foreach ($pieces as $pair) {
                 $pair = explode('=', $pair, 2);
                 if (count($pair) !== 2) {
@@ -155,14 +146,83 @@ final class ParameterStyleDeserializer
      */
     public static function missingPrefix(string $value, array $parameter, array $schema): ?string
     {
-        $serialization = self::serialization($parameter);
-        if ($serialization === null) {
+        $prefix = ParameterStyle::of($parameter)?->prefix(self::kind($schema), self::name($parameter));
+        if ($prefix === null) {
             return null;
         }
 
-        $prefix = self::prefix($serialization[0], $serialization[1], self::kind($schema), self::name($parameter));
-
         return str_starts_with($value, $prefix) ? null : $prefix;
+    }
+
+    /**
+     * The value a query parameter carries, deserialized by its style:
+     * `$queryParams[$name]`, or the object {@see self::spreadObject()}
+     * rebuilds from per-property keys. A single raw pair is split before
+     * percent-decoding; repeated keys mean the exploded form was used and
+     * there is nothing to split. `null` when the parameter was not sent.
+     *
+     * @param array<string, mixed> $parameter
+     * @param array<string, mixed> $schema
+     * @param array<array-key, mixed> $queryParams the framework-parsed query map
+     * @param list<array<string, mixed>> $parameters every parameter of the operation
+     * @param array<string, list<string>> $rawValues {@see self::parseRawValues()} of the raw query string, `[]` when unavailable
+     */
+    public static function queryValue(array $parameter, array $schema, array $queryParams, array $parameters, array $rawValues): mixed
+    {
+        $name = self::name($parameter);
+        $value = $queryParams[$name] ?? self::spreadObject($name, $parameter, $schema, $queryParams, $parameters);
+        if ($value === null) {
+            return null;
+        }
+
+        $rawList = $rawValues[$name] ?? null;
+        $rawValue = $rawList !== null && count($rawList) === 1 ? $rawList[0] : null;
+
+        return self::deserialize($value, $parameter, $schema, $rawValue);
+    }
+
+    /**
+     * A header as looked up from a normalized header map, as a list of its
+     * occurrences: `[]` when absent, one element for a single value
+     * (HeaderBag's `list<string>` unwrapped), and two or more when the header
+     * was repeated and its schema is not an array. Repeated string lines of
+     * an array schema are joined with `,` into one value (RFC 9110 §5.3),
+     * which is the `style: simple` array serialization.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return list<mixed>
+     */
+    public static function headerOccurrences(mixed $raw, array $schema): array
+    {
+        if ($raw === null || $raw === []) {
+            return [];
+        }
+        if (!is_array($raw)) {
+            return [$raw];
+        }
+        if (count($raw) > 1 && TypeCoercer::isArraySchema($schema) && array_filter($raw, is_string(...)) === $raw) {
+            $raw = [implode(',', $raw)];
+        }
+
+        return array_values($raw);
+    }
+
+    /**
+     * The value a header carries ({@see self::headerOccurrences()}),
+     * deserialized by the `style` / `explode` of its Parameter or Header
+     * Object. `null` when absent, repeated against a non-array schema, or
+     * not a scalar.
+     *
+     * @param array<string, mixed> $definition the Parameter or Header Object
+     * @param array<string, mixed> $schema
+     */
+    public static function headerValue(array $definition, array $schema, mixed $raw): mixed
+    {
+        $occurrences = self::headerOccurrences($raw, $schema);
+        $value = count($occurrences) === 1 ? $occurrences[0] : null;
+
+        return is_scalar($value) ? self::deserialize($value, ['in' => 'header'] + $definition, $schema) : null;
     }
 
     /**
@@ -218,16 +278,16 @@ final class ParameterStyleDeserializer
         }
 
         $in = $parameter['in'] ?? 'query';
-        $style = $parameter['style'] ?? 'form';
+        $spread = ParameterStyle::objectSpread($parameter);
         $object = [];
-        if ($style === 'deepObject') {
+        if ($spread === 'deepObject') {
             foreach ($values as $key => $value) {
                 $key = (string) $key;
                 if (str_starts_with($key, "{$name}[") && str_ends_with($key, ']')) {
                     $object[substr($key, strlen($name) + 1, -1)] = $value;
                 }
             }
-        } elseif (in_array($style, ['form', 'cookie'], true) && ($parameter['explode'] ?? true) === true) {
+        } elseif ($spread !== null) {
             $others = [];
             foreach ($parameters as $other) {
                 if (($other['in'] ?? null) === $in && is_string($other['name'] ?? null) && $other['name'] !== $name) {
@@ -335,27 +395,6 @@ final class ParameterStyleDeserializer
     }
 
     /**
-     * The declared `style` and `explode`, defaulted by location (OAS 3.2
-     * §4.12.2.2), or `null` for a style this class does not read. An explicit
-     * `style: null` / `explode: null` is a malformed declaration, not an
-     * unspecified one, so it must not collapse to the defaults.
-     *
-     * @param array<string, mixed> $parameter
-     *
-     * @return null|array{string, bool}
-     */
-    private static function serialization(array $parameter): ?array
-    {
-        $style = array_key_exists('style', $parameter)
-            ? $parameter['style']
-            : (in_array($parameter['in'] ?? 'query', ['path', 'header'], true) ? 'simple' : 'form');
-        // OAS 3.2 `explode`: "When `style` is `form` or `cookie`, the default value is `true`."
-        $explode = array_key_exists('explode', $parameter) ? $parameter['explode'] : in_array($style, ['form', 'cookie'], true);
-
-        return is_string($style) && is_bool($explode) && isset(self::DELIMITERS[$style]) ? [$style, $explode] : null;
-    }
-
-    /**
      * @param array<string, mixed> $schema
      *
      * @return null|'array'|'object'
@@ -376,24 +415,6 @@ final class ParameterStyleDeserializer
     }
 
     /**
-     * @param null|'array'|'object' $kind
-     */
-    private static function prefix(string $style, bool $explode, ?string $kind, string $name): string
-    {
-        return match ($style) {
-            'label' => '.',
-            // Style Examples: `;color=blue`, `;color=blue;color=black`, and an
-            // exploded object drops the name: `;R=100;G=200`.
-            'matrix' => match (true) {
-                $explode && $kind === 'object' => ';',
-                $explode && $kind === 'array' => ";{$name}=",
-                default => ";{$name}",
-            },
-            default => '',
-        };
-    }
-
-    /**
      * Strip the style's prefix and split the rest into still-encoded pieces:
      * one piece for a primitive, the elements for an array, and for an
      * object either `key=value` pairs (exploded) or alternating keys and
@@ -404,19 +425,18 @@ final class ParameterStyleDeserializer
      *
      * @return null|list<string>
      */
-    private static function pieces(string $wire, string $style, bool $explode, ?string $kind, string $name, bool $isRawQuery): ?array
+    private static function pieces(string $wire, ParameterStyle $serialization, ?string $kind, string $name, bool $isRawQuery): ?array
     {
-        $prefix = self::prefix($style, $explode, $kind, $name);
+        $prefix = $serialization->prefix($kind, $name);
         if (!str_starts_with($wire, $prefix)) {
             return null;
         }
         $wire = substr($wire, strlen($prefix));
-        $delimiter = self::DELIMITERS[$style];
+        $delimiter = $serialization->delimiter($kind, $name);
+        [$style, $explode] = [$serialization->style, $serialization->explode];
 
-        if ($style === 'label') {
-            $delimiter = $explode ? '.' : ',';
-        } elseif ($style === 'matrix' && $explode && $kind !== null) {
-            $delimiter = $kind === 'object' ? ';' : ";{$name}=";
+        if ($style === 'label' || ($style === 'matrix' && $explode && $kind !== null)) {
+            // The delimiter alone tells the pieces apart.
         } elseif ($style === 'matrix') {
             // `;color` alone is the empty value; otherwise `=` must follow.
             if ($wire !== '' && !str_starts_with($wire, '=')) {

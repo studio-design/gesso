@@ -367,4 +367,81 @@ class ParameterStyleDeserializerTest extends TestCase
         $this->assertNull(ParameterStyleDeserializer::missingPrefix(';R=1', ['explode' => true] + $matrix, $object));
         $this->assertNull(ParameterStyleDeserializer::missingPrefix('blue', ['name' => 'color', 'in' => 'path'], $string));
     }
+
+    #[Test]
+    public function query_value_reads_the_parsed_map_and_splits_a_single_raw_pair(): void
+    {
+        $tags = ['name' => 'tags', 'in' => 'query', 'explode' => false];
+        $array = ['type' => 'array', 'items' => ['type' => 'string']];
+
+        $this->assertSame(
+            ['a,b', 'c'],
+            ParameterStyleDeserializer::queryValue($tags, $array, ['tags' => 'a,b,c'], [$tags], ['tags' => ['a%2Cb,c']]),
+        );
+        // Repeated raw pairs: nothing to split before decoding.
+        $this->assertSame(
+            ['a', 'b', 'c'],
+            ParameterStyleDeserializer::queryValue($tags, $array, ['tags' => 'a,b,c'], [$tags], ['tags' => ['a%2Cb', 'c']]),
+        );
+        $this->assertSame(['x', 'y'], ParameterStyleDeserializer::queryValue(['in' => 'query'] + $tags, $array, ['tags' => ['x', 'y']], [$tags], []));
+        $this->assertNull(ParameterStyleDeserializer::queryValue($tags, $array, ['other' => '1'], [$tags], []));
+    }
+
+    #[Test]
+    public function query_value_rebuilds_spread_objects(): void
+    {
+        $object = ['type' => 'object', 'properties' => ['R' => ['type' => 'integer'], 'G' => ['type' => 'integer']], 'additionalProperties' => false];
+        $color = ['name' => 'color', 'in' => 'query'];
+        $deep = ['name' => 'color', 'in' => 'query', 'style' => 'deepObject'];
+        $page = ['name' => 'page', 'in' => 'query'];
+
+        $this->assertSame(
+            ['R' => '100', 'G' => '200'],
+            ParameterStyleDeserializer::queryValue($color, $object, ['R' => '100', 'G' => '200', 'page' => '1'], [$color, $page], []),
+        );
+        $this->assertSame(
+            ['R' => '100'],
+            ParameterStyleDeserializer::queryValue($deep, $object, ['color[R]' => '100', 'page' => '1'], [$deep, $page], []),
+        );
+        $this->assertNull(ParameterStyleDeserializer::queryValue($color, $object, ['page' => '1'], [$color, $page], []));
+    }
+
+    #[Test]
+    public function header_value_unwraps_and_deserializes(): void
+    {
+        $string = ['type' => 'string'];
+        $array = ['type' => 'array', 'items' => ['type' => 'string']];
+        $object = ['type' => 'object'];
+
+        $this->assertSame('a,b', ParameterStyleDeserializer::headerValue([], $string, ['a,b']));
+        $this->assertSame(['a', 'b'], ParameterStyleDeserializer::headerValue([], $array, 'a,b'));
+        // RFC 9110 §5.3: repeated lines of an array header are one comma-joined value.
+        $this->assertSame(['a', 'b', 'c'], ParameterStyleDeserializer::headerValue([], $array, ['a', 'b,c']));
+        $this->assertSame(['R' => '100', 'G' => '200'], ParameterStyleDeserializer::headerValue(['explode' => true], $object, 'R=100,G=200'));
+        $this->assertSame(['R' => '100', 'G' => '200'], ParameterStyleDeserializer::headerValue([], $object, 'R,100,G,200'));
+        // `in` is always header, whatever the definition says.
+        $this->assertSame(['a', 'b'], ParameterStyleDeserializer::headerValue(['in' => 'query'], $array, 'a,b'));
+        $this->assertSame(123, ParameterStyleDeserializer::headerValue([], $string, 123));
+
+        $this->assertNull(ParameterStyleDeserializer::headerValue([], $string, null));
+        $this->assertNull(ParameterStyleDeserializer::headerValue([], $string, []));
+        $this->assertNull(ParameterStyleDeserializer::headerValue([], $string, [null]));
+        $this->assertNull(ParameterStyleDeserializer::headerValue([], $string, ['a', 'b']));
+        $this->assertNull(ParameterStyleDeserializer::headerValue([], $string, [['a']]));
+    }
+
+    #[Test]
+    public function header_occurrences_join_only_string_lines_of_an_array_schema(): void
+    {
+        $string = ['type' => 'string'];
+        $array = ['type' => 'array'];
+
+        $this->assertSame([], ParameterStyleDeserializer::headerOccurrences(null, $string));
+        $this->assertSame([], ParameterStyleDeserializer::headerOccurrences([], $string));
+        $this->assertSame(['a'], ParameterStyleDeserializer::headerOccurrences('a', $string));
+        $this->assertSame(['a'], ParameterStyleDeserializer::headerOccurrences(['x' => 'a'], $string));
+        $this->assertSame(['a', 'b'], ParameterStyleDeserializer::headerOccurrences(['a', 'b'], $string));
+        $this->assertSame(['a,b'], ParameterStyleDeserializer::headerOccurrences(['a', 'b'], $array));
+        $this->assertSame(['a', 1], ParameterStyleDeserializer::headerOccurrences(['a', 1], $array));
+    }
 }
