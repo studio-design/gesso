@@ -44,9 +44,12 @@ final class OpenApiHttpFake
      */
     public static function respond(string $specName, array $statuses = [], ?OpenApiPathItem $target = null): Closure
     {
-        $validator = new OpenApiPsr7Validator($specName);
+        $validator = null;
 
-        return static function (Request $request) use ($specName, $statuses, $target, $validator): PromiseInterface {
+        return static function (Request $request) use ($specName, $statuses, $target, &$validator): PromiseInterface {
+            // Built on the first request, not here: a data provider may call
+            // respond() before the application (and its config) exists.
+            $validator ??= new OpenApiPsr7Validator($specName, maxErrors: LaravelConfig::maxErrors());
             $psr = $request->toPsrRequest();
             $method = $psr->getMethod();
             $path = $psr->getUri()->getPath();

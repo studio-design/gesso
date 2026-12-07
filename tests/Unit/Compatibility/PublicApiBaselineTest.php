@@ -2080,6 +2080,13 @@ final class PublicApiBaselineTest extends TestCase
         $expected[ValidatesOpenApiSchema::class]['methods']['withOpenApiTarget'] = $actual[ValidatesOpenApiSchema::class]['methods']['withOpenApiTarget'];
         ksort($expected[ValidatesOpenApiSchema::class]['methods']);
 
+        // #883: the PSR-7 validator's maxErrors widens as the core
+        // validators' did in #502 — `null` reads `validation.max_errors`,
+        // which falls back to the previous 20.
+        $psr7MaxErrors = $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][1];
+        $this->assertSame('maxErrors', $psr7MaxErrors['name']);
+        $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][1] = $widenToProcessDefault($psr7MaxErrors);
+
         ksort($expected);
 
         foreach ([

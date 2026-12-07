@@ -7,6 +7,7 @@ namespace Studio\Gesso\Laravel;
 use LogicException;
 
 use function implode;
+use function is_numeric;
 use function sprintf;
 
 /**
@@ -53,6 +54,14 @@ final class LaravelConfig
         self::rejectRemovedKeys();
 
         return config('gesso.' . $key, $default);
+    }
+
+    /** `validation.max_errors`, or 20 when it is unset or not numeric. */
+    public static function maxErrors(): int
+    {
+        $maxErrors = self::get('validation.max_errors', 20);
+
+        return is_numeric($maxErrors) ? (int) $maxErrors : 20;
     }
 
     public static function rejectRemovedKeys(): void

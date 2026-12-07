@@ -91,6 +91,11 @@ The invalid-value warnings for `GESSO_CONSOLE_OUTPUT` and
 `coverage.console_report` now carry the `[Gesso]` prefix instead of
 `[OpenAPI Coverage]` (#524).
 
+`validation.max_errors` now also applies to `OpenApiPsr7Validator` built
+without a `maxErrors` argument and to Laravel's `OpenApiHttpFake`, which used a
+fixed cap of 20 whatever it was set to (#883). Only the number of listed issues
+changes; no verdict moves. With the key unset the cap stays 20.
+
 ### CLI flags and exit codes
 
 Each removed spelling is now a usage error (exit `2`) whose message names the

@@ -165,6 +165,10 @@ $requestResult = $exchange->requestResult();
 $responseResult = $exchange->responseResult();
 ```
 
+An omitted `maxErrors` constructor argument reads `validation.max_errors`
+(else `20`), as on the core validators. The skip-code arguments default to the
+built-in patterns, not to `validation.skip_*`.
+
 Use `validateRequest()`, `validateResponse()`, or
 `validateResponseForOperation()` when only one side is available. See the
 [PSR-7 guide](psr7.md) for PHPUnit assertions, stream handling, and a PSR-15
