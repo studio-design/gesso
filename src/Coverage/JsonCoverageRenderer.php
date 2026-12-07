@@ -139,7 +139,9 @@ final class JsonCoverageRenderer
                 ...self::aggregate($results),
                 'sdk_exercise' => self::aggregateSdk($sdkResults),
             ],
-            'specs' => self::serialiseSpecs($results, $sdkResults),
+            // An object, not an array: spec names "0", "1", … are PHP list
+            // keys and would otherwise encode as a JSON array (#871).
+            'specs' => (object) self::serialiseSpecs($results, $sdkResults),
         ];
 
         $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
