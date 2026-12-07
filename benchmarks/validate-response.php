@@ -9,6 +9,7 @@ use PHPUnit\TextUI\Configuration\Builder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationOutcome;
 use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
@@ -25,13 +26,19 @@ $rounds = 5;
 $specs = dirname(__DIR__) . '/tests/fixtures/specs';
 
 if (($argv[2] ?? null) === null) {
-    printf("%d iterations, median of %d rounds, PHP %s\n\n", $iterations, $rounds, PHP_VERSION);
+    // The children measure, so they get the settings that move the figures.
+    $ini = '';
+    foreach (['pcre.jit', 'opcache.enable_cli', 'opcache.jit', 'memory_limit'] as $setting) {
+        $value = ini_get($setting);
+        $ini .= $value === false ? '' : ' -d ' . escapeshellarg("{$setting}={$value}");
+    }
+    printf("%d iterations, median of %d rounds, PHP %s,%s\n\n", $iterations, $rounds, PHP_VERSION, $ini);
     echo "| Extension | Validator | Kind | µs per call | Peak memory (MiB) |\n|---|---|---|---:|---:|\n";
     foreach (['not booted', 'booted'] as $boot) {
         foreach (['reused', 'fresh'] as $validator) {
             foreach (['request', 'response'] as $kind) {
                 $row = "{$boot}|{$validator}|{$kind}";
-                $out = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . " {$iterations} " . escapeshellarg($row));
+                $out = shell_exec(escapeshellarg(PHP_BINARY) . $ini . ' ' . escapeshellarg(__FILE__) . " {$iterations} " . escapeshellarg($row));
                 [$us, $peak] = explode(' ', trim((string) $out)) + [1 => ''];
                 if (!is_numeric($us) || !is_numeric($peak)) {
                     fwrite(STDERR, "{$row}: {$out}\n");
@@ -85,15 +92,17 @@ $build = $kind === 'request'
     ? static fn(): OpenApiRequestValidator => new OpenApiRequestValidator()
     : static fn(): OpenApiResponseValidator => new OpenApiResponseValidator(StrictRequiredTracker::current());
 $validate = $kind === 'request' ? $request : $response;
-$reused = $build();
-$step = $validator === 'reused'
-    ? static fn() => $validate($reused)
-    : static fn() => $validate($build());
+if ($validator === 'reused') {
+    $reused = $build();
+    $step = static fn() => $validate($reused);
+} else {
+    $step = static fn() => $validate($build());
+}
 
-// The measured path is the passing one; a failure here means the fixture moved.
+// The measured path is the validated one; a skip or a failure means the fixture moved.
 $result = $step();
-if (!$result->isValid()) {
-    fwrite(STDERR, $result->errorMessage() . "\n");
+if ($result->outcome() !== OpenApiValidationOutcome::Success) {
+    fwrite(STDERR, $result->outcome()->name . ': ' . ($result->skipReason() ?? $result->errorMessage()) . "\n");
 
     exit(1);
 }

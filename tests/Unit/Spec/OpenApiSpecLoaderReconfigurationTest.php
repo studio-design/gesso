@@ -10,12 +10,14 @@ use Closure;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function array_map;
@@ -49,6 +51,9 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
+        // The response validator counts evaluations into these run-level slots.
+        StrictAdditionalPropertiesTracker::resetCurrent();
+        SchemaBranchTracker::resetCurrent();
         $this->dir = sys_get_temp_dir() . '/gesso-loader-reconfigure-' . uniqid('', true);
         foreach (['a', 'b', 'c'] as $name) {
             mkdir("{$this->dir}/{$name}", 0o755, recursive: true);
@@ -66,6 +71,8 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
+        StrictAdditionalPropertiesTracker::resetCurrent();
+        SchemaBranchTracker::resetCurrent();
         foreach (glob($this->dir . '/*/svc.json') ?: [] as $file) {
             unlink($file);
         }
@@ -123,16 +130,17 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
         OpenApiSpecLoader::configure($this->dir . '/a');
         $outer = $this->validators();
         $middle = $this->validators();
-        $steps = ['a' => $this->step($outer, 'a')];
+        // Only within() changes the configuration; each step observes what it left.
+        $steps = ['a' => $this->outcomes($outer, '/a')];
 
         $this->within('b', function () use ($outer, $middle, &$steps): void {
-            $steps['b'] = ['outer' => $this->step($outer, 'b'), 'middle' => $this->step($middle, 'b')];
+            $steps['b'] = ['outer' => $this->outcomes($outer, '/b'), 'middle' => $this->outcomes($middle, '/b')];
             $this->within('c', function () use ($outer, $middle, &$steps): void {
-                $steps['c'] = ['outer' => $this->step($outer, 'c'), 'middle' => $this->step($middle, 'c')];
+                $steps['c'] = ['outer' => $this->outcomes($outer, '/c'), 'middle' => $this->outcomes($middle, '/c')];
             });
-            $steps['b again'] = ['outer' => $this->step($outer, 'b'), 'middle' => $this->step($middle, 'b')];
+            $steps['b again'] = ['outer' => $this->outcomes($outer, '/b'), 'middle' => $this->outcomes($middle, '/b')];
         });
-        $steps['a again'] = ['outer' => $this->step($outer, 'a'), 'middle' => $this->step($middle, 'a')];
+        $steps['a again'] = ['outer' => $this->outcomes($outer, '/a'), 'middle' => $this->outcomes($middle, '/a')];
 
         $stale = static fn(string $path): array => ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => "matched /{$path}"];
         $matched = static fn(string $path): array => ['request' => "matched /{$path}", 'response' => "matched /{$path}", 'fresh' => "matched /{$path}"];
@@ -151,12 +159,12 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
     {
         OpenApiSpecLoader::configure($this->dir . '/a');
         $reused = $this->validators();
-        $this->step($reused, 'a');
+        $this->outcomes($reused, '/a');
         $inner = null;
 
         try {
             $this->within('b', function () use ($reused, &$inner): never {
-                $inner = $this->step($reused, 'b');
+                $inner = $this->outcomes($reused, '/b');
 
                 throw new RuntimeException('inside b');
             });
@@ -169,7 +177,7 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
                 'restored base path' => $this->dir . '/a',
                 'after' => ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
             ],
-            ['inner' => $inner, 'restored base path' => OpenApiSpecLoader::getBasePath(), 'after' => $this->step($reused, 'a')],
+            ['inner' => $inner, 'restored base path' => OpenApiSpecLoader::getBasePath(), 'after' => $this->outcomes($reused, '/a')],
         );
     }
 
