@@ -66,9 +66,10 @@ final class ArtisanCommandLoaderResetTest extends TestCase
             [
                 // Inside: the override is cleared, so the YAML spec loads. B8 keeps this.
                 'exit' => 0,
-                // F3 (B8 #897): the three rows below become the suite's state
+                // F3 (B8 #897): the four rows below become the suite's state
                 // pinned in the_suite_state_is_what_f3_would_restore().
                 'loader after' => null,
+                'strip prefixes after' => [],
                 'suite spec after' => 'unavailable',
                 'yaml override after' => 'cleared',
             ],
@@ -89,16 +90,18 @@ final class ArtisanCommandLoaderResetTest extends TestCase
             'yaml spec' => [
                 // Inside: the override applies, so the YAML spec fails to load. B8 keeps this.
                 'exit' => 1,
-                // F3 (B8 #897): becomes the suite's configuration and its cached spec.
+                // F3 (B8 #897): the loader, prefix and suite spec rows become the suite's.
                 'loader after' => $command,
+                'strip prefixes after' => ['/command'],
                 'suite spec after' => 'unavailable',
                 // Unchanged by B8: routes never cleared the override.
                 'yaml override after' => 'kept',
             ],
             'json spec' => [
                 'exit' => 0,
-                // F3 (B8 #897): becomes the suite's configuration and its cached spec.
+                // F3 (B8 #897): the loader, prefix and suite spec rows become the suite's.
                 'loader after' => $command,
+                'strip prefixes after' => ['/command'],
                 'suite spec after' => 'unavailable',
                 'yaml override after' => 'kept',
             ],
@@ -115,6 +118,7 @@ final class ArtisanCommandLoaderResetTest extends TestCase
             [
                 'exit' => 0,
                 'loader after' => ['basePath' => $this->dir, 'stripPrefixes' => ['/suite']],
+                'strip prefixes after' => ['/suite'],
                 'suite spec after' => 'cached',
                 'yaml override after' => 'kept',
             ],
@@ -130,7 +134,7 @@ final class ArtisanCommandLoaderResetTest extends TestCase
     /**
      * @param array<string, mixed> $parameters
      *
-     * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'suite spec after': string, 'yaml override after': string}
+     * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'strip prefixes after': list<string>, 'suite spec after': string, 'yaml override after': string}
      */
     private function observe(?string $command, array $parameters): array
     {
@@ -151,6 +155,8 @@ final class ArtisanCommandLoaderResetTest extends TestCase
                 'basePath' => $configuration['basePath'],
                 'stripPrefixes' => $configuration['stripPrefixes'],
             ],
+            // exportConfiguration() is null without a base path, prefixes or not.
+            'strip prefixes after' => OpenApiSpecLoader::getStripPrefixes(),
             'suite spec after' => $this->suiteSpecAfter(),
             'yaml override after' => YamlAvailability::isAvailable() ? 'cleared' : 'kept',
         ];

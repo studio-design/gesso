@@ -82,9 +82,9 @@ final class InProcessCliLoaderResetTest extends TestCase
         $sink = static function (string $message): void {};
         // Inside: the override is cleared before the spec loads, so the YAML
         // spec loads (exit 0). B8 keeps this.
-        // After: F3 (B8 #897) flips the three "after" rows to the suite's
+        // After: F3 (B8 #897) flips the four "after" rows to the suite's
         // state pinned in the_suite_state_is_what_f3_would_restore().
-        $today = ['exit' => 0, 'loader after' => null, 'suite spec after' => 'unavailable', 'yaml override after' => 'cleared'];
+        $today = ['exit' => 0, 'loader after' => null, 'strip prefixes after' => [], 'suite spec after' => 'unavailable', 'yaml override after' => 'cleared'];
 
         $this->assertSame([
             'doctor' => $today,
@@ -121,6 +121,7 @@ final class InProcessCliLoaderResetTest extends TestCase
             [
                 'exit' => 0,
                 'loader after' => ['basePath' => $this->dir, 'stripPrefixes' => ['/suite']],
+                'strip prefixes after' => ['/suite'],
                 'suite spec after' => 'cached',
                 'yaml override after' => 'kept',
             ],
@@ -131,7 +132,7 @@ final class InProcessCliLoaderResetTest extends TestCase
     /**
      * @param Closure(): int $command
      *
-     * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'suite spec after': string, 'yaml override after': string}
+     * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'strip prefixes after': list<string>, 'suite spec after': string, 'yaml override after': string}
      */
     private function observe(Closure $command): array
     {
@@ -152,6 +153,8 @@ final class InProcessCliLoaderResetTest extends TestCase
                 'basePath' => $configuration['basePath'],
                 'stripPrefixes' => $configuration['stripPrefixes'],
             ],
+            // exportConfiguration() is null without a base path, prefixes or not.
+            'strip prefixes after' => OpenApiSpecLoader::getStripPrefixes(),
             'suite spec after' => $this->suiteSpecAfter(),
             'yaml override after' => YamlAvailability::isAvailable() ? 'cleared' : 'kept',
         ];
