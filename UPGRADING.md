@@ -418,8 +418,7 @@ A required property that declares a `default` must now be present
 `default` as an annotation, but v2 let it satisfy `required`, so a request or
 response body that left such a property out passed. It now fails with a
 `required` issue, for OpenAPI 3.0, 3.1, and 3.2. `gesso doctor` checks examples
-the same way. Validation also no longer writes `default` values into the body it
-checks.
+the same way.
 
 ### 405 responses need an `Allow` header
 
