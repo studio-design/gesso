@@ -8,6 +8,8 @@ use Opis\JsonSchema\Helper;
 use stdClass;
 
 use function array_is_list;
+use function array_map;
+use function get_object_vars;
 use function is_array;
 
 /**
@@ -31,19 +33,13 @@ final class ObjectConverter
     public static function convert(mixed $value): mixed
     {
         if ($value instanceof stdClass) {
-            $value = (array) $value;
-            if ($value === []) {
-                return new stdClass();
-            }
+            // Public properties only: what json_encode() would see.
+            $value = get_object_vars($value);
         } elseif (!is_array($value)) {
             return $value;
         } elseif ($value === [] || array_is_list($value)) {
-            /** @var list<mixed> $value */
-            foreach ($value as $i => $item) {
-                $value[$i] = self::convert($item);
-            }
-
-            return $value;
+            // A new list, so an element held by reference is never written through.
+            return array_map(self::convert(...), $value);
         }
 
         $object = new stdClass();

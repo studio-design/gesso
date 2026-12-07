@@ -102,6 +102,37 @@ class ObjectConverterTest extends TestCase
     }
 
     #[Test]
+    public function convert_never_writes_through_a_list_element_held_by_reference(): void
+    {
+        $item = new stdClass();
+        $input = ['items' => [&$item]];
+
+        $result = ObjectConverter::convert($input);
+        $this->assertInstanceOf(stdClass::class, $result);
+        $this->assertIsArray($result->items);
+        $this->assertInstanceOf(stdClass::class, $result->items[0]);
+        $result->items[0]->role = 'member';
+
+        $this->assertSame('{}', json_encode($item, JSON_THROW_ON_ERROR));
+    }
+
+    #[Test]
+    public function convert_copies_only_the_public_properties_of_a_stdclass_subclass(): void
+    {
+        $input = new class extends stdClass {
+            public string $name = 'Rex';
+            private string $secret = 'hidden';
+
+            public function secret(): string
+            {
+                return $this->secret;
+            }
+        };
+
+        $this->assertSame('{"name":"Rex"}', json_encode(ObjectConverter::convert($input), JSON_THROW_ON_ERROR));
+    }
+
+    #[Test]
     public function convert_keeps_sequential_list_as_array(): void
     {
         $result = ObjectConverter::convert(['x', 'y']);
