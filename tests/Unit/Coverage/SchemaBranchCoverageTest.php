@@ -483,10 +483,11 @@ final class SchemaBranchCoverageTest extends TestCase
     }
 
     #[Test]
-    public function a_required_property_has_no_row_even_when_a_default_fills_it(): void
+    public function a_required_property_has_no_row_even_when_it_declares_a_default(): void
     {
+        // A `default` does not make a required property optional (issue #921).
         $spec = 'schema-branches-3.2';
-        foreach ($this->everyMode($spec, [['spec' => $spec, 'path' => '/required-default', 'json' => '{}']]) as $mode => [$console, $block]) {
+        foreach ($this->everyMode($spec, [['spec' => $spec, 'path' => '/required-default', 'json' => '{"p":1}']]) as $mode => [$console, $block]) {
             $this->assertSame(self::block(0, 0, []), $block, $mode);
             $this->assertStringContainsString("Schema branches: no schema location observed\n", $console, $mode);
         }

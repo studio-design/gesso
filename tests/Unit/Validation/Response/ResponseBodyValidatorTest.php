@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
@@ -345,6 +346,31 @@ class ResponseBodyValidatorTest extends TestCase
         $this->expectExceptionMessage('must name the matched');
 
         new ResponseBodyValidationResult([], null, 'a skip reason');
+    }
+
+    #[Test]
+    public function validate_does_not_let_a_property_default_satisfy_required(): void
+    {
+        // Issue #921: `default` is an annotation; it never satisfies `required`.
+        $schema = [
+            'type' => 'object',
+            'required' => ['a'],
+            'properties' => ['a' => ['type' => 'string', 'default' => 'x']],
+        ];
+
+        foreach ([OpenApiVersion::V3_0, OpenApiVersion::V3_1, OpenApiVersion::V3_2] as $version) {
+            $resolution = self::resolution($schema, version: $version);
+
+            $body = new stdClass();
+            $missing = $this->validator->validate('spec', 'GET', '/p', 200, $resolution, DecodedBody::fromJsonValue($body));
+            $this->assertSame([], (array) $body, 'validation must not write the default into the body');
+            $this->assertCount(1, $missing->violations, $version->value);
+            $this->assertSame('required', $missing->violations[0]->keyword, $version->value);
+            $this->assertFalse($this->validator->accepts($resolution, new stdClass(), null), $version->value);
+
+            $sent = $this->validator->validate('spec', 'GET', '/p', 200, $resolution, DecodedBody::fromJsonValue((object) ['a' => 'y']));
+            $this->assertSame([], $sent->errors, $version->value);
+        }
     }
 
     /**

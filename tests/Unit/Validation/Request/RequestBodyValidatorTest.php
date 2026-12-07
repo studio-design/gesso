@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\UploadedPart;
@@ -2271,6 +2272,27 @@ class RequestBodyValidatorTest extends TestCase
         );
 
         $this->assertSame([], $result->errors);
+    }
+
+    #[Test]
+    public function validate_does_not_let_a_property_default_satisfy_required(): void
+    {
+        // Issue #921: `default` is an annotation; it never satisfies `required`.
+        $schema = [
+            'type' => 'object',
+            'required' => ['a'],
+            'properties' => ['a' => ['type' => 'string', 'default' => 'x']],
+        ];
+        $operation = ['requestBody' => ['content' => ['application/json' => ['schema' => $schema]]]];
+
+        foreach ([OpenApiVersion::V3_0, OpenApiVersion::V3_1, OpenApiVersion::V3_2] as $version) {
+            $missing = $this->validator->validate('spec', 'POST', '/p', $operation, DecodedBody::fromJsonValue(new stdClass()), 'application/json', $version);
+            $this->assertCount(1, $missing->violations, $version->value);
+            $this->assertSame('required', $missing->violations[0]->keyword, $version->value);
+
+            $sent = $this->validator->validate('spec', 'POST', '/p', $operation, DecodedBody::fromJsonValue((object) ['a' => 'y']), 'application/json', $version);
+            $this->assertSame([], $sent->errors, $version->value);
+        }
     }
 
     /** @return array<string, mixed> */

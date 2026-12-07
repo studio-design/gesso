@@ -644,9 +644,8 @@ final class OpenApiResponseValidator
 
     /**
      * Issue #742: record which side of each schema location this accepted
-     * body took. Reads the body validator's copy taken before validation, so
-     * the legacy root `[]` counts as the `{}` it was validated as and a
-     * `default` opis filled in is not mistaken for a sent `null`. An outcome
+     * body took. Reads the body as the body validator judged it, so the
+     * legacy root `[]` counts as the `{}` it was validated as. An outcome
      * the body did not show is added only when a changed copy passes the
      * same body validation (issue #857).
      */

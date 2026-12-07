@@ -133,6 +133,18 @@ final class SchemaValidatorRunner
     }
 
     /**
+     * The opis parser every Gesso validator is built on (issue #921). opis
+     * turns on `allowDefaults` by default, which drops each property that
+     * declares a `default` from `required` and writes the default into the
+     * validated data. JSON Schema reads `default` as an annotation that does
+     * neither (2020-12 Validation §9.2), as does opis' own `CompliantValidator`.
+     */
+    public static function newParser(): SchemaParser
+    {
+        return new SchemaParser([], ['allowDefaults' => false]);
+    }
+
+    /**
      * Validate `$data` against `$jsonSchema` (typically both converted via
      * {@see ObjectConverter::convert()}; opis also accepts `true` / `false`
      * top-level schemas and raw scalars). Returns one {@see SchemaViolation}
@@ -174,7 +186,7 @@ final class SchemaValidatorRunner
 
     /**
      * Whether {@see self::validateAt()} would report no violation, without
-     * formatting any. opis may write `default` values into `$data`.
+     * formatting any.
      *
      * @param Closure(): mixed $schema
      */
@@ -437,7 +449,7 @@ final class SchemaValidatorRunner
     private function newValidator(): Validator
     {
         if (self::$parser === null) {
-            self::$parser = new SchemaParser();
+            self::$parser = self::newParser();
             // Converted schemas always carry an explicit `$schema`: Draft 07
             // for OAS 3.0 and the selected native dialect for OAS 3.1/3.2.
             // Keep the internal runner's bare-schema fallback at Draft 07 for

@@ -201,8 +201,7 @@ final class SchemaBranchObserver
 
     /**
      * Whether a copy of `$body`, changed at `$path` to show `$outcome`, is
-     * accepted. Each try gets a fresh copy: opis writes `default` values into
-     * what it validates. A throw proves nothing.
+     * accepted. Each try changes a fresh copy. A throw proves nothing.
      *
      * @param list<int|string> $path
      */
@@ -273,7 +272,6 @@ final class SchemaBranchObserver
                 }
                 $value = $value[0];
             }
-            // A copy: opis writes `default` values into what it validates.
             $candidates[] = ObjectConverter::convert($value);
             break;
         }

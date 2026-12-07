@@ -11,6 +11,7 @@ use Opis\JsonSchema\Resolvers\SchemaResolver;
 use Opis\JsonSchema\SchemaLoader;
 use Opis\JsonSchema\Validator;
 use stdClass;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 use function array_key_first;
 use function count;
@@ -98,7 +99,7 @@ final class SchemaValueValidator
         $instance = json_decode((string) json_encode($value));
         $json = (string) json_encode(self::schemaObject($schema));
         $entry = self::$cache[$json] ?? null;
-        self::$parser ??= new SchemaParser();
+        self::$parser ??= SchemaValidatorRunner::newParser();
 
         // What a parsed schema holds follows no length: opis parses a
         // subschema when a value first reaches it, so the same JSON costs 8 to
