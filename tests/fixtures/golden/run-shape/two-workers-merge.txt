@@ -14,7 +14,7 @@ There was 1 failure:
 
 1) Studio\Gesso\Tests\Integration\Fixture\Golden\PetsTest::returns_a_name_of_the_wrong_type
 OpenAPI PSR-7 response validation failed for GET /pets/2 (spec: golden):
-[GSO212] [/name] The data (integer) must match the type: string
+[GSO212] [/name] <validator message>
 Reproduce: curl -X GET 'https://example.test/pets/2' -H 'Host: example.test'
 Failed asserting that false is true.
 

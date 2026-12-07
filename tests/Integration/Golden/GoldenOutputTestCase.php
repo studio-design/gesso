@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Tests\Integration\Fixture\Golden\EitherTest;
 use Studio\Gesso\Tests\Integration\Fixture\Golden\PetsTest;
 
+use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_replace_recursive;
@@ -65,8 +66,10 @@ abstract class GoldenOutputTestCase extends TestCase
         parent::setUp();
         $this->repoRoot = (string) realpath(__DIR__ . '/../../..');
         $this->project = sys_get_temp_dir() . '/gesso-golden-' . uniqid('', true);
-        mkdir($this->project . '/build', 0o755, recursive: true);
-        $this->project = (string) realpath($this->project);
+        if (!@mkdir($this->project . '/build', 0o755, recursive: true) || realpath($this->project) === false) {
+            $this->fail('Could not create the fixture project directory ' . $this->project);
+        }
+        $this->project = realpath($this->project);
         $this->transcript = '';
 
         $fixtures = $this->repoRoot . '/tests/Integration/Fixture/Golden';
@@ -165,8 +168,11 @@ abstract class GoldenOutputTestCase extends TestCase
     {
         // A clean environment: no agent, CI, sidecar-token or step-summary
         // variable leaks in from the shell or runner that runs the suite.
+        // PHP's own ini lookup variables pass through so the child loads the
+        // same extensions as the parent.
         $environment = [
             'PATH' => (string) getenv('PATH'),
+            ...array_filter(['PHPRC' => getenv('PHPRC'), 'PHP_INI_SCAN_DIR' => getenv('PHP_INI_SCAN_DIR')], 'is_string'),
             'GESSO_RUN_ID' => 'golden',
             'GITHUB_STEP_SUMMARY' => $this->project . '/build/step-summary.md',
             ...$env,
@@ -207,11 +213,15 @@ abstract class GoldenOutputTestCase extends TestCase
      *    checkout (`dev-<branch>` locally, something else on a CI merge
      *    ref or a tag).
      *
-     * One rule is not about nondeterminism: stack-trace frames inside
-     * `src/` are dropped. Their file names and line numbers move with any
-     * internal edit, and the restructuring this harness guards must not
-     * have to regenerate golden files for that. The fixture test's own
-     * frame stays.
+     * Two rules are not about nondeterminism:
+     *  - stack-trace frames inside `src/` are dropped. Their file names and
+     *    line numbers move with any internal edit, and the restructuring
+     *    this harness guards must not have to regenerate golden files for
+     *    that. The fixture test's own frame stays;
+     *  - the validator message after the pointer (`[/name] The data ...`)
+     *    is opis/json-schema's prose, not gesso's, so a compatible opis
+     *    update must not fail the harness. The code, pointer and agent
+     *    fields before it stay compared.
      */
     private function normalise(string $text): string
     {
@@ -225,6 +235,7 @@ abstract class GoldenOutputTestCase extends TestCase
                 '/"generated_at": "[^"]+"/',
                 '/("name": "studio-design\/gesso",\s+"version": )"[^"]*"/',
                 '/^<repo>\/src\/\S+:\d+\n/m',
+                '/^(\[GSO\d+\] .*?\[\/[^\]]*\]) .+$/m',
             ],
             [
                 'PHPUnit <version> by Sebastian Bergmann and contributors.',
@@ -233,6 +244,7 @@ abstract class GoldenOutputTestCase extends TestCase
                 '"generated_at": "<timestamp>"',
                 '$1"<version>"',
                 '',
+                '$1 <validator message>',
             ],
             $text,
         );

@@ -51,4 +51,11 @@ final class RunShapeGoldenTest extends GoldenOutputTestCase
         $this->phpunit(['--filter', 'lists_pets']);
         $this->assertGolden('run-shape/filter');
     }
+
+    #[Test]
+    public function filtered_under_a_coding_agent(): void
+    {
+        $this->phpunit(['--filter', 'lists_pets'], ['AI_AGENT' => 'golden']);
+        $this->assertGolden('run-shape/filter-agent');
+    }
 }
