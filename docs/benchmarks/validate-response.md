@@ -10,23 +10,21 @@ opcache on the CLI) and PHPUnit 13.4.8, on an Apple M4 Pro (14 cores, 24 GB).
 Each result is the median of five rounds of 1,000 calls. Each row runs in a
 process of its own, so the peak memory is that row's process.
 
-**Provisional.** Other test suites were running on the machine at the same
-time, with a load average of 7 to 15. Back-to-back runs differed by up to 5% on
-a row in this table's session, and by up to 25% in an earlier, more heavily
-loaded session. Both are outside the ±3% tolerance. Before these figures are
-used to judge a change, measure again on a quiet machine and replace this
-table. Peak memory did not vary between runs.
+The machine was otherwise idle (1-minute load average 2.7 to 3.0). The table
+gives each row's median of three back-to-back runs of the script. Every row
+stayed within ±2.0% of its median across the three runs, inside the ±3%
+tolerance. Peak memory did not vary between runs.
 
 | Extension | Validator | Kind | µs per call | Peak memory (MiB) |
 |---|---|---|---:|---:|
-| not booted | reused | request | 17.4 | 5.94 |
-| not booted | reused | response | 23.8 | 5.93 |
-| not booted | fresh | request | 19.0 | 5.94 |
-| not booted | fresh | response | 27.9 | 5.93 |
-| booted | reused | request | 17.1 | 9.59 |
-| booted | reused | response | 14.6 | 9.40 |
-| booted | fresh | request | 19.4 | 9.59 |
-| booted | fresh | response | 15.7 | 9.40 |
+| not booted | reused | request | 15.8 | 5.94 |
+| not booted | reused | response | 22.4 | 5.93 |
+| not booted | fresh | request | 17.5 | 5.94 |
+| not booted | fresh | response | 25.8 | 5.93 |
+| booted | reused | request | 16.1 | 9.59 |
+| booted | reused | response | 13.5 | 9.40 |
+| booted | fresh | request | 17.8 | 9.59 |
+| booted | fresh | response | 15.1 | 9.40 |
 
 The call validates `POST /v1/pets` of `tests/fixtures/specs/petstore-3.0.json`:
 the request with a query parameter and a JSON body, the response as a `201`
