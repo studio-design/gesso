@@ -210,7 +210,7 @@ final class ParameterStylesTest extends TestCase
         $case = OpenApiEndpointExplorer::explore('parameter-styles', 'GET', "/{$location}/{$operation}" . ($location === 'path' ? '/{color}' : ''), cases: 3, seed: 1)->cases[2];
 
         // The generated value goes out in the declared style and validates.
-        $result = $this->validator->validateRequest(new Request('GET', $case->uri(), $case->headers));
+        $result = $this->validator->validateRequest(new Request('GET', $case->uri(), $case->wireHeaders()));
         $this->assertTrue($result->isValid(), $result->errorMessage());
 
         // The Style Examples value goes out as the table spells it.
@@ -221,7 +221,7 @@ final class ParameterStylesTest extends TestCase
         };
         $wire = match ($location) {
             'path' => substr($case->withPathParams(['color' => $value])->uri(), strlen("/path/{$operation}/")),
-            'header' => $case->withHeaders(['color' => $value])->headers['color'],
+            'header' => $case->withHeaders(['color' => $value])->wireHeaders()['color'],
             default => explode('?', $case->withQuery(['color' => $value])->uri(), 2)[1] ?? '',
         };
         $this->assertSame($serialized, $wire);
@@ -242,6 +242,17 @@ final class ParameterStylesTest extends TestCase
         $path = OpenApiEndpointExplorer::explore('parameter-styles', 'GET', '/path/label/explode/array/{color}', cases: 1, seed: 1)->cases[0]
             ->withPathParams(['color' => ['blue.black', 'brown', 'blue']]);
         $this->assertSame('/path/label/explode/array/.blue%2Eblack.brown.blue', $path->uri());
+    }
+
+    #[Test]
+    public function explored_invalid_cases_stay_invalid_on_the_wire(): void
+    {
+        // An exploded object's stray property becomes a query key of its own,
+        // which the object no longer claims once `additionalProperties` is false.
+        foreach (OpenApiEndpointExplorer::exploreInvalid('parameter-styles', 'GET', '/query/form/explode/object', [4], cases: 12, seed: 1) as $case) {
+            $result = $this->validator->validateRequest(new Request('GET', $case->uri(), $case->wireHeaders()));
+            $this->assertFalse($result->isValid(), "{$case->targetKeyword} at {$case->targetPointer}: {$case->uri()}");
+        }
     }
 
     #[Test]

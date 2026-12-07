@@ -44,9 +44,9 @@ use function sprintf;
  * template with `{placeholders}` unsubstituted. Use {@see self::uri()} for a
  * concrete URI: it writes path and query values in the `style` / `explode`
  * their `parameters` declaration names (OAS 3.2 Style Examples, §4.12.6),
- * while `query` and `pathParams` keep the values. `headers` hold the wire
- * form: an array or object value is written in its declared `simple` style
- * on construction, so a dispatcher sends them as they are.
+ * while `query`, `pathParams`, and `headers` keep the values. Send
+ * {@see self::wireHeaders()}, which writes header values in their `simple`
+ * style.
  *
  * A dispatcher must forward `cookies` to its client's cookie bag — Laravel and
  * Symfony test clients take cookies as a separate `SymfonyRequest::create()`
@@ -56,9 +56,6 @@ use function sprintf;
  */
 final readonly class ExploredCase
 {
-    /** @var array<string, mixed> */
-    public array $headers;
-
     /**
      * @param array<string, mixed> $query
      * @param array<string, mixed> $headers
@@ -73,7 +70,7 @@ final readonly class ExploredCase
     public function __construct(
         public mixed $body,
         public array $query,
-        array $headers,
+        public array $headers,
         public array $pathParams,
         public HttpMethod $method,
         public string $matchedPath,
@@ -95,15 +92,6 @@ final readonly class ExploredCase
                 . 'constructing a request URI.',
             );
         }
-
-        $wire = [];
-        foreach ($headers as $name => $value) {
-            $value = ParameterStyleSerializer::serialize($value, ParameterStyleSerializer::declaration($parameters, 'header', (string) $name));
-            if ($value !== null) {
-                $wire[$name] = $value;
-            }
-        }
-        $this->headers = $wire;
     }
 
     public function withBody(mixed $body): self
@@ -232,6 +220,26 @@ final readonly class ExploredCase
         return $fields;
     }
 
+    /**
+     * The headers as sent: each value written in its declared `simple` style
+     * (`blue,black`, `R,100,G,200`, exploded `R=100,G=200`; OAS 3.2 §4.12.6),
+     * without the nulls and empty lists or objects a header cannot carry.
+     *
+     * @return array<string, string>
+     */
+    public function wireHeaders(): array
+    {
+        $wire = [];
+        foreach ($this->headers as $name => $value) {
+            $value = ParameterStyleSerializer::serialize($value, ParameterStyleSerializer::declaration($this->parameters, 'header', (string) $name));
+            if ($value !== null) {
+                $wire[(string) $name] = $value;
+            }
+        }
+
+        return $wire;
+    }
+
     public function uri(string $prefix = ''): string
     {
         return RequestUriBuilder::build($this->matchedPath, $this->pathParams, $this->query, $prefix, $this->parameters);
@@ -276,7 +284,17 @@ final readonly class ExploredCase
 
     public function curlSnippet(string $baseUrl = '', bool $redactSensitiveHeaders = true): string
     {
-        $headers = $this->headers;
+        $headers = $this->wireHeaders();
+        $query = $this->query;
+        if ($redactSensitiveHeaders) {
+            // Redact by parameter name before styling: an exploded object
+            // goes out as its property names, which the formatter cannot match.
+            foreach ($query as $name => $_) {
+                if (CurlCommandFormatter::isSensitiveName((string) $name)) {
+                    $query[$name] = CurlCommandFormatter::REDACTED_PLACEHOLDER;
+                }
+            }
+        }
         $body = null;
         if ($this->body !== null) {
             $headers['Content-Type'] = $this->contentType;
@@ -294,7 +312,7 @@ final readonly class ExploredCase
 
         return CurlCommandFormatter::format(
             $this->method->value,
-            $this->uri($baseUrl),
+            RequestUriBuilder::build($this->matchedPath, $this->pathParams, $query, $baseUrl, $this->parameters),
             $headers,
             $body,
             $body !== null ? $this->contentType : null,

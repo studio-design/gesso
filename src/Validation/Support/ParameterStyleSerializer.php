@@ -11,7 +11,6 @@ use function array_filter;
 use function array_is_list;
 use function array_keys;
 use function array_map;
-use function array_merge;
 use function array_values;
 use function get_object_vars;
 use function implode;
@@ -79,20 +78,25 @@ final class ParameterStyleSerializer
             ? ['deepObject', true]
             : ParameterStyleDeserializer::serialization($parameter) ?? ParameterStyleDeserializer::serialization(['in' => $in]) ?? ['form', true];
 
-        $value = self::withoutNulls($value);
-        $kind = is_array($value) ? (array_is_list($value) ? 'array' : 'object') : null;
+        // The kind comes from the value as generated: an object whose
+        // property names are `0`, `1`, … is still an object.
+        $kind = is_object($value) ? 'object' : (is_array($value) ? (array_is_list($value) ? 'array' : 'object') : null);
+        if ($kind !== null) {
+            $value = array_filter(is_object($value) ? get_object_vars($value) : (array) $value, static fn(mixed $item): bool => $item !== null);
+            $value = $kind === 'array' ? array_values($value) : $value;
+        }
         if ($in !== 'path' && ($value === null || $value === [])) {
             return null;
         }
 
         if ($in === 'header') {
-            return implode(',', self::pieces($value, $explode, static fn(string $piece): string => $piece));
+            return implode(',', self::pieces($value, $kind, $explode, static fn(string $piece): string => $piece));
         }
 
         $encode = $style === 'label'
             ? static fn(string $piece): string => str_replace('.', '%2E', rawurlencode($piece))
             : rawurlencode(...);
-        $pieces = self::pieces($value, $explode, $encode);
+        $pieces = self::pieces($value, $kind, $explode, $encode);
 
         if ($in === 'path') {
             $prefix = ParameterStyleDeserializer::prefix($style, $explode, $kind, $name);
@@ -128,19 +132,23 @@ final class ParameterStyleSerializer
      *
      * @return list<string>
      */
-    private static function pieces(mixed $value, bool $explode, callable $encode): array
+    private static function pieces(mixed $value, ?string $kind, bool $explode, callable $encode): array
     {
         if (!is_array($value)) {
             return [$encode(self::text($value))];
         }
-        if (array_is_list($value)) {
-            return array_map(static fn(mixed $item): string => $encode(self::text($item)), $value);
+        if ($kind === 'array') {
+            return array_values(array_map(static fn(mixed $item): string => $encode(self::text($item)), $value));
         }
 
         $pieces = [];
         foreach ($value as $key => $item) {
-            $pair = [$encode((string) $key), $encode(self::text($item))];
-            $pieces = array_merge($pieces, $explode ? [implode('=', $pair)] : $pair);
+            if ($explode) {
+                $pieces[] = $encode((string) $key) . '=' . $encode(self::text($item));
+            } else {
+                $pieces[] = $encode((string) $key);
+                $pieces[] = $encode(self::text($item));
+            }
         }
 
         return $pieces;
@@ -153,25 +161,5 @@ final class ParameterStyleSerializer
             is_array($value), is_object($value) => json_encode($value, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION),
             default => (string) $value,
         };
-    }
-
-    /** Objects as arrays, with null members dropped (a list stays a list). */
-    private static function withoutNulls(mixed $value): mixed
-    {
-        if (is_object($value)) {
-            $value = get_object_vars($value);
-            if ($value === []) {
-                return [];
-            }
-            $isList = false;
-        } elseif (is_array($value)) {
-            $isList = array_is_list($value);
-        } else {
-            return $value;
-        }
-
-        $value = array_filter($value, static fn(mixed $item): bool => $item !== null);
-
-        return $isList ? array_values($value) : $value;
     }
 }

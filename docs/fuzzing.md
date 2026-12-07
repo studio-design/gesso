@@ -33,7 +33,7 @@ class CreatePetTest extends TestCase
                     parameters: $form ? $case->bodyAsFormFields() : [],
                     cookies: $case->cookies,
                     server: $this->transformHeadersToServerVars([
-                        'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->headers,
+                        'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->wireHeaders(),
                     ]),
                     content: $form ? null : $case->bodyAsString(),
                 )->assertSuccessful();
@@ -49,14 +49,14 @@ What you get per case (`Studio\Gesso\Fuzz\ExploredCase`):
 | `body` | Generated body value (or `null` when the operation has no requestBody, or none the explorer can synthesize) |
 | `contentType` | The media type `body` was generated for: `application/json` or a `+json` type, or `application/x-www-form-urlencoded` when that is the only schema-carrying media type. `multipart/form-data` is never synthesized; a required multipart-only body fails loudly |
 | `query` | name → value for every `in: query` parameter; `uri()` writes them in their declared style |
-| `headers` | name → wire value for every `in: header` parameter (excludes the OpenAPI-reserved `Accept`/`Content-Type`/`Authorization`); an array or object is written in its `simple` style (`blue,black`, `R,100,G,200`, exploded `R=100,G=200`) |
+| `headers` | name → value for every `in: header` parameter (excludes the OpenAPI-reserved `Accept`/`Content-Type`/`Authorization`); send `wireHeaders()`, which writes an array or object in its `simple` style (`blue,black`, `R,100,G,200`, exploded `R=100,G=200`) |
 | `pathParams` | name → value for every `{placeholder}` segment |
 | `cookies` | name → value; empty unless a check populated it (cookie generation is not implemented). A dispatcher must forward these to its client's cookie bag — a `Cookie:` header alone never reaches `$request->cookie(...)` in Laravel or Symfony test clients |
 | `method`, `matchedPath` | The resolved spec template (`/v1/pets/{petId}`) and its method |
 | `kind`, `targetKeyword`, `targetPointer` | Valid/invalid classification and the single constraint targeted by a negative case |
 | `expectedStatusClasses` | Explicit response classes supplied for a negative case (for example `[4]`) |
 | `seed`, `caseIndex` | Stable replay identity |
-| `parameters` | The operation's Parameter Objects, whose `style` / `explode` `uri()` and `headers` follow |
+| `parameters` | The operation's Parameter Objects, whose `style` / `explode` `uri()` and `wireHeaders()` follow |
 
 The collection is `Countable` and `IteratorAggregate`, so `foreach ($cases as $case)` works too if you prefer it over the fluent `each()` helper.
 
@@ -95,15 +95,18 @@ spell it (path `simple`, query `form` when none is declared):
 `;color=blue,black` or `.blue.black` in a path, `color=blue,black`,
 `color=blue&color=black`, `color=blue%7Cblack`, or `color%5BR%5D=100` in the
 query. A delimiter inside a value is percent-encoded (`%2C`, and `%2E` under
-`label`), so it stays data when the request is validated. `curlSnippet()` uses
-the same URI.
+`label`), so it stays data when the request is validated. A `|` or space inside
+a `pipeDelimited` / `spaceDelimited` element cannot be told from the delimiter
+(OpenAPI leaves it undefined, Appendix E), so such a value does not round-trip.
+`curlSnippet()` uses the same URI and `wireHeaders()`.
 
 PHP's query parser keeps only the last of repeated keys, so a Laravel or
 Symfony application receives one element of an exploded `form` array
 (`tags=a&tags=b`, the default for an array query parameter). If your
 application reads PHP's bracket syntax instead, build the query string from
-`$case->query` with `http_build_query()`, which still holds the generated
-values.
+`$case->query`, which still holds the generated values. `http_build_query()`
+writes booleans as `1` / `0`, which the validator does not read as booleans,
+so turn them into `true` / `false` first.
 
 ## Explore response payloads against a generated SDK
 
@@ -196,14 +199,14 @@ class ApiContractTest extends TestCase
                 $form = $case->contentType === 'application/x-www-form-urlencoded';
 
                 return match ($case->method) {
-                    HttpMethod::GET => $this->get($case->uri('/api'), $case->headers),
+                    HttpMethod::GET => $this->get($case->uri('/api'), $case->wireHeaders()),
                     HttpMethod::POST => $this->call(
                         'POST',
                         $case->uri('/api'),
                         parameters: $form ? $case->bodyAsFormFields() : [],
                         cookies: $case->cookies,
                         server: $this->transformHeadersToServerVars([
-                            'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->headers,
+                            'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->wireHeaders(),
                         ]),
                         content: $form ? null : $case->bodyAsString(),
                     ),
@@ -449,7 +452,7 @@ $this->exploreInvalidEndpoint(
         parameters: $form ? $case->bodyAsFormFields() : [],
         cookies: $case->cookies,
         server: $this->transformHeadersToServerVars([
-            'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->headers,
+            'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->wireHeaders(),
         ]),
         content: $form ? null : $case->bodyAsString(),
     );

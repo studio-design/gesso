@@ -3281,6 +3281,15 @@
                     }
                 ]
             },
+            "wireHeaders": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "array",
+                "attributes": [],
+                "parameters": []
+            },
             "withBody": {
                 "static": false,
                 "final": false,

@@ -169,8 +169,41 @@ class ExploredCaseTest extends TestCase
         );
 
         $this->assertSame('/v1/pets/1,2?tags=a&tags=b&R=100&G=200', $case->uri());
-        $this->assertSame(['X-Ids' => '1,2', 'X-Color' => 'R,100,G,200', 'X-Plain' => 'a,b'], $case->headers);
-        $this->assertSame($case->headers, $case->withQuery([])->headers);
+        $this->assertSame(['X-Ids' => '1,2', 'X-Color' => 'R,100,G,200', 'X-Plain' => 'a,b'], $case->wireHeaders());
+        $this->assertSame([1, 2], $case->headers['X-Ids']);
+    }
+
+    #[Test]
+    public function an_object_with_numeric_property_names_stays_an_object(): void
+    {
+        $case = new ExploredCase(
+            body: null,
+            query: ['filter' => (object) ['0' => 'red', '1' => 'blue']],
+            headers: [],
+            pathParams: [],
+            method: HttpMethod::GET,
+            matchedPath: '/v1/pets',
+            parameters: [['name' => 'filter', 'in' => 'query', 'style' => 'deepObject', 'explode' => true]],
+        );
+
+        $this->assertSame('/v1/pets?filter%5B0%5D=red&filter%5B1%5D=blue', $case->uri());
+    }
+
+    #[Test]
+    public function curl_snippet_redacts_a_sensitive_query_parameter_before_it_is_exploded(): void
+    {
+        $case = new ExploredCase(
+            body: null,
+            query: ['access_token' => ['value' => 'secret-value']],
+            headers: [],
+            pathParams: [],
+            method: HttpMethod::GET,
+            matchedPath: '/v1/pets',
+        );
+
+        $this->assertSame('/v1/pets?value=secret-value', $case->uri());
+        $this->assertStringNotContainsString('secret-value', $case->curlSnippet());
+        $this->assertStringContainsString('secret-value', $case->curlSnippet(redactSensitiveHeaders: false));
     }
 
     #[Test]

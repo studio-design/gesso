@@ -104,7 +104,7 @@ that accepts any cookie value would pass. Forward them:
         $form && $case->body !== null ? $case->bodyAsFormFields() : [],
         $case->cookies,      // <- not optional for cookie-secured operations
         [],
-        $this->transformHeadersToServerVars(['Content-Type' => $case->contentType, ...$case->headers]),
+        $this->transformHeadersToServerVars(['Content-Type' => $case->contentType, ...$case->wireHeaders()]),
         !$form && $case->body !== null ? $case->bodyAsString() : null,
     )->getStatusCode();
 })

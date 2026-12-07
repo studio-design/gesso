@@ -10,7 +10,7 @@ use InvalidArgumentException;
 use LogicException;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
-use Studio\Gesso\Internal\RequestUriBuilder;
+use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -25,6 +25,7 @@ use Studio\Gesso\Validation\Request\RequestBodyValidator;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\NamedError;
+use Studio\Gesso\Validation\Support\ParameterStyleSerializer;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use ValueError;
 
@@ -33,10 +34,9 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
-use function get_object_vars;
+use function explode;
 use function implode;
 use function is_array;
-use function is_object;
 use function is_string;
 use function sprintf;
 use function str_ends_with;
@@ -509,11 +509,14 @@ final class OpenApiEndpointExplorer
 
     /**
      * Whether a query or header parameter set to $value stays invalid as the
-     * server receives it. The value goes out as text without the empty
-     * arrays / objects and nulls a query string cannot carry; a value that
-     * vanishes entirely is not kept, since removal targets already cover an
-     * absent required parameter. Only errors on the mutated parameter count.
-     * Path parameters, and values with nothing to drop, are kept unchecked.
+     * server receives it: the case is serialized as it goes out ({@see
+     * ExploredCase::uri()}, {@see ExploredCase::wireHeaders()}) and read back
+     * the way the PSR-7 adapter reads it. Serialization drops nulls and empty
+     * lists or objects, and an exploded object's stray key becomes a query
+     * parameter of its own, so a mutation can turn valid on the wire. A value
+     * that vanishes entirely is not kept, since removal targets already cover
+     * an absent required parameter. Only errors on the mutated parameter
+     * count. Path parameters are kept unchecked.
      *
      * @param list<array<string, mixed>> $parameters
      *
@@ -531,58 +534,21 @@ final class OpenApiEndpointExplorer
         $headerValidator = new HeaderParameterValidator($runner);
 
         return static function (ExploredCase $case, string $in, string $name, mixed $value) use ($parameters, $method, $matchedPath, $version, $jsonSchemaDialect, $queryValidator, $headerValidator): bool {
-            if (($in !== 'query' && $in !== 'header') || !self::dropsPartsOnWire($value)) {
+            if ($in !== 'query' && $in !== 'header') {
                 return true;
             }
-            if (self::wireValue($value) === null) {
+            if (ParameterStyleSerializer::serialize($value, ParameterStyleSerializer::declaration($parameters, $in, $name)) === null) {
                 return false;
             }
-            $values = array_filter(
-                array_map(self::wireValue(...), self::replaceValue($in === 'query' ? $case->query : $case->headers, $name, $value)),
-                static fn(mixed $v): bool => $v !== null,
-            );
-            $errors = $in === 'query'
-                ? $queryValidator->validate($method, $matchedPath, $parameters, $values, $version, $jsonSchemaDialect)
-                : $headerValidator->validate($method, $matchedPath, $parameters, $values, $version, $jsonSchemaDialect);
+            if ($in === 'query') {
+                $queryString = explode('?', $case->withQuery(self::replaceValue($case->query, $name, $value))->uri(), 2)[1] ?? '';
+                $errors = $queryValidator->validate($method, $matchedPath, $parameters, WireQueryParser::parse($queryString), $version, $jsonSchemaDialect, $queryString);
+            } else {
+                $errors = $headerValidator->validate($method, $matchedPath, $parameters, $case->withHeaders(self::replaceValue($case->headers, $name, $value))->wireHeaders(), $version, $jsonSchemaDialect);
+            }
 
             return array_filter($errors, static fn(NamedError $e): bool => $e->name === $name) !== [];
         };
-    }
-
-    /** Whether the value holds a null or an empty array / object, which a query string drops. */
-    private static function dropsPartsOnWire(mixed $value): bool
-    {
-        if (is_object($value)) {
-            $value = get_object_vars($value);
-        }
-        if (!is_array($value)) {
-            return $value === null;
-        }
-        if ($value === []) {
-            return true;
-        }
-        foreach ($value as $item) {
-            if (self::dropsPartsOnWire($item)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** A parameter value as text, without what a query string drops; null when nothing is sent. */
-    private static function wireValue(mixed $value): mixed
-    {
-        if (is_object($value)) {
-            $value = get_object_vars($value);
-        }
-        if (is_array($value)) {
-            $value = array_filter(array_map(self::wireValue(...), $value), static fn(mixed $v): bool => $v !== null);
-
-            return $value === [] ? null : $value;
-        }
-
-        return $value === null ? null : (string) RequestUriBuilder::serialise($value);
     }
 
     /**
