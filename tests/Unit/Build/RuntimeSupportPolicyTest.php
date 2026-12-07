@@ -113,11 +113,20 @@ final class RuntimeSupportPolicyTest extends TestCase
         $this->assertNotFalse($upgrading);
         $this->assertNotFalse($identityAdr);
         $this->assertStringContainsString(
+            'v3.x — CI: 8.3, 8.4, 8.5, 8.6; Composer: `^8.3`',
+            $versioning,
+        );
+        $this->assertStringContainsString(
             'v2.x — CI: 8.3, 8.4, 8.5; Composer: `^8.3`',
             $versioning,
         );
         $this->assertStringContainsString(
             'v1.x — CI: 8.2, 8.3, 8.4; Composer: `^8.2`',
+            $versioning,
+        );
+        $this->assertStringContainsString('v3.x: 12.x, 13.x', $versioning);
+        $this->assertStringContainsString(
+            'Pest 4 on PHPUnit 12 (CI: PHP 8.3, 8.4, 8.5) and Pest 5 on PHPUnit 13 (CI: PHP 8.4, 8.5, 8.6)',
             $versioning,
         );
         $this->assertStringContainsString('v2.x: 12.x, 13.x', $versioning);

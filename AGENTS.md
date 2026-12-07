@@ -105,12 +105,12 @@ composer cs
 ```
 
 `composer ci` runs PHP-CS-Fixer, PHPStan, and PHPUnit. CI also
-tests PHP 8.3-8.5 with PHPUnit 12-13, lowest dependencies, the optional Pest
+tests PHP 8.3-8.6 with PHPUnit 12-13, lowest dependencies, the optional Pest
 integration and example, Composer validation/audit, and generated Markdown lint.
 When changing one of those surfaces, run its focused check and rely on the matrix
-for combinations unavailable locally. Pest tests require Pest 4 and PHPUnit 12;
-follow `composer.json` and `examples/pest/README.md` rather than adding Pest to the
-normal dependency set.
+for combinations unavailable locally. Pest tests run on Pest 4 with PHPUnit 12
+and on Pest 5 with PHPUnit 13; follow `composer.json` and
+`examples/pest/README.md` rather than adding Pest to the normal dependency set.
 
 ## Implementation conventions
 
