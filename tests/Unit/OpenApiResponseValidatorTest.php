@@ -25,6 +25,7 @@ use function array_slice;
 use function array_values;
 use function count;
 use function implode;
+use function json_decode;
 use function json_encode;
 use function range;
 use function restore_error_handler;
@@ -80,6 +81,23 @@ class OpenApiResponseValidatorTest extends TestCase
         yield 'ndjson' => ['application/x-ndjson', "{\"level\":\"info\",\"message\":\"a\"}\n{\"level\":\"info\"}\n", '/1'];
         yield 'json-seq' => ['application/json-seq', "\x1E{\"level\":\"error\",\"code\":1}\n\x1E{\"level\":\"error\",\"code\":1.5}\n", '/1/code'];
         yield '+json-seq' => ['application/geo+json-seq; charset=utf-8', "\x1E{\"level\":\"info\"}\n", '/0'];
+    }
+
+    #[Test]
+    public function declared_values_holding_empty_objects_compare_as_objects(): void
+    {
+        $validate = fn(string $body): OpenApiValidationResult => $this->validator->validate(
+            'declared-empty-objects',
+            'GET',
+            '/things',
+            200,
+            json_decode($body, flags: JSON_THROW_ON_ERROR),
+            'application/json',
+        );
+
+        $this->assertSame([], $validate('{"constant": {}, "listed": {"nested": {}}, "defaulted": {}}')->errors());
+        $this->assertSame([], $validate('{"constant": {}, "listed": {}, "defaulted": {}}')->errors());
+        $this->assertNotSame([], $validate('{"constant": {}, "listed": {"nested": []}, "defaulted": {}}')->errors());
     }
 
     #[Test]

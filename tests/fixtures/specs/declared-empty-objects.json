@@ -1,0 +1,51 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Declared values holding {}", "version": "1"},
+  "paths": {
+    "/headers": {
+      "get": {
+        "responses": {
+          "204": {
+            "description": "ok",
+            "headers": {
+              "X-Required": {"required": true, "schema": {"type": "object"}, "example": {}}
+            }
+          }
+        }
+      }
+    },
+    "/optional-headers": {
+      "get": {
+        "responses": {
+          "204": {
+            "description": "ok",
+            "headers": {"X-Optional": {"schema": {"type": "object"}, "example": {}}}
+          }
+        }
+      }
+    },
+    "/things": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Things"}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Things": {
+        "type": "object",
+        "required": ["constant", "listed", "defaulted"],
+        "properties": {
+          "constant": {"type": "object", "const": {}},
+          "listed": {"type": "object", "enum": [{}, {"nested": {}}]},
+          "defaulted": {"type": "object", "default": {}, "maxProperties": 0}
+        }
+      }
+    }
+  }
+}

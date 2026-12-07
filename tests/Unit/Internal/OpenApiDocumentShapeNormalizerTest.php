@@ -41,6 +41,34 @@ final class OpenApiDocumentShapeNormalizerTest extends TestCase
     }
 
     #[Test]
+    public function declared_values_keep_their_json_types_but_properties_named_like_them_stay_normalized(): void
+    {
+        $empty = new stdClass();
+        $declared = ['const' => $empty, 'enum' => [$empty, ['a' => $empty]], 'default' => $empty, 'example' => ['child' => $empty, 'list' => []], 'examples' => [[$empty]]];
+        $document = OpenApiDocumentShapeNormalizer::normalizeResolvedDocument([
+            'paths' => ['/p' => ['get' => [
+                'parameters' => [['name' => 'q', 'in' => 'query', 'schema' => $declared, 'example' => $empty]],
+                'requestBody' => ['content' => ['multipart/form-data' => ['encoding' => ['example' => $empty]]]],
+            ]]],
+            'servers' => [['url' => '/{default}', 'variables' => ['default' => ['default' => 'v', 'x-meta' => $empty]]]],
+            'components' => ['schemas' => [
+                'S' => ['type' => 'object', 'properties' => ['const' => $empty, 'enum' => ['items' => $empty]], 'items' => $declared],
+                'default' => ['properties' => $empty],
+            ]],
+        ]);
+
+        $parameter = $document['paths']['/p']['get']['parameters'][0];
+        $this->assertSame($declared, $parameter['schema']);
+        $this->assertSame($empty, $parameter['example']);
+        $this->assertSame($declared, $document['components']['schemas']['S']['items']);
+        $this->assertSame(['const' => [], 'enum' => ['items' => []]], $document['components']['schemas']['S']['properties']);
+        $this->assertSame(['properties' => []], $document['components']['schemas']['default']);
+        // Part names and server variable names are names, not keywords.
+        $this->assertSame([], $document['paths']['/p']['get']['requestBody']['content']['multipart/form-data']['encoding']['example']);
+        $this->assertSame([], $document['servers'][0]['variables']['default']['x-meta']);
+    }
+
+    #[Test]
     public function preserves_empty_object_security_container_for_validation(): void
     {
         $document = OpenApiDocumentShapeNormalizer::normalizeResolvedDocument([

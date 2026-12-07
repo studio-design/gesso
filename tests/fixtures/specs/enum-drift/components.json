@@ -9,6 +9,8 @@
             "ShippingMethod": {"type": "string", "enum": ["post", "pickup"]},
             "SharedCode": {"type": "string", "enum": ["a", "b"]},
             "Flags": {"type": "boolean", "enum": [true, false]},
+            "Shapes": {"type": "object", "enum": [{}]},
+            "Level": {"type": "integer", "enum": [1]},
             "Broken": {"type": "string", "enum": "red"},
             "Keyed": {"type": "string", "enum": {"r": "red"}},
             "NumericKeyed": {"type": "string", "enum": {"0": "red"}},

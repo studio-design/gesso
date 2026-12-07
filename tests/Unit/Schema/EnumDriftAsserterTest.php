@@ -27,6 +27,7 @@ use Studio\Gesso\Tests\Unit\Schema\Fixture\Flags;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\IntegerBackedDriftEnum;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\IntegerBackedEnum;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\Keyed;
+use Studio\Gesso\Tests\Unit\Schema\Fixture\Level;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\MatchingEnum;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\MissingComponentEnum;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\NonScalarSpecValueEnum;
@@ -36,12 +37,14 @@ use Studio\Gesso\Tests\Unit\Schema\Fixture\PaymentStatus;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\PhpExtraEnum;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\PureEnum;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\RefKeyed;
+use Studio\Gesso\Tests\Unit\Schema\Fixture\Shapes;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\SharedCode;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\ShippingMethodEnum;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\SpecExtraEnum;
 use Studio\Gesso\Tests\Unit\Schema\Fixture\UnattributedEnum;
 
 use function file_put_contents;
+use function implode;
 use function mkdir;
 use function restore_error_handler;
 use function rmdir;
@@ -471,6 +474,31 @@ class EnumDriftAsserterTest extends TestCase
 
         $this->assertSame(['black'], $reports[0]->phpOnly);
         $this->assertSame([], $reports[0]->specOnly);
+    }
+
+    #[Test]
+    public function component_enums_holding_the_same_object_values_do_not_conflict(): void
+    {
+        try {
+            EnumDriftAsserter::detectAll([Shapes::class], ['enum-drift/components', 'enum-drift/components-conflict']);
+            $this->fail('expected EnumBindingException');
+        } catch (EnumBindingException $e) {
+            $this->assertSame(EnumBindingReason::EnumValueUnsupported, $e->reason);
+        }
+    }
+
+    #[Test]
+    public function component_enums_differing_only_in_integer_and_float_conflict_in_either_order(): void
+    {
+        // `1` binds an int-backed enum and `1.0` does not, so they are not one definition.
+        foreach ([['enum-drift/components', 'enum-drift/components-conflict'], ['enum-drift/components-conflict', 'enum-drift/components']] as $specs) {
+            try {
+                EnumDriftAsserter::detectAll([Level::class], $specs);
+                $this->fail('expected EnumBindingException for ' . implode(', ', $specs));
+            } catch (EnumBindingException $e) {
+                $this->assertSame(EnumBindingReason::ComponentConflict, $e->reason, implode(', ', $specs));
+            }
+        }
     }
 
     #[Test]

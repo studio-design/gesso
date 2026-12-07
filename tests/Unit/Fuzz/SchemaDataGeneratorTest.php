@@ -15,11 +15,13 @@ use stdClass;
 use Studio\Gesso\Fuzz\CaseSelectionPlan;
 use Studio\Gesso\Fuzz\SchemaChoicePoint;
 use Studio\Gesso\Fuzz\SchemaDataGenerator;
+use Studio\Gesso\Fuzz\SchemaMutation;
 use Studio\Gesso\Fuzz\SchemaMutationGenerator;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 
 use function array_filter;
@@ -52,6 +54,49 @@ class SchemaDataGeneratorTest extends TestCase
         yield 'inclusive' => [['type' => 'number', 'minimum' => 0.1, 'maximum' => 0.9]];
         // Rounding can land exactly on an excluded bound.
         yield 'exclusive' => [['type' => 'number', 'exclusiveMinimum' => 0.1, 'exclusiveMaximum' => 0.2]];
+    }
+
+    #[Test]
+    public function equal_object_values_count_once_however_many_objects_carry_them(): void
+    {
+        // Separate `{}` objects, as a loaded spec holds them.
+        $items = ['anyOf' => [['const' => new stdClass()], ['enum' => [new stdClass()]], ['const' => 1]]];
+        foreach (SchemaDataGenerator::generate(['type' => 'array', 'minItems' => 2, 'uniqueItems' => true, 'items' => $items], 3, 1) as $case) {
+            $this->assertIsArray($case);
+            $this->assertContains(json_encode($case), ['[{},1]', '[1,{}]']);
+        }
+
+        $mutations = SchemaMutationGenerator::generate(['const' => new stdClass(), 'enum' => [new stdClass(), 1]], 1, null);
+        $this->assertSame([1], array_map(static fn(SchemaMutation $mutation): mixed => $mutation->value, array_values(array_filter(
+            $mutations,
+            static fn(SchemaMutation $mutation): bool => $mutation->keyword === 'const',
+        ))));
+    }
+
+    #[Test]
+    public function declared_values_holding_empty_objects_from_a_loaded_spec_generate_objects(): void
+    {
+        OpenApiSpecLoader::reset();
+        OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
+
+        try {
+            $schema = OpenApiSpecLoader::load('declared-empty-objects')['components']['schemas']['Things'];
+            foreach (SchemaDataGenerator::generate($schema, 4, 1) as $case) {
+                $this->assertIsArray($case);
+                $this->assertSame('{}', json_encode($case['constant']));
+                $this->assertSame('{}', json_encode($case['defaulted']));
+                $this->assertContains(json_encode($case['listed']), ['{}', '{"nested":{}}']);
+            }
+            // A case is the caller's to change: the next case and the loaded spec keep `{}`.
+            [$first, $second] = SchemaDataGenerator::generate($schema, 2, 1);
+            $first['constant']->changed = true;
+            $first['listed']->changed = true;
+            $this->assertSame('{}', json_encode($second['constant']));
+            $this->assertSame('[{},{"nested":{}}]', json_encode(OpenApiSpecLoader::load('declared-empty-objects')['components']['schemas']['Things']['properties']['listed']['enum']));
+            $this->assertSame('{}', json_encode(OpenApiSpecLoader::load('declared-empty-objects')['components']['schemas']['Things']['properties']['constant']['const']));
+        } finally {
+            OpenApiSpecLoader::reset();
+        }
     }
 
     #[Test]

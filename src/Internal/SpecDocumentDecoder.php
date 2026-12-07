@@ -40,8 +40,12 @@ use function sprintf;
  */
 final class SpecDocumentDecoder
 {
-    /** Keys whose value is sample or default data, never Schema keywords. */
-    private const DATA_KEYS = ['default', 'example', 'examples', 'const'];
+    /**
+     * Keys whose value is sample or default data, never Schema keywords;
+     * `enum` items are data too. The values keep their JSON types through
+     * {@see OpenApiDocumentShapeNormalizer}.
+     */
+    public const DATA_KEYS = ['default', 'example', 'examples', 'const'];
 
     private function __construct() {}
 
@@ -179,7 +183,7 @@ final class SpecDocumentDecoder
                     $child,
                     false,
                     $isKeyword && in_array($key, OpenApiRefResolver::USER_NAMED_MAP_KEYS, true),
-                    $isData || ($isKeyword && in_array($key, self::DATA_KEYS, true)),
+                    $isData || ($isKeyword && ($key === 'enum' || in_array($key, self::DATA_KEYS, true))),
                 );
             }
 

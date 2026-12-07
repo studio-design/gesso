@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Support;
 
+use Opis\JsonSchema\Helper;
 use stdClass;
 
 use function array_is_list;
@@ -45,6 +46,25 @@ final class ObjectConverter
         }
 
         return $object;
+    }
+
+    /**
+     * Whether `$values` holds `$value` as JSON (JSON Schema equality: objects
+     * by members, `1` equals `1.0`), whatever PHP shape carries them. Two
+     * `{}` are one value however many objects carry them.
+     *
+     * @param array<mixed> $values
+     */
+    public static function jsonContains(array $values, mixed $value): bool
+    {
+        $value = self::convert($value);
+        foreach ($values as $candidate) {
+            if (Helper::equals(self::convert($candidate), $value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
