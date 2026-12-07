@@ -15,6 +15,7 @@ use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationOutcome;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
@@ -99,14 +100,37 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
         ]);
     }
 
-    /** F0 (#887): the same holds when only the strip prefixes change. */
+    /** F0 (#887): the same holds when configure() changes only the strip prefixes. */
     #[Test]
-    public function a_reused_validator_keeps_the_first_strip_prefixes_across_a_b_a(): void
+    public function a_reused_validator_keeps_the_first_configured_strip_prefixes_across_a_b_a(): void
     {
         $reused = $this->validators();
         $outcomes = [];
         foreach ([[], ['/api'], []] as $i => $prefixes) {
             OpenApiSpecLoader::configure($this->dir . '/a', $prefixes);
+            $outcomes[$i] = $this->outcomes($reused, ($prefixes[0] ?? '') . '/a');
+        }
+
+        $this->assertSame([
+            ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
+            ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => 'matched /a'],
+            ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
+        ], $outcomes);
+    }
+
+    /**
+     * F0 (#887): the same holds when setStripPrefixes() changes the prefixes.
+     * Unlike configure(), it keeps the loaded specs, so a fix that drops the
+     * matcher only in configure() leaves this case stale.
+     */
+    #[Test]
+    public function a_reused_validator_keeps_the_first_strip_prefixes_set_without_reconfiguring(): void
+    {
+        OpenApiSpecLoader::configure($this->dir . '/a');
+        $reused = $this->validators();
+        $outcomes = [];
+        foreach ([[], ['/api'], []] as $i => $prefixes) {
+            OpenApiSpecLoader::setStripPrefixes($prefixes);
             $outcomes[$i] = $this->outcomes($reused, ($prefixes[0] ?? '') . '/a');
         }
 
@@ -202,11 +226,11 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
 
     private static function describe(OpenApiValidationResult $result): string
     {
-        if ($result->isValid()) {
-            return 'matched ' . $result->matchedPath();
-        }
-
-        return implode(', ', array_map(static fn($issue): string => $issue->category . ($issue->keyword === null ? '' : '/' . $issue->keyword), $result->issues()));
+        return match ($result->outcome()) {
+            OpenApiValidationOutcome::Success => 'matched ' . $result->matchedPath(),
+            OpenApiValidationOutcome::Skipped => 'skipped ' . $result->matchedPath() . ': ' . $result->skipReason(),
+            OpenApiValidationOutcome::Failure => implode(', ', array_map(static fn($issue): string => $issue->category . ($issue->keyword === null ? '' : '/' . $issue->keyword), $result->issues())),
+        };
     }
 
     /** @return array{request: OpenApiRequestValidator, response: OpenApiResponseValidator} */
