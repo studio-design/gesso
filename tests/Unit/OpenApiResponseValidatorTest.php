@@ -3167,6 +3167,39 @@ class OpenApiResponseValidatorTest extends TestCase
         $this->assertTrue($valid->isValid(), $valid->errorMessage());
     }
 
+    #[Test]
+    public function omitted_strict_required_tracker_records_into_the_tracker_current_at_construction(): void
+    {
+        // #882: `new OpenApiResponseValidator()` is the short form of passing
+        // StrictRequiredTracker::current(), so the slot is read when the
+        // validator is built, like its sibling trackers. A later swap does not
+        // redirect it.
+        StrictRequiredTracker::resetCurrent();
+        $current = new StrictRequiredTracker();
+        StrictRequiredTracker::setCurrent($current);
+
+        try {
+            $validator = new OpenApiResponseValidator();
+            StrictRequiredTracker::resetCurrent();
+            StrictRequiredTracker::setCurrent(new StrictRequiredTracker());
+
+            $result = $validator->validate(
+                'under-described',
+                'PUT',
+                '/signed-url',
+                200,
+                ['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...'],
+                'application/json',
+            );
+
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+            $this->assertSame(['under-described'], $current->recordedSpecsOn());
+            $this->assertSame([], StrictRequiredTracker::current()->recordedSpecsOn());
+        } finally {
+            StrictRequiredTracker::resetCurrent();
+        }
+    }
+
     private function validateForm(string $path, mixed $body, string $spec = 'form-response'): OpenApiValidationResult
     {
         return $this->validator->validate($spec, 'GET', $path, 200, $body, 'application/x-www-form-urlencoded');

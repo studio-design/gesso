@@ -68,13 +68,13 @@ final class OpenApiResponseValidator
      *                                         `null` — the default — reads the process-wide value set by the
      *                                         extension's `skip_response_codes` parameter, which falls back to
      *                                         {@see self::DEFAULT_SKIP_RESPONSE_CODES} when unconfigured.
-     * @param StrictRequiredTracker $strictRequiredTracker Tracker receiving successful response-body
-     *                                                     observations. Framework adapters resolve their
-     *                                                     run-level tracker at the integration boundary;
-     *                                                     direct callers must choose the tracker explicitly.
+     * @param null|StrictRequiredTracker $strictRequiredTracker Tracker receiving successful response-body
+     *                                                          observations. `null` — the default — reads
+     *                                                          the run-level tracker once, here, as the
+     *                                                          sibling strict and schema-branch trackers do.
      */
     public function __construct(
-        StrictRequiredTracker $strictRequiredTracker,
+        ?StrictRequiredTracker $strictRequiredTracker = null,
         ?int $maxErrors = null,
         ?array $skipResponseCodes = null,
     ) {
@@ -86,7 +86,7 @@ final class OpenApiResponseValidator
         $runner = new SchemaValidatorRunner($maxErrors ?? ValidationPolicyDefaults::maxErrors());
         $this->bodyValidator = new ResponseBodyValidator($runner);
         $this->headerValidator = new ResponseHeaderValidator($runner);
-        $this->strictRequiredTracker = $strictRequiredTracker;
+        $this->strictRequiredTracker = $strictRequiredTracker ?? StrictRequiredTracker::current();
         $this->strictAdditionalPropertiesTracker = StrictAdditionalPropertiesTracker::current();
         $this->schemaBranchTracker = SchemaBranchTracker::current();
     }

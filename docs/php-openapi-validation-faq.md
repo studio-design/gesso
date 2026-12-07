@@ -15,9 +15,8 @@ Point a PHP validator at your OpenAPI file and hand it the request (and response
 
 ```php
 use Studio\Gesso\OpenApiResponseValidator;
-use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
-$result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate(
+$result = (new OpenApiResponseValidator())->validate(
     'petstore',
     'GET',
     '/pets',
