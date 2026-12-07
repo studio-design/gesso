@@ -99,4 +99,15 @@ class CookieParameterValidatorTest extends TestCase
 
         $this->assertSame($expected, array_map(static fn(NamedError $error): array => [(string) $error->name, $error->keyword], $errors));
     }
+
+    /** PHP keeps the first of a repeated cookie name; its raw value is still found. */
+    #[Test]
+    public function finds_the_raw_value_of_a_repeated_cookie_name(): void
+    {
+        $parameter = ['name' => 'id', 'in' => 'cookie', 'style' => 'cookie', 'schema' => ['const' => '%41']];
+
+        $errors = (new CookieParameterValidator(new SchemaValidatorRunner(20)))->validate('GET', '/pets', [$parameter], ['id' => 'A'], ['Cookie' => 'id=%41; id=B'], OpenApiVersion::V3_2);
+
+        $this->assertSame([], $errors);
+    }
 }

@@ -4,12 +4,27 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Validation\Request;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 
 class ParameterCollectorTest extends TestCase
 {
+    /**
+     * OAS 3.2.1 §4.12.2.2 judges the types the schema allows, not the one a
+     * value would be coerced to.
+     *
+     * @return iterable<string, array{array<string, mixed>, bool}>
+     */
+    public static function provideCookie_explode_false_is_judged_by_every_allowed_typeCases(): iterable
+    {
+        yield 'array listed second' => [['type' => ['string', 'array'], 'items' => ['type' => 'string']], true];
+        yield 'object in a oneOf branch' => [['oneOf' => [['type' => 'string'], ['type' => 'object']]], true];
+        yield 'nullable string' => [['type' => ['string', 'null']], false];
+    }
+
     #[Test]
     public function collect_merges_path_and_operation_parameters(): void
     {
@@ -159,5 +174,32 @@ class ParameterCollectorTest extends TestCase
 
         $this->assertSame([], $result->parameters);
         $this->assertSame(["Malformed parameter 'query.q' for GET /pets: 'content' must contain exactly one media type."], $result->specErrors);
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideCookie_explode_false_is_judged_by_every_allowed_typeCases')]
+    public function cookie_explode_false_is_judged_by_every_allowed_type(array $schema, bool $invalid): void
+    {
+        $result = ParameterCollector::collect('GET', '/pets', [], ['parameters' => [['name' => 'c', 'in' => 'cookie', 'explode' => false, 'schema' => $schema]]], OpenApiVersion::V3_2);
+
+        $this->assertCount($invalid ? 1 : 0, $result->specErrors);
+    }
+
+    #[Test]
+    public function cookie_explode_false_is_judged_after_an_operation_override(): void
+    {
+        $cookie = ['name' => 'c', 'in' => 'cookie', 'schema' => ['type' => 'array']];
+        $pathSpec = ['parameters' => [['explode' => false] + $cookie]];
+
+        $overridden = ParameterCollector::collect('GET', '/pets', $pathSpec, ['parameters' => [['explode' => true] + $cookie]], OpenApiVersion::V3_2);
+        $this->assertSame([], $overridden->specErrors);
+        $this->assertCount(1, $overridden->parameters);
+
+        $inherited = ParameterCollector::collect('GET', '/pets', $pathSpec, [], OpenApiVersion::V3_2);
+        $this->assertSame([], $inherited->parameters);
+        $this->assertCount(1, $inherited->specErrors);
     }
 }

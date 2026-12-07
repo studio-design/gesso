@@ -299,7 +299,7 @@ In an OpenAPI 3.2 document, an array or object `in: cookie` parameter with
 `structure` error ([#889](https://github.com/studio-design/gesso/issues/889)).
 OAS 3.2.1 §4.12.2.2 makes `explode: false` invalid with `in: cookie`, for both
 `style: form` and `style: cookie`, because the Cookie header prohibits
-unencoded commas. v2 split the value on `,`. Remove `explode: false` (the
+unencoded commas. Earlier v3 betas split the value on `,`. Remove `explode: false` (the
 default is `true`), or send the value another way.
 
 A `style: cookie` value in a 3.2 document is no longer percent-decoded

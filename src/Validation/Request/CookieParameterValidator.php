@@ -15,6 +15,7 @@ use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_filter;
 use function array_values;
+use function explode;
 use function is_array;
 use function is_string;
 use function rawurldecode;
@@ -124,7 +125,8 @@ final class CookieParameterValidator
 
     /**
      * `$cookies` with each value replaced by its raw `Cookie` header value
-     * when that value decodes to it. A value the header does not account for
+     * when that value decodes to it; with a repeated name, the first such
+     * value. A value the header does not account for
      * (a decrypted Laravel cookie, a map that differs from the header) is
      * kept as the caller passed it.
      *
@@ -137,9 +139,17 @@ final class CookieParameterValidator
     {
         $lines = HeaderNormalizer::normalize($headers)['cookie'] ?? [];
         $lines = array_values(array_filter(is_array($lines) ? $lines : [$lines], is_string(...)));
-        foreach (ParameterStyleDeserializer::parseCookieHeader($lines, decode: false) as $name => $raw) {
-            if (isset($cookies[$name]) && $cookies[$name] === rawurldecode($raw)) {
-                $cookies[$name] = $raw;
+        // One pair at a time: a repeated name keeps every candidate, and the
+        // first one that decodes to the map's value wins.
+        $matched = [];
+        foreach ($lines as $line) {
+            foreach (explode(';', $line) as $pair) {
+                foreach (ParameterStyleDeserializer::parseCookieHeader([$pair], decode: false) as $name => $raw) {
+                    if (!isset($matched[$name]) && isset($cookies[$name]) && $cookies[$name] === rawurldecode($raw)) {
+                        $cookies[$name] = $raw;
+                        $matched[$name] = true;
+                    }
+                }
             }
         }
 

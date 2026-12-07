@@ -6,7 +6,6 @@ namespace Studio\Gesso\Validation\Request;
 
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Support\ParameterContent;
-use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_values;
 use function in_array;
@@ -39,7 +38,7 @@ final class ParameterCollector
      * resolves internal refs and throws on external/circular/unresolvable ones
      * at load time.
      *
-     * `$version` enables the version-specific rules ({@see self::defect()});
+     * `$version` enables the version-specific rules ({@see self::explodesCookieDefect()});
      * `gesso doctor` and the request validator both pass it, so they agree.
      *
      * @param array<string, mixed> $pathSpec
@@ -80,7 +79,7 @@ final class ParameterCollector
                 }
 
                 $key = $param['in'] . ':' . $param['name'];
-                $defect = self::defect($param, $version);
+                $defect = ParameterContent::defect($param);
                 if ($defect !== null) {
                     // An operation-level entry still overrides the path-level
                     // one, so a malformed override is not replaced by it.
@@ -91,6 +90,15 @@ final class ParameterCollector
                 }
 
                 $merged[$key] = $param;
+            }
+        }
+
+        // Checked on the merged declarations, so an operation that overrides
+        // the path-level parameter is judged by its own.
+        foreach ($merged as $key => $param) {
+            if (self::explodesCookieDefect($param, $version)) {
+                unset($merged[$key]);
+                $errors[] = "Malformed parameter 'cookie.{$param['name']}' for {$method} {$matchedPath}: OpenAPI 3.2 forbids 'explode: false' on an array or object cookie parameter, because the Cookie header prohibits unencoded commas.";
             }
         }
 
@@ -115,28 +123,47 @@ final class ParameterCollector
     }
 
     /**
-     * Why a parameter declaration is invalid, or null.
-     *
      * OAS 3.2.1 §4.12.2.2: "The Cookie header prohibits unencoded commas
      * [...], therefore `"explode": false` is invalid with `"in": "cookie"`
      * (both `"style": "form"` and `"style": "cookie"`)." `explode` changes
-     * only an array or an object, so a primitive is left alone. 3.0 and 3.1
-     * have no such rule.
+     * only an array or an object, so a schema that admits neither is left
+     * alone. 3.0 and 3.1 have no such rule.
      *
      * @param array<string, mixed> $param
      */
-    private static function defect(array $param, ?OpenApiVersion $version): ?string
+    private static function explodesCookieDefect(array $param, ?OpenApiVersion $version): bool
     {
-        $defect = ParameterContent::defect($param);
-        if ($defect !== null || $version !== OpenApiVersion::V3_2 || $param['in'] !== 'cookie' || ($param['explode'] ?? null) !== false) {
-            return $defect;
-        }
-
         $schema = $param['schema'] ?? null;
-        if (!is_array($schema) || (!TypeCoercer::isArraySchema($schema) && !TypeCoercer::isObjectSchema($schema))) {
-            return null;
+
+        return $version === OpenApiVersion::V3_2 &&
+            $param['in'] === 'cookie' &&
+            ($param['explode'] ?? null) === false &&
+            is_array($schema) &&
+            self::admitsArrayOrObject($schema);
+    }
+
+    /**
+     * Whether any type the schema allows is an array or an object: its
+     * `type` (a string or a 3.1+ list), or any `allOf` / `anyOf` / `oneOf`
+     * branch.
+     *
+     * @param array<array-key, mixed> $schema
+     */
+    private static function admitsArrayOrObject(array $schema): bool
+    {
+        $types = is_array($schema['type'] ?? null) ? $schema['type'] : [$schema['type'] ?? null];
+        if (in_array('array', $types, true) || in_array('object', $types, true)) {
+            return true;
         }
 
-        return "OpenAPI 3.2 forbids 'explode: false' on an array or object cookie parameter, because the Cookie header prohibits unencoded commas";
+        foreach (['allOf', 'anyOf', 'oneOf'] as $keyword) {
+            foreach (is_array($schema[$keyword] ?? null) ? $schema[$keyword] : [] as $branch) {
+                if (is_array($branch) && self::admitsArrayOrObject($branch)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }
