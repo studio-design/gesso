@@ -85,15 +85,15 @@ final class TestRunCompletionTracer implements Tracer
 
     /**
      * Why the violation baseline cannot judge this run, or null when every
-     * test ran in this process. PHPUnit starts one child process per
-     * process-isolated test; PHPUnit 12.0's event carries no reason, so any
-     * child process counts.
+     * test ran in this process. PHPUnit starts a child process per
+     * process-isolated test (and several per PHPT test); PHPUnit 12.0's event
+     * carries no reason, so any child process counts.
      */
     public function separateProcessReason(): ?string
     {
         return $this->childProcesses === 0
             ? null
-            : sprintf('%d test(s) ran in a separate process, where the violation baseline is not applied', $this->childProcesses);
+            : sprintf('%d child process(es) ran, so process-isolated tests ran where the violation baseline is not applied', $this->childProcesses);
     }
 
     public function completedCleanly(): bool

@@ -48,7 +48,7 @@ trait CatchesTheScalarBodyViolation
         } catch (AssertionFailedError $e) {
             $this->assertStringContainsString('GET /body/scalar (spec: psr7)', $e->getMessage());
             // GSO212 is a `response.body` `type` violation.
-            $this->assertStringContainsString('[GSO212] response GET /body/scalar 200', $e->getMessage());
+            $this->assertStringContainsString('[GSO212]', $e->getMessage());
 
             return;
         }

@@ -42,7 +42,7 @@ use function var_export;
  */
 final class ViolationBaselineIsolationIntegrationTest extends TestCase
 {
-    private const string STALE_SKIPPED_FOR_ISOLATION = 'NOTE: stale evaluation is skipped because 1 test(s) ran in a separate process';
+    private const string STALE_SKIPPED_FOR_ISOLATION = 'NOTE: stale evaluation is skipped because 1 child process(es) ran';
     private string $repoRoot = '';
     private string $dir = '';
     private string $fixtures = '';
@@ -156,7 +156,7 @@ final class ViolationBaselineIsolationIntegrationTest extends TestCase
         [$exit, $stderr] = $this->merge();
 
         $this->assertSame(0, $exit, $stderr);
-        $this->assertStringContainsString('1 test(s) ran in a separate process', $stderr);
+        $this->assertStringContainsString('1 child process(es) ran', $stderr);
         $this->assertStringNotContainsString('can be removed', $stderr);
     }
 
@@ -170,7 +170,7 @@ final class ViolationBaselineIsolationIntegrationTest extends TestCase
         [$exit, $output] = $this->phpunit(['GESSO_BASELINE_GENERATE' => '1']);
 
         $this->assertSame(1, $exit, $output);
-        $this->assertStringContainsString('[Gesso] WARNING: baseline generation refused because 1 test(s) ran in a separate process', $output);
+        $this->assertStringContainsString('[Gesso] WARNING: baseline generation refused because 1 child process(es) ran', $output);
         $this->assertSame($committed, (string) file_get_contents($this->dir . '/baseline.json'));
     }
 
