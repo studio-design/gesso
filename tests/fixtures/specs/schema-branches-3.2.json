@@ -717,6 +717,38 @@
                     }
                 }
             }
+        },
+        "/typed-example": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "type": "object",
+                                            "required": [
+                                                "child"
+                                            ],
+                                            "properties": {
+                                                "child": {
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "example": {
+                                                "child": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {

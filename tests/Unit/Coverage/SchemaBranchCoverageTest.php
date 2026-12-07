@@ -472,6 +472,16 @@ final class SchemaBranchCoverageTest extends TestCase
     }
 
     #[Test]
+    public function a_declared_example_keeps_its_empty_objects(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // the spec loader hands the example's `{"child": {}}` over as `['child' => []]`
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/typed-example', 'json' => '{}']], self::block(1, 1, [
+            self::row('/typed-example', '/properties/p', 'property', ['absent'], ['present']),
+        ]));
+    }
+
+    #[Test]
     public function a_required_property_has_no_row_even_when_a_default_fills_it(): void
     {
         $spec = 'schema-branches-3.2';
