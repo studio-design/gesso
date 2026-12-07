@@ -585,7 +585,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             incomplete: match (true) {
                 $tracer === null => 'completion unknown',
                 $tracer->plannedTests() === 0 => 'no tests ran',
-                $tracer->completedCleanly() => null,
+                $tracer->completedCleanly() => $tracer->separateProcessReason(),
                 default => $tracer->describe(),
             },
             shard: match (true) {
@@ -715,6 +715,19 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             return;
         }
 
+        // Issue #858: a process-isolated test records nothing in this
+        // process, so the file would lose the violations it meets.
+        $separateProcess = $this->baselineCompletionTracer?->separateProcessReason();
+        if ($separateProcess !== null) {
+            $this->writeStderr(sprintf(
+                "[Gesso] WARNING: baseline generation refused because %s — the baseline would lose the violations those tests meet. No file was written.\n",
+                $separateProcess,
+            ));
+            $this->exitNonZero();
+
+            return;
+        }
+
         $agentWarning = BaselineGrowth::agentWarning($this->baselineGeneratePath, $collector->baseline());
 
         try {
@@ -811,6 +824,20 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
                 $entries,
                 $hits,
                 $this->baselineCompletionTracer->describe(),
+            ));
+
+            return;
+        }
+
+        // Issue #858: a passing process-isolated test may have met a
+        // baselined violation in its child process, where no hit is counted.
+        $separateProcess = $this->baselineCompletionTracer?->separateProcessReason();
+        if ($separateProcess !== null) {
+            $this->writeStderr(sprintf(
+                "[Gesso] baseline: %d entries, %d hit. NOTE: stale evaluation is skipped because %s, so its hits cannot be counted.\n",
+                $entries,
+                $hits,
+                $separateProcess,
             ));
 
             return;

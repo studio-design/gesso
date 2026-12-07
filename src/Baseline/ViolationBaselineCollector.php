@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Baseline;
 
+use LogicException;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
@@ -28,6 +29,18 @@ final class ViolationBaselineCollector
     public function __construct()
     {
         $this->baseline = new ViolationBaseline();
+    }
+
+    /**
+     * PHPUnit's `backupStaticProperties` snapshots static properties with
+     * serialize() and writes the copy back after each test, which would drop
+     * that test's recorded violations (issue #858). sebastian/global-state
+     * leaves a value that cannot be serialized out of the snapshot, so the
+     * run keeps this one instance.
+     */
+    public function __serialize(): never
+    {
+        throw new LogicException('Run-level violation baseline state is not serializable (issue #858).');
     }
 
     public static function current(): ?self

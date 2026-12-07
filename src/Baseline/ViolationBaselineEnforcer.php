@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Baseline;
 
 use InvalidArgumentException;
+use LogicException;
 use Studio\Gesso\OpenApiValidationResult;
 
 use function array_filter;
@@ -59,6 +60,18 @@ final class ViolationBaselineEnforcer
     private array $hitKeys = [];
 
     public function __construct(private readonly ViolationBaseline $baseline) {}
+
+    /**
+     * PHPUnit's `backupStaticProperties` snapshots static properties with
+     * serialize() and writes the copy back after each test, which would drop
+     * that test's hits (issue #858). sebastian/global-state leaves a value
+     * that cannot be serialized out of the snapshot, so the run keeps this
+     * one instance.
+     */
+    public function __serialize(): never
+    {
+        throw new LogicException('Run-level violation baseline state is not serializable (issue #858).');
+    }
 
     public static function current(): ?self
     {

@@ -177,7 +177,7 @@ without regenerating.
 Stale evaluation needs a complete, clean run: an entry is only provably
 gone when every assertion that could hit it actually ran. It is therefore
 skipped — entries/hits are still reported, and the `fail` gate never trips —
-in two cases:
+in three cases:
 
 - **Partial runs** (`--filter` / `--testsuite` / path arguments, and PHPUnit
   13's `--test-files-file` / `--run-test-id` / `--test-id-filter-file`): the
@@ -188,6 +188,11 @@ in two cases:
   comparing the planned test count against the tests that actually
   finished): later assertions may never have executed, so an unhit entry
   proves nothing.
+- **Runs with process-isolated tests** (`#[RunInSeparateProcess]`,
+  `#[RunTestsInSeparateProcesses]`, or `processIsolation="true"`): Gesso's
+  extension does not run in PHPUnit's child process, so the baseline is not
+  applied there. A baselined violation in such a test still fails it, and a
+  hit is never counted, even when the test catches the failure and passes.
 
 ### Ratcheting down under parallel runners
 
@@ -242,8 +247,9 @@ trips, when a worker cannot prove its share:
   flag. A named shard (`GESSO_SIDECAR_TOKEN`) selects its share with
   `--testsuite`, so only `--testsuite` / `--exclude-testsuite` are ignored
   and every other flag (`--filter`, `--group`, paths, …) counts;
-- a worker did not complete cleanly (the same rules as a sequential run), or
-  ran no tests at all (for example a `--testsuite` name that matches nothing);
+- a worker did not complete cleanly or ran a process-isolated test (the
+  same rules as a sequential run), or ran no tests at all (for example a
+  `--testsuite` name that matches nothing);
 - the sidecars come from named shards and the merge was not given
   `--expect-sidecars=<N>`: without the shard count, a shard that never
   reported is invisible and its entries would look stale;
@@ -381,8 +387,14 @@ unchanged.
     passes, so a retried run can look clean.
   - A paratest worker that dies without writing a sidecar or a failure
     marker leaves no trace. A CI matrix should pass `--expect-sidecars`.
-- `backupStaticProperties` and process isolation can drop hits, so an entry
-  can be reported as stale on sequential runs too.
+- Tests that back up static properties (`#[BackupStaticProperties]`,
+  `backupStaticProperties="true"`) keep their hits and generated entries.
+- Process-isolated tests are outside the baseline: a baselined violation
+  fails them and stale evaluation is skipped (see above). A sequential
+  generation run that starts one is refused with a WARNING, writes no file,
+  and exits non-zero, so the committed baseline does not lose their entries.
+  Under parallel runners the workers still stage what they recorded, and
+  the merged baseline lacks the entries of isolated tests.
 - The completion check counts failed, errored, skipped and incomplete tests
   and the finished-test count; a broken data provider or a risky-test
   timeout is not counted, so such a run can still look clean.

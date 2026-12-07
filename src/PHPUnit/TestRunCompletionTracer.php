@@ -10,6 +10,7 @@ use PHPUnit\Event\Test\Failed;
 use PHPUnit\Event\Test\Finished;
 use PHPUnit\Event\Test\MarkedIncomplete;
 use PHPUnit\Event\Test\Skipped;
+use PHPUnit\Event\TestRunner\ChildProcessStarted;
 use PHPUnit\Event\TestRunner\ExecutionStarted;
 use PHPUnit\Event\TestSuite\Skipped as TestSuiteSkipped;
 use PHPUnit\Event\Tracer\Tracer;
@@ -38,6 +39,12 @@ use function sprintf;
  *    skips): even when every planned test "finished", a failed test's
  *    later assertions never ran.
  *
+ * Separately it counts child processes (issue #858): a process-isolated
+ * test runs where Gesso's extension is not bootstrapped, so its baselined
+ * violations are neither suppressed, counted as hits, nor generated. It is
+ * kept out of {@see completedCleanly()}, which the coverage-baseline gate
+ * also reads, so that gate keeps its behaviour.
+ *
  * Registered as a tracer (not per-event subscribers) because PHPUnit's
  * subscriber interfaces declare incompatible `notify()` signatures, so one
  * class cannot implement several of them.
@@ -53,6 +60,7 @@ final class TestRunCompletionTracer implements Tracer
     private int $skipped = 0;
     private int $incomplete = 0;
     private int $suitesSkipped = 0;
+    private int $childProcesses = 0;
 
     public function trace(Event $event): void
     {
@@ -64,6 +72,7 @@ final class TestRunCompletionTracer implements Tracer
             $event instanceof Skipped => $this->skipped++,
             $event instanceof MarkedIncomplete => $this->incomplete++,
             $event instanceof TestSuiteSkipped => $this->suitesSkipped++,
+            $event instanceof ChildProcessStarted => $this->childProcesses++,
             default => null,
         };
     }
@@ -72,6 +81,19 @@ final class TestRunCompletionTracer implements Tracer
     public function plannedTests(): ?int
     {
         return $this->plannedTests;
+    }
+
+    /**
+     * Why the violation baseline cannot judge this run, or null when every
+     * test ran in this process. PHPUnit starts a child process per
+     * process-isolated test (and several per PHPT test); PHPUnit 12.0's event
+     * carries no reason, so any child process counts.
+     */
+    public function separateProcessReason(): ?string
+    {
+        return $this->childProcesses === 0
+            ? null
+            : sprintf('%d child process(es) ran, so process-isolated tests ran where the violation baseline is not applied', $this->childProcesses);
     }
 
     public function completedCleanly(): bool
