@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration;
 
-use const JSON_UNESCAPED_SLASHES;
-
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
@@ -26,7 +24,6 @@ use function file_get_contents;
 use function file_put_contents;
 use function glob;
 use function is_resource;
-use function json_encode;
 use function mkdir;
 use function proc_close;
 use function proc_open;
@@ -326,11 +323,8 @@ class CoverageMergeCliIntegrationTest extends TestCase
         // Byte-for-byte what a released writer (2.7 through 3.0.0-beta.3) wrote.
         $released = new OpenApiCoverageTracker();
         $released->recordResponseOn('0', 'POST', '/v1/pets', '201', 'application/json', schemaValidated: true);
-        file_put_contents(
-            $this->sidecarDir . '/part-2.json',
-            json_encode(self::coverageOnlySidecar($released->exportStateOn()), JSON_UNESCAPED_SLASHES),
-        );
-        $this->assertStringContainsString('"specs":[{', (string) file_get_contents($this->sidecarDir . '/part-2.json'));
+        $releasedPath = CoverageSidecarWriter::write($this->sidecarDir, '2', self::coverageOnlySidecar($released->exportStateOn()));
+        $this->assertStringContainsString('"specs":[{', (string) file_get_contents($releasedPath));
 
         [$exit, $stdout, $stderr] = $this->runCli([
             '--spec-base-path=' . $specDir,
@@ -343,8 +337,8 @@ class CoverageMergeCliIntegrationTest extends TestCase
 
         $this->assertSame(0, $exit, "stderr: {$stderr}\nstdout: {$stdout}");
         $contents = (string) file_get_contents($this->outputFile);
-        $this->assertStringContainsString('GET /v1/pets', $contents);
-        $this->assertStringContainsString('POST /v1/pets', $contents);
+        $this->assertStringContainsString('| :white_check_mark: 200 | application/json | validated (1 hits) |', $contents);
+        $this->assertStringContainsString('| :white_check_mark: 201 | application/json | validated (1 hits) |', $contents);
     }
 
     /**
