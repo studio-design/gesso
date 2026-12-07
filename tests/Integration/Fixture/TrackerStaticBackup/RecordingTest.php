@@ -41,7 +41,11 @@ final class RecordingTest extends TestCase
     #[Depends('the_first_test_records')]
     public function the_next_test_records(): void
     {
-        file_put_contents((string) getenv('GESSO_TRACKER_CASE_DIR') . '/state.json', json_encode([
+        $dir = getenv('GESSO_TRACKER_CASE_DIR');
+        if ($dir === false || $dir === '') {
+            $this->fail('GESSO_TRACKER_CASE_DIR is not set; run this fixture through ' . CoverageTrackerStaticBackupTest::class . '.');
+        }
+        file_put_contents($dir . '/state.json', json_encode([
             'tracker loaded before the first test' => $GLOBALS['gesso_tracker_loaded_before_first_test'],
             'deprecations loaded before the first test' => $GLOBALS['gesso_deprecations_loaded_before_first_test'],
             'covered seen by the next test' => array_keys(OpenApiCoverageTracker::current()->getCoveredOn()['psr7'] ?? []),

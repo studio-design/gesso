@@ -147,7 +147,8 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         // F2: `GET /body/scalar`, recorded by the second test, is lost.
         $this->assertSame(['GET /body/null'], array_column($covered, 'endpoint'), $output);
         // F2: both deprecation ids are lost, so no end-of-run line is printed.
-        $this->assertStringNotContainsString(Deprecations::PREFIX, $output);
+        // Each notice also carries the prefix (a printer such as Collision shows it), so match the summary itself.
+        $this->assertStringNotContainsString('deprecated surface(s) still in use', $output);
     }
 
     #[Test]
