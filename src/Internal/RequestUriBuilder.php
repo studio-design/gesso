@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use Studio\Gesso\Validation\Support\ParameterStyleSerializer;
+
+use function array_filter;
 use function array_map;
-use function http_build_query;
+use function implode;
 use function is_array;
 use function is_bool;
-use function rawurlencode;
 use function str_replace;
 
 /**
- * Request-target building for explored cases: `{name}` path templates,
- * `http_build_query` query strings, and the boolean spelling
+ * Request-target building for explored cases: `{name}` path templates and
+ * query strings, each value written in its declared style
+ * ({@see ParameterStyleSerializer}), and the boolean spelling
  * (`true` / `false`) used on the wire.
  *
  * @internal Request plumbing for ExploredCase; not public API.
@@ -24,33 +27,14 @@ final class RequestUriBuilder
 
     /**
      * @param array<string, mixed> $pathParams
-     */
-    public static function path(string $template, array $pathParams): string
-    {
-        foreach ($pathParams as $name => $value) {
-            $template = str_replace('{' . $name . '}', rawurlencode((string) self::serialise($value)), $template);
-        }
-
-        return $template;
-    }
-
-    /**
      * @param array<string, mixed> $query
+     * @param list<array<string, mixed>> $parameters the operation's parameter declarations
      */
-    public static function query(array $query): ?string
+    public static function build(string $template, array $pathParams, array $query, string $prefix, array $parameters): string
     {
-        return $query === [] ? null : http_build_query(array_map(self::serialise(...), $query));
-    }
+        $queryString = self::query($query, $parameters);
 
-    /**
-     * @param array<string, mixed> $pathParams
-     * @param array<string, mixed> $query
-     */
-    public static function build(string $template, array $pathParams, array $query, string $prefix = ''): string
-    {
-        $queryString = self::query($query);
-
-        return $prefix . self::path($template, $pathParams) . ($queryString === null ? '' : '?' . $queryString);
+        return $prefix . self::path($template, $pathParams, $parameters) . ($queryString === null ? '' : '?' . $queryString);
     }
 
     public static function serialise(mixed $value): mixed
@@ -60,5 +44,34 @@ final class RequestUriBuilder
         }
 
         return is_array($value) ? array_map(self::serialise(...), $value) : $value;
+    }
+
+    /**
+     * @param array<string, mixed> $pathParams
+     * @param list<array<string, mixed>> $parameters the operation's parameter declarations
+     */
+    private static function path(string $template, array $pathParams, array $parameters): string
+    {
+        foreach ($pathParams as $name => $value) {
+            $segment = ParameterStyleSerializer::serialize($value, ParameterStyleSerializer::declaration($parameters, 'path', (string) $name));
+            $template = str_replace('{' . $name . '}', (string) $segment, $template);
+        }
+
+        return $template;
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     * @param list<array<string, mixed>> $parameters the operation's parameter declarations
+     */
+    private static function query(array $query, array $parameters): ?string
+    {
+        $pairs = [];
+        foreach ($query as $name => $value) {
+            $pairs[] = ParameterStyleSerializer::serialize($value, ParameterStyleSerializer::declaration($parameters, 'query', (string) $name));
+        }
+        $pairs = array_filter($pairs, static fn(?string $pair): bool => $pair !== null);
+
+        return $pairs === [] ? null : implode('&', $pairs);
     }
 }

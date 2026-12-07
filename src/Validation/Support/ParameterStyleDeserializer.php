@@ -280,6 +280,48 @@ final class ParameterStyleDeserializer
     }
 
     /**
+     * The declared `style` and `explode`, defaulted by location (OAS 3.2
+     * §4.12.2.2), or `null` for a style this class does not read. An explicit
+     * `style: null` / `explode: null` is a malformed declaration, not an
+     * unspecified one, so it must not collapse to the defaults.
+     * {@see ParameterStyleSerializer} writes by the same table.
+     *
+     * @param array<string, mixed> $parameter
+     *
+     * @return null|array{string, bool}
+     */
+    public static function serialization(array $parameter): ?array
+    {
+        $style = array_key_exists('style', $parameter)
+            ? $parameter['style']
+            : (in_array($parameter['in'] ?? 'query', ['path', 'header'], true) ? 'simple' : 'form');
+        // OAS 3.2 `explode`: "When `style` is `form` or `cookie`, the default value is `true`."
+        $explode = array_key_exists('explode', $parameter) ? $parameter['explode'] : in_array($style, ['form', 'cookie'], true);
+
+        return is_string($style) && is_bool($explode) && isset(self::DELIMITERS[$style]) ? [$style, $explode] : null;
+    }
+
+    /**
+     * The leading delimiter of a `label` / `matrix` value; empty for other styles.
+     *
+     * @param null|'array'|'object' $kind
+     */
+    public static function prefix(string $style, bool $explode, ?string $kind, string $name): string
+    {
+        return match ($style) {
+            'label' => '.',
+            // Style Examples: `;color=blue`, `;color=blue;color=black`, and an
+            // exploded object drops the name: `;R=100;G=200`.
+            'matrix' => match (true) {
+                $explode && $kind === 'object' => ';',
+                $explode && $kind === 'array' => ";{$name}=",
+                default => ";{$name}",
+            },
+            default => '',
+        };
+    }
+
+    /**
      * Whether another parameter declares the key, directly or as one of its
      * `deepObject` members (`filter[age]`).
      *
@@ -334,27 +376,6 @@ final class ParameterStyleDeserializer
     }
 
     /**
-     * The declared `style` and `explode`, defaulted by location (OAS 3.2
-     * §4.12.2.2), or `null` for a style this class does not read. An explicit
-     * `style: null` / `explode: null` is a malformed declaration, not an
-     * unspecified one, so it must not collapse to the defaults.
-     *
-     * @param array<string, mixed> $parameter
-     *
-     * @return null|array{string, bool}
-     */
-    private static function serialization(array $parameter): ?array
-    {
-        $style = array_key_exists('style', $parameter)
-            ? $parameter['style']
-            : (in_array($parameter['in'] ?? 'query', ['path', 'header'], true) ? 'simple' : 'form');
-        // OAS 3.2 `explode`: "When `style` is `form` or `cookie`, the default value is `true`."
-        $explode = array_key_exists('explode', $parameter) ? $parameter['explode'] : in_array($style, ['form', 'cookie'], true);
-
-        return is_string($style) && is_bool($explode) && isset(self::DELIMITERS[$style]) ? [$style, $explode] : null;
-    }
-
-    /**
      * @param array<string, mixed> $schema
      *
      * @return null|'array'|'object'
@@ -372,24 +393,6 @@ final class ParameterStyleDeserializer
         $name = $parameter['name'] ?? null;
 
         return is_string($name) ? $name : '';
-    }
-
-    /**
-     * @param null|'array'|'object' $kind
-     */
-    private static function prefix(string $style, bool $explode, ?string $kind, string $name): string
-    {
-        return match ($style) {
-            'label' => '.',
-            // Style Examples: `;color=blue`, `;color=blue;color=black`, and an
-            // exploded object drops the name: `;R=100;G=200`.
-            'matrix' => match (true) {
-                $explode && $kind === 'object' => ';',
-                $explode && $kind === 'array' => ";{$name}=",
-                default => ";{$name}",
-            },
-            default => '',
-        };
     }
 
     /**

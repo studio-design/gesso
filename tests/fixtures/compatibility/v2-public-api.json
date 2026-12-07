@@ -2955,6 +2955,14 @@
                     "unavailable": true
                 }
             },
+            "parameters": {
+                "type": "array",
+                "static": false,
+                "readonly": true,
+                "default": {
+                    "unavailable": true
+                }
+            },
             "pathParams": {
                 "type": "array",
                 "static": false,
@@ -3147,6 +3155,15 @@
                         "variadic": false,
                         "by_reference": false,
                         "default": "application/json",
+                        "attributes": []
+                    },
+                    {
+                        "name": "parameters",
+                        "type": "array",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": [],
                         "attributes": []
                     }
                 ]

@@ -48,14 +48,15 @@ What you get per case (`Studio\Gesso\Fuzz\ExploredCase`):
 |--------|-------------|
 | `body` | Generated body value (or `null` when the operation has no requestBody, or none the explorer can synthesize) |
 | `contentType` | The media type `body` was generated for: `application/json` or a `+json` type, or `application/x-www-form-urlencoded` when that is the only schema-carrying media type. `multipart/form-data` is never synthesized; a required multipart-only body fails loudly |
-| `query` | name → value for every `in: query` parameter |
-| `headers` | name → value for every `in: header` parameter (excludes the OpenAPI-reserved `Accept`/`Content-Type`/`Authorization`) |
+| `query` | name → value for every `in: query` parameter; `uri()` writes them in their declared style |
+| `headers` | name → wire value for every `in: header` parameter (excludes the OpenAPI-reserved `Accept`/`Content-Type`/`Authorization`); an array or object is written in its `simple` style (`blue,black`, `R,100,G,200`, exploded `R=100,G=200`) |
 | `pathParams` | name → value for every `{placeholder}` segment |
 | `cookies` | name → value; empty unless a check populated it (cookie generation is not implemented). A dispatcher must forward these to its client's cookie bag — a `Cookie:` header alone never reaches `$request->cookie(...)` in Laravel or Symfony test clients |
 | `method`, `matchedPath` | The resolved spec template (`/v1/pets/{petId}`) and its method |
 | `kind`, `targetKeyword`, `targetPointer` | Valid/invalid classification and the single constraint targeted by a negative case |
 | `expectedStatusClasses` | Explicit response classes supplied for a negative case (for example `[4]`) |
 | `seed`, `caseIndex` | Stable replay identity |
+| `parameters` | The operation's Parameter Objects, whose `style` / `explode` `uri()` and `headers` follow |
 
 The collection is `Countable` and `IteratorAggregate`, so `foreach ($cases as $case)` works too if you prefer it over the fluent `each()` helper.
 
@@ -86,9 +87,23 @@ operation fail loudly, and a negative-case mutation that becomes valid on the
 wire (a `type` mismatch such as `"42"` for a string, an empty list that drops
 out) is not used.
 
-`uri($prefix)` substitutes and URL-encodes path
-parameters, prepends an optional application prefix, and appends the generated
-query string.
+`uri($prefix)` substitutes path parameters, prepends an optional application
+prefix, and appends the generated query string, writing each value in its
+declared `style` / `explode` as the
+[OpenAPI Style Examples](https://spec.openapis.org/oas/v3.2.0.html#style-examples)
+spell it (path `simple`, query `form` when none is declared):
+`;color=blue,black` or `.blue.black` in a path, `color=blue,black`,
+`color=blue&color=black`, `color=blue%7Cblack`, or `color%5BR%5D=100` in the
+query. A delimiter inside a value is percent-encoded (`%2C`, and `%2E` under
+`label`), so it stays data when the request is validated. `curlSnippet()` uses
+the same URI.
+
+PHP's query parser keeps only the last of repeated keys, so a Laravel or
+Symfony application receives one element of an exploded `form` array
+(`tags=a&tags=b`, the default for an array query parameter). If your
+application reads PHP's bracket syntax instead, build the query string from
+`$case->query` with `http_build_query()`, which still holds the generated
+values.
 
 ## Explore response payloads against a generated SDK
 

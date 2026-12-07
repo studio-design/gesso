@@ -407,6 +407,18 @@ final class PublicApiBaselineTest extends TestCase
             'default' => 'application/json',
             'attributes' => [],
         ];
+        // #809: uri() and the headers follow each parameter's declared
+        // style / explode, so the case carries the declarations.
+        $expected[ExploredCase::class]['properties']['parameters'] = $expected[ExploredCase::class]['properties']['cookies'];
+        $expected[ExploredCase::class]['methods']['__construct']['parameters'][] = [
+            'name' => 'parameters',
+            'type' => 'array',
+            'optional' => true,
+            'variadic' => false,
+            'by_reference' => false,
+            'default' => [],
+            'attributes' => [],
+        ];
         $expected[ExploredCase::class]['methods']['bodyAsString'] = $expected[ExploredCase::class]['methods']['bodyAsJson'];
         $expected[ExploredCase::class]['methods']['bodyAsFormFields'] = $expected[ExploredCase::class]['methods']['bodyAsJson'];
         $expected[ExploredCase::class]['methods']['bodyAsFormFields']['return_type'] = 'array';

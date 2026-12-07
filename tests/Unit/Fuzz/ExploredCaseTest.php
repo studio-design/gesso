@@ -143,15 +143,34 @@ class ExploredCaseTest extends TestCase
             pathParams: ['petId' => 'pet/7'],
             method: HttpMethod::GET,
             matchedPath: '/v1/pets/{petId}',
+            parameters: [['name' => 'filters', 'in' => 'query', 'style' => 'deepObject', 'explode' => true]],
         );
 
-        $expectedQuery = 'search=snowy+owl&page=2&active=true&filters%5Barchived%5D=false';
+        $expectedQuery = 'search=snowy%20owl&page=2&active=true&filters%5Barchived%5D=false';
 
         $this->assertSame('/api/v1/pets/pet%2F7?' . $expectedQuery, $case->uri('/api'));
         $this->assertStringContainsString(
             "'https://api.example.test/v1/pets/pet%2F7?{$expectedQuery}'",
             $case->curlSnippet('https://api.example.test'),
         );
+    }
+
+    #[Test]
+    public function undeclared_values_take_the_location_default_styles(): void
+    {
+        // OAS 3.2 §4.12.2.2: path and header `simple`, query `form` with `explode: true`.
+        $case = new ExploredCase(
+            body: null,
+            query: ['tags' => ['a', 'b'], 'color' => ['R' => 100, 'G' => 200], 'skip' => null, 'none' => []],
+            headers: ['X-Ids' => [1, 2], 'X-Color' => ['R' => 100, 'G' => 200], 'X-Plain' => 'a,b', 'X-Null' => null],
+            pathParams: ['ids' => [1, 2]],
+            method: HttpMethod::GET,
+            matchedPath: '/v1/pets/{ids}',
+        );
+
+        $this->assertSame('/v1/pets/1,2?tags=a&tags=b&R=100&G=200', $case->uri());
+        $this->assertSame(['X-Ids' => '1,2', 'X-Color' => 'R,100,G,200', 'X-Plain' => 'a,b'], $case->headers);
+        $this->assertSame($case->headers, $case->withQuery([])->headers);
     }
 
     #[Test]

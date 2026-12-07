@@ -15,6 +15,7 @@ use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\RequestUriBuilder;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
+use Studio\Gesso\Validation\Support\ParameterStyleSerializer;
 
 use function array_is_list;
 use function array_map;
@@ -41,7 +42,11 @@ use function sprintf;
  * the `pathParams` keys are the placeholder *names* extracted from
  * `matchedPath` (e.g. `petId`), not positional. `matchedPath` is the spec
  * template with `{placeholders}` unsubstituted. Use {@see self::uri()} for a
- * concrete URI.
+ * concrete URI: it writes path and query values in the `style` / `explode`
+ * their `parameters` declaration names (OAS 3.2 Style Examples, §4.12.6),
+ * while `query` and `pathParams` keep the values. `headers` hold the wire
+ * form: an array or object value is written in its declared `simple` style
+ * on construction, so a dispatcher sends them as they are.
  *
  * A dispatcher must forward `cookies` to its client's cookie bag — Laravel and
  * Symfony test clients take cookies as a separate `SymfonyRequest::create()`
@@ -51,10 +56,14 @@ use function sprintf;
  */
 final readonly class ExploredCase
 {
+    /** @var array<string, mixed> */
+    public array $headers;
+
     /**
      * @param array<string, mixed> $query
      * @param array<string, mixed> $headers
      * @param array<string, mixed> $pathParams
+     * @param list<array<string, mixed>> $parameters the operation's Parameter Objects; their `style` / `explode` shape the wire form
      *
      * @throws InvalidArgumentException when `matchedPath` is empty — the spec
      *                                  template is the only handle the caller
@@ -64,7 +73,7 @@ final readonly class ExploredCase
     public function __construct(
         public mixed $body,
         public array $query,
-        public array $headers,
+        array $headers,
         public array $pathParams,
         public HttpMethod $method,
         public string $matchedPath,
@@ -78,6 +87,7 @@ final readonly class ExploredCase
         /** @var array<string, mixed> name → value; dispatchers must forward these to the client's cookie bag */
         public array $cookies = [],
         public string $contentType = 'application/json',
+        public array $parameters = [],
     ) {
         if ($matchedPath === '') {
             throw new InvalidArgumentException(
@@ -85,6 +95,15 @@ final readonly class ExploredCase
                 . 'constructing a request URI.',
             );
         }
+
+        $wire = [];
+        foreach ($headers as $name => $value) {
+            $value = ParameterStyleSerializer::serialize($value, ParameterStyleSerializer::declaration($parameters, 'header', (string) $name));
+            if ($value !== null) {
+                $wire[$name] = $value;
+            }
+        }
+        $this->headers = $wire;
     }
 
     public function withBody(mixed $body): self
@@ -215,7 +234,7 @@ final readonly class ExploredCase
 
     public function uri(string $prefix = ''): string
     {
-        return RequestUriBuilder::build($this->matchedPath, $this->pathParams, $this->query, $prefix);
+        return RequestUriBuilder::build($this->matchedPath, $this->pathParams, $this->query, $prefix, $this->parameters);
     }
 
     public function replayToken(): string
@@ -319,6 +338,7 @@ final readonly class ExploredCase
             $this->caseIndex,
             $cookies ?? $this->cookies,
             $this->contentType,
+            $this->parameters,
         );
     }
 }

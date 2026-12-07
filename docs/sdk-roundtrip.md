@@ -353,6 +353,9 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
   response, `OpenApiEndpointExplorer::explore()` for a `valid` request, and
   `OpenApiEndpointExplorer::exploreInvalid()` with expected status classes
   `[4]` for an `invalid` one.
+- `requests[].uri` writes path and query values in their declared `style` /
+  `explode`; `path_params` and `query` hold the values, and `headers` the
+  wire values ([Schema-driven fuzzing](fuzzing.md)).
 - `requests[].kind` is `valid` or `invalid`, the generator's classification.
   An invalid case breaks one constraint. One that removes a required path
   parameter leaves its `{placeholder}` in `uri`, so it cannot be sent as is.

@@ -199,6 +199,7 @@ final class OpenApiEndpointExplorer
                 $seed,
                 $index,
                 contentType: $mutated->contentType,
+                parameters: $mutated->parameters,
             );
         }
 
@@ -248,6 +249,7 @@ final class OpenApiEndpointExplorer
                 matchedPath: $matchedPath,
                 seed: $seed,
                 caseIndex: $i,
+                parameters: $pathParameters,
             );
         }
 
@@ -386,6 +388,7 @@ final class OpenApiEndpointExplorer
                 seed: $seed,
                 caseIndex: $i,
                 contentType: $bodyContentType,
+                parameters: $parameters,
             );
             // A value the schema accepts can still be inexpressible as a form
             // (a required empty list, a part `encoding` the generator does

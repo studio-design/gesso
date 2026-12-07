@@ -1040,6 +1040,7 @@ final class ContractCheckPlan
                         $path,
                         seed: $derivedSeed,
                         caseIndex: 0,
+                        parameters: $sourceCase->parameters,
                     ),
                     $operation,
                     // Path-level check: the probe's method has no documented

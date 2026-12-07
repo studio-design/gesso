@@ -10,10 +10,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
 use Studio\Gesso\Psr7\OpenApiPsr7Validator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
+use function explode;
 use function implode;
+use function strlen;
+use function strrpos;
+use function substr;
 
 /**
  * Every row of the OAS 3.2 Style Examples table (§4.12.6) that applies to
@@ -143,6 +148,24 @@ final class ParameterStylesTest extends TestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string, string, string}> location, operation, Style Examples serialization
+     */
+    public static function provideExplored_case_follows_the_style_examplesCases(): iterable
+    {
+        foreach ([
+            'path' => self::providePath_parameter_stylesCases(),
+            'header' => self::provideHeader_parameter_stylesCases(),
+            'query' => self::provideQuery_parameter_stylesCases(),
+        ] as $location => $cases) {
+            foreach ($cases as $name => [$operation, $serialized, $valid]) {
+                if ($valid) {
+                    yield "{$location} {$name}" => [$location, $operation, $serialized];
+                }
+            }
+        }
+    }
+
     #[DataProvider('providePath_parameter_stylesCases')]
     #[Test]
     public function path_parameter_styles(string $operation, string $value, bool $valid): void
@@ -178,6 +201,47 @@ final class ParameterStylesTest extends TestCase
         $result = $validator->validateRequest(new Request('GET', "/cookie/{$operation}", ['Cookie' => $cookie]));
 
         $this->assertSame($valid, $result->isValid(), $result->errorMessage());
+    }
+
+    #[DataProvider('provideExplored_case_follows_the_style_examplesCases')]
+    #[Test]
+    public function explored_case_follows_the_style_examples(string $location, string $operation, string $serialized): void
+    {
+        $case = OpenApiEndpointExplorer::explore('parameter-styles', 'GET', "/{$location}/{$operation}" . ($location === 'path' ? '/{color}' : ''), cases: 3, seed: 1)->cases[2];
+
+        // The generated value goes out in the declared style and validates.
+        $result = $this->validator->validateRequest(new Request('GET', $case->uri(), $case->headers));
+        $this->assertTrue($result->isValid(), $result->errorMessage());
+
+        // The Style Examples value goes out as the table spells it.
+        $value = match (substr($operation, strrpos($operation, '/') + 1)) {
+            'string' => 'blue',
+            'array' => ['blue', 'black', 'brown'],
+            default => ['R' => 100, 'G' => 200, 'B' => 150],
+        };
+        $wire = match ($location) {
+            'path' => substr($case->withPathParams(['color' => $value])->uri(), strlen("/path/{$operation}/")),
+            'header' => $case->withHeaders(['color' => $value])->headers['color'],
+            default => explode('?', $case->withQuery(['color' => $value])->uri(), 2)[1] ?? '',
+        };
+        $this->assertSame($serialized, $wire);
+    }
+
+    #[Test]
+    public function a_delimiter_inside_an_explored_value_round_trips(): void
+    {
+        $case = OpenApiEndpointExplorer::explore('parameter-styles', 'GET', '/query/form/flat/array', cases: 1, seed: 1)->cases[0]
+            ->withQuery(['color' => ['blue,black', 'brown', 'blue']]);
+        $this->assertSame('/query/form/flat/array?color=blue%2Cblack,brown,blue', $case->uri());
+
+        // Two of the three elements are valid; `blue,black` is one bad element, not two good ones.
+        $result = $this->validator->validateRequest(new Request('GET', $case->uri()));
+        $this->assertFalse($result->isValid());
+        $this->assertStringContainsString('query.color/0', implode("\n", $result->errors()));
+
+        $path = OpenApiEndpointExplorer::explore('parameter-styles', 'GET', '/path/label/explode/array/{color}', cases: 1, seed: 1)->cases[0]
+            ->withPathParams(['color' => ['blue.black', 'brown', 'blue']]);
+        $this->assertSame('/path/label/explode/array/.blue%2Eblack.brown.blue', $path->uri());
     }
 
     #[Test]
