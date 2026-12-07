@@ -52,12 +52,13 @@ final class OpenApiPsr7Validator
     private readonly OpenApiResponseValidator $responseValidator;
 
     /**
+     * @param null|int $maxErrors errors reported per request/response (0 = unlimited); `null` reads `validation.max_errors`, else 20
      * @param string[] $skipResponseCodes
      * @param string[] $skipRequestValidationResponseCodes
      */
     public function __construct(
         private readonly string $specName,
-        int $maxErrors = 20,
+        ?int $maxErrors = null,
         array $skipResponseCodes = OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES,
         array $skipRequestValidationResponseCodes = OpenApiRequestValidator::DEFAULT_SKIP_REQUEST_VALIDATION_RESPONSE_CODES,
     ) {

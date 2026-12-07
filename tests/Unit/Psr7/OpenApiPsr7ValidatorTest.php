@@ -28,13 +28,16 @@ use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Psr7\OpenApiPsr7Validator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\BodyBoundaryCases;
+use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 use Studio\Gesso\ValidationIssue;
 use TypeError;
 
+use function array_fill;
 use function array_filter;
 use function array_map;
 use function array_values;
 use function implode;
+use function json_encode;
 
 final class OpenApiPsr7ValidatorTest extends TestCase
 {
@@ -979,5 +982,22 @@ final class OpenApiPsr7ValidatorTest extends TestCase
         $invalid = $validator->validateResponse($request, new Response(200, $headers, 'token=abc&expires_in=soon'));
         $this->assertFalse($invalid->isValid());
         $this->assertStringContainsString('/expires_in', $invalid->errorMessage());
+    }
+
+    #[Test]
+    public function omitted_max_errors_follows_the_shared_validation_max_errors(): void
+    {
+        // Issue #883: the constructor hard-coded 20, so `validation.max_errors`
+        // never reached a PSR-7 validator built without the argument.
+        $request = new Request('POST', '/numbers', ['Content-Type' => 'application/json'], (string) json_encode(array_fill(0, 30, 'x')));
+
+        try {
+            $this->assertCount(20, (new OpenApiPsr7Validator('max-errors'))->validateRequest($request)->issues());
+
+            ValidationPolicyDefaults::configure(maxErrors: 5);
+            $this->assertCount(5, (new OpenApiPsr7Validator('max-errors'))->validateRequest($request)->issues());
+        } finally {
+            ValidationPolicyDefaults::reset();
+        }
     }
 }

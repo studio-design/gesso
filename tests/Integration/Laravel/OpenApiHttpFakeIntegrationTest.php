@@ -18,7 +18,9 @@ use Studio\Gesso\Psr7\OpenApiAssertions;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_column;
+use function array_fill;
 use function dirname;
+use function substr_count;
 
 /**
  * Consumer-side contract testing under a real Laravel HTTP client: the
@@ -104,6 +106,17 @@ class OpenApiHttpFakeIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function the_fake_lists_as_many_issues_as_validation_max_errors_allows(): void
+    {
+        // Issue #883: the fake built its validator without the setting, so a
+        // `config()->set()` (or the cached config) never capped its issues.
+        $this->assertSame(20, $this->rejectedIssueCount('default.example'));
+
+        config()->set('gesso.validation.max_errors', 5);
+        $this->assertSame(5, $this->rejectedIssueCount('capped.example'));
+    }
+
+    #[Test]
     public function url_scoped_fake_composes_with_other_fakes(): void
     {
         Http::fake([
@@ -153,5 +166,18 @@ class OpenApiHttpFakeIntegrationTest extends TestCase
             [$request, $response] = $pair;
             $this->assertOpenApiExchange($request->toPsrRequest(), $response->toPsrResponse());
         }
+    }
+
+    /** Fakes are scoped per host: the first matching `Http::fake()` stub answers. */
+    private function rejectedIssueCount(string $host): int
+    {
+        Http::fake([$host . '/*' => OpenApiHttpFake::respond('max-errors')]);
+
+        try {
+            Http::post('https://' . $host . '/numbers', array_fill(0, 30, 'x'));
+        } catch (AssertionFailedError $e) {
+            return substr_count($e->getMessage(), '[GSO112]');
+        }
+        $this->fail('The fake should reject a body of 30 strings.');
     }
 }

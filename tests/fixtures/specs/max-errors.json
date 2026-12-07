@@ -1,0 +1,27 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "max_errors fixture: one request body that fails once per item",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/numbers": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {"type": "integer"}
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {"description": "Stored"}
+        }
+      }
+    }
+  }
+}

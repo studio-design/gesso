@@ -53,7 +53,6 @@ use function fwrite;
 use function get_debug_type;
 use function is_array;
 use function is_int;
-use function is_numeric;
 use function is_string;
 use function sprintf;
 use function strlen;
@@ -1373,12 +1372,10 @@ trait ValidatesOpenApiSchema
 
     private function resolveMaxErrors(): int
     {
-        $maxErrors = LaravelConfig::get('validation.max_errors', 20);
-
         // A baseline generation run (issue #402) lifts the cap: a truncated
         // error list would drop violations from the generated baseline. The
         // collector is installed before any validator is built on an instance.
-        return ViolationBaselineCollector::uncap(is_numeric($maxErrors) ? (int) $maxErrors : 20);
+        return ViolationBaselineCollector::uncap(LaravelConfig::maxErrors());
     }
 
     /** @return string[] */

@@ -44,7 +44,7 @@ final class OpenApiHttpFake
      */
     public static function respond(string $specName, array $statuses = [], ?OpenApiPathItem $target = null): Closure
     {
-        $validator = new OpenApiPsr7Validator($specName);
+        $validator = new OpenApiPsr7Validator($specName, maxErrors: LaravelConfig::maxErrors());
 
         return static function (Request $request) use ($specName, $statuses, $target, $validator): PromiseInterface {
             $psr = $request->toPsrRequest();

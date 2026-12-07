@@ -10288,11 +10288,11 @@
                     },
                     {
                         "name": "maxErrors",
-                        "type": "int",
+                        "type": "?int",
                         "optional": true,
                         "variadic": false,
                         "by_reference": false,
-                        "default": 20,
+                        "default": null,
                         "attributes": []
                     },
                     {
