@@ -32,6 +32,7 @@ final class RunShapeGoldenTest extends GoldenOutputTestCase
     {
         $this->phpunit(['--testsuite', 'A'], ['GESSO_SIDECAR_TOKEN' => 'a']);
         $this->phpunit(['--testsuite', 'B'], ['GESSO_SIDECAR_TOKEN' => 'b']);
+        $this->assertNoReportsWritten();
         $this->gesso(['coverage:merge', '--expect-sidecars=2']);
         $this->assertGolden('run-shape/two-workers-merge');
     }
@@ -41,6 +42,7 @@ final class RunShapeGoldenTest extends GoldenOutputTestCase
     {
         $this->phpunit(['--testsuite', 'A'], ['GESSO_SIDECAR_TOKEN' => 'a', 'AI_AGENT' => 'golden']);
         $this->phpunit(['--testsuite', 'B'], ['GESSO_SIDECAR_TOKEN' => 'b', 'AI_AGENT' => 'golden']);
+        $this->assertNoReportsWritten();
         $this->gesso(['coverage:merge', '--expect-sidecars=2'], ['AI_AGENT' => 'golden']);
         $this->assertGolden('run-shape/two-workers-merge-agent');
     }

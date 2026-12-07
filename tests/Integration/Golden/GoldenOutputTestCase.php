@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Tests\Integration\Fixture\Golden\EitherTest;
 use Studio\Gesso\Tests\Integration\Fixture\Golden\PetsTest;
 
+use function array_diff;
 use function array_filter;
 use function array_keys;
 use function array_map;
@@ -131,6 +132,15 @@ abstract class GoldenOutputTestCase extends TestCase
     final protected function gesso(array $arguments, array $env = []): void
     {
         $this->execute([$this->repoRoot . '/bin/gesso', ...$arguments], $env);
+    }
+
+    /**
+     * Workers write sidecars only (docs/parallel.md); a later merge would
+     * overwrite any report they wrote, so check before it runs.
+     */
+    final protected function assertNoReportsWritten(): void
+    {
+        $this->assertSame([], array_values(array_diff(scandir($this->project . '/build') ?: [], ['.', '..'])), 'build/ before the merge');
     }
 
     /** Compare everything recorded, plus every file under `build/`, with `tests/fixtures/golden/<name>.txt`. */
