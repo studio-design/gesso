@@ -30,6 +30,7 @@ final class AgentEnvironmentTest extends TestCase
         }
         AgentEnvironment::assume(null);
         LegacyIdentity::resetEnvForTesting('GESSO_VALIDATION_FORMAT');
+        LegacyIdentity::resetEnvForTesting('GESSO_CONSOLE_OUTPUT');
         ValidationOutput::reset();
     }
 
@@ -41,6 +42,7 @@ final class AgentEnvironmentTest extends TestCase
         // Back to the suite-wide pin from tests/bootstrap.php.
         AgentEnvironment::assume(false);
         LegacyIdentity::resetEnvForTesting('GESSO_VALIDATION_FORMAT');
+        LegacyIdentity::resetEnvForTesting('GESSO_CONSOLE_OUTPUT');
         ValidationOutput::reset();
 
         parent::tearDown();

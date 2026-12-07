@@ -185,7 +185,7 @@ final class PhpunitJsonOutputIntegrationTest extends TestCase
     {
         $env = getenv();
         // Agent detection and PAO change the console mode; pin a human run.
-        foreach (['GESSO_CONSOLE_OUTPUT', 'PAO_FORCE', 'GITHUB_STEP_SUMMARY', 'TEST_TOKEN', 'GESSO_SIDECAR_TOKEN', 'GESSO_BASELINE_GENERATE'] as $name) {
+        foreach (['GESSO_CONSOLE_OUTPUT', 'OPENAPI_CONSOLE_OUTPUT', 'PAO_FORCE', 'GITHUB_STEP_SUMMARY', 'TEST_TOKEN', 'GESSO_SIDECAR_TOKEN', 'GESSO_BASELINE_GENERATE', 'OPENAPI_BASELINE_GENERATE'] as $name) {
             unset($env[$name]);
         }
         foreach (AgentEnvironment::ENV_VARS as $name) {
