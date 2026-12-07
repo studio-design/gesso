@@ -193,7 +193,8 @@ final class OpenApiSpecLoader
     /**
      * The last configure() call's arguments, or null before any.
      *
-     * @internal Restore seam for CoverageReportSubscriber after a test called reset().
+     * @internal Restore seam for CoverageReportSubscriber after a test called reset(),
+     * and lets the PHPUnit extension replace the base path while keeping bootstrap settings.
      *
      * @return null|array<string, mixed> keyed by configure()'s parameter names
      */

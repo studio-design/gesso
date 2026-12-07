@@ -89,8 +89,10 @@ Omitted keys keep their documented defaults. In particular, an omitted
 keeps the programmatic loader setup (and `openapi/` for the Artisan commands).
 In that case, an explicit `spec.strip_prefixes` still replaces the loader's
 prefixes without changing its base path, remote-reference settings, or cached
-specs. An empty list clears the prefixes; omitting the setting preserves the
-prefixes configured in bootstrap.
+specs. A declared `spec.base_path` replaces only the loader's base path (and
+evicts its cached specs); the remote-reference settings configured in bootstrap
+are kept. Either way, an empty `spec.strip_prefixes` list clears the prefixes;
+omitting the setting preserves the prefixes configured in bootstrap.
 
 - PHPUnit: format/console environment overrides, then `gesso.php`, then
   defaults.

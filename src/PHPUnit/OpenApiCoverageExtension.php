@@ -177,12 +177,15 @@ final class OpenApiCoverageExtension implements Extension
                 $basePath = getcwd() . '/' . $basePath;
             }
 
-            $stripPrefixes = [];
-            if ($parameters->has('strip_prefixes')) {
-                $stripPrefixes = $parameters->strings('strip_prefixes');
-            }
-
-            OpenApiSpecLoader::configure($basePath, $stripPrefixes);
+            // Replace only the base path and (when declared) the prefixes, so a
+            // bootstrap's HTTP client, host allowlist, and remote specs survive.
+            OpenApiSpecLoader::configure(...[
+                ...OpenApiSpecLoader::exportConfiguration() ?? [],
+                'basePath' => $basePath,
+                'stripPrefixes' => $parameters->has('strip_prefixes')
+                    ? $parameters->strings('strip_prefixes')
+                    : OpenApiSpecLoader::getStripPrefixes(),
+            ]);
         } elseif ($parameters->has('strip_prefixes')) {
             OpenApiSpecLoader::setStripPrefixes($parameters->strings('strip_prefixes'));
         }

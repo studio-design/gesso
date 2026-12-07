@@ -959,10 +959,11 @@ export GESSO_SPEC_TOKEN='Bearer github_pat_…'
 
 After that, `front` and `admin` behave like any other spec name — in
 `spec.names` for coverage, in `#[OpenApiSpec(...)]` attributes, and in the direct
-validators. Call `configure()` from your PHPUnit bootstrap file and omit
-`spec.base_path` from `gesso.php` (the extension would otherwise
-re-configure the loader without your HTTP client); keep `spec.names` so remote
-documents are eagerly fetched and structurally validated at bootstrap.
+validators. Call `configure()` from your PHPUnit bootstrap file; a
+`spec.base_path` in `gesso.php` then replaces only the base path (and the
+prefixes, when `spec.strip_prefixes` is set) and keeps your HTTP client,
+allowlist, and `remoteSpecs`. Keep `spec.names` so remote documents are eagerly
+fetched and structurally validated at bootstrap.
 
 Rules and behavior:
 
