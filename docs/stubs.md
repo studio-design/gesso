@@ -54,7 +54,8 @@ php artisan gesso:stubs --coverage=build/coverage.json
 `output_dir`, `written`, `skipped`, and `not_stubbed` (each entry has a
 `reason` of `unreachable`, `malformed`, or `unsupported`, plus a `detail`). The
 stubs themselves are always separate files under `--output-dir`. See the
-[CLI reference](cli.md#stubs-json) for an example.
+[CLI reference](cli.md#stubs-json) for an example, and
+[`schemas/stubs.v2.schema.json`](schemas/stubs.v2.schema.json) for the JSON Schema.
 
 Exit code `0` means stubs were written or there was nothing left to stub; `2`
 means a usage error or an unreadable input. Shared conventions:

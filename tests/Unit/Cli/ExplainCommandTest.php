@@ -4,19 +4,18 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Cli;
 
-use const JSON_THROW_ON_ERROR;
-
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Cli\ExplainCommand;
 use Studio\Gesso\Internal\FailureCatalogue;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_column;
 use function array_keys;
-use function json_decode;
 
 final class ExplainCommandTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
     private string $stdout = '';
     private string $stderr = '';
 
@@ -36,7 +35,7 @@ final class ExplainCommandTest extends TestCase
     {
         $this->assertSame(ExplainCommand::EXIT_OK, $this->explain(['GSO401', '--format=json']));
 
-        $document = json_decode($this->stdout, true, flags: JSON_THROW_ON_ERROR);
+        $document = self::assertMatchesPublishedSchema('explain', $this->stdout);
         $this->assertSame(ExplainCommand::JSON_SCHEMA_VERSION, $document['schema_version']);
         $this->assertSame('GSO401', $document['code']);
         $this->assertSame(
@@ -51,7 +50,8 @@ final class ExplainCommandTest extends TestCase
     {
         $this->assertSame(ExplainCommand::EXIT_OK, $this->explain(['--format=json']));
 
-        $document = json_decode($this->stdout, true, flags: JSON_THROW_ON_ERROR);
+        $document = self::assertMatchesPublishedSchema('explain', $this->stdout);
+        $this->assertSame(['schema_version', 'tool', 'codes'], array_keys($document));
         $this->assertSame(FailureCatalogue::codes(), array_column($document['codes'], 'code'));
 
         $this->stdout = '';

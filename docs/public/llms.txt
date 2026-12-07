@@ -77,6 +77,21 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [Versioning](https://studio-design.github.io/gesso/versioning.md): the v1.x compatibility policy and which symbols and formats it covers.
 - [Decision records](https://studio-design.github.io/gesso/adr/index.md): architecture decision records that shape what Gesso is.
 
+## JSON Schemas
+
+JSON Schema (draft 2020-12) of each versioned JSON document Gesso writes, listed under "JSON Schemas" in the CLI reference.
+
+- [coverage.v3.schema.json](https://studio-design.github.io/gesso/schemas/coverage.v3.schema.json): coverage report.
+- [validation.v1.schema.json](https://studio-design.github.io/gesso/schemas/validation.v1.schema.json): validation result.
+- [doctor.v2.schema.json](https://studio-design.github.io/gesso/schemas/doctor.v2.schema.json): `gesso doctor --format=json`.
+- [coverage-gate.v2.schema.json](https://studio-design.github.io/gesso/schemas/coverage-gate.v2.schema.json): `gesso coverage:gate --format=json`.
+- [baseline-diff.v1.schema.json](https://studio-design.github.io/gesso/schemas/baseline-diff.v1.schema.json): `gesso baseline:diff --format=json`.
+- [stubs.v2.schema.json](https://studio-design.github.io/gesso/schemas/stubs.v2.schema.json): `gesso stubs --format=json`.
+- [explain.v1.schema.json](https://studio-design.github.io/gesso/schemas/explain.v1.schema.json): `gesso explain --format=json`.
+- [config-migrate.v1.schema.json](https://studio-design.github.io/gesso/schemas/config-migrate.v1.schema.json): `gesso config:migrate --format=json`.
+- [fuzz-export.v1.schema.json](https://studio-design.github.io/gesso/schemas/fuzz-export.v1.schema.json): `gesso fuzz:export`.
+- [laravel-routes.v2.schema.json](https://studio-design.github.io/gesso/schemas/laravel-routes.v2.schema.json): `php artisan gesso:routes --format=json`.
+
 ## Optional
 
 - [Source](https://github.com/studio-design/gesso)

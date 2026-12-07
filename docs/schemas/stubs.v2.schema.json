@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/stubs.v2.schema.json",
+  "title": "Gesso stubs JSON, schema_version 2",
+  "description": "Report of gesso stubs --format=json. Field reference: https://studio-design.github.io/gesso/3.x/cli#stubs-json. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 2 },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "const": "studio-design/gesso" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "dry_run": { "type": "boolean" },
+    "output_dir": { "type": "string" },
+    "written": { "type": "array", "items": { "type": "string" } },
+    "skipped": { "type": "array", "items": { "type": "string" } },
+    "not_stubbed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "reason": { "type": "string", "description": "Currently \"unreachable\", \"malformed\" or \"unsupported\"." },
+          "detail": { "type": "string" }
+        },
+        "required": ["reason", "detail"]
+      }
+    }
+  },
+  "required": ["schema_version", "tool", "dry_run", "output_dir", "written", "skipped", "not_stubbed"]
+}

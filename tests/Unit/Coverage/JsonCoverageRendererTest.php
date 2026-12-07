@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Coverage;
 
+use const PATHINFO_FILENAME;
+
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\Test;
@@ -12,12 +14,12 @@ use Studio\Gesso\Coverage\EndpointCoverageState;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Helpers\SdkExerciseCoverageResultFixture;
 
 use function array_keys;
 use function explode;
-use function is_array;
-use function json_decode;
+use function pathinfo;
 
 /**
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
@@ -25,6 +27,8 @@ use function json_decode;
  */
 class JsonCoverageRendererTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     private const FIXED_TIMESTAMP = '2026-05-11T12:34:56+00:00';
 
     #[Test]
@@ -360,6 +364,24 @@ class JsonCoverageRendererTest extends TestCase
         $this->assertSame($expectedKeys, array_keys($payload['specs']['front']['aggregates']));
     }
 
+    /**
+     * Spec names `"0"`, `"1"`, … become PHP list keys, so `specs` encodes as
+     * a JSON array. The published schema accepts that form; this pins it
+     * until #871 fixes the encoding.
+     */
+    #[Test]
+    public function specs_named_by_consecutive_integers_from_zero_encode_as_a_json_list(): void
+    {
+        // The spec name of `0.json`, as the CLI derives it.
+        $specName = pathinfo('specs/0.json', PATHINFO_FILENAME);
+        $json = JsonCoverageRenderer::render([], $this->fixedNow(), [$specName => SdkExerciseCoverageResultFixture::result()]);
+
+        $payload = $this->decode($json);
+
+        $this->assertStringContainsString('"specs": [', $json);
+        $this->assertSame(2, $payload['specs'][0]['sdk_exercise']['response_total']);
+    }
+
     #[Test]
     public function render_serialises_sdk_exercise_aggregate_rows_and_unexpected_observations(): void
     {
@@ -545,12 +567,6 @@ class JsonCoverageRendererTest extends TestCase
      */
     private function decode(string $json): array
     {
-        $decoded = json_decode($json, true);
-        if (!is_array($decoded)) {
-            $this->fail('Renderer did not produce a decodable JSON object: ' . $json);
-        }
-
-        /** @var array<string, mixed> $decoded */
-        return $decoded;
+        return self::assertMatchesPublishedSchema('coverage', $json);
     }
 }

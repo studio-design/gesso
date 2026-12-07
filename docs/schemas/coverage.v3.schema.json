@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/coverage.v3.schema.json",
+  "title": "Gesso coverage JSON, schema_version 3",
+  "description": "Coverage report written by the PHPUnit extension (coverage.report_output json), gesso coverage:merge --report=json: and --format=json. Field reference: https://studio-design.github.io/gesso/3.x/coverage-json-schema. Objects are open: consumers ignore fields they do not recognise. `required` lists what every producer of version 3 emits; fields added later within version 3 are declared but not required.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 3 },
+    "generated_at": { "type": "string", "description": "ISO 8601 time the report was rendered." },
+    "tool": { "$ref": "#/$defs/tool" },
+    "aggregate": {
+      "type": "object",
+      "description": "Totals across every spec.",
+      "properties": {
+        "endpoint_total": { "type": "integer" },
+        "endpoint_fully_covered": { "type": "integer" },
+        "endpoint_partial": { "type": "integer" },
+        "endpoint_uncovered": { "type": "integer" },
+        "endpoint_request_only": { "type": "integer" },
+        "response_total": { "type": "integer" },
+        "response_covered": { "type": "integer" },
+        "response_skipped": { "type": "integer" },
+        "response_uncovered": { "type": "integer" },
+        "response_unconstrained": { "type": "integer" },
+        "attribute_skipped_requests": { "type": "integer" },
+        "sdk_exercise": { "$ref": "#/$defs/sdkTotals" }
+      },
+      "required": [
+        "endpoint_total",
+        "endpoint_fully_covered",
+        "endpoint_partial",
+        "endpoint_uncovered",
+        "endpoint_request_only",
+        "response_total",
+        "response_covered",
+        "response_skipped",
+        "response_uncovered",
+        "sdk_exercise"
+      ]
+    },
+    "specs": {
+      "type": ["object", "array"],
+      "description": "Per-spec results keyed by spec name. Spec names \"0\", \"1\", … in that order encode as a JSON array instead of an object; see https://github.com/studio-design/gesso/issues/871.",
+      "additionalProperties": { "$ref": "#/$defs/spec" },
+      "items": { "$ref": "#/$defs/spec" }
+    }
+  },
+  "required": ["schema_version", "generated_at", "tool", "aggregate", "specs"],
+  "$defs": {
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "const": "studio-design/gesso" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "aggregates": {
+      "type": "object",
+      "properties": {
+        "endpoint_total": { "type": "integer" },
+        "endpoint_fully_covered": { "type": "integer" },
+        "endpoint_partial": { "type": "integer" },
+        "endpoint_uncovered": { "type": "integer" },
+        "endpoint_request_only": { "type": "integer" },
+        "response_total": { "type": "integer" },
+        "response_covered": { "type": "integer" },
+        "response_skipped": { "type": "integer" },
+        "response_uncovered": { "type": "integer" },
+        "response_unconstrained": { "type": "integer" },
+        "attribute_skipped_requests": { "type": "integer" }
+      },
+      "required": [
+        "endpoint_total",
+        "endpoint_fully_covered",
+        "endpoint_partial",
+        "endpoint_uncovered",
+        "endpoint_request_only",
+        "response_total",
+        "response_covered",
+        "response_skipped",
+        "response_uncovered"
+      ]
+    },
+    "sdkTotals": {
+      "type": "object",
+      "properties": {
+        "response_total": { "type": "integer" },
+        "response_exercised": { "type": "integer" },
+        "response_unexercised": { "type": "integer" }
+      },
+      "required": ["response_total", "response_exercised", "response_unexercised"]
+    },
+    "spec": {
+      "type": "object",
+      "properties": {
+        "aggregates": { "$ref": "#/$defs/aggregates" },
+        "endpoints": { "type": "array", "items": { "$ref": "#/$defs/endpoint" } },
+        "unmatched_attribute_skips": { "type": "array", "items": { "$ref": "#/$defs/attributeSkip" } },
+        "sdk_exercise": { "$ref": "#/$defs/sdkExercise" },
+        "schema_branches": { "$ref": "#/$defs/schemaBranches" }
+      },
+      "required": ["aggregates", "endpoints", "sdk_exercise"]
+    },
+    "endpoint": {
+      "type": "object",
+      "properties": {
+        "endpoint": { "type": "string" },
+        "method": { "type": "string" },
+        "path": { "type": "string" },
+        "operation_id": { "type": ["string", "null"] },
+        "endpoint_state": {
+          "type": "string",
+          "description": "Currently \"all-covered\", \"partial\", \"uncovered\" or \"request-only\". New values may appear within version 3."
+        },
+        "request_reached": { "type": "boolean" },
+        "responses": { "type": "array", "items": { "$ref": "#/$defs/response" } },
+        "covered_response_count": { "type": "integer" },
+        "skipped_response_count": { "type": "integer" },
+        "unconstrained_response_count": { "type": "integer" },
+        "total_response_count": { "type": "integer" },
+        "unexpected_observations": { "type": "array", "items": { "$ref": "#/$defs/unexpectedObservation" } },
+        "attribute_skipped_requests": { "type": "integer" },
+        "attribute_skips": { "type": "array", "items": { "$ref": "#/$defs/attributeSkip" } }
+      },
+      "required": [
+        "endpoint",
+        "method",
+        "path",
+        "operation_id",
+        "endpoint_state",
+        "request_reached",
+        "responses",
+        "covered_response_count",
+        "skipped_response_count",
+        "total_response_count",
+        "unexpected_observations"
+      ]
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "status_key": { "type": "string" },
+        "content_type_key": { "type": "string" },
+        "response_state": {
+          "type": "string",
+          "description": "Currently \"validated\", \"skipped\" or \"uncovered\". New values may appear within version 3."
+        },
+        "hits": { "type": "integer" },
+        "skip_reason": { "type": ["string", "null"] },
+        "unconstrained": { "type": "boolean" }
+      },
+      "required": ["status_key", "content_type_key", "response_state", "hits", "skip_reason"]
+    },
+    "unexpectedObservation": {
+      "type": "object",
+      "properties": {
+        "status_key": { "type": "string" },
+        "content_type_key": { "type": "string" }
+      },
+      "required": ["status_key", "content_type_key"]
+    },
+    "attributeSkip": {
+      "type": "object",
+      "properties": {
+        "reason": { "type": ["string", "null"] },
+        "requests": { "type": "integer" }
+      },
+      "required": ["reason", "requests"]
+    },
+    "sdkExercise": {
+      "type": "object",
+      "properties": {
+        "response_total": { "type": "integer" },
+        "response_exercised": { "type": "integer" },
+        "response_unexercised": { "type": "integer" },
+        "responses": { "type": "array", "items": { "$ref": "#/$defs/sdkResponse" } },
+        "unexpected_observations": { "type": "array", "items": { "$ref": "#/$defs/sdkUnexpectedObservation" } }
+      },
+      "required": ["response_total", "response_exercised", "response_unexercised", "responses", "unexpected_observations"]
+    },
+    "sdkResponse": {
+      "type": "object",
+      "properties": {
+        "endpoint": { "type": "string" },
+        "method": { "type": "string" },
+        "path": { "type": "string" },
+        "operation_id": { "type": ["string", "null"] },
+        "status_key": { "type": "string" },
+        "content_type_key": { "type": "string" },
+        "exercised": { "type": "boolean" },
+        "hits": { "type": "integer" }
+      },
+      "required": ["endpoint", "method", "path", "operation_id", "status_key", "content_type_key", "exercised", "hits"]
+    },
+    "sdkUnexpectedObservation": {
+      "type": "object",
+      "properties": {
+        "endpoint": { "type": "string" },
+        "status_key": { "type": "string" },
+        "content_type_key": { "type": "string" },
+        "hits": { "type": "integer" }
+      },
+      "required": ["endpoint", "status_key", "content_type_key", "hits"]
+    },
+    "schemaBranches": {
+      "type": "object",
+      "description": "Present only when the run recorded schema branches.",
+      "properties": {
+        "locations_observed": { "type": "integer" },
+        "locations_one_sided": { "type": "integer" },
+        "locations_unproven": { "type": "integer" },
+        "workers_missing": { "type": "integer" },
+        "one_sided": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "endpoint": { "type": "string" },
+              "status_key": { "type": "string" },
+              "content_type_key": { "type": "string" },
+              "schema_pointer": { "type": "string" },
+              "kind": { "type": "string", "description": "Branch kind. New kinds may appear within version 3." },
+              "seen": { "type": "array", "items": { "type": "string" } },
+              "unseen": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["endpoint", "status_key", "content_type_key", "schema_pointer", "kind", "seen", "unseen"]
+          }
+        }
+      },
+      "required": ["locations_observed", "locations_one_sided", "locations_unproven", "workers_missing", "one_sided"]
+    }
+  }
+}

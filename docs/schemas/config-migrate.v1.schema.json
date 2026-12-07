@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/config-migrate.v1.schema.json",
+  "title": "Gesso config:migrate JSON, schema_version 1",
+  "description": "Report of gesso config:migrate --format=json and php artisan gesso:config-migrate --format=json. Field reference: https://studio-design.github.io/gesso/3.x/cli#configmigrate-json. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "const": "studio-design/gesso" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "clean": { "type": "boolean", "description": "true when nothing is left to migrate." },
+    "config": { "type": ["string", "null"], "description": "Proposed gesso.php, or null when there is nothing to write." },
+    "written": { "type": "boolean" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "category": { "type": "string" },
+          "file": { "type": "string" },
+          "line": { "type": ["integer", "null"] },
+          "message": { "type": "string" },
+          "action": { "type": "string" }
+        },
+        "required": ["category", "file", "line", "message", "action"]
+      }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["schema_version", "tool", "clean", "config", "written", "findings", "warnings"]
+}

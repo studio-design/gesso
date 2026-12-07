@@ -8,6 +8,7 @@ use const JSON_THROW_ON_ERROR;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_keys;
 use function dirname;
@@ -24,6 +25,7 @@ use function stream_get_contents;
 
 class DoctorCliIntegrationTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
     private string $repoRoot;
 
     protected function setUp(): void
@@ -43,7 +45,7 @@ class DoctorCliIntegrationTest extends TestCase
         ]);
 
         $this->assertSame(0, $exit, "stderr: {$stderr}\nstdout: {$stdout}");
-        $report = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        $report = self::assertMatchesPublishedSchema('doctor', $stdout);
         $this->assertSame(2, $report['schema_version']);
         $this->assertSame(2, $report['summary']['specs']);
         $this->assertGreaterThan(0, $report['summary']['operations']);

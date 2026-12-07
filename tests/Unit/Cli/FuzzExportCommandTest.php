@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Cli;
 
-use const JSON_THROW_ON_ERROR;
-
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -13,6 +11,7 @@ use Studio\Gesso\Cli\FuzzExportCommand;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_column;
 use function array_filter;
@@ -22,13 +21,14 @@ use function array_unique;
 use function array_values;
 use function dirname;
 use function file_get_contents;
-use function json_decode;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
 
 final class FuzzExportCommandTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     private const FIXTURE = __DIR__ . '/../../fixtures/specs/fuzz-export.json';
     private string $stdout = '';
     private string $stderr = '';
@@ -230,8 +230,7 @@ final class FuzzExportCommandTest extends TestCase
     /** @return array<string, mixed> */
     private function document(): array
     {
-        $document = json_decode($this->stdout, true, flags: JSON_THROW_ON_ERROR);
-        $this->assertIsArray($document);
+        $document = self::assertMatchesPublishedSchema('fuzz-export', $this->stdout);
         $this->assertSame(FuzzExportCommand::JSON_SCHEMA_VERSION, $document['schema_version']);
 
         return $document;

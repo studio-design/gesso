@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/fuzz-export.v1.schema.json",
+  "title": "Gesso fuzz:export JSON, schema_version 1",
+  "description": "Generated request and response cases written by gesso fuzz:export. Field reference: https://studio-design.github.io/gesso/3.x/sdk-roundtrip#document-format. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "const": "studio-design/gesso" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "spec": { "type": "string" },
+    "seed": { "type": "integer" },
+    "cases_per_operation": { "type": "integer" },
+    "faker": { "type": "boolean" },
+    "responses": { "type": "array", "items": { "$ref": "#/$defs/response" } },
+    "requests": { "type": "array", "items": { "$ref": "#/$defs/request" } },
+    "skips": { "type": "array", "items": { "$ref": "#/$defs/skip" } }
+  },
+  "required": ["schema_version", "tool", "spec", "seed", "cases_per_operation", "faker", "responses", "requests", "skips"],
+  "$defs": {
+    "response": {
+      "type": "object",
+      "properties": {
+        "method": { "type": "string" },
+        "path": { "type": "string" },
+        "operation_id": { "type": ["string", "null"] },
+        "status": { "type": ["integer", "null"] },
+        "declared_status": { "type": "string" },
+        "content_type": { "type": ["string", "null"] },
+        "seed": { "type": "integer" },
+        "case": { "type": "integer" },
+        "pinned_branch": { "type": ["string", "null"] },
+        "body": { "description": "Generated body: any JSON value." }
+      },
+      "required": ["method", "path", "operation_id", "status", "declared_status", "content_type", "seed", "case", "pinned_branch", "body"]
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "description": "Currently \"valid\" or \"invalid\"." },
+        "method": { "type": "string" },
+        "path": { "type": "string" },
+        "operation_id": { "type": ["string", "null"] },
+        "uri": { "type": "string" },
+        "path_params": { "type": "object" },
+        "query": { "type": "object" },
+        "headers": { "type": "object" },
+        "cookies": { "type": "object" },
+        "content_type": { "type": ["string", "null"], "description": "null means: send no body." },
+        "body": { "description": "Generated body: any JSON value, or the encoded string of a form body." },
+        "seed": { "type": ["integer", "null"] },
+        "case": { "type": ["integer", "null"] }
+      },
+      "required": ["kind", "method", "path", "operation_id", "uri", "path_params", "query", "headers", "cookies", "content_type", "body", "seed", "case"]
+    },
+    "skip": {
+      "type": "object",
+      "properties": {
+        "scope": { "type": "string", "description": "\"response\", \"request.valid\" or \"request.invalid\"." },
+        "method": { "type": "string" },
+        "path": { "type": "string" },
+        "operation_id": { "type": ["string", "null"] },
+        "status": { "type": ["string", "null"] },
+        "content_type": { "type": ["string", "null"] },
+        "reason": { "type": "string" }
+      },
+      "required": ["scope", "method", "path", "operation_id", "status", "content_type", "reason"]
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/coverage-gate.v2.schema.json",
+  "title": "Gesso coverage:gate JSON, schema_version 2",
+  "description": "Report of gesso coverage:gate --format=json. Field reference: https://studio-design.github.io/gesso/3.x/coverage-gate#machine-readable-output. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 2 },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "const": "studio-design/gesso" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "operations": { "type": "integer" },
+        "uncovered": { "type": "integer" }
+      },
+      "required": ["operations", "uncovered"]
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "endpoint": { "type": "string" },
+          "change": { "type": "string", "description": "Currently \"added\", \"changed\" or \"removed\"." },
+          "responses": { "type": "array", "items": { "$ref": "#/$defs/response" } }
+        },
+        "required": ["endpoint", "change", "responses"]
+      }
+    }
+  },
+  "required": ["schema_version", "tool", "summary", "operations"],
+  "$defs": {
+    "response": {
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" },
+        "content_type": { "type": "string" },
+        "change": { "type": "string", "description": "Currently \"added\", \"changed\" or \"removed\"." },
+        "state": { "type": "string", "description": "Coverage state of the response, such as \"validated\", \"skipped\" or \"uncovered\"." },
+        "covered": { "type": "boolean" },
+        "code": { "type": ["string", "null"], "description": "Failure code when the response fails the gate, else null." },
+        "docs_url": { "type": ["string", "null"] }
+      },
+      "required": ["status", "content_type", "change", "state", "covered", "code", "docs_url"]
+    }
+  }
+}

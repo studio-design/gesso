@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/doctor.v2.schema.json",
+  "title": "Gesso doctor JSON, schema_version 2",
+  "description": "Report of gesso doctor --format=json. Field reference: https://studio-design.github.io/gesso/3.x/doctor#machine-readable-output. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 2 },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "const": "studio-design/gesso" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "status": { "type": "string", "description": "Currently \"ok\", \"warning\" or \"error\"." },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "specs": { "type": "integer" },
+        "operations": { "type": "integer" },
+        "responses": { "type": "integer" },
+        "errors": { "type": "integer" },
+        "warnings": { "type": "integer" },
+        "skipped": { "type": "integer" }
+      },
+      "required": ["specs", "operations", "responses", "errors", "warnings", "skipped"]
+    },
+    "specs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "name": { "type": "string" },
+          "openapi": { "type": "string" },
+          "dialect": { "type": "string" },
+          "operations": { "type": "integer" },
+          "responses": { "type": "integer" }
+        },
+        "required": ["path", "name", "openapi", "dialect", "operations", "responses"]
+      }
+    },
+    "issues": { "type": "array", "items": { "$ref": "#/$defs/issue" } },
+    "phpunit": { "type": ["string", "null"], "description": "PHPUnit extension snippet with --phpunit-snippet, else null." }
+  },
+  "required": ["schema_version", "tool", "status", "summary", "specs", "issues", "phpunit"],
+  "$defs": {
+    "issue": {
+      "type": "object",
+      "properties": {
+        "severity": { "type": "string", "description": "Currently \"error\", \"warning\" or \"skipped\"." },
+        "category": { "type": "string", "description": "New categories may appear without a version bump." },
+        "spec": { "type": ["string", "null"] },
+        "message": { "type": "string" },
+        "suggestion": { "type": ["string", "null"] },
+        "code": { "type": ["string", "null"] },
+        "docs_url": { "type": ["string", "null"] },
+        "pointer": { "type": "string", "description": "Only on example and enum issues: RFC 6901 pointer into the spec." },
+        "schema_pointer": { "type": ["string", "null"], "description": "Only on example issues: pointer to the failing keyword in the example's schema." }
+      },
+      "required": ["severity", "category", "spec", "message", "suggestion", "code", "docs_url"]
+    }
+  }
+}

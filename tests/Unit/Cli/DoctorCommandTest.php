@@ -23,6 +23,7 @@ use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Helpers\FakeHttpClient;
 use Studio\Gesso\Validation\Request\RequestBodyValidator;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
@@ -61,6 +62,7 @@ use function usleep;
 
 class DoctorCommandTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
     private string $workDir;
 
     protected function setUp(): void
@@ -2062,6 +2064,6 @@ class DoctorCommandTest extends TestCase
         });
         $exit = $command->run(['specs' => [$spec], 'format' => 'json']);
 
-        return json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        return self::assertMatchesPublishedSchema('doctor', $output);
     }
 }

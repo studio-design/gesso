@@ -153,3 +153,7 @@ selected `specs`, a `summary`, and these result arrays:
 
 Paths and route names are emitted, but absolute filesystem paths and spec
 contents are not.
+
+The JSON Schema is
+[`schemas/laravel-routes.v2.schema.json`](schemas/laravel-routes.v2.schema.json);
+see [JSON Schemas](cli.md#json-schemas).

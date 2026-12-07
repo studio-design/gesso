@@ -24,6 +24,7 @@ use Studio\Gesso\OpenApiValidationOutcome;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
@@ -63,6 +64,7 @@ use function unlink;
  */
 final class SchemaBranchCoverageTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
     private string $dir = '';
 
     /** @var array<string, false|string> */
@@ -265,8 +267,7 @@ final class SchemaBranchCoverageTest extends TestCase
         $this->assertStringContainsString("  GET /pet\\x0D  200  application/json\n    /properties/a\\x0Ab\\x1B[31m/type  nullable: never null\n", $console);
         $this->assertStringNotContainsString("\e", $console);
 
-        $json = json_decode(JsonCoverageRenderer::render($results), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertIsArray($json);
+        $json = self::assertMatchesPublishedSchema('coverage', JsonCoverageRenderer::render($results));
         $this->assertSame($pointer, $json['specs']['schema-branches-3.2']['schema_branches']['one_sided'][0]['schema_pointer']);
     }
 
@@ -786,8 +787,7 @@ final class SchemaBranchCoverageTest extends TestCase
     private function specsOf(string $file): array
     {
         $this->assertFileExists($file);
-        $decoded = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
-        $this->assertIsArray($decoded);
+        $decoded = self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($file));
         $this->assertTrue(array_key_exists('specs', $decoded) && is_array($decoded['specs']));
 
         /** @var array<string, mixed> */

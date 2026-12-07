@@ -7,6 +7,8 @@ scripted triage, or AI-assisted remediation. This page documents the schema so
 downstream consumers can rely on a stable shape.
 
 A sample document is committed at [`samples/validation.json`](samples/validation.json).
+The JSON Schema is [`schemas/validation.v1.schema.json`](schemas/validation.v1.schema.json); see
+[JSON Schemas](cli.md#json-schemas).
 
 ```php
 use Studio\Gesso\JsonValidationResultRenderer;

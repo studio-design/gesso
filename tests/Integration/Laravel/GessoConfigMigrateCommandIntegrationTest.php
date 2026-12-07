@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Artisan;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Studio\Gesso\Laravel\GessoServiceProvider;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function config;
 use function copy;
@@ -23,6 +24,7 @@ use function unlink;
 
 final class GessoConfigMigrateCommandIntegrationTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
     private string $project;
 
     /** @var array<mixed> */
@@ -79,6 +81,19 @@ final class GessoConfigMigrateCommandIntegrationTest extends TestCase
         $this->assertSame(1, Artisan::call('gesso:config-migrate', ['--check' => true]));
         unlink($this->project . '/config/gesso.php');
         $this->assertSame(0, Artisan::call('gesso:config-migrate', ['--check' => true]));
+    }
+
+    #[Test]
+    public function artisan_forwards_the_json_format(): void
+    {
+        putenv('GESSO_FIXTURE_SPEC_PATH=contracts');
+        $this->app->setBasePath($this->project);
+
+        $this->assertSame(0, Artisan::call('gesso:config-migrate', ['--format' => 'json']));
+
+        $document = self::assertMatchesPublishedSchema('config-migrate', Artisan::output());
+        $this->assertFalse($document['clean']);
+        $this->assertStringContainsString("'base_path' => 'contracts',", (string) $document['config']);
     }
 
     protected function getPackageProviders($app): array

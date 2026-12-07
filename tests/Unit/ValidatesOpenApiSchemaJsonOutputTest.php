@@ -14,12 +14,12 @@ use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Helpers\CreatesTestResponse;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
 
 use function explode;
-use function json_decode;
 use function json_encode;
 use function putenv;
 
@@ -27,6 +27,8 @@ require_once __DIR__ . '/../Helpers/LaravelConfigMock.php';
 
 class ValidatesOpenApiSchemaJsonOutputTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     use CreatesTestResponse;
     use ValidatesOpenApiSchema;
 
@@ -71,7 +73,7 @@ class ValidatesOpenApiSchemaJsonOutputTest extends TestCase
             );
 
             /** @var array<string, mixed> $decoded */
-            $decoded = json_decode($document, true, 512, JSON_THROW_ON_ERROR);
+            $decoded = self::assertMatchesPublishedSchema('validation', $document);
             $this->assertSame(1, $decoded['schema_version']);
             $this->assertSame('failure', $decoded['outcome']);
             $this->assertSame('response.body', $decoded['issues'][0]['category']);

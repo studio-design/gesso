@@ -128,7 +128,7 @@ the coverage document entirely counts as `UNCOVERED`.
 
 ## Machine-readable output
 
-`--format=json` prints one document with the keys `schema_version` (currently `2`), `tool`, `summary` (`operations`, `uncovered`), and `operations`. Each operation has `endpoint`, `change`, and `responses[]`, and each response has `status`, `content_type`, `change`, `state`, and `covered`. Additive changes keep `schema_version` at `2`; removals, renames, and type changes bump it. See the [CLI reference](cli.md#gate-json) for an example.
+`--format=json` prints one document with the keys `schema_version` (currently `2`), `tool`, `summary` (`operations`, `uncovered`), and `operations`. Each operation has `endpoint`, `change`, and `responses[]`, and each response has `status`, `content_type`, `change`, `state`, `covered`, and the failure `code` and `docs_url` of an uncovered response (otherwise `null`). Additive changes keep `schema_version` at `2`; removals, renames, and type changes bump it. See the [CLI reference](cli.md#gate-json) for an example, and [`schemas/coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) for the JSON Schema.
 
 ## Exit codes
 

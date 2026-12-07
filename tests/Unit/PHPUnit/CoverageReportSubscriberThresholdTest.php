@@ -19,6 +19,7 @@ use Studio\Gesso\Internal\PartialRunDecision;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Helpers\FakeHttpClient;
 
 use function file_get_contents;
@@ -44,6 +45,7 @@ use function unlink;
  */
 class CoverageReportSubscriberThresholdTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
     private string $tmpDir = '';
     private ?string $previousTestToken = null;
 
@@ -607,7 +609,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         ob_get_clean();
 
         /** @var array<string, mixed> $payload */
-        $payload = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+        $payload = self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($path));
         $this->assertSame(5, $payload['aggregate']['sdk_exercise']['response_total']);
         $this->assertSame(1, $payload['aggregate']['sdk_exercise']['response_exercised']);
     }
