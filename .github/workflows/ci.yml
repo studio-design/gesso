@@ -145,6 +145,36 @@ jobs:
       - name: Run the Rector set tests
         run: vendor/bin/phpunit --testsuite Rector
 
+  phpunit-json:
+    name: PHPUnit --json (PHPUnit ^13.5)
+    runs-on: ubuntu-latest
+    # `--json` exists from PHPUnit 13.5, but orchestra/testbench-core declares
+    # a conflict with phpunit/phpunit >=13.5, so the matrix's PHPUnit 13 lanes
+    # resolve 13.4 and skip the --json cases. This job drops Testbench and runs
+    # only those cases, failing if they skip.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - name: Drop Testbench
+        run: composer remove --dev orchestra/testbench --no-update
+
+      - name: Install dependencies (PHPUnit ^13.5)
+        uses: ./.github/actions/composer-install
+        with:
+          args: update --with phpunit/phpunit:^13.5
+          cache-key: phpunit-json
+
+      - name: Run the --json tests
+        run: vendor/bin/phpunit --fail-on-skipped tests/Integration/PhpunitJsonOutputIntegrationTest.php
+
   pest-example:
     name: Pest plugin example
     runs-on: ubuntu-latest

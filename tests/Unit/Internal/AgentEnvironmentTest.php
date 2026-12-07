@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\LegacyIdentity;
+use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
 
@@ -23,7 +24,7 @@ final class AgentEnvironmentTest extends TestCase
     {
         parent::setUp();
 
-        foreach (AgentEnvironment::ENV_VARS as $name) {
+        foreach ([...AgentEnvironment::ENV_VARS, 'PAO_FORCE'] as $name) {
             $this->saved[$name] = getenv($name);
             putenv($name);
         }
@@ -73,6 +74,25 @@ final class AgentEnvironmentTest extends TestCase
         putenv('CURSOR_AGENT=');
 
         $this->assertFalse(AgentEnvironment::detected());
+    }
+
+    #[Test]
+    public function a_truthy_pao_force_counts_as_an_agent_for_the_console_only(): void
+    {
+        putenv('PAO_FORCE=true');
+
+        $this->assertTrue(AgentEnvironment::detectedForConsole());
+        $this->assertSame(ConsoleOutput::SUMMARY, ConsoleOutput::resolve(null));
+        $this->assertFalse(AgentEnvironment::detected());
+    }
+
+    #[Test]
+    public function a_falsy_pao_force_is_not_an_agent(): void
+    {
+        putenv('PAO_FORCE=0');
+
+        $this->assertFalse(AgentEnvironment::detectedForConsole());
+        $this->assertSame(ConsoleOutput::DEFAULT, ConsoleOutput::resolve(null));
     }
 
     #[Test]

@@ -28,8 +28,9 @@ enum ConsoleOutput: string
      * Resolve the console output mode from the environment variable and/or gesso.php's coverage.console_report.
      *
      * Priority: environment variable > coverage.console_report > SUMMARY when
-     * a coding agent is detected (issue #691) > DEFAULT. An invalid value still
-     * falls back to DEFAULT, so a typo does not change shape under an agent.
+     * a coding agent is detected (issue #691) or `PAO_FORCE` is truthy (issue
+     * #890) > DEFAULT. An invalid value still falls back to DEFAULT, so a typo
+     * does not change shape under an agent.
      */
     public static function resolve(?string $parameterValue): self
     {
@@ -55,6 +56,6 @@ enum ConsoleOutput: string
             return $resolved ?? self::DEFAULT;
         }
 
-        return AgentEnvironment::detected() ? self::SUMMARY : self::DEFAULT;
+        return AgentEnvironment::detectedForConsole() ? self::SUMMARY : self::DEFAULT;
     }
 }

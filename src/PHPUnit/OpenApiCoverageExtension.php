@@ -131,6 +131,8 @@ final class OpenApiCoverageExtension implements Extension
                 getenv('GITHUB_STEP_SUMMARY') ?: null,
                 self::detectPartialRun($configuration, $parameters),
                 self::detectPartialRun($configuration, $parameters, ignoreTestSuites: true),
+                // Issue #890: `--json` exists from PHPUnit 13.5.
+                self::readOptionalFlag($configuration, 'outputIsJson'),
             );
         } catch (EnumBindingException|EnumDriftException|InvalidBaselineConfigurationException|InvalidCoverageOutputPathException|InvalidGessoConfigurationException|InvalidOpenApiSpecException|InvalidStrictRequiredConfigurationException|InvalidThresholdConfigurationException|InvalidValidationPolicyConfigurationException|SpecFileNotFoundException) {
             // setupExtension() has already written a FATAL line to stderr and
@@ -166,6 +168,7 @@ final class OpenApiCoverageExtension implements Extension
         ?string $githubSummaryPath,
         ?PartialRunDecision $partialRun = null,
         ?PartialRunDecision $namedShardPartialRun = null,
+        bool $phpunitPrintsJson = false,
     ): void {
         if ($parameters instanceof ParameterCollection) {
             $parameters = ExtensionParameters::load($parameters);
@@ -613,6 +616,7 @@ final class OpenApiCoverageExtension implements Extension
                 coverageBaselineStaleMode: $coverageBaselineStaleMode,
                 namedShardPartialRun: $namedShardPartialRun,
                 schemaBranchTracker: $schemaBranchTracker,
+                phpunitPrintsJson: $phpunitPrintsJson,
             ));
         } catch (EventFacadeIsSealedException $e) {
             if (!self::isPestParallelOrchestrator()) {
@@ -822,8 +826,9 @@ final class OpenApiCoverageExtension implements Extension
     }
 
     /**
-     * A selection getter that only some supported PHPUnit majors have
-     * (issue #740: the PHPUnit 13 test-file and test-id selections). Called
+     * A getter that only some supported PHPUnit versions have (issue #740:
+     * the PHPUnit 13 test-file and test-id selections; issue #890: PHPUnit
+     * 13.5's `outputIsJson()`). Called
      * dynamically for the same reason as {@see readTestSuiteList()}.
      */
     private static function readOptionalFlag(Configuration $configuration, string $method): bool
