@@ -191,29 +191,6 @@ final class TypeCoercer
     }
 
     /**
-     * The single type the value must end up as, once every `allOf` branch has
-     * had its say. `allOf` is an in-place applicator: every branch constrains
-     * this same value, so the effective type is the *intersection* of the
-     * declared type sets, not whichever one happens to sit at the top level.
-     *
-     * Hand-written `{allOf: [{$ref: …}], maximum: 3}` parameter schemas have
-     * always had that shape, and reference resolution also produces it for a
-     * `$ref` target that declares its own `$schema` and therefore cannot be
-     * merged flat. A referrer widening to `type: ["string", "integer"]` over a
-     * branch pinned to `integer` is only satisfiable as an integer — reading
-     * the top level alone leaves the raw string uncoerced, and a valid request
-     * then fails against the branch with a bogus type error.
-     *
-     * @param array<string, mixed> $schema
-     */
-    private static function effectiveType(array $schema): ?string
-    {
-        $candidates = self::typeCandidates($schema);
-
-        return $candidates === null ? null : self::firstPrimitiveType($candidates);
-    }
-
-    /**
      * The type names the schema and its `allOf` branches jointly allow, or
      * `null` when none of them declares `type` at all. An empty list means the
      * declarations contradict each other: nothing can satisfy the schema, so
@@ -223,7 +200,7 @@ final class TypeCoercer
      *
      * @return null|list<string>
      */
-    private static function typeCandidates(array $schema): ?array
+    public static function typeCandidates(array $schema): ?array
     {
         $candidates = array_key_exists('type', $schema) ? self::typeNames($schema['type']) : null;
 
@@ -248,6 +225,29 @@ final class TypeCoercer
         }
 
         return $candidates;
+    }
+
+    /**
+     * The single type the value must end up as, once every `allOf` branch has
+     * had its say. `allOf` is an in-place applicator: every branch constrains
+     * this same value, so the effective type is the *intersection* of the
+     * declared type sets, not whichever one happens to sit at the top level.
+     *
+     * Hand-written `{allOf: [{$ref: …}], maximum: 3}` parameter schemas have
+     * always had that shape, and reference resolution also produces it for a
+     * `$ref` target that declares its own `$schema` and therefore cannot be
+     * merged flat. A referrer widening to `type: ["string", "integer"]` over a
+     * branch pinned to `integer` is only satisfiable as an integer — reading
+     * the top level alone leaves the raw string uncoerced, and a valid request
+     * then fails against the branch with a bogus type error.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private static function effectiveType(array $schema): ?string
+    {
+        $candidates = self::typeCandidates($schema);
+
+        return $candidates === null ? null : self::firstPrimitiveType($candidates);
     }
 
     /**

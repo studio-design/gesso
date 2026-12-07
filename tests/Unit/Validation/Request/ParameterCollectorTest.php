@@ -23,6 +23,7 @@ class ParameterCollectorTest extends TestCase
         yield 'array listed second' => [['type' => ['string', 'array'], 'items' => ['type' => 'string']], true];
         yield 'object in a oneOf branch' => [['oneOf' => [['type' => 'string'], ['type' => 'object']]], true];
         yield 'nullable string' => [['type' => ['string', 'null']], false];
+        yield 'allOf narrowing to a string' => [['type' => 'string', 'allOf' => [['type' => ['string', 'array']]]], false];
     }
 
     #[Test]
@@ -39,7 +40,7 @@ class ParameterCollectorTest extends TestCase
             ],
         ];
 
-        $result = ParameterCollector::collect('GET', '/pets/{id}', $pathSpec, $operation);
+        $result = ParameterCollector::collect('GET', '/pets/{id}', $pathSpec, $operation, OpenApiVersion::V3_1);
 
         $this->assertSame([], $result->specErrors);
         $this->assertCount(2, $result->parameters);
@@ -61,7 +62,7 @@ class ParameterCollectorTest extends TestCase
             ],
         ];
 
-        $result = ParameterCollector::collect('GET', '/pets', $pathSpec, $operation);
+        $result = ParameterCollector::collect('GET', '/pets', $pathSpec, $operation, OpenApiVersion::V3_1);
 
         $this->assertSame([], $result->specErrors);
         $this->assertCount(1, $result->parameters);
@@ -71,7 +72,7 @@ class ParameterCollectorTest extends TestCase
     #[Test]
     public function collect_flags_malformed_scalar_parameter_entry(): void
     {
-        $result = ParameterCollector::collect('GET', '/pets', [], ['parameters' => ['oops']]);
+        $result = ParameterCollector::collect('GET', '/pets', [], ['parameters' => ['oops']], OpenApiVersion::V3_1);
 
         $this->assertSame([], $result->parameters);
         $this->assertCount(1, $result->specErrors);
@@ -97,7 +98,7 @@ class ParameterCollectorTest extends TestCase
             ],
         ];
 
-        $result = ParameterCollector::collect('POST', '/pets', $pathSpec, $operation);
+        $result = ParameterCollector::collect('POST', '/pets', $pathSpec, $operation, OpenApiVersion::V3_1);
 
         $this->assertSame([], $result->specErrors);
         $this->assertSame([$operation['parameters'][2]], $result->parameters);
@@ -110,7 +111,7 @@ class ParameterCollectorTest extends TestCase
         // stays a loud malformed-entry error.
         $result = ParameterCollector::collect('GET', '/pets', [], [
             'parameters' => [['name' => 'Authorization', 'in' => ['header']]],
-        ]);
+        ], OpenApiVersion::V3_1);
 
         $this->assertSame([], $result->parameters);
         $this->assertCount(1, $result->specErrors);
@@ -128,7 +129,7 @@ class ParameterCollectorTest extends TestCase
             ],
         ];
 
-        $result = ParameterCollector::collect('GET', '/pets', [], $operation);
+        $result = ParameterCollector::collect('GET', '/pets', [], $operation, OpenApiVersion::V3_1);
 
         $this->assertSame([], $result->specErrors);
         $this->assertCount(1, $result->parameters);
@@ -142,7 +143,7 @@ class ParameterCollectorTest extends TestCase
                 ['name' => 'q', 'in' => 'query', 'schema' => ['type' => 'string']],
                 ['name' => 'all', 'in' => 'querystring', 'content' => ['application/x-www-form-urlencoded' => ['schema' => ['type' => 'object']]]],
             ],
-        ]);
+        ], OpenApiVersion::V3_2);
 
         $this->assertCount(1, $result->specErrors);
         $this->assertStringContainsString('forbids mixing', $result->specErrors[0]);
@@ -156,7 +157,7 @@ class ParameterCollectorTest extends TestCase
                 ['name' => 'one', 'in' => 'querystring', 'content' => ['application/x-www-form-urlencoded' => ['schema' => ['type' => 'object']]]],
                 ['name' => 'two', 'in' => 'querystring', 'content' => ['application/x-www-form-urlencoded' => ['schema' => ['type' => 'object']]]],
             ],
-        ]);
+        ], OpenApiVersion::V3_2);
 
         $this->assertCount(1, $result->specErrors);
         $this->assertStringContainsString('at most one', $result->specErrors[0]);
@@ -170,6 +171,7 @@ class ParameterCollectorTest extends TestCase
             '/pets',
             ['parameters' => [['name' => 'q', 'in' => 'query', 'schema' => ['type' => 'string']]]],
             ['parameters' => [['name' => 'q', 'in' => 'query', 'content' => ['application/json' => [], 'text/plain' => []]]]],
+            OpenApiVersion::V3_1,
         );
 
         $this->assertSame([], $result->parameters);

@@ -6,6 +6,7 @@ namespace Studio\Gesso\Validation\Request;
 
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Support\ParameterContent;
+use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_values;
 use function in_array;
@@ -38,13 +39,14 @@ final class ParameterCollector
      * resolves internal refs and throws on external/circular/unresolvable ones
      * at load time.
      *
-     * `$version` enables the version-specific rules ({@see self::explodesCookieDefect()});
-     * `gesso doctor` and the request validator both pass it, so they agree.
+     * `$version` selects the version-specific rules
+     * ({@see self::explodesCookieDefect()}); it is required so that no caller
+     * can skip them and disagree with `gesso doctor` and the request validator.
      *
      * @param array<string, mixed> $pathSpec
      * @param array<string, mixed> $operation
      */
-    public static function collect(string $method, string $matchedPath, array $pathSpec, array $operation, ?OpenApiVersion $version = null): CollectionResult
+    public static function collect(string $method, string $matchedPath, array $pathSpec, array $operation, OpenApiVersion $version): CollectionResult
     {
         $merged = [];
         $errors = [];
@@ -131,7 +133,7 @@ final class ParameterCollector
      *
      * @param array<string, mixed> $param
      */
-    private static function explodesCookieDefect(array $param, ?OpenApiVersion $version): bool
+    private static function explodesCookieDefect(array $param, OpenApiVersion $version): bool
     {
         $schema = $param['schema'] ?? null;
 
@@ -143,20 +145,21 @@ final class ParameterCollector
     }
 
     /**
-     * Whether any type the schema allows is an array or an object: its
-     * `type` (a string or a 3.1+ list), or any `allOf` / `anyOf` / `oneOf`
-     * branch.
+     * Whether any type the schema allows is an array or an object: the type
+     * set its `type` and `allOf` branches jointly allow
+     * ({@see TypeCoercer::typeCandidates()}), or, when none declares `type`,
+     * any `anyOf` / `oneOf` branch.
      *
-     * @param array<array-key, mixed> $schema
+     * @param array<string, mixed> $schema
      */
     private static function admitsArrayOrObject(array $schema): bool
     {
-        $types = is_array($schema['type'] ?? null) ? $schema['type'] : [$schema['type'] ?? null];
-        if (in_array('array', $types, true) || in_array('object', $types, true)) {
-            return true;
+        $types = TypeCoercer::typeCandidates($schema);
+        if ($types !== null) {
+            return in_array('array', $types, true) || in_array('object', $types, true);
         }
 
-        foreach (['allOf', 'anyOf', 'oneOf'] as $keyword) {
+        foreach (['anyOf', 'oneOf'] as $keyword) {
             foreach (is_array($schema[$keyword] ?? null) ? $schema[$keyword] : [] as $branch) {
                 if (is_array($branch) && self::admitsArrayOrObject($branch)) {
                     return true;
