@@ -1605,8 +1605,10 @@ final class SchemaDataGenerator
 
             // randomFloat(null, …) lets faker pick precision dynamically so
             // tight ranges (e.g. minimum=0.001 maximum=0.002) don't collapse
-            // to 0.00 from a fixed two-decimal rounding.
-            return $faker->randomFloat(null, $min, $max);
+            // to 0.00 from a fixed two-decimal rounding. The precision it picks
+            // can be zero, and the rounded value can leave [min, max] (or land
+            // on an excluded bound already folded into them), so clamp.
+            return max($min, min($max, $faker->randomFloat(null, $min, $max)));
         }
 
         if ($multipleOf > 0.0) {

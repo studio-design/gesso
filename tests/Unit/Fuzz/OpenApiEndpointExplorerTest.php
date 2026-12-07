@@ -60,6 +60,16 @@ class OpenApiEndpointExplorerTest extends TestCase
         yield 'beside another invalid parameter' => ['/attribution', 'query/name required'];
     }
 
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function provideExplores_a_number_with_fractional_bounds_without_a_generator_defectCases(): iterable
+    {
+        yield 'inclusive bounds (issue reproduction)' => ['/prices', 1666033708];
+        // OpenAPI 3.0 boolean exclusive bounds, converted to the numeric form.
+        yield 'exclusive bounds' => ['/discounts', 4];
+    }
+
     #[Test]
     public function rejects_zero_cases(): void
     {
@@ -108,6 +118,15 @@ class OpenApiEndpointExplorerTest extends TestCase
                 $case->body['lastSeen'],
             );
         }
+    }
+
+    #[DataProvider('provideExplores_a_number_with_fractional_bounds_without_a_generator_defectCases')]
+    #[Test]
+    public function explores_a_number_with_fractional_bounds_without_a_generator_defect(string $path, int $seed): void
+    {
+        $cases = OpenApiEndpointExplorer::explore('fuzz-fractional-number-bounds', 'GET', $path, cases: 3, seed: $seed);
+
+        $this->assertCount(3, $cases);
     }
 
     #[Test]
