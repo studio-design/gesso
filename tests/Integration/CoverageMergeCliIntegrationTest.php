@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration;
 
+use const JSON_UNESCAPED_SLASHES;
+
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
 use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
+use function copy;
 use function dirname;
 use function escapeshellarg;
 use function explode;
@@ -22,6 +26,7 @@ use function file_get_contents;
 use function file_put_contents;
 use function glob;
 use function is_resource;
+use function json_encode;
 use function mkdir;
 use function proc_close;
 use function proc_open;
@@ -289,6 +294,57 @@ class CoverageMergeCliIntegrationTest extends TestCase
         $this->assertSame(1, $exit, "stdout: {$stdout}\nstderr: {$stderr}");
         $this->assertStringContainsString('[OpenAPI Strict Required] FATAL', $stderr);
         $this->assertStringContainsString('PUT /signed-url', $stderr);
+    }
+
+    /**
+     * A spec file named `0.json` is the spec "0": the worker's sidecar and one
+     * in the list shape released writers produced both merge (#916).
+     */
+    #[Test]
+    public function bin_merges_sidecars_for_a_spec_named_zero(): void
+    {
+        $specDir = dirname($this->sidecarDir) . '/specs';
+        mkdir($specDir);
+        copy($this->repoRoot . '/tests/fixtures/specs/petstore-3.0.json', $specDir . '/0.json');
+
+        $worker = new OpenApiCoverageTracker();
+        $worker->recordResponseOn('0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        $strictRequired = new StrictRequiredTracker();
+        $strictRequired->recordOn('0', 'GET', '/v1/pets', '200', 'application/json', ['/' => ['id']]);
+        $sdkExercise = new SdkExerciseCoverageTracker();
+        $sdkExercise->recordOn('0', 'GET', '/v1/pets', '200', 'application/json');
+        $path = CoverageSidecarWriter::write($this->sidecarDir, '1', CoverageSidecarEnvelope::build(
+            $worker->exportStateOn(),
+            $strictRequired->exportStateOn(),
+            sdkExerciseState: $sdkExercise->exportStateOn(),
+        ));
+        $written = (string) file_get_contents($path);
+        $this->assertStringContainsString('"specs":{"0":', $written);
+        $this->assertStringContainsString('"strictRequired":{"version":2,"observations":{"0":', $written);
+        $this->assertStringContainsString('"sdkExercise":{"version":1,"observations":{"0":', $written);
+
+        // Byte-for-byte what a released writer (2.7 through 3.0.0-beta.3) wrote.
+        $released = new OpenApiCoverageTracker();
+        $released->recordResponseOn('0', 'POST', '/v1/pets', '201', 'application/json', schemaValidated: true);
+        file_put_contents(
+            $this->sidecarDir . '/part-2.json',
+            json_encode(self::coverageOnlySidecar($released->exportStateOn()), JSON_UNESCAPED_SLASHES),
+        );
+        $this->assertStringContainsString('"specs":[{', (string) file_get_contents($this->sidecarDir . '/part-2.json'));
+
+        [$exit, $stdout, $stderr] = $this->runCli([
+            '--spec-base-path=' . $specDir,
+            '--spec-name=0',
+            '--sidecar-dir=' . $this->sidecarDir,
+            '--output-file=' . $this->outputFile,
+        ]);
+        @unlink($specDir . '/0.json');
+        @rmdir($specDir);
+
+        $this->assertSame(0, $exit, "stderr: {$stderr}\nstdout: {$stdout}");
+        $contents = (string) file_get_contents($this->outputFile);
+        $this->assertStringContainsString('GET /v1/pets', $contents);
+        $this->assertStringContainsString('POST /v1/pets', $contents);
     }
 
     /**

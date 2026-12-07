@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 use const SORT_STRING;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\Internal\UnconstrainedSchema;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
@@ -844,12 +845,13 @@ final class OpenApiCoverageTracker
      */
     private static function normaliseAttributeSkips(mixed $raw): array
     {
-        if (!is_array($raw)) {
+        $entries = SpecKeyedMap::entries($raw);
+        if ($entries === null) {
             throw new InvalidArgumentException('invalid attributeSkips in coverage state payload: expected a map');
         }
         $out = [];
-        foreach ($raw as $specName => $bucket) {
-            if (!is_string($specName) || !is_array($bucket)) {
+        foreach ($entries as [$specName, $bucket]) {
+            if (!is_array($bucket)) {
                 throw new InvalidArgumentException('invalid attributeSkips spec entry in coverage state payload');
             }
             // Only the outer key may be absent; a present bucket is complete.
@@ -976,13 +978,14 @@ final class OpenApiCoverageTracker
                 self::STATE_FORMAT_VERSION,
             ));
         }
-        if (!isset($state['specs']) || !is_array($state['specs'])) {
+        $specs = SpecKeyedMap::entries($state['specs'] ?? null);
+        if ($specs === null) {
             throw new InvalidArgumentException('coverage state payload is missing "specs" map');
         }
 
         $normalised = [];
-        foreach ($state['specs'] as $specName => $endpoints) {
-            if (!is_string($specName) || !is_array($endpoints)) {
+        foreach ($specs as [$specName, $endpoints]) {
+            if (!is_array($endpoints)) {
                 throw new InvalidArgumentException('invalid spec entry in coverage state payload');
             }
             $normalisedEndpoints = [];

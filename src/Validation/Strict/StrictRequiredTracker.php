@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 
 use InvalidArgumentException;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
+use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\OpenApiResponseValidator;
 
 use function array_intersect;
@@ -507,16 +508,16 @@ final class StrictRequiredTracker
             ));
         }
 
-        $observations = $state['observations'] ?? null;
-        if (!is_array($observations)) {
+        $observations = SpecKeyedMap::entries($state['observations'] ?? null);
+        if ($observations === null) {
             throw new InvalidArgumentException(
                 'strict_required state must contain an "observations" object.',
             );
         }
 
         $out = [];
-        foreach ($observations as $specName => $endpoints) {
-            if (!is_string($specName) || !is_array($endpoints)) {
+        foreach ($observations as [$specName, $endpoints]) {
+            if (!is_array($endpoints)) {
                 throw new InvalidArgumentException(
                     'strict_required observations must be keyed by spec name.',
                 );

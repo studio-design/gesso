@@ -7,10 +7,10 @@ namespace Studio\Gesso\Validation\Strict;
 use const PHP_INT_MAX;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 
-use function array_is_list;
 use function array_keys;
 use function get_debug_type;
 use function is_array;
@@ -163,17 +163,17 @@ final class StrictAdditionalPropertiesTracker
                 self::STATE_FORMAT_VERSION,
             ));
         }
-        $observations = $state['observations'] ?? null;
+        $observations = SpecKeyedMap::entries($state['observations'] ?? null);
         $evaluations = $state['evaluations'] ?? null;
         if (!is_int($evaluations) || $evaluations < 0) {
             throw new InvalidArgumentException('Strict additional-properties state "evaluations" must be a non-negative integer.');
         }
-        if (!is_array($observations) || ($observations !== [] && array_is_list($observations))) {
+        if ($observations === null) {
             throw new InvalidArgumentException('Strict additional-properties state "observations" must be an object map.');
         }
 
-        foreach ($observations as $specName => $endpoints) {
-            if (!is_string($specName) || !is_array($endpoints)) {
+        foreach ($observations as [$specName, $endpoints]) {
+            if (!is_array($endpoints)) {
                 throw new InvalidArgumentException('Strict additional-properties state contains a malformed spec row.');
             }
             foreach ($endpoints as $endpoint => $responses) {

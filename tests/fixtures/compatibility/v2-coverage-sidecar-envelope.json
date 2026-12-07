@@ -69,11 +69,11 @@
     "strictAdditionalProperties": {
         "version": 1,
         "evaluations": 0,
-        "observations": []
+        "observations": {}
     },
     "sdkExercise": {
         "version": 1,
-        "observations": []
+        "observations": {}
     },
     "deprecations": {
         "version": 1,
