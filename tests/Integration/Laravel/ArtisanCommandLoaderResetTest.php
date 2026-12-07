@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration\Laravel;
 
+use const JSON_THROW_ON_ERROR;
+
 use Illuminate\Support\Facades\Artisan;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\Test;
@@ -11,16 +13,24 @@ use Studio\Gesso\Internal\YamlAvailability;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Unit\Cli\InProcessCliLoaderResetTest;
+use Throwable;
 
 use function dirname;
+use function file_put_contents;
+use function is_array;
+use function json_encode;
+use function mkdir;
+use function rmdir;
+use function sys_get_temp_dir;
+use function uniqid;
+use function unlink;
 
 /**
  * Characterization (issue #905, item A1 §7.4 of the 2026-12-07 v3 design
  * note): what the Artisan commands that load a spec leave in the loader.
- * Same setup as {@see InProcessCliLoaderResetTest}:
- * the suite configures the loader on `<suite>` with prefix `/suite`, loads a
- * spec, and forces YAML off. Named fix F3 (item B8 #897) makes both commands
- * leave the loader as they found it; the rows that change are marked F3.
+ * Same setup and observations as {@see InProcessCliLoaderResetTest}. Named
+ * fix F3 (item B8 #897) makes both commands leave the loader as they found
+ * it; the rows that change are marked F3.
  *
  * `gesso:stubs` runs `StubsCommand`, so it resets like `gesso stubs`.
  * `gesso:routes` only calls `configure()`: the override applies inside it and
@@ -28,12 +38,14 @@ use function dirname;
  */
 final class ArtisanCommandLoaderResetTest extends TestCase
 {
-    private const string SPECS = __DIR__ . '/../../fixtures/specs';
+    private string $dir = '';
 
     protected function setUp(): void
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
+        $this->dir = sys_get_temp_dir() . '/gesso-artisan-loader-reset-' . uniqid('', true);
+        mkdir($this->dir);
         config()->set('gesso.spec.base_path', dirname(__DIR__, 2) . '/fixtures/specs');
         config()->set('gesso.spec.strip_prefixes', ['/command']);
     }
@@ -42,6 +54,8 @@ final class ArtisanCommandLoaderResetTest extends TestCase
     {
         // reset() also clears the YAML override.
         OpenApiSpecLoader::reset();
+        @unlink($this->dir . '/suite.json');
+        @rmdir($this->dir);
         parent::tearDown();
     }
 
@@ -52,9 +66,10 @@ final class ArtisanCommandLoaderResetTest extends TestCase
             [
                 // Inside: the override is cleared, so the YAML spec loads. B8 keeps this.
                 'exit' => 0,
-                // F3 (B8 #897): becomes ['basePath' => '<suite>', 'stripPrefixes' => ['/suite']].
+                // F3 (B8 #897): the three rows below become the suite's state
+                // pinned in the_suite_state_is_what_f3_would_restore().
                 'loader after' => null,
-                // F3 (B8 #897): becomes 'kept'.
+                'suite spec after' => 'unavailable',
                 'yaml override after' => 'cleared',
             ],
             $this->observe('gesso:stubs', ['--spec' => 'petstore-yaml', '--dry-run' => true]),
@@ -66,23 +81,29 @@ final class ArtisanCommandLoaderResetTest extends TestCase
     {
         $command = ['basePath' => dirname(__DIR__, 2) . '/fixtures/specs', 'stripPrefixes' => ['/command']];
 
+        $yaml = $this->observe('gesso:routes', ['--spec' => ['petstore-yaml']]);
+        // The failure is the override, not some other load error.
+        $this->assertStringContainsString('Loading YAML documents requires symfony/yaml', Artisan::output());
+
         $this->assertSame([
             'yaml spec' => [
                 // Inside: the override applies, so the YAML spec fails to load. B8 keeps this.
                 'exit' => 1,
-                // F3 (B8 #897): becomes the suite's configuration.
+                // F3 (B8 #897): becomes the suite's configuration and its cached spec.
                 'loader after' => $command,
+                'suite spec after' => 'unavailable',
                 // Unchanged by B8: routes never cleared the override.
                 'yaml override after' => 'kept',
             ],
             'json spec' => [
                 'exit' => 0,
-                // F3 (B8 #897): becomes the suite's configuration.
+                // F3 (B8 #897): becomes the suite's configuration and its cached spec.
                 'loader after' => $command,
+                'suite spec after' => 'unavailable',
                 'yaml override after' => 'kept',
             ],
         ], [
-            'yaml spec' => $this->observe('gesso:routes', ['--spec' => ['petstore-yaml']]),
+            'yaml spec' => $yaml,
             'json spec' => $this->observe('gesso:routes', ['--spec' => ['petstore-3.0']]),
         ]);
     }
@@ -91,7 +112,12 @@ final class ArtisanCommandLoaderResetTest extends TestCase
     public function the_suite_state_is_what_f3_would_restore(): void
     {
         $this->assertSame(
-            ['exit' => 0, 'loader after' => ['basePath' => self::SPECS, 'stripPrefixes' => ['/suite']], 'yaml override after' => 'kept'],
+            [
+                'exit' => 0,
+                'loader after' => ['basePath' => $this->dir, 'stripPrefixes' => ['/suite']],
+                'suite spec after' => 'cached',
+                'yaml override after' => 'kept',
+            ],
             $this->observe(null, []),
         );
     }
@@ -104,13 +130,15 @@ final class ArtisanCommandLoaderResetTest extends TestCase
     /**
      * @param array<string, mixed> $parameters
      *
-     * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'yaml override after': string}
+     * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'suite spec after': string, 'yaml override after': string}
      */
     private function observe(?string $command, array $parameters): array
     {
         OpenApiSpecLoader::reset();
-        OpenApiSpecLoader::configure(self::SPECS, ['/suite']);
-        OpenApiSpecLoader::load('petstore-3.0');
+        $this->writeSuiteSpec('loaded');
+        OpenApiSpecLoader::configure($this->dir, ['/suite']);
+        OpenApiSpecLoader::load('suite');
+        $this->writeSuiteSpec('rewritten');
         YamlAvailability::overrideForTesting(false);
 
         $exit = $command === null ? 0 : Artisan::call($command, $parameters);
@@ -123,7 +151,28 @@ final class ArtisanCommandLoaderResetTest extends TestCase
                 'basePath' => $configuration['basePath'],
                 'stripPrefixes' => $configuration['stripPrefixes'],
             ],
+            'suite spec after' => $this->suiteSpecAfter(),
             'yaml override after' => YamlAvailability::isAvailable() ? 'cleared' : 'kept',
         ];
+    }
+
+    private function writeSuiteSpec(string $title): void
+    {
+        file_put_contents($this->dir . '/suite.json', json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => $title, 'version' => '1'],
+            'paths' => [],
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function suiteSpecAfter(): string
+    {
+        try {
+            $info = OpenApiSpecLoader::load('suite')['info'] ?? [];
+        } catch (Throwable) {
+            return 'unavailable';
+        }
+
+        return is_array($info) && ($info['title'] ?? null) === 'loaded' ? 'cached' : 'reread';
     }
 }

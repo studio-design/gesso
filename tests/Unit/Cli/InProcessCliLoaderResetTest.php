@@ -17,11 +17,15 @@ use Studio\Gesso\Internal\YamlAvailability;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Integration\Laravel\ArtisanCommandLoaderResetTest;
+use Throwable;
 
 use function file_put_contents;
+use function is_array;
 use function json_encode;
+use function mkdir;
+use function rmdir;
 use function sys_get_temp_dir;
-use function tempnam;
+use function uniqid;
 use function unlink;
 
 /**
@@ -32,9 +36,12 @@ use function unlink;
  * override are gone afterwards. Named fix F3 (item B8 #897) makes them leave
  * the loader as they found it; the rows that change are marked F3.
  *
- * Before each command the suite configures the loader on the fixture specs
- * with prefix `/suite`, loads a spec, and forces YAML off. Each command then
- * reads `petstore-yaml.yaml`: exit 0 means the override did not apply inside.
+ * Before each command the suite configures the loader on its own directory
+ * with prefix `/suite`, loads its spec, rewrites that file on disk, and forces
+ * YAML off. Each command then reads `petstore-yaml.yaml`: exit 0 means the
+ * override did not apply inside. Afterwards the suite loads its spec again:
+ * `cached` is the version it loaded, `reread` the rewritten file, and
+ * `unavailable` means the load threw.
  * `gesso:stubs` and `gesso:routes` are in
  * {@see ArtisanCommandLoaderResetTest}.
  */
@@ -42,13 +49,16 @@ final class InProcessCliLoaderResetTest extends TestCase
 {
     private const string SPECS = __DIR__ . '/../../fixtures/specs';
     private const string YAML_SPEC = self::SPECS . '/petstore-yaml.yaml';
+    private string $dir = '';
     private string $coverage = '';
 
     protected function setUp(): void
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        $this->coverage = (string) tempnam(sys_get_temp_dir(), 'gesso-cli-loader-reset-');
+        $this->dir = sys_get_temp_dir() . '/gesso-cli-loader-reset-' . uniqid('', true);
+        mkdir($this->dir);
+        $this->coverage = $this->dir . '/coverage.json';
         file_put_contents($this->coverage, json_encode([
             'schema_version' => 3,
             'specs' => ['petstore-yaml' => ['endpoints' => []]],
@@ -61,6 +71,8 @@ final class InProcessCliLoaderResetTest extends TestCase
         OpenApiSpecLoader::reset();
         OpenApiSchemaConverter::resetWarningStateForTesting();
         @unlink($this->coverage);
+        @unlink($this->dir . '/suite.json');
+        @rmdir($this->dir);
         parent::tearDown();
     }
 
@@ -70,9 +82,9 @@ final class InProcessCliLoaderResetTest extends TestCase
         $sink = static function (string $message): void {};
         // Inside: the override is cleared before the spec loads, so the YAML
         // spec loads (exit 0). B8 keeps this.
-        // After: F3 (B8 #897) flips both rows to the suite's state,
-        // ['basePath' => <fixtures>, 'stripPrefixes' => ['/suite']] and 'kept'.
-        $today = ['exit' => 0, 'loader after' => null, 'yaml override after' => 'cleared'];
+        // After: F3 (B8 #897) flips the three "after" rows to the suite's
+        // state pinned in the_suite_state_is_what_f3_would_restore().
+        $today = ['exit' => 0, 'loader after' => null, 'suite spec after' => 'unavailable', 'yaml override after' => 'cleared'];
 
         $this->assertSame([
             'doctor' => $today,
@@ -106,7 +118,12 @@ final class InProcessCliLoaderResetTest extends TestCase
         // Pins the "before" state each row above starts from, so the F3 rows
         // have a concrete value to flip to.
         $this->assertSame(
-            ['exit' => 0, 'loader after' => ['basePath' => self::SPECS, 'stripPrefixes' => ['/suite']], 'yaml override after' => 'kept'],
+            [
+                'exit' => 0,
+                'loader after' => ['basePath' => $this->dir, 'stripPrefixes' => ['/suite']],
+                'suite spec after' => 'cached',
+                'yaml override after' => 'kept',
+            ],
             $this->observe(static fn(): int => 0),
         );
     }
@@ -114,13 +131,15 @@ final class InProcessCliLoaderResetTest extends TestCase
     /**
      * @param Closure(): int $command
      *
-     * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'yaml override after': string}
+     * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'suite spec after': string, 'yaml override after': string}
      */
     private function observe(Closure $command): array
     {
         OpenApiSpecLoader::reset();
-        OpenApiSpecLoader::configure(self::SPECS, ['/suite']);
-        OpenApiSpecLoader::load('petstore-3.0');
+        $this->writeSuiteSpec('loaded');
+        OpenApiSpecLoader::configure($this->dir, ['/suite']);
+        OpenApiSpecLoader::load('suite');
+        $this->writeSuiteSpec('rewritten');
         YamlAvailability::overrideForTesting(false);
 
         $exit = $command();
@@ -133,7 +152,28 @@ final class InProcessCliLoaderResetTest extends TestCase
                 'basePath' => $configuration['basePath'],
                 'stripPrefixes' => $configuration['stripPrefixes'],
             ],
+            'suite spec after' => $this->suiteSpecAfter(),
             'yaml override after' => YamlAvailability::isAvailable() ? 'cleared' : 'kept',
         ];
+    }
+
+    private function writeSuiteSpec(string $title): void
+    {
+        file_put_contents($this->dir . '/suite.json', json_encode([
+            'openapi' => '3.0.3',
+            'info' => ['title' => $title, 'version' => '1'],
+            'paths' => [],
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function suiteSpecAfter(): string
+    {
+        try {
+            $info = OpenApiSpecLoader::load('suite')['info'] ?? [];
+        } catch (Throwable) {
+            return 'unavailable';
+        }
+
+        return is_array($info) && ($info['title'] ?? null) === 'loaded' ? 'cached' : 'reread';
     }
 }
