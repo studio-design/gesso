@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use stdClass;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Validation\Support\ObjectConverter;
+use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_filter;
 use function array_is_list;
@@ -18,10 +19,13 @@ use function array_slice;
 use function array_values;
 use function count;
 use function explode;
+use function get_object_vars;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_float;
 use function is_int;
+use function is_object;
 use function is_string;
 use function ltrim;
 use function sprintf;
@@ -38,7 +42,8 @@ final class SchemaMutationGenerator
     /**
      * @param array<string, mixed> $schema
      * @param bool $textOnWire the value is sent as text (a parameter, not a JSON body), so a
-     *                         number in place of a string arrives as a valid string
+     *                         number in place of a string arrives as a valid string, and a
+     *                         scalar in place of an array as a one-item list
      *
      * @return list<SchemaMutation>
      */
@@ -53,11 +58,14 @@ final class SchemaMutationGenerator
         $candidates = self::candidates($schema, $valid, '', $textOnWire);
         $invalid = [];
         foreach ($candidates as $candidate) {
-            if (SchemaValueValidator::isValid($candidate->value, $schema)) {
+            // Judge a parameter as the validator reads it: text coerced to the
+            // declared types, where a lone value can be a one-item list (#843).
+            $received = $textOnWire ? TypeCoercer::coerce(self::asText($candidate->value), $schema) : $candidate->value;
+            if (SchemaValueValidator::isValid($received, $schema)) {
                 continue;
             }
             $relaxedSchema = self::schemaWithoutTargetConstraint($schema, $candidate);
-            if ($relaxedSchema === null || !SchemaValueValidator::isValid($candidate->value, $relaxedSchema)) {
+            if ($relaxedSchema === null || !SchemaValueValidator::isValid($received, $relaxedSchema)) {
                 continue;
             }
             $invalid[] = $candidate;
@@ -71,6 +79,23 @@ final class SchemaMutationGenerator
         }
 
         return $invalid;
+    }
+
+    /** The value as a query string or header carries it: every scalar as text. */
+    private static function asText(mixed $value): mixed
+    {
+        if (is_object($value)) {
+            $value = get_object_vars($value);
+        }
+        if (is_array($value)) {
+            return array_map(self::asText(...), $value);
+        }
+
+        return match (true) {
+            is_bool($value) => $value ? 'true' : 'false',
+            is_int($value), is_float($value) => (string) $value,
+            default => $value,
+        };
     }
 
     /**

@@ -1126,6 +1126,29 @@ class SchemaDataGeneratorTest extends TestCase
     }
 
     #[Test]
+    public function text_on_wire_mutations_are_judged_as_the_validator_reads_the_text(): void
+    {
+        // Issue #843: a parameter style reads a lone scalar as a one-item list.
+        $targets = static fn(array $schema, bool $textOnWire): array => array_map(
+            static fn($mutation): string => $mutation->pointer . ' ' . $mutation->keyword,
+            SchemaMutationGenerator::generate($schema, 100, SchemaDataGenerator::createFaker(1), textOnWire: $textOnWire),
+        );
+        $strings = ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 2];
+        $integers = ['type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 2];
+
+        $this->assertNotContains(' type', $targets($strings, true));
+        $this->assertContains(' maxItems', $targets($strings, true));
+        $this->assertContains(' type', $targets($strings, false));
+        // `["not-an-array"]` is a list: the item breaks its type, not the array.
+        $this->assertNotContains(' type', $targets($integers, true));
+        // The validator wraps the lone value at every level: [["not-an-array"]].
+        $this->assertNotContains(' type', $targets(['type' => 'array', 'items' => $strings, 'maxItems' => 1], true));
+        // `false` goes out as the text "false", which the item rejects.
+        $notFalse = ['allOf' => [['type' => 'array', 'items' => ['not' => ['const' => 'false']]]]];
+        $this->assertContains(' allOf', $targets($notFalse, true));
+    }
+
+    #[Test]
     public function integer_multiple_of_mutation_preserves_integer_type_and_other_constraints(): void
     {
         $schema = [
