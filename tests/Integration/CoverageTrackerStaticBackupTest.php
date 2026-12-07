@@ -188,7 +188,14 @@ final class CoverageTrackerStaticBackupTest extends TestCase
                 : '',
         ));
         $inherited = getenv();
-        unset($inherited['TEST_TOKEN'], $inherited['GESSO_SIDECAR_TOKEN'], $inherited['GESSO_RUN_ID'], $inherited['GITHUB_STEP_SUMMARY']);
+        unset(
+            $inherited['TEST_TOKEN'],
+            $inherited['GESSO_SIDECAR_TOKEN'],
+            $inherited['GESSO_RUN_ID'],
+            $inherited['GESSO_BASELINE_GENERATE'],
+            $inherited['OPENAPI_BASELINE_GENERATE'],
+            $inherited['GITHUB_STEP_SUMMARY'],
+        );
         $process = proc_open(
             [PHP_BINARY, 'vendor/bin/phpunit', '-c', $this->dir . '/phpunit.xml'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],

@@ -34,8 +34,7 @@ final class RecordingTest extends TestCase
     {
         $GLOBALS['gesso_tracker_loaded_before_first_test'] = class_exists(OpenApiCoverageTracker::class, false);
         $GLOBALS['gesso_deprecations_loaded_before_first_test'] = class_exists(Deprecations::class, false);
-        self::record('/body/null', 'fixture.first');
-        $this->addToAssertionCount(1);
+        $this->record('/body/null', 'fixture.first');
     }
 
     #[Test]
@@ -48,13 +47,15 @@ final class RecordingTest extends TestCase
             'covered seen by the next test' => array_keys(OpenApiCoverageTracker::current()->getCoveredOn()['psr7'] ?? []),
             'deprecations seen by the next test' => Deprecations::counts(),
         ], JSON_THROW_ON_ERROR));
-        self::record('/body/scalar', 'fixture.second');
-        $this->addToAssertionCount(1);
+        $this->record('/body/scalar', 'fixture.second');
     }
 
-    private static function record(string $path, string $deprecation): void
+    /** Record, and check it was recorded, so a loss seen later is the restore's. */
+    private function record(string $path, string $deprecation): void
     {
         OpenApiCoverageTracker::current()->recordResponseOn('psr7', 'GET', $path, '200', 'application/json', schemaValidated: true);
         Deprecations::notice($deprecation, 'The ' . $deprecation . ' fixture surface', 'nothing', '3.0');
+        $this->assertArrayHasKey('GET ' . $path, OpenApiCoverageTracker::current()->getCoveredOn()['psr7'] ?? []);
+        $this->assertSame(1, Deprecations::counts()[$deprecation] ?? null);
     }
 }

@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
+use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
 use Studio\Gesso\Coverage\CoverageSidecarWriter;
@@ -25,6 +26,7 @@ use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function array_keys;
 use function array_map;
+use function file_put_contents;
 use function getenv;
 use function glob;
 use function is_dir;
@@ -42,7 +44,7 @@ use function unlink;
  * Characterization (issue #904, item A1 of the 2026-12-07 v3 design note):
  * the seven process-wide tracker slots, which items B3 (X3) and B6 (the
  * `RunState` holder) rebuild and must keep as recorded here: per-slot
- * reset, the three overwrite warnings, what `coverage:merge` installs, and
+ * reset, the overwrite warnings (three of seven slots), what `coverage:merge` installs, and
  * what a callable or validator taken before a `setCurrent()` swap records
  * into.
  */
@@ -96,6 +98,8 @@ final class TrackerSlotsCharacterizationTest extends TestCase
         yield 'sdkExercise' => ['sdkExercise', '[OpenAPI SDK Exercise]'];
         yield 'strictAdditionalProperties' => ['strictAdditionalProperties', null];
         yield 'schemaBranches' => ['schemaBranches', null];
+        yield 'baselineCollector' => ['baselineCollector', null];
+        yield 'baselineEnforcer' => ['baselineEnforcer', null];
     }
 
     #[Test]
@@ -144,23 +148,37 @@ final class TrackerSlotsCharacterizationTest extends TestCase
     public function coverage_merge_installs_four_trackers_and_leaves_the_other_slots(): void
     {
         $sentinels = self::installSentinels();
+        $worker = self::fresh();
+        foreach (['coverage', 'strictRequired', 'strictAdditionalProperties', 'sdkExercise'] as $slot) {
+            self::recordInto($worker[$slot]);
+        }
         $dir = sys_get_temp_dir() . '/gesso-merge-installs-' . uniqid('', true);
-        mkdir($dir, 0o755, recursive: true);
-        CoverageSidecarWriter::write($dir, 'a', CoverageSidecarEnvelope::build((new OpenApiCoverageTracker())->exportStateOn(), null));
+        mkdir($dir . '/sidecars', 0o755, recursive: true);
+        // An explicit empty config, so a gesso.php in the working directory is not read.
+        file_put_contents($dir . '/gesso.php', '<?php return [];');
+        CoverageSidecarWriter::write($dir . '/sidecars', 'a', CoverageSidecarEnvelope::build(
+            $worker['coverage']->exportStateOn(),
+            $worker['strictRequired']->exportStateOn(),
+            strictAdditionalPropertiesState: $worker['strictAdditionalProperties']->exportStateOn(),
+            sdkExerciseState: $worker['sdkExercise']->exportStateOn(),
+        ));
 
         try {
             $exit = (new CoverageMergeCommand(static function (): void {}, static function (): void {}))->run([
-                'sidecar_dir' => $dir,
+                'sidecar_dir' => $dir . '/sidecars',
+                'config' => $dir . '/gesso.php',
                 'spec_base_path' => __DIR__ . '/../../fixtures/specs',
                 'specs' => ['psr7'],
                 'cleanup' => true,
             ]);
         } finally {
-            foreach (glob($dir . '/*') ?: [] as $path) {
+            foreach ([...(glob($dir . '/sidecars/*') ?: []), $dir . '/gesso.php'] as $path) {
                 @unlink($path);
             }
-            if (is_dir($dir)) {
-                @rmdir($dir);
+            foreach ([$dir . '/sidecars', $dir] as $path) {
+                if (is_dir($path)) {
+                    @rmdir($path);
+                }
             }
         }
 
@@ -178,6 +196,11 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             'baselineCollector' => false,
             'baselineEnforcer' => false,
         ], $replaced);
+        // The installed trackers are the ones the merge imported the sidecar into.
+        $this->assertSame(['GET /x' => true], OpenApiCoverageTracker::current()->getCoveredOn()['api'] ?? null);
+        $this->assertSame(['api'], StrictRequiredTracker::current()->recordedSpecsOn());
+        $this->assertSame(['api'], StrictAdditionalPropertiesTracker::current()->recordedSpecsOn());
+        $this->assertNotSame([], SdkExerciseCoverageTracker::current()->observationsForSpecOn('api'));
     }
 
     /**
@@ -242,7 +265,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             'sdkExercise' => new SdkExerciseCoverageTracker(),
             'schemaBranches' => new SchemaBranchTracker(),
             'baselineCollector' => new ViolationBaselineCollector(),
-            'baselineEnforcer' => new ViolationBaselineEnforcer(new ViolationBaseline()),
+            'baselineEnforcer' => new ViolationBaselineEnforcer(self::baselineOfOne()),
         ];
     }
 
@@ -307,8 +330,23 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             $tracker instanceof StrictAdditionalPropertiesTracker => $tracker->recordOn('api', 'GET', '/x', '200', 'application/json', ['/trace_id' => 'trace_id']),
             $tracker instanceof SdkExerciseCoverageTracker => $tracker->recordOn('api', 'GET', '/x', '200', 'application/json'),
             $tracker instanceof SchemaBranchTracker => $tracker->recordOn('api', 'GET', '/x', '200', 'application/json', ['/properties/p' => ['kind' => 'property', 'outcomes' => ['present' => true]]]),
+            $tracker instanceof ViolationBaselineCollector => $tracker->record(self::fingerprint()),
+            $tracker instanceof ViolationBaselineEnforcer => $tracker->markHits($tracker->baseline()),
             default => self::fail('No recording for ' . $tracker::class),
         };
+    }
+
+    private static function fingerprint(): ViolationFingerprint
+    {
+        return new ViolationFingerprint('api', 'GET', '/x', '200', 'application/json', 'response.body', null, 'type');
+    }
+
+    private static function baselineOfOne(): ViolationBaseline
+    {
+        $baseline = new ViolationBaseline();
+        $baseline->add(self::fingerprint());
+
+        return $baseline;
     }
 
     private static function resetSlots(): void
