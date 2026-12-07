@@ -107,7 +107,7 @@ final class SharedConfigurationTest extends TestCase
         yield 'explicit empty list clears bootstrap prefixes' => [['strip_prefixes' => []], null, [], 1];
         yield 'omitted prefixes preserve bootstrap prefixes' => [[], null, ['/bootstrap'], 1];
         // A shared base path re-configures the loader, which evicts the cache: the eager load fetches again.
-        yield 'shared base path keeps remote settings and bootstrap prefixes' => [['base_path' => 'specs'], null, ['/bootstrap'], 2];
+        yield 'shared base path keeps remote settings and bootstrap prefixes' => [['base_path' => 'shared-specs'], null, ['/bootstrap'], 2];
         yield 'shared base path with prefixes' => [['base_path' => 'specs', 'strip_prefixes' => ['/api']], null, ['/api'], 2];
         yield 'shared base path with empty list clears bootstrap prefixes' => [['base_path' => 'specs', 'strip_prefixes' => []], null, [], 2];
     }
@@ -124,6 +124,7 @@ final class SharedConfigurationTest extends TestCase
         array $expectedPrefixes,
         int $bootFetches,
     ): void {
+        mkdir($this->directory . '/shared-specs');
         file_put_contents($this->directory . '/gesso.php', '<?php return ' . var_export([
             'spec' => $specSettings + ['names' => ['api']],
         ], true) . ';');
@@ -166,7 +167,7 @@ final class SharedConfigurationTest extends TestCase
                 public function test_bootstrap_settings(): void {
                     $expected = EXPECTED_PREFIXES;
                     self::assertSame($expected, OpenApiSpecLoader::getStripPrefixes());
-                    self::assertSame(__DIR__ . '/specs', OpenApiSpecLoader::getBasePath());
+                    self::assertSame(__DIR__ . '/' . EXPECTED_BASE, OpenApiSpecLoader::getBasePath());
                     self::assertCount(BOOT_FETCHES, $GLOBALS['sharedConfigHttpClient']->sentUrls());
                     OpenApiSpecLoader::clearCache();
                     self::assertSame('remote', OpenApiSpecLoader::load('api')['info']['title']);
@@ -186,6 +187,7 @@ final class SharedConfigurationTest extends TestCase
             PHP);
         $this->replace('ContractTest.php', 'EXPECTED_PREFIXES', var_export($expectedPrefixes, true));
         $this->replace('ContractTest.php', 'BOOT_FETCHES', (string) $bootFetches);
+        $this->replace('ContractTest.php', 'EXPECTED_BASE', var_export($specSettings['base_path'] ?? 'specs', true));
         $this->replace('ContractTest.php', 'SHARED_PREFIXES', var_export($specSettings['strip_prefixes'] ?? [], true));
 
         $process = $this->runPhpunit($this->directory);
