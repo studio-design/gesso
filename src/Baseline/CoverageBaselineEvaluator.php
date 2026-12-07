@@ -68,7 +68,8 @@ final class CoverageBaselineEvaluator
                     }
 
                     $baseline->add(CoverageBaselineEntry::create(
-                        $specName,
+                        // PHP stores a numeric spec name such as "0" as an int key.
+                        (string) $specName,
                         $endpoint['method'],
                         $endpoint['path'],
                         $response['statusKey'],

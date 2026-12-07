@@ -10,11 +10,13 @@ use const ENT_SUBSTITUTE;
 use Studio\Gesso\Internal\CoverageTotals;
 
 use function array_keys;
+use function array_map;
 use function array_unique;
 use function hash;
 use function htmlspecialchars;
 use function implode;
 use function sprintf;
+use function strval;
 
 /**
  * Render coverage results as a single self-contained HTML page for human
@@ -88,7 +90,8 @@ final class HtmlCoverageRenderer
             '</header>',
         ];
 
-        $specNames = array_unique([...array_keys($results), ...array_keys($sdkResults)]);
+        // PHP stores a numeric spec name such as "0" as an int key.
+        $specNames = array_map(strval(...), array_unique([...array_keys($results), ...array_keys($sdkResults)]));
         foreach ($specNames as $specName) {
             $lines[] = self::renderSpec($specName, $results[$specName] ?? null, $sdkResults[$specName] ?? null);
         }
