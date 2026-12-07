@@ -46,6 +46,9 @@ class ObjectConverterTest extends TestCase
         yield 'deeply nested list' => [[[['a']]]];
         yield 'null in array' => [[null, 'a', null]];
         yield 'empty nested object' => [['data' => []]];
+        yield 'empty stdClass' => [new stdClass()];
+        yield 'stdClass with list-like keys' => [(object) ['0' => 'a', '1' => 'b']];
+        yield 'stdClass inside a list' => [[(object) ['a' => (object) []]]];
     }
 
     #[Test]
@@ -78,6 +81,24 @@ class ObjectConverterTest extends TestCase
         $this->assertInstanceOf(stdClass::class, $result);
         $this->assertSame(1, $result->a);
         $this->assertSame(2, $result->b);
+    }
+
+    #[Test]
+    public function convert_copies_every_stdclass_so_changes_to_the_result_never_reach_the_input(): void
+    {
+        $inner = new stdClass();
+        $input = (object) ['items' => [$inner], 'child' => (object) []];
+
+        $result = ObjectConverter::convert($input);
+        $this->assertInstanceOf(stdClass::class, $result);
+        $this->assertIsArray($result->items);
+        $this->assertInstanceOf(stdClass::class, $result->items[0]);
+        $this->assertInstanceOf(stdClass::class, $result->child);
+        $result->items[0]->role = 'member';
+        $result->child->name = 'x';
+        $result->added = true;
+
+        $this->assertSame('{"items":[{}],"child":{}}', json_encode($input, JSON_THROW_ON_ERROR));
     }
 
     #[Test]
