@@ -19,6 +19,7 @@ use Opis\JsonSchema\Parsers\SchemaParser;
 use Opis\JsonSchema\Resolvers\SchemaResolver;
 use Opis\JsonSchema\Schema;
 use Opis\JsonSchema\SchemaLoader;
+use Opis\JsonSchema\ValidationResult;
 use Opis\JsonSchema\Validator;
 use stdClass;
 use Studio\Gesso\Internal\CurlCommandFormatter;
@@ -162,102 +163,24 @@ final class SchemaValidatorRunner
      */
     public function validateAt(?string $location, Closure $schema, mixed $data): array
     {
-        // Hashed only to keep the map small: a location runs to a few hundred bytes.
-        $location = $location === null ? null : $this->maxErrors . ':' . hash('xxh128', $location);
-        $key = $location === null ? null : self::$locations[$location] ?? null;
-        $entry = $key === null ? null : self::$shared[$key] ?? null;
-        $jsonSchema = null;
-        $serialized = '';
-        if ($entry === null) {
-            // Callers convert the schema to a fresh object graph on every
-            // call, and opis caches a parsed schema by object identity. The
-            // content fingerprint maps equivalent graphs back to the one
-            // already parsed. Boolean schemas are not objects and are never
-            // kept.
-            $jsonSchema = $schema();
-            $key = null;
-            if (is_object($jsonSchema)) {
-                $serialized = serialize($jsonSchema);
-                $key = $this->maxErrors . ':' . hash('sha256', $serialized);
-                $entry = self::$shared[$key] ?? null;
-            }
-        }
-        [$validator, $jsonSchema] = $entry ?? [$this->newValidator(), $jsonSchema];
-        $result = $validator->validate($data, $jsonSchema);
-
-        if ($key !== null) {
-            // Only after opis accepted the schema, so one it refuses to load
-            // is refused again on the next call. Re-appending keeps the map
-            // ordered least recently used first.
-            unset(self::$shared[$key]);
-            self::$shared[$key] = $entry ?? [$validator, $jsonSchema, strlen($serialized) + self::SHARED_ENTRY_BYTES];
-            if ($entry === null) {
-                self::$sharedBytes += self::$shared[$key][2];
-                while (self::$sharedBytes > self::MAX_SHARED_BYTES && count(self::$shared) > 1) {
-                    $oldest = array_key_first(self::$shared);
-                    self::$sharedBytes -= self::$shared[$oldest][2];
-                    unset(self::$shared[$oldest]);
-                }
-            }
-            if ($location !== null && !isset(self::$locations[$location])) {
-                if (count(self::$locations) >= self::MAX_LOCATIONS) {
-                    unset(self::$locations[array_key_first(self::$locations)]);
-                }
-                self::$locations[$location] = $key;
-            }
-        }
+        $result = $this->run($location, $schema, $data);
 
         if ($result->isValid()) {
             return [];
         }
 
-        $error = $result->error();
-        if ($error === null) {
-            // Defensive: ValidationResult::isValid() is defined as
-            // `$this->error === null`, so this branch is unreachable today.
-            // Return a synthetic entry rather than letting a null slip to
-            // ErrorFormatter::format() and producing a TypeError, so the
-            // validator still surfaces *something* if the opis invariant
-            // ever changes.
-            return [new SchemaViolation('', null, 'Schema validation failed but opis reported no error detail.')];
-        }
+        return $this->violations($result);
+    }
 
-        // Custom formatter callable so each entry keeps its keyword next to
-        // the interpolated message; the custom key formatter produces RFC
-        // 6901 pointers (root = '') instead of opis's default, which renders
-        // the root and the empty-string key identically as '/'. Grouping and
-        // order are otherwise exactly what `validate()` has always produced.
-        /** @var array<string, list<FormattedEntry>> $formatted */
-        $formatted = $this->errorFormatter->format(
-            $error,
-            true,
-            fn(ValidationError $entryError, ?string $message = null): array => [
-                'message' => $this->errorFormatter->formatErrorMessage($entryError, $message),
-                'keyword' => $entryError->keyword(),
-                ...self::context($entryError),
-            ],
-            static fn(ValidationError $entryError): string => self::instancePointer($entryError->data()->fullPath()),
-        );
-
-        $violations = [];
-        foreach ($formatted as $path => $entries) {
-            foreach ($entries as $entry) {
-                $violations[] = new SchemaViolation(
-                    $path,
-                    $entry['keyword'],
-                    $entry['message'],
-                    $entry['schema_pointer'],
-                    $entry['actual'],
-                    $entry['expected'],
-                );
-            }
-        }
-
-        if ($violations !== [] && $this->maxErrors !== PHP_INT_MAX && ($this->maxErrors === 1 || self::reachedCap($error, $this->maxErrors))) {
-            $violations[] = array_pop($violations)->asTruncated();
-        }
-
-        return $violations;
+    /**
+     * Whether {@see self::validateAt()} would report no violation, without
+     * formatting any. opis may write `default` values into `$data`.
+     *
+     * @param Closure(): mixed $schema
+     */
+    public function acceptsAt(?string $location, Closure $schema, mixed $data): bool
+    {
+        return $this->run($location, $schema, $data)->isValid();
     }
 
     /**
@@ -402,6 +325,113 @@ final class SchemaValidatorRunner
     private static function instancePointer(array $segments): string
     {
         return $segments === [] ? '' : JsonPointer::pathToString($segments);
+    }
+
+    /**
+     * @param Closure(): mixed $schema
+     */
+    private function run(?string $location, Closure $schema, mixed $data): ValidationResult
+    {
+        // Hashed only to keep the map small: a location runs to a few hundred bytes.
+        $location = $location === null ? null : $this->maxErrors . ':' . hash('xxh128', $location);
+        $key = $location === null ? null : self::$locations[$location] ?? null;
+        $entry = $key === null ? null : self::$shared[$key] ?? null;
+        $jsonSchema = null;
+        $serialized = '';
+        if ($entry === null) {
+            // Callers convert the schema to a fresh object graph on every
+            // call, and opis caches a parsed schema by object identity. The
+            // content fingerprint maps equivalent graphs back to the one
+            // already parsed. Boolean schemas are not objects and are never
+            // kept.
+            $jsonSchema = $schema();
+            $key = null;
+            if (is_object($jsonSchema)) {
+                $serialized = serialize($jsonSchema);
+                $key = $this->maxErrors . ':' . hash('sha256', $serialized);
+                $entry = self::$shared[$key] ?? null;
+            }
+        }
+        [$validator, $jsonSchema] = $entry ?? [$this->newValidator(), $jsonSchema];
+        $result = $validator->validate($data, $jsonSchema);
+
+        if ($key !== null) {
+            // Only after opis accepted the schema, so one it refuses to load
+            // is refused again on the next call. Re-appending keeps the map
+            // ordered least recently used first.
+            unset(self::$shared[$key]);
+            self::$shared[$key] = $entry ?? [$validator, $jsonSchema, strlen($serialized) + self::SHARED_ENTRY_BYTES];
+            if ($entry === null) {
+                self::$sharedBytes += self::$shared[$key][2];
+                while (self::$sharedBytes > self::MAX_SHARED_BYTES && count(self::$shared) > 1) {
+                    $oldest = array_key_first(self::$shared);
+                    self::$sharedBytes -= self::$shared[$oldest][2];
+                    unset(self::$shared[$oldest]);
+                }
+            }
+            if ($location !== null && !isset(self::$locations[$location])) {
+                if (count(self::$locations) >= self::MAX_LOCATIONS) {
+                    unset(self::$locations[array_key_first(self::$locations)]);
+                }
+                self::$locations[$location] = $key;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return list<SchemaViolation>
+     */
+    private function violations(ValidationResult $result): array
+    {
+        $error = $result->error();
+        if ($error === null) {
+            // Defensive: ValidationResult::isValid() is defined as
+            // `$this->error === null`, so this branch is unreachable today.
+            // Return a synthetic entry rather than letting a null slip to
+            // ErrorFormatter::format() and producing a TypeError, so the
+            // validator still surfaces *something* if the opis invariant
+            // ever changes.
+            return [new SchemaViolation('', null, 'Schema validation failed but opis reported no error detail.')];
+        }
+
+        // Custom formatter callable so each entry keeps its keyword next to
+        // the interpolated message; the custom key formatter produces RFC
+        // 6901 pointers (root = '') instead of opis's default, which renders
+        // the root and the empty-string key identically as '/'. Grouping and
+        // order are otherwise exactly what `validate()` has always produced.
+        /** @var array<string, list<FormattedEntry>> $formatted */
+        $formatted = $this->errorFormatter->format(
+            $error,
+            true,
+            fn(ValidationError $entryError, ?string $message = null): array => [
+                'message' => $this->errorFormatter->formatErrorMessage($entryError, $message),
+                'keyword' => $entryError->keyword(),
+                ...self::context($entryError),
+            ],
+            static fn(ValidationError $entryError): string => self::instancePointer($entryError->data()->fullPath()),
+        );
+
+        $violations = [];
+        foreach ($formatted as $path => $entries) {
+            foreach ($entries as $entry) {
+                $violations[] = new SchemaViolation(
+                    $path,
+                    $entry['keyword'],
+                    $entry['message'],
+                    $entry['schema_pointer'],
+                    $entry['actual'],
+                    $entry['expected'],
+                );
+            }
+        }
+
+        if ($violations !== [] && $this->maxErrors !== PHP_INT_MAX && ($this->maxErrors === 1 || self::reachedCap($error, $this->maxErrors))) {
+            $violations[] = array_pop($violations)->asTruncated();
+        }
+
+        return $violations;
     }
 
     private function newValidator(): Validator

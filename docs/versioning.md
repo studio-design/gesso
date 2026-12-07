@@ -202,9 +202,18 @@ Schema-branch state `version: 1` maps spec name, then `"METHOD /path"`, then
 `"statusKey:contentTypeKey"`, then schema pointer to
 `{"kind": string, "outcomes": [{"token": string, "seen": bool}, …]}`. Outcomes
 are a list rather than a token-keyed object so a numeric-looking token cannot
-turn into a JSON array. New `kind` and `token` values are additive; the reader
-validates the shape, not a closed list of kinds. A shape change bumps the
-inner version.
+turn into a JSON array. A row lists only the outcomes proven possible at that
+location, so a row with one outcome is valid (reached, not judged). Version 1
+writers record the `nullable`, `array` and `property` kinds.
+
+Two properties are kept apart. The wire shape stays readable: the reader
+validates the shape, not a closed list of kinds or tokens, and a shape change
+bumps the inner version. And "never" is sound across workers only when every
+worker records the same kinds, tokens and pointers: an older worker that saw an
+outcome it could not record leaves only a newer worker's "never". So adding a
+kind or a token, or widening the pointers a kind records, also bumps the inner
+version, and the merge must then read the older version explicitly and say
+which kinds its workers did not record.
 
 Coverage state `version: 1` carries an optional `attributeSkips` key (#741):
 per spec, `operations` maps `"METHOD /path"` to a list of

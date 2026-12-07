@@ -98,7 +98,31 @@ final class SchemaBranchTrackerTest extends TestCase
         $backward->importStateOn($nullSide);
 
         $this->assertSame(self::wire($forward->exportStateOn()), self::wire($backward->exportStateOn()));
-        $this->assertSame(['locationsObserved' => 1, 'locationsOneSided' => 0, 'workersMissing' => 0, 'oneSided' => []], $forward->reportOn('api'));
+        $this->assertSame(['locationsObserved' => 1, 'locationsOneSided' => 0, 'locationsUnproven' => 0, 'workersMissing' => 0, 'oneSided' => []], $forward->reportOn('api'));
+    }
+
+    #[Test]
+    public function a_one_outcome_row_survives_the_wire_and_is_counted_unproven_until_a_worker_proves_the_other(): void
+    {
+        $reached = new SchemaBranchTracker();
+        $reached->recordOn('api', 'GET', '/pets', '200', 'application/json', ['/properties/p' => ['kind' => 'property', 'outcomes' => ['present' => true]]]);
+        $proven = new SchemaBranchTracker();
+        $proven->recordOn('api', 'GET', '/pets', '200', 'application/json', ['/properties/p' => ['kind' => 'property', 'outcomes' => ['present' => true, 'absent' => false]]]);
+
+        $alone = new SchemaBranchTracker();
+        $alone->importStateOn(json_decode(self::wire($reached->exportStateOn()), true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame(['present' => true], $alone->rowsOn('api', 'get', '/pets', '200', 'application/json')['/properties/p']['outcomes']);
+        $this->assertSame(['locationsObserved' => 0, 'locationsOneSided' => 0, 'locationsUnproven' => 1, 'workersMissing' => 0, 'oneSided' => []], $alone->reportOn('api'));
+
+        foreach ([[$reached, $proven], [$proven, $reached]] as [$first, $second]) {
+            $merged = new SchemaBranchTracker();
+            $merged->importStateOn($first->exportStateOn());
+            $merged->importStateOn($second->exportStateOn());
+            $report = $merged->reportOn('api');
+            $this->assertSame([1, 1, 0], [$report['locationsObserved'], $report['locationsOneSided'], $report['locationsUnproven']]);
+            $this->assertSame(['present'], $report['oneSided'][0]['seen']);
+            $this->assertSame(['absent'], $report['oneSided'][0]['unseen']);
+        }
     }
 
     /** @param array<string, mixed> $state */

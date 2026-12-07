@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Validation\Support;
 
+use const JSON_THROW_ON_ERROR;
+
 use InvalidArgumentException;
 use Opis\JsonSchema\Exceptions\DuplicateSchemaIdException;
 use Opis\JsonSchema\Validator;
@@ -12,6 +14,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionClassConstant;
 use ReflectionProperty;
+use stdClass;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
@@ -31,6 +34,7 @@ use function count;
 use function gc_collect_cycles;
 use function implode;
 use function intdiv;
+use function json_encode;
 use function memory_get_usage;
 use function sprintf;
 use function str_contains;
@@ -127,6 +131,22 @@ class SchemaValidatorRunnerTest extends TestCase
         $schema = ObjectConverter::convert(['type' => 'integer']);
 
         $this->assertSame([], self::groupedErrors($runner, $schema, 42));
+    }
+
+    #[Test]
+    public function accepts_at_agrees_with_validate_at_on_the_same_cached_location(): void
+    {
+        $runner = new SchemaValidatorRunner(20);
+        $schema = static fn(): mixed => ObjectConverter::convert(['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]]);
+
+        foreach ([['id' => 1], ['id' => 'x'], []] as $value) {
+            $data = ObjectConverter::convert($value === [] ? new stdClass() : $value);
+            $this->assertSame(
+                $runner->validateAt('loc', $schema, $data) === [],
+                $runner->acceptsAt('loc', $schema, $data),
+                json_encode($value, JSON_THROW_ON_ERROR),
+            );
+        }
     }
 
     #[Test]

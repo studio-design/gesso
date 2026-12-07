@@ -102,6 +102,653 @@
                     }
                 }
             }
+        },
+        "/dead-items": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "dead",
+                                        "tags"
+                                    ],
+                                    "properties": {
+                                        "dead": {
+                                            "type": "array",
+                                            "items": {
+                                                "not": {}
+                                            }
+                                        },
+                                        "tags": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dead-prop": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "not": {}
+                                        },
+                                        "q": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/never": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "not": {}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/wrap": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "wrap": {
+                                            "type": "object",
+                                            "properties": {
+                                                "n": {
+                                                    "type": "string"
+                                                },
+                                                "m": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "allOf": [
+                                                {
+                                                    "required": [
+                                                        "n"
+                                                    ]
+                                                }
+                                            ]
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/discriminated": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "pet": {
+                                            "type": "object",
+                                            "properties": {
+                                                "kind": {
+                                                    "type": "string"
+                                                },
+                                                "extra": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "discriminator": {
+                                                "propertyName": "kind",
+                                                "mapping": {
+                                                    "cat": "#/components/schemas/Cat"
+                                                }
+                                            }
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/write-only": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "secret": {
+                                            "type": "string",
+                                            "writeOnly": true
+                                        },
+                                        "secret2": {
+                                            "type": "string",
+                                            "allOf": [
+                                                {
+                                                    "writeOnly": true
+                                                }
+                                            ]
+                                        },
+                                        "note": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/dependent": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "dependentRequired": {
+                                        "a": [
+                                            "b"
+                                        ]
+                                    },
+                                    "properties": {
+                                        "a": {
+                                            "type": "integer"
+                                        },
+                                        "b": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/min-properties": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "minProperties": 1,
+                                    "properties": {
+                                        "p": {
+                                            "type": "string"
+                                        },
+                                        "q": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/data-ref": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "type": "integer"
+                                        },
+                                        "q": {
+                                            "type": "integer",
+                                            "minimum": {
+                                                "$data": "/p"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/defaulted-int": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "type": "integer",
+                                            "default": 5
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/required-default": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "p"
+                                    ],
+                                    "properties": {
+                                        "p": {
+                                            "type": "integer",
+                                            "default": 5
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/array-bounds": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "least",
+                                        "none",
+                                        "tags"
+                                    ],
+                                    "properties": {
+                                        "least": {
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "none": {
+                                            "type": "array",
+                                            "maxItems": 0,
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "tags": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/any-items": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "list"
+                                    ],
+                                    "properties": {
+                                        "list": {
+                                            "type": "array",
+                                            "items": true
+                                        },
+                                        "p": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/tuple": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "pair"
+                                    ],
+                                    "properties": {
+                                        "pair": {
+                                            "type": "array",
+                                            "prefixItems": [
+                                                {
+                                                    "type": "string"
+                                                }
+                                            ],
+                                            "items": false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/tuple-nullable": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "pair"
+                                    ],
+                                    "properties": {
+                                        "pair": {
+                                            "type": "array",
+                                            "prefixItems": [
+                                                {
+                                                    "type": "string"
+                                                }
+                                            ],
+                                            "items": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/contains": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "list",
+                                        "tags"
+                                    ],
+                                    "properties": {
+                                        "list": {
+                                            "type": "array",
+                                            "contains": {
+                                                "type": "string"
+                                            },
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "tags": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/unevaluated": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "unevaluatedProperties": false,
+                                    "properties": {
+                                        "p": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/bad-pattern": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "type": "string",
+                                            "pattern": "(",
+                                            "example": "x"
+                                        },
+                                        "q": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/type-error": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "type": [
+                                                "integer",
+                                                {
+                                                    "bad": true
+                                                }
+                                            ],
+                                            "example": 1
+                                        },
+                                        "q": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/root-list": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/root-either": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": [
+                                        "object",
+                                        "array"
+                                    ],
+                                    "properties": {
+                                        "o": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/typed-example": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "type": "object",
+                                            "required": [
+                                                "child"
+                                            ],
+                                            "properties": {
+                                                "child": {
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "example": {
+                                                "child": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -120,6 +767,17 @@
                             "string",
                             "null"
                         ]
+                    }
+                }
+            },
+            "Cat": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "purrs": {
+                        "type": "boolean"
                     }
                 }
             }

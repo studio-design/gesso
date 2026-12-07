@@ -133,8 +133,9 @@ when at least one worker sidecar carried schema-branch observations).
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `locations_observed` | `integer` | Schema locations at least one accepted response reached. |
+| `locations_observed` | `integer` | Schema locations at least one accepted response reached and whose every outcome is proven possible (see [schema branches](coverage.md#schema-branches)). |
 | `locations_one_sided` | `integer` | Of those, the locations with at least one outcome no response showed. |
+| `locations_unproven` | `integer` | Locations an accepted response reached whose other outcome no response showed and no changed copy of a response proved possible; not judged, and not in `locations_observed`. |
 | `workers_missing` | `integer` | Worker sidecars of a merged run that carried no schema-branch observations; `0` for a sequential run. When it is not `0`, every "unseen" covers only the other workers. |
 | `one_sided` | `array` | One row per one-sided location, sorted by endpoint, response, then pointer. |
 
@@ -146,9 +147,9 @@ Each `one_sided` row has:
 | `status_key` | `string` | Matched spec response key. |
 | `content_type_key` | `string` | Matched spec media-type key. |
 | `schema_pointer` | `string` | RFC 6901 pointer to the declaration, relative to the media-type schema. |
-| `kind` | `string` | What the location decides. Currently always `nullable`; new kinds may appear. |
+| `kind` | `string` | What the location decides: `nullable`, `array` or `property`. New kinds may appear. |
 | `seen` | `array<string>` | Outcomes at least one response showed. |
-| `unseen` | `array<string>` | Outcomes no response showed. For `nullable`: `null` and `non_null`. |
+| `unseen` | `array<string>` | Outcomes no response showed, each proven possible. `nullable`: `null`, `non_null`; `array`: `empty`, `non_empty`; `property`: `present`, `absent`. |
 
 ## Compatibility policy
 

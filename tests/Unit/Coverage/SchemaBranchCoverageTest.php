@@ -20,13 +20,17 @@ use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationOutcome;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
+use function array_column;
+use function array_fill;
 use function array_key_exists;
+use function array_map;
 use function array_reverse;
 use function count;
 use function file_exists;
@@ -47,11 +51,15 @@ use function uniqid;
 use function unlink;
 
 /**
- * Issue #742 (nullable increment): the report names every nullable location
- * the validated responses only ever returned one way, identically for a
- * sequential run and for the same work split across parallel workers.
+ * Issue #742: the report names every schema location with an outcome the
+ * validated responses never showed, identically for a sequential run and for
+ * the same work split across parallel workers.
  *
- * @phpstan-type Exchange array{spec: string, path: string, body: mixed, contentType?: string, status?: int}
+ * Issue #857 adds the `array` and `property` kinds: an outcome no response
+ * showed is listed only once a body built from an accepted one, with that
+ * outcome, passed the same whole-body validation.
+ *
+ * @phpstan-type Exchange array{spec: string, path: string, body?: mixed, json?: string, contentType?: string, status?: int}
  */
 final class SchemaBranchCoverageTest extends TestCase
 {
@@ -59,6 +67,9 @@ final class SchemaBranchCoverageTest extends TestCase
 
     /** @var array<string, false|string> */
     private array $env = [];
+
+    /** @var list<OpenApiValidationOutcome> */
+    private array $outcomes = [];
 
     protected function setUp(): void
     {
@@ -91,6 +102,20 @@ final class SchemaBranchCoverageTest extends TestCase
         yield 'OpenAPI 3.2 type list' => ['schema-branches-3.2', '/properties/nickname/type'];
     }
 
+    /** @return iterable<string, array{string, string, string}> */
+    public static function provideNothing_below_a_node_whose_keywords_add_rules_is_recordedCases(): iterable
+    {
+        yield 'sibling allOf requiring a nested property' => ['/wrap', '{"wrap":{"n":"x"},"c":"y"}', 'wrap'];
+        yield 'enforced discriminator' => ['/discriminated', '{"pet":{"kind":"cat"},"c":"y"}', 'pet'];
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function provideA_proof_that_throws_proves_nothing_and_the_response_still_passesCases(): iterable
+    {
+        yield 'pattern opis parses lazily (RuntimeException)' => ['/bad-pattern'];
+        yield 'malformed type list (TypeError)' => ['/type-error'];
+    }
+
     #[Test]
     #[DataProvider('provideA_nullable_property_only_returned_as_a_string_is_listed_until_a_null_arrivesCases')]
     public function a_nullable_property_only_returned_as_a_string_is_listed_until_a_null_arrives(string $spec, string $pointer): void
@@ -107,24 +132,26 @@ final class SchemaBranchCoverageTest extends TestCase
             'seen' => ['non_null'],
             'unseen' => ['null'],
         ];
+        $property = self::row('/pet', '/properties/nickname', 'property', ['present'], ['absent']);
 
         foreach (['sequential', 'merge'] as $mode) {
             [$console, $json] = $this->{$mode}($spec, [$string]);
-            $this->assertSame(self::block(1, 1, [$row]), $json[$spec]['schema_branches'], $mode);
+            $this->assertSame(self::block(2, 2, [$property, $row]), $json[$spec]['schema_branches'], $mode);
             $this->assertStringContainsString(
-                "Schema branches: 1 of 1 observed location(s) were only ever seen one way\n"
+                "Schema branches: 2 of 2 observed location(s) have an outcome no response showed\n"
                 . "  GET /pet  200  application/json\n"
+                . "    /properties/nickname  property: never absent\n"
                 . "    {$pointer}  nullable: never null\n",
                 $console,
                 $mode,
             );
 
             [, $json] = $this->{$mode}($spec, [$string, $absent]);
-            $this->assertSame(self::block(1, 1, [$row]), $json[$spec]['schema_branches'], "{$mode}: an absent property is not a null");
+            $this->assertSame(self::block(2, 1, [$row]), $json[$spec]['schema_branches'], "{$mode}: an absent property is not a null");
 
             [$console, $json] = $this->{$mode}($spec, [$string, $absent, $null]);
-            $this->assertSame(self::block(1, 0, []), $json[$spec]['schema_branches'], $mode);
-            $this->assertStringContainsString("Schema branches: all 1 observed location(s) were seen both ways\n", $console, $mode);
+            $this->assertSame(self::block(2, 0, []), $json[$spec]['schema_branches'], $mode);
+            $this->assertStringContainsString("Schema branches: all 2 observed location(s) showed every outcome\n", $console, $mode);
         }
     }
 
@@ -150,8 +177,9 @@ final class SchemaBranchCoverageTest extends TestCase
             [, $json] = $this->{$mode}($spec, $exchanges);
             $block = $json[$spec]['schema_branches'];
             $this->assertIsArray($block);
-            $this->assertSame(1, $block['locations_observed'], $mode);
-            $this->assertSame(1, $block['locations_one_sided'], $mode);
+            // `nickname`: never absent, never null
+            $this->assertSame(2, $block['locations_observed'], $mode);
+            $this->assertSame(2, $block['locations_one_sided'], $mode);
         }
     }
 
@@ -179,7 +207,10 @@ final class SchemaBranchCoverageTest extends TestCase
 
             // a legacy `[]` is validated as `{}`, which is a non-null root
             [, $json] = $this->{$mode}($spec, [['spec' => $spec, 'path' => '/maybe', 'body' => []]]);
-            $this->assertSame(self::block(1, 1, [$rootRow(['non_null'], ['null'])]), $json[$spec]['schema_branches'], $mode);
+            $this->assertSame(self::block(2, 2, [
+                self::row('/maybe', '/properties/nickname', 'property', ['absent'], ['present']),
+                $rootRow(['non_null'], ['null']),
+            ]), $json[$spec]['schema_branches'], $mode);
         }
     }
 
@@ -203,7 +234,8 @@ final class SchemaBranchCoverageTest extends TestCase
                 ['spec' => $spec, 'path' => '/defaulted', 'body' => DecodedBody::decodeJson('{}')],
                 ['spec' => $spec, 'path' => '/defaulted', 'body' => DecodedBody::decodeJson('{"nickname":"Rex"}')],
             ]);
-            $this->assertSame(self::block(1, 1, [$row]), $json[$spec]['schema_branches'], $mode);
+            // `nickname` was both absent and present
+            $this->assertSame(self::block(2, 1, [$row]), $json[$spec]['schema_branches'], $mode);
         }
     }
 
@@ -247,12 +279,15 @@ final class SchemaBranchCoverageTest extends TestCase
         ]);
         $block = $json[$spec]['schema_branches'];
         $this->assertIsArray($block);
-        $this->assertSame('/items/properties/nickname/type', $block['one_sided'][0]['schema_pointer']);
+        $this->assertSame(['/items', '/items/properties/nickname', '/items/properties/nickname/type'], array_column($block['one_sided'], 'schema_pointer'));
 
         [, $json] = $this->sequential($spec, [
             ['spec' => $spec, 'path' => '/pets', 'body' => [['id' => 1, 'nickname' => 'Rex'], ['id' => 2, 'nickname' => null]]],
         ]);
-        $this->assertSame(self::block(1, 0, []), $json[$spec]['schema_branches'], 'one body can show both sides');
+        $this->assertSame(self::block(3, 2, [
+            self::row('/pets', '/items', 'array', ['non_empty'], ['empty']),
+            self::row('/pets', '/items/properties/nickname', 'property', ['present'], ['absent']),
+        ]), $json[$spec]['schema_branches'], 'one body can show both sides');
     }
 
     #[Test]
@@ -271,9 +306,11 @@ final class SchemaBranchCoverageTest extends TestCase
         $this->assertSame($forward[$spec]['schema_branches'], $reversed[$spec]['schema_branches']);
         $block = $forward[$spec]['schema_branches'];
         $this->assertIsArray($block);
-        $this->assertSame(3, $block['locations_observed']);
-        $this->assertSame(['/properties/nickname/type', '/type'], [$block['one_sided'][0]['schema_pointer'], $block['one_sided'][1]['schema_pointer']]);
-        $this->assertCount(2, $block['one_sided']);
+        $this->assertSame(5, $block['locations_observed']);
+        $this->assertSame(
+            [['GET /maybe', '/properties/nickname'], ['GET /maybe', '/properties/nickname/type'], ['GET /maybe', '/type'], ['GET /pet', '/properties/nickname']],
+            array_map(static fn(array $row): array => [$row['endpoint'], $row['schema_pointer']], $block['one_sided']),
+        );
     }
 
     #[Test]
@@ -290,7 +327,7 @@ final class SchemaBranchCoverageTest extends TestCase
         $block = $json[$spec]['schema_branches'];
         $this->assertIsArray($block);
         $this->assertSame(1, $block['workers_missing']);
-        $this->assertSame(1, $block['locations_one_sided']);
+        $this->assertSame(2, $block['locations_one_sided']);
         $this->assertStringContainsString(
             "[Gesso] NOTE: 1 worker sidecar(s) carry no schema-branch observations; the schema-branch report covers the other workers only.\n",
             $stderr,
@@ -336,9 +373,237 @@ final class SchemaBranchCoverageTest extends TestCase
 
         $console = ConsoleCoverageRenderer::render($results);
 
-        $this->assertStringContainsString("Schema branches: 22 of 22 observed location(s) were only ever seen one way\n  GET /pet  200  application/json\n    /properties/p00/type  nullable: never null\n", $console);
+        $this->assertStringContainsString("Schema branches: 22 of 22 observed location(s) have an outcome no response showed\n  GET /pet  200  application/json\n    /properties/p00/type  nullable: never null\n", $console);
         $this->assertStringContainsString("    /properties/p19/type  nullable: never null\n  ... 2 more (see `schema_branches.one_sided` in the JSON report)\n", $console);
         $this->assertStringNotContainsString('/properties/p20/', $console);
+    }
+
+    #[Test]
+    public function an_array_whose_items_accept_nothing_is_never_listed_as_never_non_empty(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/dead-items', 'json' => '{"dead":[],"tags":[]}']], self::block(1, 1, [
+            self::row('/dead-items', '/properties/tags/items', 'array', ['empty'], ['non_empty']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function a_property_whose_schema_accepts_nothing_is_never_listed_as_never_present(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/dead-prop', 'json' => '{}']], self::block(1, 1, [
+            self::row('/dead-prop', '/properties/q', 'property', ['absent'], ['present']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    #[DataProvider('provideNothing_below_a_node_whose_keywords_add_rules_is_recordedCases')]
+    public function nothing_below_a_node_whose_keywords_add_rules_is_recorded(string $path, string $json, string $node): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => $path, 'json' => $json]], self::block(2, 2, [
+            self::row($path, '/properties/c', 'property', ['present'], ['absent']),
+            self::row($path, '/properties/' . $node, 'property', ['present'], ['absent']),
+        ]));
+    }
+
+    #[Test]
+    public function a_write_only_property_is_never_listed_as_never_present(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/write-only', 'json' => '{}']], self::block(1, 1, [
+            self::row('/write-only', '/properties/note', 'property', ['absent'], ['present']),
+        ], unproven: 2));
+    }
+
+    #[Test]
+    public function a_dependent_property_is_listed_only_once_its_other_side_is_proven(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $both = ['spec' => $spec, 'path' => '/dependent', 'json' => '{"a":1,"b":1}'];
+
+        // without `b`, `a` fails dependentRequired: `b` is reached but not judged
+        $this->assertBlockInEveryMode($spec, [$both], self::block(1, 1, [
+            self::row('/dependent', '/properties/a', 'property', ['present'], ['absent']),
+        ], unproven: 1));
+
+        $this->assertBlockInEveryMode($spec, [$both, ['spec' => $spec, 'path' => '/dependent', 'json' => '{"b":1}']], self::block(2, 1, [
+            self::row('/dependent', '/properties/b', 'property', ['present'], ['absent']),
+        ]));
+    }
+
+    #[Test]
+    public function a_side_one_worker_could_not_prove_is_still_cleared_by_another_worker(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [
+            ['spec' => $spec, 'path' => '/dependent', 'json' => '{"a":1,"b":1}'],
+            ['spec' => $spec, 'path' => '/dependent', 'json' => '{}'],
+        ], self::block(2, 0, []));
+    }
+
+    #[Test]
+    public function a_property_min_properties_keeps_present_is_not_judged(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/min-properties', 'json' => '{"p":"x"}']], self::block(1, 1, [
+            self::row('/min-properties', '/properties/q', 'property', ['absent'], ['present']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function a_property_another_one_reads_through_data_is_not_judged(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/data-ref', 'json' => '{"p":1,"q":2}']], self::block(1, 1, [
+            self::row('/data-ref', '/properties/q', 'property', ['present'], ['absent']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function a_property_with_a_default_is_listed_as_never_present_until_one_arrives(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $absent = ['spec' => $spec, 'path' => '/defaulted-int', 'json' => '{}'];
+        $this->assertBlockInEveryMode($spec, [$absent], self::block(1, 1, [
+            self::row('/defaulted-int', '/properties/p', 'property', ['absent'], ['present']),
+        ]));
+        $this->assertBlockInEveryMode($spec, [$absent, ['spec' => $spec, 'path' => '/defaulted-int', 'json' => '{"p":1}']], self::block(1, 0, []));
+    }
+
+    #[Test]
+    public function a_declared_example_keeps_its_empty_objects(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // the spec loader hands the example's `{"child": {}}` over as `['child' => []]`
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/typed-example', 'json' => '{}']], self::block(1, 1, [
+            self::row('/typed-example', '/properties/p', 'property', ['absent'], ['present']),
+        ]));
+    }
+
+    #[Test]
+    public function a_required_property_has_no_row_even_when_a_default_fills_it(): void
+    {
+        $spec = 'schema-branches-3.2';
+        foreach ($this->everyMode($spec, [['spec' => $spec, 'path' => '/required-default', 'json' => '{}']]) as $mode => [$console, $block]) {
+            $this->assertSame(self::block(0, 0, []), $block, $mode);
+            $this->assertStringContainsString("Schema branches: no schema location observed\n", $console, $mode);
+        }
+    }
+
+    #[Test]
+    public function arrays_held_to_one_length_side_are_not_listed(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // `least` (minItems 1) has no row; `none` (maxItems 0) is reached but cannot be shown non-empty
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/array-bounds', 'json' => '{"least":["a"],"none":[],"tags":["a"]}']], self::block(1, 1, [
+            self::row('/array-bounds', '/properties/tags/items', 'array', ['non_empty'], ['empty']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function boolean_and_empty_schemas_are_recorded_without_being_descended(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/any-items', 'json' => '{"list":[]}']], self::block(2, 2, [
+            self::row('/any-items', '/properties/list/items', 'array', ['empty'], ['non_empty']),
+            self::row('/any-items', '/properties/p', 'property', ['absent'], ['present']),
+        ]));
+
+        $spec = 'schema-branches-3.0';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/any-items', 'json' => '{"list":[]}']], self::block(1, 1, [
+            self::row('/any-items', '/properties/list/items', 'array', ['empty'], ['non_empty']),
+        ]));
+    }
+
+    #[Test]
+    public function a_prefix_array_is_judged_by_its_length_with_a_candidate_from_the_first_prefix_schema(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // `[null]` would fail `prefixItems[0]`; `[""]` passes
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/tuple', 'json' => '{"pair":[]}']], self::block(1, 1, [
+            self::row('/tuple', '/properties/pair/items', 'array', ['empty'], ['non_empty']),
+        ]));
+        // nothing below a prefix array is walked, so its nullable `items` has no row
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/tuple-nullable', 'json' => '{"pair":["a"]}']], self::block(1, 1, [
+            self::row('/tuple-nullable', '/properties/pair/items', 'array', ['non_empty'], ['empty']),
+        ]));
+    }
+
+    #[Test]
+    public function an_array_with_contains_has_no_row(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/contains', 'json' => '{"list":["a"],"tags":["a"]}']], self::block(1, 1, [
+            self::row('/contains', '/properties/tags/items', 'array', ['non_empty'], ['empty']),
+        ]));
+    }
+
+    #[Test]
+    public function a_declared_property_under_unevaluated_properties_false_is_listed(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/unevaluated', 'json' => '{}']], self::block(1, 1, [
+            self::row('/unevaluated', '/properties/p', 'property', ['absent'], ['present']),
+        ]));
+    }
+
+    #[Test]
+    #[DataProvider('provideA_proof_that_throws_proves_nothing_and_the_response_still_passesCases')]
+    public function a_proof_that_throws_proves_nothing_and_the_response_still_passes(string $path): void
+    {
+        $spec = 'schema-branches-3.2';
+        $body = ['spec' => $spec, 'path' => $path, 'json' => '{}'];
+        $this->assertBlockInEveryMode($spec, [$body, $body], self::block(1, 1, [
+            self::row($path, '/properties/q', 'property', ['absent'], ['present']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function a_root_array_is_recorded_at_items(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/root-list', 'json' => '["a"]']], self::block(1, 1, [
+            self::row('/root-list', '/items', 'array', ['non_empty'], ['empty']),
+        ]));
+    }
+
+    #[Test]
+    public function a_root_that_is_an_object_or_an_array_is_recorded_as_the_type_it_was_validated_as(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // an adapter keeps a JSON `[]` an array
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/root-either', 'json' => '[]']], self::block(1, 1, [
+            self::row('/root-either', '/items', 'array', ['empty'], ['non_empty']),
+        ]));
+        // a legacy `[]` is validated as `{}`
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/root-either', 'body' => []]], self::block(1, 1, [
+            self::row('/root-either', '/properties/o', 'property', ['absent'], ['present']),
+        ]));
+    }
+
+    #[Test]
+    public function the_console_names_locations_reached_but_not_judged(): void
+    {
+        $spec = 'schema-branches-3.2';
+        foreach ($this->everyMode($spec, [['spec' => $spec, 'path' => '/never', 'json' => '{}']]) as $mode => [$console, $block]) {
+            $this->assertSame(self::block(0, 0, [], unproven: 1), $block, $mode);
+            $this->assertStringContainsString(
+                "Schema branches: no observed location could be judged\n"
+                . "  1 reached location(s) not judged: no response or counterfactual showed their other outcome\n",
+                $console,
+                $mode,
+            );
+        }
+
+        foreach ($this->everyMode($spec, [['spec' => $spec, 'path' => '/dead-prop', 'json' => '{"q":"x"}'], ['spec' => $spec, 'path' => '/dead-prop', 'json' => '{}']]) as $mode => [$console]) {
+            $this->assertStringContainsString(
+                "Schema branches: all 1 observed location(s) showed every outcome\n"
+                . "  1 reached location(s) not judged: no response or counterfactual showed their other outcome\n",
+                $console,
+                $mode,
+            );
+        }
     }
 
     /**
@@ -346,14 +611,67 @@ final class SchemaBranchCoverageTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private static function block(int $observed, int $oneSidedCount, array $oneSided, int $workersMissing = 0): array
+    private static function block(int $observed, int $oneSidedCount, array $oneSided, int $unproven = 0): array
     {
         return [
             'locations_observed' => $observed,
             'locations_one_sided' => $oneSidedCount,
-            'workers_missing' => $workersMissing,
+            'locations_unproven' => $unproven,
+            'workers_missing' => 0,
             'one_sided' => $oneSided,
         ];
+    }
+
+    /**
+     * @param list<string> $seen
+     * @param list<string> $unseen
+     *
+     * @return array<string, mixed>
+     */
+    private static function row(string $path, string $pointer, string $kind, array $seen, array $unseen): array
+    {
+        return [
+            'endpoint' => 'GET ' . $path,
+            'status_key' => '200',
+            'content_type_key' => 'application/json',
+            'schema_pointer' => $pointer,
+            'kind' => $kind,
+            'seen' => $seen,
+            'unseen' => $unseen,
+        ];
+    }
+
+    /**
+     * Run the exchanges sequentially, one per merged worker, and one per
+     * merged worker in reverse order; every exchange must be accepted.
+     *
+     * @param list<Exchange> $exchanges
+     *
+     * @return array<string, array{string, mixed}> mode => [console, schema_branches block]
+     */
+    private function everyMode(string $spec, array $exchanges): array
+    {
+        $runs = [];
+        foreach (['sequential' => $exchanges, 'merge' => $exchanges, 'merge reversed' => array_reverse($exchanges)] as $mode => $list) {
+            $this->outcomes = [];
+            [$console, $json] = $mode === 'sequential' ? $this->sequential($spec, $list) : $this->merge($spec, $list);
+            $this->assertSame(array_fill(0, count($list), OpenApiValidationOutcome::Success), $this->outcomes, "{$mode}: every exchange is accepted");
+            $this->assertIsArray($json[$spec]);
+            $runs[$mode] = [$console, $json[$spec]['schema_branches'] ?? null];
+        }
+
+        return $runs;
+    }
+
+    /**
+     * @param list<Exchange> $exchanges
+     * @param array<string, mixed> $block
+     */
+    private function assertBlockInEveryMode(string $spec, array $exchanges, array $block): void
+    {
+        foreach ($this->everyMode($spec, $exchanges) as $mode => [, $actual]) {
+            $this->assertSame($block, $actual, $mode);
+        }
     }
 
     /**
@@ -364,14 +682,15 @@ final class SchemaBranchCoverageTest extends TestCase
         SchemaBranchTracker::current()->setRecording($recording);
         $validator = new OpenApiResponseValidator(new StrictRequiredTracker());
         foreach ($exchanges as $exchange) {
-            $validator->validate(
+            $this->outcomes[] = $validator->validate(
                 $exchange['spec'],
                 'GET',
                 $exchange['path'],
                 $exchange['status'] ?? 200,
-                $exchange['body'],
+                // decoded afresh for every run: opis writes `default` values into the body it validates
+                isset($exchange['json']) ? DecodedBody::decodeJson($exchange['json']) : $exchange['body'] ?? null,
                 $exchange['contentType'] ?? 'application/json',
-            );
+            )->outcome();
         }
     }
 

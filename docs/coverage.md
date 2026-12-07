@@ -251,42 +251,76 @@ A response row can be covered while a whole side of its schema never was: a
 string has never had its `null` side checked. With `coverage.schema_branches`
 set to `true` in `gesso.php` (it is off by default), every response body the
 validator accepts is walked against its schema, and the report names each
-location the run only ever saw one way:
+location with an outcome no response showed:
 
 ```
-Schema branches: 2 of 41 observed location(s) were only ever seen one way
+Schema branches: 4 of 41 observed location(s) have an outcome no response showed
   GET /v1/pets  200  application/json
+    /properties/data/items  array: never empty
     /properties/data/items/properties/nickname/type  nullable: never null
+    /properties/next_cursor  property: never present
     /properties/owner/type  nullable: never non-null
+  3 reached location(s) not judged: no response or counterfactual showed their other outcome
 ```
 
-- A location is the schema pointer of the declaration, relative to the
-  media-type schema: `<node>/nullable` for an OpenAPI 3.0 `nullable: true`,
-  `<node>/type` for a 3.1 / 3.2 `type` list that holds `"null"`. Items of a
-  list share one `/items` pointer.
-- A property counts only when it is present. An absent property says nothing
-  about `null`, so a response that leaves `nickname` out keeps the row.
+Three kinds of location are recorded:
+
+| Kind | Location | Outcomes |
+|---|---|---|
+| `nullable` | `<node>/nullable` for an OpenAPI 3.0 `nullable: true`; `<node>/type` for a 3.1 / 3.2 `type` list that holds `"null"` | `null`, `non_null` |
+| `array` | `<node>/items` of an array node that declares `items` (a schema or a boolean) | `empty`, `non_empty` |
+| `property` | `<node>/properties/<name>` of each declared property the node does not list in `required` | `present`, `absent` |
+
+`<node>` is the schema pointer relative to the media-type schema; items of a
+list share one `/items` pointer. For an array with `prefixItems`, the `array`
+row at `<node>/items` is about the length of the whole array, not about which
+elements `items` validated.
+
+An `array` or `property` outcome is listed as unseen only when it is proven
+possible: a copy of an accepted body, changed at that one place to show the
+other outcome, passes the same whole-body validation. The property is removed
+or the array replaced by `[]`; or the property is set, or the array replaced
+by a one-element list, with a candidate value: the first `const`, `enum[0]`,
+`default` or `example` the schema declares, then the zero value of its `type`
+(`""`, `0`, `false`, `[]`, `{}`, or `null` without a type). The zero value is
+tried only when the schema has no keyword that could reject it (`format`,
+`pattern`, `minimum`, `minLength`, `required`, `writeOnly`, …), because a
+proof that fails is retried on every response. So a property that `not: {}`,
+`writeOnly`, `dependentRequired`, `minProperties` or a `$data` reference keeps
+present or absent is never reported as a gap. A location whose other outcome
+was never shown or proven is counted as "not judged" instead. Only the first
+instance of a location in a body is tried, and a proof that throws proves
+nothing.
+
+- A property counts as `null` or not only when it is present. An absent
+  property says nothing about `null`, so a response that leaves `nickname`
+  out keeps the `nullable` row.
+- A property listed in `required`, and an array with an integer `minItems` of
+  1 or more, has no row.
 - Only accepted JSON bodies count. A failing response, a status skipped by
   `validation.skip_response_codes`, a media type without a schema, a form body
-  and an OpenAPI 3.2 `itemSchema` stream are not observed.
+  and an OpenAPI 3.2 `itemSchema` stream are not observed. A root schema that
+  allows both an object and an array is recorded as the type the body was
+  validated as.
 - Validating the same decoded object twice can count a `default` the first
   validation wrote into it as a sent `null`
   ([#860](https://github.com/studio-design/gesso/issues/860)).
 - The block follows each spec's endpoint list in every console mode but
   `summary`, and lists at most 20 rows; the
   [JSON report](coverage-json-schema.md#schema-branches) has all of them.
-  When every observed location was seen both ways it reads
-  `Schema branches: all N observed location(s) were seen both ways`, and
-  `Schema branches: no schema location observed` when nothing was recorded.
+  When every observed location showed every outcome it reads
+  `Schema branches: all N observed location(s) showed every outcome`,
+  `Schema branches: no observed location could be judged` when every reached
+  location is unjudged, and `Schema branches: no schema location observed`
+  when nothing was recorded.
 - Parallel workers export their observations in the sidecar and
   `gesso coverage:merge` unions them: a location one worker saw as `null` and
-  another as a string is seen both ways. See [Parallel](parallel.md#sidecar-compatibility).
+  another as a string is seen both ways, and an outcome one worker proved
+  counts for all. See [Parallel](parallel.md#sidecar-compatibility).
 - It reports and never gates. There is no percentage and no threshold.
 
-This is the first part of [issue #742](https://github.com/studio-design/gesso/issues/742):
-only nullable declarations are recorded. Optional properties seen present and
-absent, `enum` values, `oneOf` / `anyOf` branches and empty / non-empty arrays
-are not recorded yet.
+`enum` values and `oneOf` / `anyOf` branches are not recorded yet
+([#867](https://github.com/studio-design/gesso/issues/867)).
 
 The walk follows plain `properties` and schema-form `items` only, and skips a
 location when one side may be impossible by the schema itself, because there
@@ -299,16 +333,20 @@ location when one side may be impossible by the schema itself, because there
   3.2 `$ref` with sibling keywords usually resolves to one merged schema,
   which is walked; only when the siblings cannot be merged without changing
   their meaning are they kept as an `allOf` branch, and then the node is
-  skipped;
+  skipped. The node itself can still be an optional property of its parent;
 - a `null` that comes from an `anyOf` / `oneOf` branch rather than from
   `nullable` or the `type` list;
-- `items` next to `prefixItems`, and tuple-form `items`;
+- anything below an array with `prefixItems`, and tuple-form `items`;
+- properties only `patternProperties` or `additionalProperties` allow;
 - an OpenAPI 3.0 `nullable: true` without a `type`, and a 3.1 `type` list that
   holds only `"null"`.
 
-Recording costs one walk over each accepted body; with the setting off the
-validator does no extra work. See the
-[benchmark](benchmarks/schema-branches.md).
+Recording copies and walks each accepted body. It also validates a changed
+copy of the whole body for each optional property or array whose other
+outcome the response has not shown or proven yet, and again on every response
+while a candidate keeps failing (an invalid `example`, or a constraint from
+elsewhere in the schema). With the setting off the validator does no extra
+work. See the [benchmark](benchmarks/schema-branches.md).
 
 ## Coverage threshold gate
 

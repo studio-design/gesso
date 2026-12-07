@@ -12,6 +12,13 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 
 // What recording schema branches (issue #742, `coverage.schema_branches`)
 // adds to a validated response: the same bodies with recording off and on.
+// "on" keeps one tracker across calls, as a test run does, so an outcome
+// proven once is not proven again (steady state); "first" starts every call
+// with an empty tracker, so every optional property and array is proven
+// again. The "Wide" bodies omit N optional `minimum: 1` integers, so no
+// candidate value is ever accepted: "skipped" declares no example, and the
+// observer does not try a zero value `minimum` could reject; "bad example"
+// declares `example: 0`, which is tried, and fails, on every call.
 // It only uses the public validators, so on a revision without the feature it
 // prints the "off" rows alone.
 $calls = isset($argv[1]) ? \max(1, (int) $argv[1]) : 1_000;
@@ -33,6 +40,14 @@ $pet = [
         ],
     ],
 ];
+$wide = static function (int $width, bool $badExample): array {
+    $properties = ['id' => ['type' => 'integer']];
+    for ($i = 0; $i < $width; $i++) {
+        $properties["o{$i}"] = ['type' => 'integer', 'minimum' => 1] + ($badExample ? ['example' => 0] : []);
+    }
+
+    return ['type' => 'object', 'required' => ['id'], 'properties' => $properties];
+};
 $json = static fn(array $schema): array => ['200' => ['description' => 'OK', 'content' => ['application/json' => ['schema' => $schema]]]];
 
 $dir = \sys_get_temp_dir() . '/gesso-bench-' . \bin2hex(\random_bytes(6));
@@ -46,6 +61,16 @@ $dir = \sys_get_temp_dir() . '/gesso-bench-' . \bin2hex(\random_bytes(6));
     ],
     'components' => ['schemas' => ['Pet' => $pet]],
 ], \JSON_THROW_ON_ERROR));
+$spec = \json_decode((string) \file_get_contents("{$dir}/bench.json"), true, flags: \JSON_THROW_ON_ERROR);
+foreach ([10, 100] as $width) {
+    foreach (['skipped' => false, 'bad' => true] as $variant => $badExample) {
+        $name = "Wide{$width}{$variant}";
+        $spec['components']['schemas'][$name] = $wide($width, $badExample);
+        $spec['paths']["/{$name}"] = ['get' => ['responses' => $json(['$ref' => "#/components/schemas/{$name}"])]];
+        $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
+    }
+}
+\file_put_contents("{$dir}/bench.json", \json_encode($spec, \JSON_THROW_ON_ERROR));
 OpenApiSpecLoader::configure($dir);
 OpenApiSpecLoader::load('bench');
 \unlink("{$dir}/bench.json");
@@ -63,10 +88,17 @@ $item = static fn(int $id): array => [
     'tags' => ['a', 'b'],
     'owner' => ['id' => 7, 'displayName' => 'Ada'],
 ];
+$ids = static fn(int $id): array => ['id' => $id];
 $scenarios = [
-    'Single object, 3 nullable locations' => ['/pet', $item(1)],
-    '100-item list, 3 nullable locations each' => ['/pets', \array_map($item, \range(1, 100))],
+    'Single object (Pet)' => ['/pet', $item(1)],
+    '100-item list (Pet)' => ['/pets', \array_map($item, \range(1, 100))],
 ];
+foreach ([10, 100] as $width) {
+    foreach (['skipped' => 'skipped', 'bad' => 'bad example'] as $variant => $label) {
+        $scenarios["Single object, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}", $ids(1)];
+        $scenarios["100-item list, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}s", \array_map($ids, \range(1, 100))];
+    }
+}
 
 // The adapters build their validators per test case, so every call does too.
 $run = static function (string $path, array $body) use ($strictRequired): void {
@@ -91,13 +123,23 @@ $median = static function (callable $call) use ($calls, $rounds): float {
 
 $hasFeature = \class_exists(SchemaBranchTracker::class);
 \printf("PHP %s, %d calls x %d rounds, median microseconds per call\n", \PHP_VERSION, $calls, $rounds);
+$fresh = static function (): void {
+    SchemaBranchTracker::resetCurrent();
+    SchemaBranchTracker::current()->setRecording(true);
+};
 foreach ($scenarios as $label => [$path, $body]) {
-    $modes = $hasFeature ? ['off' => false, 'on' => true] : ['off' => false];
+    $modes = $hasFeature ? ['off' => false, 'on' => true, 'first' => true] : ['off' => false];
     foreach ($modes as $mode => $recording) {
         if ($hasFeature) {
             SchemaBranchTracker::resetCurrent();
             SchemaBranchTracker::current()->setRecording($recording);
         }
-        \printf("%-44s %-3s %8.1f\n", $label, $mode, $median(static fn() => $run($path, $body)));
+        $call = $mode === 'first'
+            ? static function () use ($fresh, $run, $path, $body): void {
+                $fresh();
+                $run($path, $body);
+            }
+            : static fn() => $run($path, $body);
+        \printf("%-40s %-5s %10.1f\n", $label, $mode, $median($call));
     }
 }

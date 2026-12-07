@@ -100,6 +100,7 @@ use function sprintf;
  * @phpstan-type JsonSchemaBranches array{
  *     locations_observed: int,
  *     locations_one_sided: int,
+ *     locations_unproven: int,
  *     workers_missing: int,
  *     one_sided: list<array{endpoint: string, status_key: string, content_type_key: string, schema_pointer: string, kind: string, seen: list<string>, unseen: list<string>}>,
  * }
@@ -252,6 +253,7 @@ final class JsonCoverageRenderer
         return [
             'locations_observed' => $report['locationsObserved'],
             'locations_one_sided' => $report['locationsOneSided'],
+            'locations_unproven' => $report['locationsUnproven'],
             'workers_missing' => $report['workersMissing'],
             'one_sided' => $rows,
         ];

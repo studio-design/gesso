@@ -120,6 +120,21 @@ final class ResponseBodyValidator
     }
 
     /**
+     * Whether a JSON body (objects as `stdClass`) passes the same schema,
+     * at the same cached location, as {@see self::validate()} checks for
+     * `$resolution` (issue #857). opis may write `default` values into
+     * `$body`; pass a copy.
+     */
+    public function accepts(ResponseSchemaResolution $resolution, mixed $body, ?string $scope): bool
+    {
+        return $this->runner->acceptsAt(
+            $scope === null ? null : $resolution->schemaLocation($scope),
+            static fn(): mixed => ObjectConverter::convert($resolution->convertedSchema()),
+            $body,
+        );
+    }
+
+    /**
      * Parse an urlencoded response body (the adapters hand over the raw
      * string; direct callers may pass a field map) and validate it with the
      * request-side form rules, `writeOnly` forbidden (issue #488).
@@ -223,6 +238,7 @@ final class ResponseBodyValidator
      */
     private function validateResolved(ResponseSchemaResolution $resolution, mixed $data, ?string $scope): array
     {
+        // Keep in step with accepts().
         return $this->runner->validateAt(
             $scope === null ? null : $resolution->schemaLocation($scope),
             static fn(): mixed => ObjectConverter::convert($resolution->convertedSchema()),
