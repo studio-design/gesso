@@ -81,6 +81,14 @@ final class SpecDocumentDecoderTest extends TestCase
     }
 
     #[Test]
+    public function enum_items_are_data(): void
+    {
+        $decoded = SpecDocumentDecoder::decodeJson('{"enum":[{"links":[1],"enum":{"a":1}}]}', 'inline JSON');
+
+        $this->assertSame([['links' => [1], 'enum' => ['a' => 1]]], $decoded['enum']);
+    }
+
+    #[Test]
     public function yaml_dates_that_cannot_be_rebuilt_verbatim_take_a_canonical_form(): void
     {
         $decoded = SpecDocumentDecoder::decodeYaml(

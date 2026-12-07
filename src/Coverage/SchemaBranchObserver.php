@@ -9,7 +9,6 @@ use stdClass;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Validation\Support\ObjectConverter;
-use Studio\Gesso\Validation\Support\TypeCoercer;
 use Throwable;
 
 use function array_diff;
@@ -274,7 +273,8 @@ final class SchemaBranchObserver
                 }
                 $value = $value[0];
             }
-            $candidates[] = self::typed($value, $schema);
+            // A copy: opis writes `default` values into what it validates.
+            $candidates[] = ObjectConverter::detachedCopy($value);
             break;
         }
 
@@ -304,36 +304,6 @@ final class SchemaBranchObserver
         }
 
         return $candidates;
-    }
-
-    /**
-     * A declared value with its JSON types back: the spec loader hands an
-     * `{}` inside it over as `[]`. Read against the schema the way the body
-     * validator reads a legacy root `[]` ({@see TypeCoercer::acceptsObject()}).
-     */
-    private static function typed(mixed $value, mixed $schema): mixed
-    {
-        if (!is_array($value)) {
-            return $value;
-        }
-        $schema = is_array($schema) ? $schema : [];
-        if ($value === [] ? !TypeCoercer::acceptsObject($schema) : array_is_list($value)) {
-            $items = $schema['items'] ?? null;
-            $prefix = is_array($schema['prefixItems'] ?? null) ? $schema['prefixItems'] : [];
-            foreach ($value as $index => $element) {
-                $value[$index] = self::typed($element, $prefix[$index] ?? $items);
-            }
-
-            return $value;
-        }
-
-        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
-        $object = new stdClass();
-        foreach ($value as $key => $element) {
-            $object->{$key} = self::typed($element, $properties[$key] ?? $schema['additionalProperties'] ?? null);
-        }
-
-        return $object;
     }
 
     /**

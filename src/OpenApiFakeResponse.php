@@ -11,6 +11,7 @@ use const SORT_NUMERIC;
 
 use InvalidArgumentException;
 use RuntimeException;
+use stdClass;
 use Studio\Gesso\Fuzz\BranchCompleteCaseGenerator;
 use Studio\Gesso\Fuzz\FuzzGenerationException;
 use Studio\Gesso\Fuzz\SchemaDataGenerator;
@@ -24,6 +25,7 @@ use function array_key_exists;
 use function array_key_first;
 use function array_map;
 use function get_debug_type;
+use function get_object_vars;
 use function implode;
 use function in_array;
 use function is_array;
@@ -377,6 +379,11 @@ final readonly class OpenApiFakeResponse
         }
         if (is_scalar($value)) {
             return (string) $value;
+        }
+        // `simple` joins an object's name/value pairs with commas: `{}` has none
+        // (https://spec.openapis.org/oas/v3.1.1.html#style-examples).
+        if ($value instanceof stdClass && get_object_vars($value) === []) {
+            return '';
         }
         if (is_array($value) && array_is_list($value)) {
             return implode(',', array_map(static fn(mixed $item): string => is_bool($item) ? ($item ? 'true' : 'false') : (is_scalar($item) ? (string) $item : ''), $value));

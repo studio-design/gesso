@@ -6,7 +6,9 @@ namespace Studio\Gesso\Internal;
 
 use stdClass;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
+use Studio\Gesso\Spec\OpenApiRefResolver;
 
+use function array_is_list;
 use function get_object_vars;
 use function in_array;
 use function is_array;
@@ -14,9 +16,10 @@ use function is_string;
 
 /**
  * Restores PHP's historical array representation after parsing object maps,
- * while retaining empty Security Requirement Objects and body example values.
- * Examples are literal payloads: normalizing their `{}` to `[]` changes the
- * request/response that scaffolding sends.
+ * while retaining empty Security Requirement Objects and declared values
+ * (`example`, `examples`, `default`, `const`, `enum` items). Those are literal
+ * JSON: normalizing their `{}` to `[]` changes the payload scaffolding sends
+ * and the value a schema compares against.
  *
  * This must run after reference resolution. An external document may contain
  * only a Schema Object, so its decoder cannot know whether a key named
@@ -42,7 +45,7 @@ final class OpenApiDocumentShapeNormalizer
                 'security' => self::normalizeSecurityRequirements($value),
                 'paths', 'webhooks' => self::normalizePathItemMap($value),
                 'components' => self::normalizeComponents($value),
-                default => self::normalizeGeneric($value),
+                default => self::normalizeGeneric($value, $key),
             };
         }
 
@@ -62,7 +65,7 @@ final class OpenApiDocumentShapeNormalizer
                 'callbacks' => self::normalizeCallbackMap($value),
                 'requestBodies', 'responses' => self::normalizeBodyMap($value),
                 'examples' => self::normalizeExamples($value),
-                default => self::normalizeGeneric($value),
+                default => self::normalizeGeneric($value, $key),
             };
         }
 
@@ -105,7 +108,7 @@ final class OpenApiDocumentShapeNormalizer
 
             $normalized[$key] = $key === 'additionalOperations'
                 ? self::normalizeOperationMap($value)
-                : self::normalizeGeneric($value);
+                : self::normalizeGeneric($value, $key);
         }
 
         return $normalized;
@@ -142,7 +145,7 @@ final class OpenApiDocumentShapeNormalizer
                 'callbacks' => self::normalizeCallbackMap($value),
                 'requestBody' => self::normalizeBody($value),
                 'responses' => self::normalizeBodyMap($value),
-                default => self::normalizeGeneric($value),
+                default => self::normalizeGeneric($value, $key),
             };
         }
 
@@ -183,7 +186,7 @@ final class OpenApiDocumentShapeNormalizer
         foreach ($body as $key => $value) {
             if ($key !== 'content' || !is_array($value)) {
                 // SpecDocumentDecoder tags a malformed `links: […]` as a non-empty object; `{}` is an empty Links map.
-                $body[$key] = $key === 'links' && $value instanceof stdClass && !self::isEmptyObject($value) ? $value : self::normalizeGeneric($value);
+                $body[$key] = $key === 'links' && $value instanceof stdClass && !self::isEmptyObject($value) ? $value : self::normalizeGeneric($value, $key);
 
                 continue;
             }
@@ -197,7 +200,7 @@ final class OpenApiDocumentShapeNormalizer
                     $media[$field] = match ($field) {
                         'example' => $node,
                         'examples' => self::normalizeExamples($node),
-                        default => self::normalizeGeneric($node),
+                        default => self::normalizeGeneric($node, $field),
                     };
                 }
                 $value[$type] = $media;
@@ -268,7 +271,12 @@ final class OpenApiDocumentShapeNormalizer
         return $normalized;
     }
 
-    private static function normalizeGeneric(mixed $value): mixed
+    /**
+     * @param null|int|string $key the key `$value` sits under. Below a
+     *                             user-named map (`properties`, `schemas`, …)
+     *                             keys are names, not keywords.
+     */
+    private static function normalizeGeneric(mixed $value, null|int|string $key = null): mixed
     {
         if ($value instanceof stdClass) {
             $value = get_object_vars($value);
@@ -278,15 +286,22 @@ final class OpenApiDocumentShapeNormalizer
             return $value;
         }
 
+        // `encoding` (property names) and server `variables` are named maps too.
+        $named = in_array($key, [...OpenApiRefResolver::USER_NAMED_MAP_KEYS, 'encoding', 'variables'], true);
         // Write only the children that change so untouched subtrees keep
         // sharing their zvals (copy-on-write) with the resolver output.
-        foreach ($value as $key => $child) {
+        foreach ($value as $childKey => $child) {
             if (!is_array($child) && !$child instanceof stdClass) {
                 continue;
             }
-            $normalizedChild = self::normalizeGeneric($child);
+            // Declared values (`const: {}`, `example: [{}]`, …) keep their
+            // JSON types: the decoder left their `{}` an object.
+            if (!$named && (in_array($childKey, SpecDocumentDecoder::DATA_KEYS, true) || ($childKey === 'enum' && is_array($child) && array_is_list($child)))) {
+                continue;
+            }
+            $normalizedChild = self::normalizeGeneric($child, $named ? null : $childKey);
             if ($normalizedChild !== $child || $child instanceof stdClass) {
-                $value[$key] = $normalizedChild;
+                $value[$childKey] = $normalizedChild;
             }
         }
 

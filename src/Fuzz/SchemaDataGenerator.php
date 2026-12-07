@@ -11,9 +11,11 @@ use DateTimeInterface;
 use Faker\Factory;
 use Faker\Generator;
 use InvalidArgumentException;
+use Opis\JsonSchema\Helper;
 use stdClass;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
+use Studio\Gesso\Validation\Support\ObjectConverter;
 
 use function array_filter;
 use function array_key_exists;
@@ -762,7 +764,8 @@ final class SchemaDataGenerator
                 $plan->observation->proveDeadEnd();
             }
 
-            return $schema['const'];
+            // Copies: a declared `{}` is an object the loaded spec shares.
+            return Helper::cloneValue($schema['const']);
         }
 
         if (isset($schema['enum']) && is_array($schema['enum']) && $schema['enum'] !== []) {
@@ -779,11 +782,11 @@ final class SchemaDataGenerator
                     $forced,
                 );
                 if ($handled) {
-                    return $plannedValue;
+                    return Helper::cloneValue($plannedValue);
                 }
             }
 
-            return $values[$iteration % count($values)];
+            return Helper::cloneValue($values[$iteration % count($values)]);
         }
 
         if (is_array($schema['type'] ?? null) && in_array('null', $schema['type'], true)) {
@@ -1305,7 +1308,7 @@ final class SchemaDataGenerator
             $item = self::generateOne($items, $faker, $iteration + $i, $plan, $itemPointer, false);
             if (($schema['uniqueItems'] ?? false) === true) {
                 $attempt = 0;
-                while (in_array($item, $result, true) && $attempt < 100) {
+                while (ObjectConverter::jsonContains($result, $item) && $attempt < 100) {
                     $attempt++;
                     $item = self::generateOne($items, $faker, $iteration + $i + $attempt, $plan, $itemPointer, false);
                 }

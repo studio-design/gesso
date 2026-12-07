@@ -5,7 +5,9 @@
     "components": {
         "schemas": {
             "Color": {"type": "string", "enum": ["blue", "green", "red"]},
-            "SharedCode": {"type": "string", "enum": ["a", "c"]}
+            "SharedCode": {"type": "string", "enum": ["a", "c"]},
+            "Level": {"type": "number", "enum": [1.0]},
+            "Shapes": {"type": "object", "enum": [{}]}
         }
     }
 }

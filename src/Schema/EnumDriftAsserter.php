@@ -14,6 +14,7 @@ use Studio\Gesso\Exception\EnumBindingException;
 use Studio\Gesso\Exception\EnumBindingReason;
 use Studio\Gesso\Exception\EnumDriftException;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Support\ObjectConverter;
 use Throwable;
 
 use function array_filter;
@@ -28,6 +29,7 @@ use function implode;
 use function in_array;
 use function is_array;
 use function is_int;
+use function is_scalar;
 use function is_string;
 use function sprintf;
 use function str_ends_with;
@@ -399,7 +401,9 @@ final class EnumDriftAsserter
 
         foreach ([[$a, $b], [$b, $a]] as [$left, $right]) {
             foreach ($left as $value) {
-                if (!in_array($value, $right, true)) {
+                // Scalars strictly: `1` binds an int-backed enum and `1.0` does
+                // not. Objects by members: each spec decodes its own `{}`.
+                if (!(is_scalar($value) || $value === null ? in_array($value, $right, true) : ObjectConverter::jsonContains($right, $value))) {
                     return false;
                 }
             }

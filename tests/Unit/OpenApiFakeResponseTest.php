@@ -300,6 +300,17 @@ final class OpenApiFakeResponseTest extends TestCase
     }
 
     #[Test]
+    public function an_empty_object_header_example_is_an_empty_simple_value(): void
+    {
+        // `simple` joins an object's name/value pairs with commas: none for `{}`.
+        $optional = OpenApiFakeResponse::for('declared-empty-objects', 'GET', '/optional-headers')->headers();
+        $this->assertSame('', $optional['X-Optional'] ?? null);
+
+        $required = OpenApiFakeResponse::for('declared-empty-objects', 'GET', '/headers')->headers();
+        $this->assertSame('', $required['X-Required'] ?? null);
+    }
+
+    #[Test]
     public function required_header_without_schema_throws(): void
     {
         $this->expectException(RuntimeException::class);

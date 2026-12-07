@@ -8,6 +8,7 @@ use Faker\Generator;
 use InvalidArgumentException;
 use stdClass;
 use Studio\Gesso\Spec\OpenApiRefResolver;
+use Studio\Gesso\Validation\Support\ObjectConverter;
 
 use function array_filter;
 use function array_is_list;
@@ -286,7 +287,7 @@ final class SchemaMutationGenerator
         unset($schema[$keyword]);
         for ($iteration = 0; $iteration < 20; $iteration++) {
             $candidate = SchemaDataGenerator::generateOne($schema, null, $iteration);
-            if (!in_array($candidate, $excluded, true) && SchemaValueValidator::isValid($candidate, $schema)) {
+            if (!ObjectConverter::jsonContains($excluded, $candidate) && SchemaValueValidator::isValid($candidate, $schema)) {
                 return ['value' => $candidate];
             }
         }

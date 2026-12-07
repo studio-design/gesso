@@ -1863,6 +1863,80 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
+    public function schema_examples_holding_empty_objects_keep_their_json_types(): void
+    {
+        // Schema-level examples lose `{}` to `[]` in the loaded spec.
+        $schema = <<<'JSON'
+            {"type": "object", "properties": {
+              "nested": {"type": "object", "required": ["child"], "properties": {"child": {"type": "object"}}, "example": {"child": {}}},
+              "listed": {"type": "array", "items": {"type": "object"}, "example": [{}, {"a": {}}]},
+              "examples": {"type": "array", "items": {"type": "object"}, "examples": [[{}]]},
+              "wrong": {"type": "object", "properties": {"child": {"type": "object"}}, "example": {"child": "x"}},
+              "wrongListed": {"type": "array", "items": {"type": "object"}, "example": [{}, 1]},
+              "emptyList": {"type": "object", "example": []},
+              "arrayOrObject": {"type": ["array", "object"], "minProperties": 1, "example": []},
+              "constObject": {"const": {}, "example": {}},
+              "enumObject": {"enum": [{}, {"a": {}}], "examples": [{}, {"a": {}}]},
+              "external": {"$ref": "empty-object-external.json"},
+              "externalEmptyList": {"$ref": "empty-object-external-wrong.json"}
+            }}
+            JSON;
+        $this->writeSpec('empty-object-external.json', '{"type": "object", "properties": {"child": {"type": "object"}}, "example": {"child": {}}}');
+        $this->writeSpec('empty-object-external-wrong.json', '{"type": "object", "example": []}');
+        $spec = $this->writeSpec('empty-object-examples.json', <<<JSON
+            {"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {"/pets": {"get": {"responses": {"200": {
+              "description": "ok", "content": {"application/json": {"schema": {$schema}}}
+            }}}}}}
+            JSON);
+
+        $report = $this->runJsonDoctor($spec, $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $prefix = '/paths/~1pets/get/responses/200/content/application~1json/schema/properties';
+        $this->assertSame([
+            $prefix . '/wrong/example' => '/properties/child/type',
+            $prefix . '/wrongListed/example' => '/items/type',
+            $prefix . '/emptyList/example' => '/type',
+            $prefix . '/externalEmptyList/example' => '/type',
+        ], array_column($report['issues'], 'schema_pointer', 'pointer'));
+    }
+
+    #[Test]
+    public function an_empty_encoding_for_a_part_named_like_a_declared_value_is_well_formed(): void
+    {
+        $spec = $this->writeSpec('encoding-part-names.json', <<<'JSON'
+            {"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {"/upload": {"post": {
+              "requestBody": {"content": {"multipart/form-data": {
+                "schema": {"type": "object", "properties": {"example": {"type": "string"}, "const": {"type": "string"}}},
+                "encoding": {"example": {}, "const": {}}
+              }}},
+              "responses": {"204": {"description": "ok"}}
+            }}}}
+            JSON);
+
+        $report = $this->runJsonDoctor($spec, $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([], $report['issues']);
+    }
+
+    #[Test]
+    public function an_openapi_3_0_ref_checks_the_example_of_its_target_not_its_ignored_sibling(): void
+    {
+        $spec = $this->writeSpec('ref-sibling-example.json', <<<'JSON'
+            {"openapi": "3.0.3", "info": {"title": "t", "version": "1"}, "paths": {"/pets": {"get": {"responses": {"200": {
+              "description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Count", "example": "x"}}}
+            }}}}},
+            "components": {"schemas": {"Count": {"type": "integer", "example": 1}}}}
+            JSON);
+
+        $report = $this->runJsonDoctor($spec, $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([], $report['issues']);
+    }
+
+    #[Test]
     public function an_enum_component_no_operation_references_is_one_warning_in_json_and_text(): void
     {
         $spec = __DIR__ . '/../../fixtures/specs/unreferenced-enum.json';

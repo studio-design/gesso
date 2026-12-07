@@ -307,7 +307,7 @@ final class ExampleScanner
             $this->discriminator,
             $this->dialect,
         );
-        $violations = $this->runner->validateStructured(ObjectConverter::convert($converted), ObjectConverter::convert($value));
+        $violations = $this->runner->validateStructured(ObjectConverter::convert($converted), ObjectConverter::detachedCopy($value));
         if ($violations !== []) {
             $this->drift[] = ['pointer' => $pointer, 'violation' => $violations[0]];
         }
