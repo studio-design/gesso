@@ -10,6 +10,32 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [3.0.0-beta.3](https://github.com/studio-design/gesso/compare/v3.0.0-beta.2...v3.0.0-beta.3) (2026-12-07)
+
+
+### Features
+
+* **attribute:** make the #[SkipOpenApi] reason enforceable and visible ([#836](https://github.com/studio-design/gesso/issues/836)) ([1446d83](https://github.com/studio-design/gesso/commit/1446d83fb28083a0e94361d2d1db1e7f232e4dd0))
+* **baseline:** evaluate violation-baseline stale entries in coverage:merge ([#861](https://github.com/studio-design/gesso/issues/861)) ([f596b2c](https://github.com/studio-design/gesso/commit/f596b2c143d7c75af29395436c6e075c8fc2140e))
+* **baseline:** fail when a baseline gains entries against a base revision ([#835](https://github.com/studio-design/gesso/issues/835)) ([b2f99b4](https://github.com/studio-design/gesso/commit/b2f99b400a5ade6d6cf6d9845b27c71185f091e6))
+* **baseline:** warn when a coding agent regenerates a baseline ([#854](https://github.com/studio-design/gesso/issues/854)) ([8e8c718](https://github.com/studio-design/gesso/commit/8e8c718647bbf3c3160653c13ce36a0098370cd3))
+* **cli:** publish a JSON Schema for every JSON output document ([#873](https://github.com/studio-design/gesso/issues/873)) ([98427f6](https://github.com/studio-design/gesso/commit/98427f634d9922bb8feb3cd65514470cde530c1f))
+* **coverage:** add a one-line coverage summary for coding agents ([#834](https://github.com/studio-design/gesso/issues/834)) ([1c5bdd7](https://github.com/studio-design/gesso/commit/1c5bdd76cd2b101e8d3a4ffd02c0e44d64e3ad94))
+* **coverage:** flag responses validated only against an unconstrained schema ([#859](https://github.com/studio-design/gesso/issues/859)) ([bf71f88](https://github.com/studio-design/gesso/commit/bf71f88f64d2b7bc39852b92f06b2e8ff78aedde))
+* **coverage:** list webhook and callback operations in coverage reports and the gate ([#855](https://github.com/studio-design/gesso/issues/855)) ([b4c2628](https://github.com/studio-design/gesso/commit/b4c26285af03a7d05eb9cce3bb9e9e2cbcec6bb2))
+* **coverage:** report arrays never returned empty and optional properties never returned present or absent ([#870](https://github.com/studio-design/gesso/issues/870)) ([0b4cb68](https://github.com/studio-design/gesso/commit/0b4cb68f5a9ffc1aa7b78d3c072682d8cbb79a9e))
+* **coverage:** report nullable properties the validated responses never returned as null ([#862](https://github.com/studio-design/gesso/issues/862)) ([7bb9bc5](https://github.com/studio-design/gesso/commit/7bb9bc5dd6630bb96d9c8aed06c7e95c88b449d2))
+* **enum-drift:** gate discovered enum bindings against a committed baseline ([#838](https://github.com/studio-design/gesso/issues/838)) ([00b8c5f](https://github.com/studio-design/gesso/commit/00b8c5f8731ba1cd1f353bea39c154863898b95f))
+* **fuzz:** export generated cases as JSON so non-PHP clients can replay them ([#847](https://github.com/studio-design/gesso/issues/847)) ([3daa8d6](https://github.com/studio-design/gesso/commit/3daa8d6844290bc36bef40a0397411b1c4a0b458))
+
+
+### Bug Fixes
+
+* **baseline:** keep violation-baseline hits under static backup and skip stale evaluation under process isolation ([#866](https://github.com/studio-design/gesso/issues/866)) ([81faf7b](https://github.com/studio-design/gesso/commit/81faf7b0f22847ddd2993d9c07a79c3ce04b10a1))
+* **coverage:** hide the SDK exercise line when the suite never used the round-trip harness ([#833](https://github.com/studio-design/gesso/issues/833)) ([9329a31](https://github.com/studio-design/gesso/commit/9329a3106f95ade283fe1495fa6ce337fd600af5))
+* **fuzz:** do not generate a type mutation for string parameters outside the body ([#841](https://github.com/studio-design/gesso/issues/841)) ([4d9c247](https://github.com/studio-design/gesso/commit/4d9c2472bc00966198dc78417fc7bed9bf822b05))
+* **fuzz:** drop parameter mutations that are valid as the server receives them ([#844](https://github.com/studio-design/gesso/issues/844)) ([07e6959](https://github.com/studio-design/gesso/commit/07e6959c13e943cbb35706b8b166edfb42ce3024))
+
 ## [3.0.0-beta.2](https://github.com/studio-design/gesso/compare/v3.0.0-beta.1...v3.0.0-beta.2) (2026-12-01)
 
 
