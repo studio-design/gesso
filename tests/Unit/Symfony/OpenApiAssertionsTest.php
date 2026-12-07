@@ -417,11 +417,11 @@ final class OpenApiAssertionsTest extends TestCase
     #[Test]
     public function validates_cookie_parameters_from_the_cookie_bag(): void
     {
-        $this->assertOpenApiRequest(Request::create('/cookie/form/flat/array', cookies: ['color' => 'blue,black,brown']));
+        $this->assertOpenApiRequest(Request::create('/cookie/form/explode/string', cookies: ['color' => 'blue']));
 
-        foreach ([[], ['color' => 'blue,black,pink']] as $cookies) {
+        foreach ([[], ['color' => 'red']] as $cookies) {
             try {
-                $this->assertOpenApiRequest(Request::create('/cookie/form/flat/array', cookies: $cookies));
+                $this->assertOpenApiRequest(Request::create('/cookie/form/explode/string', cookies: $cookies));
                 $this->fail('Expected the request assertion to fail.');
             } catch (AssertionFailedError $e) {
                 $this->assertStringContainsString('[GSO108]', $e->getMessage());

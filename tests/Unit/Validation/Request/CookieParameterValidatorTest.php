@@ -48,6 +48,26 @@ class CookieParameterValidatorTest extends TestCase
     }
 
     /**
+     * OAS 3.2.1 §4.12.2.2: for `style: cookie`, "any apparent
+     * percent-encoding MUST NOT be decoded". The raw value comes from the
+     * `Cookie` header when it decodes to the value in the cookie map; 3.0 and
+     * 3.1 documents, `style: form`, and a map value the header does not
+     * account for (a decrypted Laravel cookie) are read as before.
+     *
+     * @return iterable<string, array{OpenApiVersion, null|string, array<string, mixed>, list<array{string, null|string}>}>
+     */
+    public static function provideReads_style_cookie_values_undecodedCases(): iterable
+    {
+        $decoded = ['greeting' => 'Hello, world!'];
+
+        yield '3.2 cookie keeps the encoding' => [OpenApiVersion::V3_2, 'cookie', $decoded, []];
+        yield '3.2 cookie exploded object keeps the encoding' => [OpenApiVersion::V3_2, 'object', $decoded + ['code' => '42'], []];
+        yield '3.1 cookie is decoded as before' => [OpenApiVersion::V3_1, 'cookie', $decoded, [['greeting', 'const']]];
+        yield '3.2 form is decoded' => [OpenApiVersion::V3_2, 'form', $decoded, [['greeting', 'const']]];
+        yield '3.2 cookie with a map value the header does not decode to' => [OpenApiVersion::V3_2, 'cookie', ['greeting' => 'decrypted'], [['greeting', 'const']]];
+    }
+
+    /**
      * @param list<array<string, mixed>> $parameters
      * @param array<string, mixed> $cookies
      * @param list<array{string, null|string}> $expected
@@ -56,7 +76,26 @@ class CookieParameterValidatorTest extends TestCase
     #[DataProvider('provideValidates_cookie_parametersCases')]
     public function validates_cookie_parameters(array $parameters, array $cookies, array $expected): void
     {
-        $errors = (new CookieParameterValidator(new SchemaValidatorRunner(20)))->validate('GET', '/pets', $parameters, $cookies, OpenApiVersion::V3_1);
+        $errors = (new CookieParameterValidator(new SchemaValidatorRunner(20)))->validate('GET', '/pets', $parameters, $cookies, [], OpenApiVersion::V3_1);
+
+        $this->assertSame($expected, array_map(static fn(NamedError $error): array => [(string) $error->name, $error->keyword], $errors));
+    }
+
+    /**
+     * @param array<string, mixed> $cookies
+     * @param list<array{string, null|string}> $expected
+     */
+    #[Test]
+    #[DataProvider('provideReads_style_cookie_values_undecodedCases')]
+    public function reads_style_cookie_values_undecoded(OpenApiVersion $version, ?string $style, array $cookies, array $expected): void
+    {
+        $encoded = ['type' => 'string', 'const' => 'Hello%2C%20world!'];
+        $parameter = $style === 'object'
+            ? ['name' => 'cookie', 'in' => 'cookie', 'style' => 'cookie', 'schema' => ['type' => 'object', 'properties' => ['greeting' => $encoded, 'code' => ['type' => 'integer']]]]
+            : ['name' => 'greeting', 'in' => 'cookie', 'style' => $style, 'schema' => $encoded];
+        $headers = ['Cookie' => ['greeting=Hello%2C%20world!; code=42']];
+
+        $errors = (new CookieParameterValidator(new SchemaValidatorRunner(20)))->validate('GET', '/pets', [$parameter], $cookies, $headers, $version);
 
         $this->assertSame($expected, array_map(static fn(NamedError $error): array => [(string) $error->name, $error->keyword], $errors));
     }

@@ -1,0 +1,411 @@
+{
+  "openapi": "3.2.0",
+  "info": {
+    "title": "Cookie style x kind x explode (OAS 3.2.1 4.12.2.2)",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/form/scalar/true": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "form",
+            "schema": {
+              "type": "string"
+            },
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/form/scalar/false": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "form",
+            "schema": {
+              "type": "string"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/form/scalar/omitted": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "form",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/form/array/true": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "form",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/form/array/false": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "form",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/form/array/omitted": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "form",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/form/object/true": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "form",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "R": {
+                  "type": "integer"
+                }
+              }
+            },
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/form/object/false": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "form",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "R": {
+                  "type": "integer"
+                }
+              }
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/form/object/omitted": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "form",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "R": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/scalar/true": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "string"
+            },
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/scalar/false": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "string"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/scalar/omitted": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/array/true": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/array/false": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/array/omitted": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/object/true": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "R": {
+                  "type": "integer"
+                }
+              }
+            },
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/object/false": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "R": {
+                  "type": "integer"
+                }
+              }
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/object/omitted": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "R": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  }
+}

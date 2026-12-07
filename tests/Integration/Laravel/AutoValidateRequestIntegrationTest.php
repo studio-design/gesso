@@ -80,12 +80,12 @@ class AutoValidateRequestIntegrationTest extends TestCase
         config()->set('gesso.spec.default', 'cookie-parameter-styles');
         config()->set('gesso.laravel.auto_validate_request', true);
 
-        $this->withCookie('color', 'blue,black,brown')->get('/cookie/form/flat/array')->assertOk();
+        $this->withCookie('color', 'blue')->get('/cookie/form/explode/string')->assertOk();
 
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('[GSO108]');
 
-        $this->withCookie('color', 'blue,black,pink')->get('/cookie/form/flat/array');
+        $this->withCookie('color', 'red')->get('/cookie/form/explode/string');
     }
 
     #[Test]
@@ -95,12 +95,12 @@ class AutoValidateRequestIntegrationTest extends TestCase
         config()->set('gesso.spec.default', 'cookie-parameter-styles');
         config()->set('gesso.laravel.auto_validate_request', true);
 
-        $this->withUnencryptedCookie('color', 'blue,black,brown')->get('/cookie/form/flat/array')->assertOk();
+        $this->withUnencryptedCookie('color', 'blue')->get('/cookie/form/explode/string')->assertOk();
 
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('[GSO108]');
 
-        $this->withUnencryptedCookie('color', 'blue,black,pink')->get('/cookie/form/flat/array');
+        $this->withUnencryptedCookie('color', 'red')->get('/cookie/form/explode/string');
     }
 
     #[Test]
@@ -112,7 +112,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('[GSO108]');
 
-        $this->get('/cookie/form/flat/array');
+        $this->get('/cookie/form/explode/string');
     }
 
     #[Test]
@@ -487,7 +487,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
         Route::get('/v1/secure/bearer', static fn() => response()->json(null));
 
         Route::get('/filter', static fn() => response()->noContent());
-        Route::get('/cookie/form/flat/array', static fn() => response(''));
+        Route::get('/cookie/form/explode/string', static fn() => response(''));
         Route::patch('/v1/pets/{petId}', static fn() => response()->json(
             ['data' => ['id' => 42, 'name' => 'Buddy', 'tag' => null]],
         ));

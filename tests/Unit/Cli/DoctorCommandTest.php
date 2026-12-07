@@ -46,12 +46,14 @@ use function json_decode;
 use function json_encode;
 use function md5;
 use function mkdir;
+use function preg_replace;
 use function proc_close;
 use function proc_open;
 use function proc_terminate;
 use function realpath;
 use function rmdir;
 use function str_contains;
+use function str_ends_with;
 use function stream_socket_get_name;
 use function stream_socket_server;
 use function substr_count;
@@ -1487,6 +1489,45 @@ class DoctorCommandTest extends TestCase
         $this->assertStringContainsString("'query.filter'", $report['issues'][0]['message']);
         $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', [], [], null);
         $this->assertFalse($result->isValid());
+    }
+
+    /**
+     * OAS 3.2.1 §4.12.2.2: "`explode`: false is invalid with `in`: cookie
+     * (both `style`: form and `style`: cookie)". It only changes an array or
+     * object, so only those fail, only in 3.2, and doctor and runtime agree on
+     * every combination (#889).
+     */
+    #[Test]
+    public function doctor_and_runtime_agree_on_cookie_explode_false(): void
+    {
+        $fixture = json_decode((string) file_get_contents(__DIR__ . '/../../fixtures/specs/cookie-explode-matrix.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($fixture);
+        $this->assertIsArray($fixture['paths']);
+        $this->assertCount(18, $fixture['paths']);
+
+        foreach (['3.0.3', '3.1.0', '3.2.0'] as $openapi) {
+            $report = $this->runJsonDoctor($this->writeSpec('matrix.json', (string) json_encode(['openapi' => $openapi] + $fixture, JSON_THROW_ON_ERROR)), $exit);
+            OpenApiSpecLoader::configure($this->workDir);
+            $expected = [];
+            foreach ($fixture['paths'] as $path => $_) {
+                $path = (string) $path;
+                $invalid = $openapi === '3.2.0' && str_ends_with($path, '/false') && !str_contains($path, '/scalar/');
+                if ($invalid) {
+                    $expected[] = ['error', 'structure', $path];
+                }
+
+                $result = (new OpenApiRequestValidator())->validateWithoutRecording('matrix', 'GET', $path, [], [], null);
+                $this->assertSame(!$invalid, $result->isValid(), "{$openapi} {$path}: {$result->errorMessage()}");
+                if ($invalid) {
+                    $this->assertSame(['request.spec'], array_map(static fn(ValidationIssue $issue): string => $issue->category, $result->issues()), "{$openapi} {$path}");
+                }
+            }
+            OpenApiSpecLoader::reset();
+
+            $actual = array_map(static fn(array $issue): array => [$issue['severity'], $issue['category'], (string) preg_replace('/^.* for GET (\S+): .*$/s', '$1', $issue['message'])], $report['issues']);
+            $this->assertSame($expected, $actual, $openapi);
+            $this->assertSame($expected === [] ? DoctorCommand::EXIT_OK : DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit, $openapi);
+        }
     }
 
     /** A 3.2 sequential key the runtime decodes is enforced, so doctor stays quiet (#774). */

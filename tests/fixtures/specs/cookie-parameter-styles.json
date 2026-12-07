@@ -312,6 +312,60 @@
           }
         }
       }
+    },
+    "/cookie/cookie/explode/greeting": {
+      "get": {
+        "parameters": [
+          {
+            "name": "cookie",
+            "in": "cookie",
+            "required": true,
+            "style": "cookie",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "greeting": {
+                  "type": "string",
+                  "const": "Hello%2C%20world!"
+                },
+                "code": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "greeting",
+                "code"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie/form/explode/greeting": {
+      "get": {
+        "parameters": [
+          {
+            "name": "greeting",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "Hello, world!"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   }
 }

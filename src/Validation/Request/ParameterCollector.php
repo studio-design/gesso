@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Request;
 
+use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Support\ParameterContent;
+use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_values;
 use function in_array;
@@ -37,10 +39,13 @@ final class ParameterCollector
      * resolves internal refs and throws on external/circular/unresolvable ones
      * at load time.
      *
+     * `$version` enables the version-specific rules ({@see self::defect()});
+     * `gesso doctor` and the request validator both pass it, so they agree.
+     *
      * @param array<string, mixed> $pathSpec
      * @param array<string, mixed> $operation
      */
-    public static function collect(string $method, string $matchedPath, array $pathSpec, array $operation): CollectionResult
+    public static function collect(string $method, string $matchedPath, array $pathSpec, array $operation, ?OpenApiVersion $version = null): CollectionResult
     {
         $merged = [];
         $errors = [];
@@ -75,7 +80,7 @@ final class ParameterCollector
                 }
 
                 $key = $param['in'] . ':' . $param['name'];
-                $defect = ParameterContent::defect($param);
+                $defect = self::defect($param, $version);
                 if ($defect !== null) {
                     // An operation-level entry still overrides the path-level
                     // one, so a malformed override is not replaced by it.
@@ -107,5 +112,31 @@ final class ParameterCollector
         }
 
         return new CollectionResult(array_values($merged), $errors);
+    }
+
+    /**
+     * Why a parameter declaration is invalid, or null.
+     *
+     * OAS 3.2.1 §4.12.2.2: "The Cookie header prohibits unencoded commas
+     * [...], therefore `"explode": false` is invalid with `"in": "cookie"`
+     * (both `"style": "form"` and `"style": "cookie"`)." `explode` changes
+     * only an array or an object, so a primitive is left alone. 3.0 and 3.1
+     * have no such rule.
+     *
+     * @param array<string, mixed> $param
+     */
+    private static function defect(array $param, ?OpenApiVersion $version): ?string
+    {
+        $defect = ParameterContent::defect($param);
+        if ($defect !== null || $version !== OpenApiVersion::V3_2 || $param['in'] !== 'cookie' || ($param['explode'] ?? null) !== false) {
+            return $defect;
+        }
+
+        $schema = $param['schema'] ?? null;
+        if (!is_array($schema) || (!TypeCoercer::isArraySchema($schema) && !TypeCoercer::isObjectSchema($schema))) {
+            return null;
+        }
+
+        return "OpenAPI 3.2 forbids 'explode: false' on an array or object cookie parameter, because the Cookie header prohibits unencoded commas";
     }
 }
