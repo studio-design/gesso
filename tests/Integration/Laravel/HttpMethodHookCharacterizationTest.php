@@ -176,10 +176,7 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
 
         $message = $this->failureOf(fn() => $this->call('HEAD', '/v1/pets/search?limit=5'));
 
-        $this->assertStringContainsString(
-            "[GSO201] Method HEAD not defined for path /v1/pets/search in 'petstore-3.0' spec. Defined methods: GET.",
-            $message,
-        );
+        $this->assertUndocumentedMethod('HEAD', $message);
         $this->assertSame(
             ['maybeAutoValidateOpenApiRequest:null', 'maybeAutoAssertOpenApiSchema:null'],
             $this->hookCalls,
@@ -198,7 +195,7 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
 
         $message = $this->failureOf(fn() => $this->call('PURGE', '/v1/pets/search?limit=0'));
 
-        $this->assertStringContainsString('[GSO201] Method PURGE not defined for path /v1/pets/search', $message);
+        $this->assertUndocumentedMethod('PURGE', $message);
         $this->assertSame(
             ['maybeAutoValidateOpenApiRequest:null', 'maybeAutoAssertOpenApiSchema:null'],
             $this->hookCalls,
@@ -216,7 +213,7 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
 
         $message = $this->failureOf(fn() => $this->assertOpenApiResponse($response));
 
-        $this->assertStringContainsString('[GSO201] Method HEAD not defined for path /v1/pets/search', $message);
+        $this->assertUndocumentedMethod('HEAD', $message);
         $this->assertSame(['assertOpenApiResponse:null'], $this->hookCalls);
     }
 
@@ -231,7 +228,7 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
 
         $message = $this->failureOf(fn() => $this->runOpenApiResponseAssertion($response));
 
-        $this->assertStringContainsString('[GSO201] Method HEAD not defined for path /v1/pets/search', $message);
+        $this->assertUndocumentedMethod('HEAD', $message);
         $this->assertSame(['runOpenApiResponseAssertion:null'], $this->hookCalls);
     }
 
@@ -244,7 +241,8 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
     {
         $message = $this->failureOf(fn() => $this->runOpenApiRequestAssertion(Request::create('/v1/pets/search?limit=5', 'HEAD')));
 
-        $this->assertStringContainsString("received a Request with unrecognised HTTP method 'HEAD'", $message);
+        $this->assertStringContainsString('toMatchOpenApiRequestSchema', $message);
+        $this->assertStringContainsString("'HEAD'", $message);
         $this->assertSame(['runOpenApiRequestAssertion:null'], $this->hookCalls);
     }
 
@@ -259,10 +257,8 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
 
         $message = $this->failureOf(fn() => $this->withOpenApiTarget(OpenApiPathItem::webhook('newPet'))->call('HEAD', '/receiver/pets'));
 
-        $this->assertStringContainsString(
-            "withOpenApiTarget() needs a dispatched request with one of the HTTP methods GET, POST, PUT, PATCH, DELETE, QUERY; got 'HEAD'.",
-            $message,
-        );
+        $this->assertStringContainsString('withOpenApiTarget()', $message);
+        $this->assertStringContainsString("got 'HEAD'", $message);
     }
 
     /**
@@ -316,6 +312,13 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
     private function recordHook(string $hook, ?HttpMethod $method): void
     {
         $this->hookCalls[] = $hook . ':' . ($method->value ?? 'null');
+    }
+
+    /** GSO201 for the method on the get-only path, without pinning the prose around them. */
+    private function assertUndocumentedMethod(string $method, string $message): void
+    {
+        $this->assertStringContainsString('[GSO201]', $message);
+        $this->assertStringContainsString($method . ' /v1/pets/search', $message);
     }
 
     /** The assertion failure `$call` raises, so the hooks it reached can be checked after it. */

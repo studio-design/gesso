@@ -9,6 +9,8 @@ use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
+use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function dirname;
 
@@ -28,6 +30,8 @@ abstract class ValidatesOpenApiSchemaTestCase extends TestCase
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(dirname(__DIR__) . '/fixtures/specs');
         OpenApiCoverageTracker::reset();
+        StrictRequiredTracker::resetCurrent();
+        StrictAdditionalPropertiesTracker::resetCurrent();
         config()->set('gesso.spec.default', 'petstore-3.0');
     }
 
@@ -35,6 +39,8 @@ abstract class ValidatesOpenApiSchemaTestCase extends TestCase
     {
         OpenApiSpecLoader::reset();
         OpenApiCoverageTracker::reset();
+        StrictRequiredTracker::resetCurrent();
+        StrictAdditionalPropertiesTracker::resetCurrent();
         parent::tearDown();
     }
 

@@ -16,6 +16,7 @@ use Studio\Gesso\PHPUnit\ExtensionParameters;
 use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
 
 use function file_put_contents;
+use function ini_set;
 use function mkdir;
 use function realpath;
 use function rmdir;
@@ -36,9 +37,19 @@ final class ConfigValueCharacterizationTest extends TestCase
     private const FLOAT_THRESHOLD = 50.00000000000001;
     private const BASE_DIR = '/project';
     private ?string $dir = null;
+    private false|string $precision = false;
+
+    /** Both threshold casts read `precision`; pin PHP's default so a php.ini cannot move them. */
+    protected function setUp(): void
+    {
+        $this->precision = ini_set('precision', '14');
+    }
 
     protected function tearDown(): void
     {
+        if ($this->precision !== false) {
+            ini_set('precision', $this->precision);
+        }
         if ($this->dir !== null) {
             @unlink($this->dir . '/sub/gesso.php');
             @rmdir($this->dir . '/sub');
@@ -73,19 +84,29 @@ final class ConfigValueCharacterizationTest extends TestCase
     }
 
     /**
-     * `coverage:merge` reads the bridge's float, not the string, so it gates
-     * at 50.00000000000001 (design §11 point 5 leaves the difference).
+     * `coverage:merge` keeps the bridge's float in its options but casts it
+     * to a string when it resolves the gate, so it also gates at 50. The
+     * difference design §11 point 5 names does not reach the verdict.
      */
     #[Test]
-    public function a_float_threshold_beyond_14_significant_digits_reaches_coverage_merge_unrounded(): void
+    public function a_float_threshold_beyond_14_significant_digits_reaches_coverage_merge_as_50(): void
     {
         $shared = ConfigurationBridge::phpunit(
             self::config(['coverage' => ['min_coverage' => ['endpoint' => self::FLOAT_THRESHOLD]]]),
         );
 
         $options = (new ReflectionMethod(CoverageMergeCommand::class, 'withSharedDefaults'))->invoke(null, [], $shared);
-
         $this->assertSame(self::FLOAT_THRESHOLD, $options['min_endpoint_coverage'] ?? null);
+
+        $command = new CoverageMergeCommand(
+            stdoutWriter: static fn(string $msg): null => null,
+            stderrWriter: static fn(string $msg): null => null,
+        );
+        $this->assertSame(
+            ['value' => 50.0, 'fatal' => false],
+            (new ReflectionMethod(CoverageMergeCommand::class, 'resolveThreshold'))
+                ->invoke($command, 'min_endpoint_coverage', $options['min_endpoint_coverage'], false),
+        );
     }
 
     #[Test]
