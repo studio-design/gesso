@@ -115,7 +115,7 @@
     "scripts": {
         "test": "phpunit",
         "test:pest": [
-            "@php -r \"is_file('vendor/bin/pest') || (fwrite(STDERR, PHP_EOL . 'ERROR: vendor/bin/pest not found. composer test:pest requires Pest 4. Install it with: composer require --dev pestphp/pest:^4.0' . PHP_EOL . PHP_EOL) && exit(1));\"",
+            "@php -r \"is_file('vendor/bin/pest') || (fwrite(STDERR, PHP_EOL . 'ERROR: vendor/bin/pest not found. composer test:pest requires Pest 4 or 5. Install it with: composer require --dev pestphp/pest' . PHP_EOL . PHP_EOL) && exit(1));\"",
             "pest --colors=always tests/Integration/Pest"
         ],
         "stan": "phpstan analyse",
@@ -129,7 +129,7 @@
     },
     "scripts-descriptions": {
         "test": "Run the full PHPUnit test suite.",
-        "test:pest": "Run the Pest plugin test suite (requires `composer require --dev pestphp/pest:^4.0`).",
+        "test:pest": "Run the Pest plugin test suite (requires `composer require --dev pestphp/pest`).",
         "stan": "Run PHPStan static analysis.",
         "cs": "Run PHP-CS-Fixer in fix mode (rewrites files).",
         "cs-check": "Run PHP-CS-Fixer in dry-run mode (CI gate).",

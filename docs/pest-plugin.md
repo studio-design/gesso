@@ -11,10 +11,10 @@ Pest tests can use the same validator pipeline as PHPUnit through a custom-expec
 ## Installation
 
 ```bash
-composer require --dev pestphp/pest:^4.0
+composer require --dev pestphp/pest
 ```
 
-The plugin is auto-loaded via Composer's `autoload.files`, so the expectations need no registration. The spec loader still does: register `OpenApiCoverageExtension` in `phpunit.xml` and set `spec.base_path` in `gesso.php`, as shown in the [Pest quickstart](quickstarts/pest.md). Pest 4 uses PHPUnit 12; PHPUnit 13 remains supported by Gesso's PHPUnit integration but is not compatible with the Pest runner.
+The plugin is auto-loaded via Composer's `autoload.files`, so the expectations need no registration. The spec loader still does: register `OpenApiCoverageExtension` in `phpunit.xml` and set `spec.base_path` in `gesso.php`, as shown in the [Pest quickstart](quickstarts/pest.md). Pest 4 runs on PHPUnit 12 and Pest 5 on PHPUnit 13; Composer selects the PHPUnit major that matches the Pest major.
 
 ## Wiring the trait into Pest tests
 
@@ -78,5 +78,5 @@ The same `spec: / method: / path:` keyword arguments are accepted. The request b
 ## Constraints (v2)
 
 - **Laravel only**. The expectations require the running Pest test class to use `ValidatesOpenApiSchema`. Standalone (Symfony / framework-less) Pest support against PSR-7 messages is tracked as a follow-up to [#109](https://github.com/studio-design/gesso/issues/109).
-- **Pest 4 / PHPUnit 12**. The Pest integration is tested on PHP 8.3, 8.4, and 8.5. Use the regular PHPUnit integration when running PHPUnit 13.
+- **Pest 4 / PHPUnit 12 and Pest 5 / PHPUnit 13**. The Pest integration is tested with Pest 4 on PHP 8.3 to 8.6 and with Pest 5 on PHP 8.4 to 8.6 (Pest 5 requires PHP 8.4).
 - **Pest discovery contract**. The plugin guards against a missing Pest install at autoload time, so it is safe to leave installed in projects that don't actually use Pest. If `pestphp/pest` is absent, the bootstrap is a true no-op.
