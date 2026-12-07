@@ -355,7 +355,7 @@ class ResponseBodyValidatorTest extends TestCase
         $schema = [
             'type' => 'object',
             'required' => ['a'],
-            'properties' => ['a' => ['type' => 'string', 'default' => 'x']],
+            'properties' => ['a' => ['type' => 'string', 'default' => 'x'], 'b' => ['type' => 'integer', 'default' => 1]],
         ];
 
         foreach ([OpenApiVersion::V3_0, OpenApiVersion::V3_1, OpenApiVersion::V3_2] as $version) {
@@ -368,8 +368,10 @@ class ResponseBodyValidatorTest extends TestCase
             $this->assertSame('required', $missing->violations[0]->keyword, $version->value);
             $this->assertFalse($this->validator->accepts($resolution, new stdClass(), null), $version->value);
 
-            $sent = $this->validator->validate('spec', 'GET', '/p', 200, $resolution, DecodedBody::fromJsonValue((object) ['a' => 'y']));
+            $body = (object) ['a' => 'y'];
+            $sent = $this->validator->validate('spec', 'GET', '/p', 200, $resolution, DecodedBody::fromJsonValue($body));
             $this->assertSame([], $sent->errors, $version->value);
+            $this->assertSame(['a' => 'y'], (array) $body, 'a passing validation must not fill the optional `b` either');
         }
     }
 
