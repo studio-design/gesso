@@ -139,7 +139,7 @@ When `coverage.console_report` and `GESSO_CONSOLE_OUTPUT` are both unset and
 a [coding agent is detected](setup.md#agent-failure-output), `summary` is the
 mode; any explicit value wins. A truthy `PAO_FORCE` counts as an agent here,
 because [laravel/pao](https://github.com/laravel/pao) then captures stdout
-into its `raw` field.
+into its `raw` field, unless a truthy `PAO_DISABLE` turns pao off.
 
 Under PHPUnit's JSON output (`phpunit --json`, PHPUnit 13.5+) the report goes
 to STDERR, so stdout holds only PHPUnit's JSON document. A failing gate still

@@ -24,7 +24,7 @@ final class AgentEnvironmentTest extends TestCase
     {
         parent::setUp();
 
-        foreach ([...AgentEnvironment::ENV_VARS, 'PAO_FORCE'] as $name) {
+        foreach ([...AgentEnvironment::ENV_VARS, 'PAO_FORCE', 'PAO_DISABLE', 'GESSO_CONSOLE_OUTPUT', 'OPENAPI_CONSOLE_OUTPUT'] as $name) {
             $this->saved[$name] = getenv($name);
             putenv($name);
         }
@@ -36,13 +36,14 @@ final class AgentEnvironmentTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach ($this->saved as $name => $value) {
-            putenv($value === false ? $name : "{$name}={$value}");
-        }
         // Back to the suite-wide pin from tests/bootstrap.php.
         AgentEnvironment::assume(false);
         LegacyIdentity::resetEnvForTesting('GESSO_VALIDATION_FORMAT');
         LegacyIdentity::resetEnvForTesting('GESSO_CONSOLE_OUTPUT');
+        // After the resets, which unset both console-output names.
+        foreach ($this->saved as $name => $value) {
+            putenv($value === false ? $name : "{$name}={$value}");
+        }
         ValidationOutput::reset();
 
         parent::tearDown();
@@ -86,6 +87,20 @@ final class AgentEnvironmentTest extends TestCase
         $this->assertTrue(AgentEnvironment::detectedForConsole());
         $this->assertSame(ConsoleOutput::SUMMARY, ConsoleOutput::resolve(null));
         $this->assertFalse(AgentEnvironment::detected());
+    }
+
+    /** laravel/pao checks `PAO_DISABLE` before `PAO_FORCE`. */
+    #[Test]
+    public function a_truthy_pao_disable_overrides_pao_force_but_not_an_agent(): void
+    {
+        putenv('PAO_FORCE=1');
+        putenv('PAO_DISABLE=true');
+
+        $this->assertFalse(AgentEnvironment::detectedForConsole());
+        $this->assertSame(ConsoleOutput::DEFAULT, ConsoleOutput::resolve(null));
+
+        putenv('CLAUDECODE=1');
+        $this->assertTrue(AgentEnvironment::detectedForConsole());
     }
 
     #[Test]
