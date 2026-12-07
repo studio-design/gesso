@@ -78,5 +78,5 @@ The same `spec: / method: / path:` keyword arguments are accepted. The request b
 ## Constraints (v2)
 
 - **Laravel only**. The expectations require the running Pest test class to use `ValidatesOpenApiSchema`. Standalone (Symfony / framework-less) Pest support against PSR-7 messages is tracked as a follow-up to [#109](https://github.com/studio-design/gesso/issues/109).
-- **Pest 4 / PHPUnit 12 and Pest 5 / PHPUnit 13**. The Pest integration is tested with Pest 4 on PHP 8.3 to 8.6 and with Pest 5 on PHP 8.4 to 8.6 (Pest 5 requires PHP 8.4).
+- **Pest 4 / PHPUnit 12 and Pest 5 / PHPUnit 13**. The Pest integration is tested with Pest 4 on PHP 8.3 to 8.5 and with Pest 5 on PHP 8.4 to 8.6. Pest 5 requires PHP 8.4; on PHP 8.6, use Pest 5 (Pest 4's ParaTest dependency has no release for PHPUnit 12 on PHP 8.6).
 - **Pest discovery contract**. The plugin guards against a missing Pest install at autoload time, so it is safe to leave installed in projects that don't actually use Pest. If `pestphp/pest` is absent, the bootstrap is a true no-op.

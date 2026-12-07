@@ -73,7 +73,10 @@ jobs:
     # major needs. Pest is added on demand rather than to require-dev so the
     # regular composer install used by the matrix above stays Pest-free.
     #
-    # The matrix covers the full supported PHP range for each Pest major and
+    # Pest 4 stops at PHP 8.5: it needs ParaTest ^7.20, and no ParaTest release
+    # accepts both PHPUnit 12 and PHP 8.6. PHP 8.6 is covered by Pest 5.
+    #
+    # The matrix covers the PHP range each Pest major installs on and
     # catches regressions on the Pest internals the dispatcher depends on
     # (HigherOrderTapProxy, PendingCalls\TestCall, dynamic property access).
     strategy:
@@ -83,7 +86,6 @@ jobs:
           - { pest: '4', php: '8.3' }
           - { pest: '4', php: '8.4' }
           - { pest: '4', php: '8.5' }
-          - { pest: '4', php: '8.6' }
           - { pest: '5', php: '8.4' }
           - { pest: '5', php: '8.5' }
           - { pest: '5', php: '8.6' }
