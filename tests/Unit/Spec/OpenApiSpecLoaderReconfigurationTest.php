@@ -1,0 +1,256 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Studio\Gesso\Tests\Unit\Spec;
+
+use const JSON_THROW_ON_ERROR;
+
+use Closure;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Exception\InvalidOpenApiSpecException;
+use Studio\Gesso\OpenApiRequestValidator;
+use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationResult;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
+
+use function array_map;
+use function file_put_contents;
+use function glob;
+use function implode;
+use function json_encode;
+use function mkdir;
+use function rmdir;
+use function sys_get_temp_dir;
+use function uniqid;
+use function unlink;
+
+/**
+ * Characterization (issue #906, item A1 of the 2026-12-07 v3 design note):
+ * what a validator built under one loader configuration does after the
+ * loader is reconfigured. Each test pins today's outcome, including the
+ * stale matcher a reused validator keeps (named fix F0, item A6 #887), so
+ * the PR that changes one outcome edits exactly one expectation.
+ *
+ * Every configuration serves a spec named `svc` with one path: `/a` under
+ * base path `a`, `/b` under `b`, `/c` under `c`. Under each configuration
+ * the step requests that configuration's own path, so a validator that
+ * matches with the current configuration always succeeds.
+ */
+final class OpenApiSpecLoaderReconfigurationTest extends TestCase
+{
+    private string $dir = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        OpenApiSpecLoader::reset();
+        $this->dir = sys_get_temp_dir() . '/gesso-loader-reconfigure-' . uniqid('', true);
+        foreach (['a', 'b', 'c'] as $name) {
+            mkdir("{$this->dir}/{$name}", 0o755, recursive: true);
+            file_put_contents("{$this->dir}/{$name}/svc.json", json_encode([
+                'openapi' => '3.0.3',
+                'info' => ['title' => $name, 'version' => '1'],
+                'paths' => ["/{$name}" => ['get' => ['responses' => ['200' => [
+                    'description' => 'OK',
+                    'content' => ['application/json' => ['schema' => ['type' => 'object']]],
+                ]]]]],
+            ], JSON_THROW_ON_ERROR));
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        OpenApiSpecLoader::reset();
+        foreach (glob($this->dir . '/*/svc.json') ?: [] as $file) {
+            unlink($file);
+        }
+        foreach (['a', 'b', 'c', ''] as $name) {
+            @rmdir("{$this->dir}/{$name}");
+        }
+        parent::tearDown();
+    }
+
+    /** F0 (#887): a reused validator keeps matching against the spec paths it first saw. */
+    #[Test]
+    public function a_reused_validator_keeps_the_first_base_paths_matcher_across_a_b_a(): void
+    {
+        $reused = $this->validators();
+
+        $this->assertSame([
+            'a' => ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
+            'b' => ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => 'matched /b'],
+            'a again' => ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
+        ], [
+            'a' => $this->step($reused, 'a'),
+            'b' => $this->step($reused, 'b'),
+            'a again' => $this->step($reused, 'a'),
+        ]);
+    }
+
+    /** F0 (#887): the same holds when only the strip prefixes change. */
+    #[Test]
+    public function a_reused_validator_keeps_the_first_strip_prefixes_across_a_b_a(): void
+    {
+        $reused = $this->validators();
+        $outcomes = [];
+        foreach ([[], ['/api'], []] as $i => $prefixes) {
+            OpenApiSpecLoader::configure($this->dir . '/a', $prefixes);
+            $outcomes[$i] = $this->outcomes($reused, ($prefixes[0] ?? '') . '/a');
+        }
+
+        $this->assertSame([
+            ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
+            ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => 'matched /a'],
+            ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
+        ], $outcomes);
+    }
+
+    /**
+     * Nested reconfiguration through today's restore seam: each level saves
+     * {@see OpenApiSpecLoader::exportConfiguration()}, configures its own
+     * base path and restores the saved arguments on the way out. A validator
+     * first used at the outer level and one first used at the middle level
+     * are both reused at every step.
+     */
+    #[Test]
+    public function validators_first_used_at_different_levels_keep_their_first_matcher_when_nested(): void
+    {
+        OpenApiSpecLoader::configure($this->dir . '/a');
+        $outer = $this->validators();
+        $middle = $this->validators();
+        $steps = ['a' => $this->step($outer, 'a')];
+
+        $this->within('b', function () use ($outer, $middle, &$steps): void {
+            $steps['b'] = ['outer' => $this->step($outer, 'b'), 'middle' => $this->step($middle, 'b')];
+            $this->within('c', function () use ($outer, $middle, &$steps): void {
+                $steps['c'] = ['outer' => $this->step($outer, 'c'), 'middle' => $this->step($middle, 'c')];
+            });
+            $steps['b again'] = ['outer' => $this->step($outer, 'b'), 'middle' => $this->step($middle, 'b')];
+        });
+        $steps['a again'] = ['outer' => $this->step($outer, 'a'), 'middle' => $this->step($middle, 'a')];
+
+        $stale = static fn(string $path): array => ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => "matched /{$path}"];
+        $matched = static fn(string $path): array => ['request' => "matched /{$path}", 'response' => "matched /{$path}", 'fresh' => "matched /{$path}"];
+        $this->assertSame([
+            'a' => $matched('a'),
+            'b' => ['outer' => $stale('b'), 'middle' => $matched('b')],
+            'c' => ['outer' => $stale('c'), 'middle' => $stale('c')],
+            'b again' => ['outer' => $stale('b'), 'middle' => $matched('b')],
+            'a again' => ['outer' => $matched('a'), 'middle' => $stale('a')],
+        ], $steps);
+    }
+
+    /** An exception inside the inner configuration still restores the outer one; the reused validator's matcher is unaffected by either. */
+    #[Test]
+    public function a_reused_validator_across_a_reconfiguration_left_by_an_exception(): void
+    {
+        OpenApiSpecLoader::configure($this->dir . '/a');
+        $reused = $this->validators();
+        $this->step($reused, 'a');
+        $inner = null;
+
+        try {
+            $this->within('b', function () use ($reused, &$inner): never {
+                $inner = $this->step($reused, 'b');
+
+                throw new RuntimeException('inside b');
+            });
+        } catch (RuntimeException) {
+        }
+
+        $this->assertSame(
+            [
+                'inner' => ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => 'matched /b'],
+                'restored base path' => $this->dir . '/a',
+                'after' => ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
+            ],
+            ['inner' => $inner, 'restored base path' => OpenApiSpecLoader::getBasePath(), 'after' => $this->step($reused, 'a')],
+        );
+    }
+
+    /** Prefixes set before any base path: kept, but invisible to the restore seam and replaced by the next configure(). */
+    #[Test]
+    public function strip_prefixes_set_without_a_base_path(): void
+    {
+        OpenApiSpecLoader::setStripPrefixes(['/api']);
+
+        $this->assertSame(['/api'], OpenApiSpecLoader::getStripPrefixes());
+        $this->assertNull(OpenApiSpecLoader::exportConfiguration());
+
+        try {
+            OpenApiSpecLoader::getBasePath();
+            $this->fail('getBasePath() returned without a base path');
+        } catch (InvalidOpenApiSpecException) {
+        }
+
+        OpenApiSpecLoader::configure($this->dir . '/a');
+        $this->assertSame([], OpenApiSpecLoader::getStripPrefixes());
+    }
+
+    private static function describe(OpenApiValidationResult $result): string
+    {
+        if ($result->isValid()) {
+            return 'matched ' . $result->matchedPath();
+        }
+
+        return implode(', ', array_map(static fn($issue): string => $issue->category . ($issue->keyword === null ? '' : '/' . $issue->keyword), $result->issues()));
+    }
+
+    /** @return array{request: OpenApiRequestValidator, response: OpenApiResponseValidator} */
+    private function validators(): array
+    {
+        return ['request' => new OpenApiRequestValidator(), 'response' => new OpenApiResponseValidator(new StrictRequiredTracker())];
+    }
+
+    /**
+     * Configure base path `$name` and request `/$name`.
+     *
+     * @param array{request: OpenApiRequestValidator, response: OpenApiResponseValidator} $reused
+     *
+     * @return array{request: string, response: string, fresh: string}
+     */
+    private function step(array $reused, string $name): array
+    {
+        OpenApiSpecLoader::configure($this->dir . '/' . $name);
+
+        return $this->outcomes($reused, '/' . $name);
+    }
+
+    /**
+     * @param array{request: OpenApiRequestValidator, response: OpenApiResponseValidator} $reused
+     *
+     * @return array{request: string, response: string, fresh: string}
+     */
+    private function outcomes(array $reused, string $path): array
+    {
+        $request = static fn(OpenApiRequestValidator $v): OpenApiValidationResult => $v->validateWithoutRecording('svc', 'GET', $path, [], [], DecodedBody::absent());
+        $response = static fn(OpenApiResponseValidator $v): OpenApiValidationResult => $v->validateWithoutRecording('svc', 'GET', $path, 200, DecodedBody::present([]), 'application/json');
+        $fresh = [self::describe($request(new OpenApiRequestValidator())), self::describe($response(new OpenApiResponseValidator(new StrictRequiredTracker())))];
+
+        return [
+            'request' => self::describe($request($reused['request'])),
+            'response' => self::describe($response($reused['response'])),
+            // Both fresh validators agree; one entry keeps the tables short.
+            'fresh' => $fresh[0] === $fresh[1] ? $fresh[0] : $fresh[0] . ' / ' . $fresh[1],
+        ];
+    }
+
+    /** Save the loader's configuration, configure `$name`, run, restore in `finally`. */
+    private function within(string $name, Closure $work): void
+    {
+        $saved = OpenApiSpecLoader::exportConfiguration();
+        OpenApiSpecLoader::configure($this->dir . '/' . $name);
+
+        try {
+            $work();
+        } finally {
+            /** @var array{basePath: string} $saved */
+            OpenApiSpecLoader::configure(...$saved);
+        }
+    }
+}
