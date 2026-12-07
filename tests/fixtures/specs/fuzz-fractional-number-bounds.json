@@ -1,0 +1,53 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "Fractional number bounds fuzzing fixture",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/prices": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "ratio",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "number",
+                            "minimum": 0.1,
+                            "maximum": 0.9
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/discounts": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "rate",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "number",
+                            "minimum": 0.1,
+                            "exclusiveMinimum": true,
+                            "maximum": 0.2,
+                            "exclusiveMaximum": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        }
+    }
+}

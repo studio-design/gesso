@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 
 use InvalidArgumentException;
 use Opis\JsonSchema\Validator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -42,6 +43,17 @@ use function strlen;
 
 class SchemaDataGeneratorTest extends TestCase
 {
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideFaker_numbers_stay_within_fractional_bounds_for_every_seedCases(): iterable
+    {
+        // No integer lies in the range, so a zero-decimal rounding leaves it.
+        yield 'inclusive' => [['type' => 'number', 'minimum' => 0.1, 'maximum' => 0.9]];
+        // Rounding can land exactly on an excluded bound.
+        yield 'exclusive' => [['type' => 'number', 'exclusiveMinimum' => 0.1, 'exclusiveMaximum' => 0.2]];
+    }
+
     #[Test]
     public function rejects_non_positive_count(): void
     {
@@ -460,6 +472,28 @@ class SchemaDataGeneratorTest extends TestCase
             $this->assertGreaterThanOrEqual(0.5, $value);
             $this->assertLessThanOrEqual(0.6, $value);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[DataProvider('provideFaker_numbers_stay_within_fractional_bounds_for_every_seedCases')]
+    #[Test]
+    public function faker_numbers_stay_within_fractional_bounds_for_every_seed(array $schema): void
+    {
+        $invalid = [];
+        foreach (range(0, 499) as $seed) {
+            $faker = SchemaDataGenerator::createFaker($seed);
+            // Iterations 0 and 1 return the bounds; 2 and 5 reach faker.
+            foreach ([2, 5] as $iteration) {
+                $value = SchemaDataGenerator::generateOne($schema, $faker, $iteration);
+                if (!SchemaValueValidator::isValid($value, $schema)) {
+                    $invalid[] = "seed {$seed} iteration {$iteration}: " . json_encode($value);
+                }
+            }
+        }
+
+        $this->assertSame([], $invalid);
     }
 
     #[Test]
