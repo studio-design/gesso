@@ -411,6 +411,15 @@ a response that returns such a write-only one, now fails where it passed
 before. A `oneOf` / `anyOf` property is enforced only when every branch carries
 the marker. `gesso doctor` checks examples the same way.
 
+### A `default` does not satisfy `required`
+
+A required property that declares a `default` must now be present
+([#921](https://github.com/studio-design/gesso/issues/921)). JSON Schema reads
+`default` as an annotation, but v2 let it satisfy `required`, so a request or
+response body that left such a property out passed. It now fails with a
+`required` issue, for OpenAPI 3.0, 3.1, and 3.2. `gesso doctor` checks examples
+the same way.
+
 ### 405 responses need an `Allow` header
 
 The `unsupported_method` contract check now fails a 405 that has no `Allow`

@@ -1978,6 +1978,26 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
+    public function an_example_that_leaves_out_a_required_property_with_a_default_is_reported(): void
+    {
+        // Issue #921: doctor reads `required` as runtime validation does.
+        $spec = $this->writeSpec('required-default-example.json', <<<'JSON'
+            {"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {"/p": {"get": {"responses": {"200": {
+              "description": "ok", "content": {"application/json": {
+                "schema": {"type": "object", "required": ["a"], "properties": {"a": {"type": "string", "default": "x"}}},
+                "example": {}
+              }}
+            }}}}}}
+            JSON);
+
+        $report = $this->runJsonDoctor($spec, $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertCount(1, $report['issues']);
+        $this->assertSame('GSO314', $report['issues'][0]['code']);
+    }
+
+    #[Test]
     public function an_enum_component_no_operation_references_is_one_warning_in_json_and_text(): void
     {
         $spec = __DIR__ . '/../../fixtures/specs/unreferenced-enum.json';

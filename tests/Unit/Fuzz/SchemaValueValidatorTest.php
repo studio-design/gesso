@@ -11,6 +11,7 @@ use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use stdClass;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use WeakReference;
 
@@ -46,6 +47,16 @@ class SchemaValueValidatorTest extends TestCase
         SchemaValueValidator::configureCacheMemory(null);
         SchemaValueValidator::clearCache();
         parent::tearDown();
+    }
+
+    #[Test]
+    public function a_property_default_does_not_satisfy_required(): void
+    {
+        // Issue #921: the generator's self-check reads `required` as the validators do.
+        $schema = ['type' => 'object', 'required' => ['a'], 'properties' => ['a' => ['type' => 'string', 'default' => 'x']]];
+
+        $this->assertFalse(SchemaValueValidator::isValid(new stdClass(), $schema));
+        $this->assertTrue(SchemaValueValidator::isValid(['a' => 'y'], $schema));
     }
 
     #[Test]

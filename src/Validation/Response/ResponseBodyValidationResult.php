@@ -63,10 +63,9 @@ final readonly class ResponseBodyValidationResult
         // response (issue #488) — what the strict trackers should observe
         // in place of the raw urlencoded string. Null otherwise.
         public mixed $formData = null,
-        // A copy of the JSON body taken before the schema judged it (objects
-        // as stdClass, the legacy root `[]` already read as `{}`), so the
-        // defaults opis writes in are not in it — for the schema-branch
-        // observer (issue #742). Only when asked for; null otherwise.
+        // The JSON body the schema judged (objects as stdClass, the legacy
+        // root `[]` already read as `{}`) — for the schema-branch observer
+        // (issue #742). Only when asked for; null otherwise.
         public mixed $observedBody = null,
     ) {
         if ($skipReason !== null && $errors !== []) {

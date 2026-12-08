@@ -27,8 +27,8 @@ final class ObjectConverter
      * values pass through unchanged.
      *
      * Every stdClass in the result is new, including those copied from a
-     * stdClass in `$value`: opis writes `default` values into the objects it
-     * validates, and that must not reach the caller's body (issue #860).
+     * stdClass in `$value`, so a caller that changes the result (the
+     * schema-branch observer edits copies of a body) never changes `$value`.
      */
     public static function convert(mixed $value): mixed
     {
