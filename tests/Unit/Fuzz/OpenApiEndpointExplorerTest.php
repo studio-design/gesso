@@ -492,6 +492,23 @@ class OpenApiEndpointExplorerTest extends TestCase
     }
 
     #[Test]
+    public function drops_an_oas_32_cookie_parameter_the_validator_rejects_as_a_spec_error(): void
+    {
+        // #889: the explorer reads parameters through the same collector as
+        // the validator, so a 3.2 `explode: false` array cookie is dropped
+        // like any other malformed declaration instead of being explored.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('cookie-explode-matrix', 'GET', '/form/array/true', [4], 1, seed: 7) as $case) {
+            $targets[] = $case->targetPointer;
+        }
+        $this->assertContains('cookie', $targets);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('has no supported invalid mutation target');
+        OpenApiEndpointExplorer::exploreInvalid('cookie-explode-matrix', 'GET', '/form/array/false', [4], 1, seed: 7);
+    }
+
+    #[Test]
     public function every_invalid_parameter_case_is_rejected_on_the_wire(): void
     {
         // Issue #819: a parameter travels as text, so `42` for a string is the

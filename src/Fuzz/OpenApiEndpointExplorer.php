@@ -231,7 +231,7 @@ final class OpenApiEndpointExplorer
         $version = OpenApiVersion::fromSpec($spec);
         $jsonSchemaDialect = OpenApiSchemaDialect::fromSpec($spec, $version);
         $pathParameters = array_values(array_filter(
-            ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation)->parameters,
+            ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation, $version)->parameters,
             static fn(array $p): bool => ($p['in'] ?? null) === 'path',
         ));
         self::assertParametersGeneratable($pathParameters, $methodEnum->value, $matchedPath, $specName);
@@ -271,10 +271,10 @@ final class OpenApiEndpointExplorer
      */
     public static function requiredHeaderNames(string $specName, string $method, string $path): array
     {
-        [, $methodEnum, $matchedPath, $pathSpec, $operation] = self::resolveOperationContext($specName, $method, $path, 1);
+        [$spec, $methodEnum, $matchedPath, $pathSpec, $operation] = self::resolveOperationContext($specName, $method, $path, 1);
 
         $names = [];
-        foreach (ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation)->parameters as $parameter) {
+        foreach (ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation, OpenApiVersion::fromSpec($spec))->parameters as $parameter) {
             if (($parameter['in'] ?? null) !== 'header' || ($parameter['required'] ?? false) !== true) {
                 continue;
             }
@@ -363,7 +363,7 @@ final class OpenApiEndpointExplorer
         [$bodySchema, $bodyContentType] = self::extractRequestBodySchema($operation, $version, $methodUpper, $matchedPath, $specName, $jsonSchemaDialect, $spec);
         $formWireErrors = self::formWireCheck($bodyContentType, $specName, $operation, $version, $jsonSchemaDialect, $spec);
         /** @var list<array<string, mixed>> $parameters */
-        $parameters = ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation)->parameters;
+        $parameters = ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version)->parameters;
         self::assertParametersGeneratable($parameters, $methodUpper, $matchedPath, $specName);
 
         $faker = SchemaDataGenerator::createFaker($seed);
@@ -482,7 +482,7 @@ final class OpenApiEndpointExplorer
         $dialect = OpenApiSchemaDialect::fromSpec($spec, $version);
         [$body, $bodyContentType] = self::extractRequestBodySchema($operation, $version, $methodUpper, $matchedPath, $specName, $dialect, $spec);
         $parameterSchemas = [];
-        $parameters = ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation)->parameters;
+        $parameters = ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version)->parameters;
         foreach ($parameters as $parameter) {
             if (!is_string($parameter['in'] ?? null) || !is_string($parameter['name'] ?? null) || !is_array($parameter['schema'] ?? null)) {
                 continue;

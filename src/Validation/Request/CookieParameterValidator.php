@@ -6,13 +6,18 @@ namespace Studio\Gesso\Validation\Request;
 
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
+use Studio\Gesso\Validation\Support\HeaderNormalizer;
 use Studio\Gesso\Validation\Support\NamedError;
 use Studio\Gesso\Validation\Support\ParameterContent;
 use Studio\Gesso\Validation\Support\ParameterStyleDeserializer;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\TypeCoercer;
 
+use function array_filter;
+use function array_values;
 use function is_array;
+use function is_string;
+use function rawurldecode;
 
 /**
  * @internal Not part of the package's public API. Do not use from user code.
@@ -35,8 +40,16 @@ final class CookieParameterValidator
      * cookie name, which a name → value map cannot carry, so only one of its
      * values reaches validation.
      *
+     * OAS 3.2.1 §4.12.2.2: for `style: cookie`, "any apparent
+     * percent-encoding MUST NOT be decoded". The map holds decoded values, so
+     * in a 3.2 document a `style: cookie` parameter reads each cookie's raw
+     * value from the `Cookie` header instead, when that value decodes to the
+     * one in the map ({@see self::undecoded()}). `style: form` percent-encodes
+     * (Appendix D), so its decoded value stays.
+     *
      * @param list<array<string, mixed>> $parameters pre-collected merged parameters
      * @param array<array-key, mixed> $cookies caller-supplied request cookies
+     * @param array<array-key, mixed> $headers caller-supplied request headers
      * @param null|string $scope names the operation in a loader-cached spec; see {@see SchemaValidatorRunner::validateNamed()}
      *
      * @return list<NamedError>
@@ -46,11 +59,13 @@ final class CookieParameterValidator
         string $matchedPath,
         array $parameters,
         array $cookies,
+        array $headers,
         OpenApiVersion $version,
         ?string $jsonSchemaDialect = null,
         ?string $scope = null,
     ): array {
         $errors = [];
+        $undecoded = null;
 
         foreach ($parameters as $param) {
             if (($param['in'] ?? null) !== 'cookie') {
@@ -88,7 +103,10 @@ final class CookieParameterValidator
             /** @var array<string, mixed> $schema */
             $schema = $param['schema'];
 
-            $value = $cookies[$name] ?? ParameterStyleDeserializer::spreadObject($name, $param, $schema, $cookies, $parameters);
+            $values = $version === OpenApiVersion::V3_2 && ($param['style'] ?? null) === 'cookie'
+                ? ($undecoded ??= self::undecoded($cookies, $headers))
+                : $cookies;
+            $value = $values[$name] ?? ParameterStyleDeserializer::spreadObject($name, $param, $schema, $values, $parameters);
             if ($value === null) {
                 if ($required) {
                     $errors[] = new NamedError($name, "[cookie.{$name}] required cookie is missing.", keyword: 'required');
@@ -102,5 +120,33 @@ final class CookieParameterValidator
         }
 
         return $errors;
+    }
+
+    /**
+     * `$cookies` with each value replaced by its raw `Cookie` header value
+     * when that value decodes to it; a repeated name is read from its last
+     * occurrence, as {@see ParameterStyleDeserializer::parseCookieHeader()}
+     * builds a map. A value the header does not account for
+     * (a decrypted Laravel cookie, a map that differs from the header) is
+     * kept as the caller passed it.
+     *
+     * @param array<array-key, mixed> $cookies
+     * @param array<array-key, mixed> $headers
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function undecoded(array $cookies, array $headers): array
+    {
+        $lines = HeaderNormalizer::normalize($headers)['cookie'] ?? [];
+        $lines = array_values(array_filter(is_array($lines) ? $lines : [$lines], is_string(...)));
+        // The same occurrence parseCookieHeader() picks for a header-built
+        // map: the last of a repeated name.
+        foreach (ParameterStyleDeserializer::parseCookieHeader($lines, decode: false) as $name => $raw) {
+            if (isset($cookies[$name]) && $cookies[$name] === rawurldecode($raw)) {
+                $cookies[$name] = $raw;
+            }
+        }
+
+        return $cookies;
     }
 }

@@ -291,6 +291,27 @@ the plain value. The PSR-7 adapter reads the `Cookie` header when a server
 request has no cookie parameters, and Symfony's `OpenApiHttpFake` reads it from
 outgoing requests.
 
+### OpenAPI 3.2 cookie parameters follow OAS 3.2.1
+
+In an OpenAPI 3.2 document, an array or object `in: cookie` parameter with
+`explode: false` now fails every request to the operation with
+[GSO103](docs/failure-codes.md#gso103), and `gesso doctor` reports it as a
+`structure` error ([#889](https://github.com/studio-design/gesso/issues/889)).
+OAS 3.2.1 §4.12.2.2 makes `explode: false` invalid with `in: cookie`, for both
+`style: form` and `style: cookie`, because the Cookie header prohibits
+unencoded commas. Earlier v3 betas split the value on `,`. Remove `explode: false` (the
+default is `true`), or send the value another way.
+
+A `style: cookie` value in a 3.2 document is no longer percent-decoded
+(§4.12.2.2: "any apparent percent-encoding MUST NOT be decoded"): a request
+whose `Cookie` header sends `greeting=Hello%2C%20world!` is validated against
+`Hello%2C%20world!`, not `Hello, world!`. Gesso reads the raw value from the
+`Cookie` header when it decodes to the value the framework parsed; a value the
+header does not account for, such as a Laravel cookie decrypted by the
+adapter, is read as before. A schema written for the decoded value must
+describe the encoded one. `style: form` values, and every cookie in an
+OpenAPI 3.0 or 3.1 document, are read as before.
+
 ### Parameters declared with `content` are validated
 
 A path, query, header, or cookie parameter declared with `content` and a JSON

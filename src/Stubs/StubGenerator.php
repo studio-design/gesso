@@ -119,7 +119,8 @@ final class StubGenerator
      */
     public function plan(array $spec, ?array $states): array
     {
-        $this->decodesStreams = OpenApiVersion::fromSpec($spec) === OpenApiVersion::V3_2;
+        $version = OpenApiVersion::fromSpec($spec);
+        $this->decodesStreams = $version === OpenApiVersion::V3_2;
         /** @var array<string, mixed> $paths */
         $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
         $plans = [];
@@ -142,7 +143,7 @@ final class StubGenerator
                 // operation the spec declares, not just the uncovered ones.
                 // See StubRenderer::classNames().
                 $tuples = $this->tuples($method, $path, $operation, $states);
-                $parameters = ParameterCollector::collect($method, $path, $pathItem, $operation)->parameters;
+                $parameters = ParameterCollector::collect($method, $path, $pathItem, $operation, $version)->parameters;
                 [$requestRequired, $requestCandidates] = $this->requestBody($operation);
 
                 $plans[] = [

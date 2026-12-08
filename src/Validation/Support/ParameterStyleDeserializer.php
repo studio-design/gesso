@@ -56,8 +56,8 @@ use function urldecode;
  * value (`%2C`) and joins elements with the literal one. Path values arrive
  * encoded and are decoded per piece with `rawurldecode()`; headers are never
  * percent-decoded (OAS 3.2 §4.12.2.2), and cookies arrive already decoded
- * (PHP's `$_COOKIE`, {@see self::parseCookieHeader()}), so neither is
- * decoded here. Query values arrive decoded, so the caller may supply the
+ * (PHP's `$_COOKIE`, {@see self::parseCookieHeader()}) or, for an OpenAPI 3.2
+ * `style: cookie`, deliberately undecoded, so neither is decoded here. Query values arrive decoded, so the caller may supply the
  * raw wire value; it is used only when it decodes to
  * the framework-parsed value — PSR-7 allows the parsed query map to diverge
  * from the URI, and the parsed map is what the application saw. Without a
@@ -249,14 +249,14 @@ final class ParameterStyleDeserializer
     /**
      * Parse `Cookie` request header lines (RFC 6265 §4.2: `n1=v1; n2=v2`)
      * into name → value, for adapters that have no framework-parsed cookie
-     * map. Values are `rawurldecode()`d, as PHP does for `$_COOKIE`; a
-     * repeated name keeps its last value.
+     * map. Values are `rawurldecode()`d, as PHP does for `$_COOKIE`, unless
+     * `$decode` is false; a repeated name keeps its last value.
      *
      * @param list<string> $lines
      *
      * @return array<string, string>
      */
-    public static function parseCookieHeader(array $lines): array
+    public static function parseCookieHeader(array $lines, bool $decode = true): array
     {
         $cookies = [];
         foreach ($lines as $line) {
@@ -272,7 +272,8 @@ final class ParameterStyleDeserializer
                     continue;
                 }
 
-                $cookies[$name] = rawurldecode(ltrim($value));
+                $value = ltrim($value);
+                $cookies[$name] = $decode ? rawurldecode($value) : $value;
             }
         }
 

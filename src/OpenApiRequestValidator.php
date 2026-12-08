@@ -240,7 +240,7 @@ final class OpenApiRequestValidator
         // Collect merged path/operation parameters once so path + query + header
         // validation share a single view of the spec and malformed-entry errors
         // are surfaced only once.
-        $collected = ParameterCollector::collect($method, $matchedPath, $pathSpec, $operation);
+        $collected = ParameterCollector::collect($method, $matchedPath, $pathSpec, $operation, $version);
 
         // Each sub-validator is wrapped in ValidatorErrorBoundary::safelyNamed() so a
         // RuntimeException thrown from one (typically an opis/json-schema
@@ -285,7 +285,7 @@ final class OpenApiRequestValidator
             ['request.parameter.path', ValidatorErrorBoundary::safelyNamed('path', $specName, $method, $matchedPath, fn(): array => $this->pathValidator->validate($method, $matchedPath, $collected->parameters, $pathVariables, $version, $jsonSchemaDialect, $scope)), null, []],
             ['request.parameter.query', ValidatorErrorBoundary::safelyNamed('query', $specName, $method, $matchedPath, fn(): array => $this->queryValidator->validate($method, $matchedPath, $collected->parameters, $queryParams, $version, $jsonSchemaDialect, $rawQueryString, $scope)), null, []],
             ['request.parameter.header', ValidatorErrorBoundary::safelyNamed('header', $specName, $method, $matchedPath, fn(): array => $this->headerValidator->validate($method, $matchedPath, $collected->parameters, $headers, $version, $jsonSchemaDialect, $scope)), null, []],
-            ['request.parameter.cookie', ValidatorErrorBoundary::safelyNamed('cookie', $specName, $method, $matchedPath, fn(): array => $this->cookieValidator->validate($method, $matchedPath, $collected->parameters, $cookies, $version, $jsonSchemaDialect, $scope)), null, []],
+            ['request.parameter.cookie', ValidatorErrorBoundary::safelyNamed('cookie', $specName, $method, $matchedPath, fn(): array => $this->cookieValidator->validate($method, $matchedPath, $collected->parameters, $cookies, $headers, $version, $jsonSchemaDialect, $scope)), null, []],
             ['request.security', ValidatorErrorBoundary::safelyNamed('security', $specName, $method, $matchedPath, fn(): array => $this->securityValidator->validate($method, $matchedPath, $spec, $operation, $headers, $queryParams, $cookies)), null, []],
             ['request.body', self::withoutNames($bodyResult->errors), $bodyResult->matchedContentType, $bodyResult->violations],
         ];

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Request;
 
+use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Support\ParameterContent;
+use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_values;
 use function in_array;
@@ -37,10 +39,14 @@ final class ParameterCollector
      * resolves internal refs and throws on external/circular/unresolvable ones
      * at load time.
      *
+     * `$version` selects the version-specific rules
+     * ({@see self::explodesCookieDefect()}); it is required so that no caller
+     * can skip them and disagree with `gesso doctor` and the request validator.
+     *
      * @param array<string, mixed> $pathSpec
      * @param array<string, mixed> $operation
      */
-    public static function collect(string $method, string $matchedPath, array $pathSpec, array $operation): CollectionResult
+    public static function collect(string $method, string $matchedPath, array $pathSpec, array $operation, OpenApiVersion $version): CollectionResult
     {
         $merged = [];
         $errors = [];
@@ -89,6 +95,15 @@ final class ParameterCollector
             }
         }
 
+        // Checked on the merged declarations, so an operation that overrides
+        // the path-level parameter is judged by its own.
+        foreach ($merged as $key => $param) {
+            if (self::explodesCookieDefect($param, $version)) {
+                unset($merged[$key]);
+                $errors[] = "Malformed parameter 'cookie.{$param['name']}' for {$method} {$matchedPath}: OpenAPI 3.2 forbids 'explode: false' on an array or object cookie parameter, because the Cookie header prohibits unencoded commas.";
+            }
+        }
+
         $queryParameters = 0;
         $queryStringParameters = 0;
         foreach ($merged as $param) {
@@ -107,5 +122,51 @@ final class ParameterCollector
         }
 
         return new CollectionResult(array_values($merged), $errors);
+    }
+
+    /**
+     * OAS 3.2.1 §4.12.2.2: "The Cookie header prohibits unencoded commas
+     * [...], therefore `"explode": false` is invalid with `"in": "cookie"`
+     * (both `"style": "form"` and `"style": "cookie"`)." `explode` changes
+     * only an array or an object, so a schema that admits neither is left
+     * alone. 3.0 and 3.1 have no such rule.
+     *
+     * @param array<string, mixed> $param
+     */
+    private static function explodesCookieDefect(array $param, OpenApiVersion $version): bool
+    {
+        $schema = $param['schema'] ?? null;
+
+        return $version === OpenApiVersion::V3_2 &&
+            $param['in'] === 'cookie' &&
+            ($param['explode'] ?? null) === false &&
+            is_array($schema) &&
+            self::admitsArrayOrObject($schema);
+    }
+
+    /**
+     * Whether any type the schema allows is an array or an object: the type
+     * set its `type` and `allOf` branches jointly allow
+     * ({@see TypeCoercer::typeCandidates()}), or, when none declares `type`,
+     * any `anyOf` / `oneOf` branch.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private static function admitsArrayOrObject(array $schema): bool
+    {
+        $types = TypeCoercer::typeCandidates($schema);
+        if ($types !== null) {
+            return in_array('array', $types, true) || in_array('object', $types, true);
+        }
+
+        foreach (['anyOf', 'oneOf'] as $keyword) {
+            foreach (is_array($schema[$keyword] ?? null) ? $schema[$keyword] : [] as $branch) {
+                if (is_array($branch) && self::admitsArrayOrObject($branch)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

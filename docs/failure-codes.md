@@ -102,6 +102,7 @@ Common causes:
 
 - A parameter is missing `name` or `in`, or has a non-object schema.
 - A parameter declares both or neither of `schema` and `content`, or a `content` map without exactly one media type.
+- In an OpenAPI 3.2 document, an array or object `in: cookie` parameter declares `explode: false`.
 - A `$ref` resolved to the wrong kind of object.
 
 How to fix:

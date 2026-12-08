@@ -757,7 +757,7 @@ final class DoctorCommand
         string $label,
         array &$issues,
     ): void {
-        $collected = ParameterCollector::collect($method, $path, $pathItem, $operation);
+        $collected = ParameterCollector::collect($method, $path, $pathItem, $operation, $version);
         // Every request to the operation fails with these at runtime.
         foreach ($collected->specErrors as $error) {
             $issues[] = $this->issue('error', 'structure', $label, $error, null);

@@ -133,9 +133,12 @@ final class ParameterStylesTest extends TestCase
         foreach (['form', 'cookie'] as $style) {
             yield from self::cases("{$style}/flat", [
                 'string' => ['color=blue', 'color=red'],
-                'array' => ['color=blue,black,brown', 'color=blue,black,pink'],
-                'object' => ['color=R,100,G,200,B,150', 'color=R,100,G,200,B,x'],
             ]);
+            // OAS 3.2.1 §4.12.2.2: `explode: false` is invalid with `in:
+            // cookie`, so every request to a non-exploded array or object
+            // fails on the spec, whatever it sends.
+            yield "{$style}/flat/array" => ["{$style}/flat/array", 'color=blue,black,brown', false];
+            yield "{$style}/flat/object" => ["{$style}/flat/object", 'color=R,100,G,200,B,150', false];
             yield from self::cases("{$style}/explode", [
                 'string' => ['color=blue', 'color=red'],
                 'object' => ['R=100; G=200; B=150', 'R=100; G=200; B=x'],
@@ -178,6 +181,23 @@ final class ParameterStylesTest extends TestCase
         $result = $validator->validateRequest(new Request('GET', "/cookie/{$operation}", ['Cookie' => $cookie]));
 
         $this->assertSame($valid, $result->isValid(), $result->errorMessage());
+    }
+
+    /**
+     * The OAS 3.2.1 Parameter Object Examples (§4.12.8): `style: cookie` keeps
+     * the value's own percent-encoding, which §4.12.2.2 says "MUST NOT be
+     * decoded", while `style: form` percent-encodes, so it is decoded.
+     */
+    #[Test]
+    public function only_form_cookie_values_are_percent_decoded(): void
+    {
+        $validator = new OpenApiPsr7Validator('cookie-parameter-styles');
+
+        $result = $validator->validateRequest(new Request('GET', '/cookie/cookie/explode/greeting', ['Cookie' => 'greeting=Hello%2C%20world!; code=42']));
+        $this->assertTrue($result->isValid(), $result->errorMessage());
+
+        $result = $validator->validateRequest(new Request('GET', '/cookie/form/explode/greeting', ['Cookie' => 'greeting=Hello%2C%20world%21']));
+        $this->assertTrue($result->isValid(), $result->errorMessage());
     }
 
     #[Test]
