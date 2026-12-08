@@ -14,7 +14,6 @@ use Studio\Gesso\Validation\Support\ParameterStyleDeserializer;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\TypeCoercer;
 
-use function count;
 use function is_array;
 use function is_string;
 use function sprintf;
@@ -117,7 +116,7 @@ final class QueryParameterValidator
             /** @var array<string, mixed> $schema */
             $schema = $param['schema'];
 
-            $value = $queryParams[$name] ?? ParameterStyleDeserializer::spreadObject($name, $param, $schema, $queryParams, $parameters);
+            $value = ParameterStyleDeserializer::queryValue($param, $schema, $queryParams, $parameters, $rawValues);
             if ($value === null) {
                 if ($required) {
                     $errors[] = new NamedError($name, "[query.{$name}] required query parameter is missing.", keyword: 'required');
@@ -126,13 +125,7 @@ final class QueryParameterValidator
                 continue;
             }
 
-            // A single raw pair can be split before percent-decoding; repeated
-            // keys mean the exploded form was used and there is nothing to split.
-            $rawList = $rawValues[$name] ?? null;
-            $rawValue = $rawList !== null && count($rawList) === 1 ? $rawList[0] : null;
-
-            $deserialized = ParameterStyleDeserializer::deserialize($value, $param, $schema, $rawValue);
-            $coerced = TypeCoercer::coerce($deserialized, $schema);
+            $coerced = TypeCoercer::coerce($value, $schema);
             $errors = [...$errors, ...$this->runner->validateNamed($name, "query.{$name}", $schema, $coerced, $version, SchemaContext::Request, $jsonSchemaDialect, $scope)];
         }
 

@@ -9,14 +9,9 @@ use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Validation\Request\HeaderParameterValidator;
 use Studio\Gesso\Validation\Response\ResponseHeaderValidator;
 
-use function array_filter;
-use function array_key_first;
 use function count;
 use function get_debug_type;
-use function implode;
-use function is_array;
 use function is_scalar;
-use function is_string;
 use function sprintf;
 
 /**
@@ -73,31 +68,26 @@ final class HeaderValueValidator
 
         // `null` and `[]` (empty repeated-header array) both collapse to "missing".
         // A repeated header that was sent zero times is semantically absent.
-        if ($rawValue === null || $rawValue === []) {
+        $occurrences = ParameterStyleDeserializer::headerOccurrences($rawValue, $schema);
+        if ($occurrences === []) {
             return $required ? [new NamedError($name, "[{$label}] required header is missing.", keyword: 'required')] : [];
         }
 
-        if (is_array($rawValue)) {
-            // HeaderBag shape: list<string>. Single-element arrays are the common
-            // case (Laravel always wraps) — unwrap. Multi-element means the client
-            // sent the header more than once; frameworks disagree on which value
-            // is "canonical" (Laravel: first, Symfony: last), so silently picking
-            // one would mask drift. Surface it so the spec author / client fixes
-            // the duplicate.
-            if (count($rawValue) > 1 && TypeCoercer::isArraySchema($schema) && array_filter($rawValue, is_string(...)) === $rawValue) {
-                $rawValue = [implode(',', $rawValue)];
-            }
-
-            if (count($rawValue) > 1) {
-                return [new NamedError($name, sprintf(
-                    '[%s] multiple values received (count=%d) but schema expects a single value; refusing to pick one silently.',
-                    $label,
-                    count($rawValue),
-                ))];
-            }
-
-            $rawValue = $rawValue[array_key_first($rawValue)];
+        // HeaderBag shape: list<string>. Single-element arrays are the common
+        // case (Laravel always wraps) — unwrap. Multi-element means the client
+        // sent the header more than once; frameworks disagree on which value
+        // is "canonical" (Laravel: first, Symfony: last), so silently picking
+        // one would mask drift. Surface it so the spec author / client fixes
+        // the duplicate.
+        if (count($occurrences) > 1) {
+            return [new NamedError($name, sprintf(
+                '[%s] multiple values received (count=%d) but schema expects a single value; refusing to pick one silently.',
+                $label,
+                count($occurrences),
+            ))];
         }
+
+        $rawValue = $occurrences[0];
 
         // Mirror the pre-unwrap missing-header branch for the post-unwrap case:
         // `['X-Foo' => [null]]` is a caller bug shaped identically to an absent
@@ -124,7 +114,7 @@ final class HeaderValueValidator
             return ParameterContent::validateJson($this->runner, $name, $label, $rawValue, $jsonMediaType, $schema, $version, $jsonSchemaDialect, $scope, $this->context);
         }
 
-        $value = ParameterStyleDeserializer::deserialize($rawValue, ['in' => 'header'] + $definition, $schema);
+        $value = ParameterStyleDeserializer::headerValue($definition, $schema, $rawValue);
         $coerced = TypeCoercer::coerce($value, $schema);
 
         return $this->runner->validateNamed($name, $label, $schema, $coerced, $version, $this->context, $jsonSchemaDialect, $scope);
