@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use const FILTER_VALIDATE_BOOLEAN;
+
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\ValidationOutput;
 
+use function filter_var;
 use function getenv;
 use function is_string;
 use function trim;
@@ -77,6 +80,24 @@ final class AgentEnvironment
         }
 
         return false;
+    }
+
+    /**
+     * {@see self::detected()}, or laravel/pao forced on with a truthy
+     * `PAO_FORCE`: pao then captures stdout into its `raw` field, which
+     * wants the one-line console summary an agent gets. A truthy
+     * `PAO_DISABLE` turns pao off first, as pao itself checks it first, so
+     * it cancels only the `PAO_FORCE` branch. Validation output keeps
+     * {@see self::detected()}.
+     */
+    public static function detectedForConsole(): bool
+    {
+        if (self::$assumed !== null) {
+            return self::$assumed;
+        }
+
+        return self::detected() ||
+            (filter_var(getenv('PAO_FORCE'), FILTER_VALIDATE_BOOLEAN) && !filter_var(getenv('PAO_DISABLE'), FILTER_VALIDATE_BOOLEAN));
     }
 
     /**

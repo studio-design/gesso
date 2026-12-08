@@ -306,8 +306,9 @@ final class ConsoleCoverageRenderer
         }
         // Issue #791: an agent reading only this line must see how many
         // failures the baseline turned into passes. Without an agent an
-        // explicit `summary` stays as it was.
-        if ($baselineHits > 0 && AgentEnvironment::detected()) {
+        // explicit `summary` stays as it was. Issue #890: a forced pao reads
+        // this line from its `raw` field like an agent.
+        if ($baselineHits > 0 && AgentEnvironment::detectedForConsole()) {
             $line .= $baselineHits === 1 ? ', 1 violation baseline entry hit' : sprintf(', %d violation baseline entries hit', $baselineHits);
         }
 

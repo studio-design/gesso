@@ -137,7 +137,14 @@ parallel run reports it only from a generation merge.
 
 When `coverage.console_report` and `GESSO_CONSOLE_OUTPUT` are both unset and
 a [coding agent is detected](setup.md#agent-failure-output), `summary` is the
-mode; any explicit value wins.
+mode; any explicit value wins. A truthy `PAO_FORCE` counts as an agent here,
+because [laravel/pao](https://github.com/laravel/pao) then captures stdout
+into its `raw` field, unless a truthy `PAO_DISABLE` turns pao off.
+
+Under PHPUnit's JSON output (`phpunit --json`, PHPUnit 13.5+) the report goes
+to STDERR, so stdout holds only PHPUnit's JSON document. A failing gate still
+exits with status 1, after PHPUnit has written that document; the document's
+own `shellExitCode` does not know about the gate.
 
 You can set the mode in `gesso.php`:
 

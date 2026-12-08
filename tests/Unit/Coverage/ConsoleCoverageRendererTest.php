@@ -15,6 +15,8 @@ use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\Tests\Helpers\SdkExerciseCoverageResultFixture;
 
 use function explode;
+use function getenv;
+use function putenv;
 
 /**
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
@@ -506,6 +508,25 @@ class ConsoleCoverageRendererTest extends TestCase
                 ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::SUMMARY, baselineHits: 0),
             );
         } finally {
+            AgentEnvironment::assume(false);
+        }
+    }
+
+    /** Issue #890: pao's `raw` keeps the summary line, so it carries the count too. */
+    #[Test]
+    public function summary_mode_under_a_forced_pao_counts_baseline_entries_hit(): void
+    {
+        $saved = getenv('PAO_FORCE');
+        AgentEnvironment::assume(null);
+        putenv('PAO_FORCE=1');
+
+        try {
+            $this->assertStringEndsWith(
+                ", 4 violation baseline entries hit, gate off\n",
+                ConsoleCoverageRenderer::render(self::skippedResults(), ConsoleOutput::SUMMARY, baselineHits: 4),
+            );
+        } finally {
+            putenv($saved === false ? 'PAO_FORCE' : "PAO_FORCE={$saved}");
             AgentEnvironment::assume(false);
         }
     }

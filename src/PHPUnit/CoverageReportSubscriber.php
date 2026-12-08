@@ -42,6 +42,7 @@ use function function_exists;
 use function getenv;
 use function implode;
 use function posix_getppid;
+use function register_shutdown_function;
 use function sprintf;
 use function trim;
 
@@ -120,6 +121,9 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      *                                                      `--exclude-testsuite` signals — what a named shard
      *                                                      (`GESSO_SIDECAR_TOKEN`) reports as partial when it stages
      *                                                      violation-baseline hits for the merge.
+     * @param bool $phpunitPrintsJson Issue #890: PHPUnit writes its result as JSON to stdout (`--json`, PHPUnit
+     *                                13.5+). The console report goes to STDERR, and a failing gate ends the
+     *                                process at shutdown, after PHPUnit has written its document.
      */
     public function __construct(
         private array $specs,
@@ -151,6 +155,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         private BaselineStaleMode $coverageBaselineStaleMode = BaselineStaleMode::Note,
         private ?PartialRunDecision $namedShardPartialRun = null,
         ?SchemaBranchTracker $schemaBranchTracker = null,
+        private bool $phpunitPrintsJson = false,
     ) {
         // Eager resolution at construction time keeps the readonly invariant
         // honest: by the time any other method runs, $coverageTracker and
@@ -203,6 +208,40 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
     /** @phpcsSuppress SlevomatCodingStandard.Functions.UnusedParameter.UnusedParameter */
     public function notify(ExecutionFinished $event): void
+    {
+        try {
+            $this->finishRun();
+        } catch (DeferredGateExit) {
+            // A gate failed under PHPUnit's JSON output; the exit waits for shutdown.
+        }
+    }
+
+    /**
+     * Issue #596: the run this worker's sidecar belongs to, so the merge can
+     * ignore leftovers from an earlier run. Precedence:
+     *  - `GESSO_RUN_ID`: explicit, for CI.
+     *  - `GESSO_SIDECAR_TOKEN` set: `null`. Shards run on separate machines,
+     *    so only an explicit id can tie them together; a per-machine id would
+     *    split them.
+     *  - otherwise (a paratest worker) the parent pid: every worker is a
+     *    direct child of the one master, so its pid names the run. `null`
+     *    without ext-posix.
+     */
+    private static function resolveRunId(): ?string
+    {
+        $explicit = getenv('GESSO_RUN_ID');
+        if ($explicit !== false && trim($explicit) !== '') {
+            return CoverageSidecarWriter::sanitise(trim($explicit));
+        }
+        $shard = getenv('GESSO_SIDECAR_TOKEN');
+        if (($shard !== false && trim($shard) !== '') || !function_exists('posix_getppid')) {
+            return null;
+        }
+
+        return (string) posix_getppid();
+    }
+
+    private function finishRun(): void
     {
         $workerToken = self::resolveWorkerToken();
         if ($workerToken !== null) {
@@ -263,8 +302,14 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
         $showSdk = CoverageReportWriter::showsSdkExercise($results, $sdkResults, $this->minSdkExerciseCoverage !== null);
         // PHPUnit's progress line has no trailing newline; the other modes open with their own.
-        echo ($this->consoleOutput === ConsoleOutput::SUMMARY ? "\n\n" : '')
+        $report = ($this->consoleOutput === ConsoleOutput::SUMMARY ? "\n\n" : '')
             . ConsoleCoverageRenderer::render($reportResults, $this->consoleOutput, $showSdk ? $sdkResults : [], $this->thresholdGateStatus($results, $sdkResults), $this->baselineHits());
+        if ($this->phpunitPrintsJson) {
+            // Issue #890: stdout carries only PHPUnit's JSON document.
+            $this->writeStderr($report);
+        } else {
+            echo $report;
+        }
 
         $this->writeReports($reportResults, $sdkResults, $showSdk);
 
@@ -289,31 +334,6 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $this->evaluateStrictRequiredGate();
         $this->evaluateStrictAdditionalPropertiesGate();
         OpenApiSpecLoader::clearCache();
-    }
-
-    /**
-     * Issue #596: the run this worker's sidecar belongs to, so the merge can
-     * ignore leftovers from an earlier run. Precedence:
-     *  - `GESSO_RUN_ID`: explicit, for CI.
-     *  - `GESSO_SIDECAR_TOKEN` set: `null`. Shards run on separate machines,
-     *    so only an explicit id can tie them together; a per-machine id would
-     *    split them.
-     *  - otherwise (a paratest worker) the parent pid: every worker is a
-     *    direct child of the one master, so its pid names the run. `null`
-     *    without ext-posix.
-     */
-    private static function resolveRunId(): ?string
-    {
-        $explicit = getenv('GESSO_RUN_ID');
-        if ($explicit !== false && trim($explicit) !== '') {
-            return CoverageSidecarWriter::sanitise(trim($explicit));
-        }
-        $shard = getenv('GESSO_SIDECAR_TOKEN');
-        if (($shard !== false && trim($shard) !== '') || !function_exists('posix_getppid')) {
-            return null;
-        }
-
-        return (string) posix_getppid();
     }
 
     /**
@@ -1015,6 +1035,11 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      * PHPUnit does not propagate subscriber failures to the exit code, so a
      * fatal gate or a failed baseline generation must terminate the process
      * itself to be visible to CI.
+     *
+     * Issue #890: under PHPUnit's JSON output the exit is registered for
+     * shutdown instead, which runs after PHPUnit has written its document and
+     * overrides PHPUnit's own exit status, and {@see DeferredGateExit} stops
+     * the remaining gate work.
      */
     private function exitNonZero(): void
     {
@@ -1025,6 +1050,14 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             ($this->exitHandler)(1);
 
             return;
+        }
+
+        if ($this->phpunitPrintsJson) {
+            register_shutdown_function(static function (): never {
+                exit(1);
+            });
+
+            throw new DeferredGateExit();
         }
 
         exit(1);
