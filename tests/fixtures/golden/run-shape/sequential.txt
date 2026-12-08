@@ -1,0 +1,351 @@
+=== run <repo>/vendor/bin/phpunit -c phpunit.xml
+--- exit 1
+--- stdout
+PHPUnit <version> by Sebastian Bergmann and contributors.
+
+Runtime: <runtime>
+Configuration: <project>/phpunit.xml
+
+...F.                                                               5 / 5 (100%)
+
+OpenAPI Contract Test Coverage
+==================================================
+
+[golden] endpoints: 3/4 fully covered (75%), 0 partial, 1 uncovered
+        responses: 4/5 covered (80%), 0 skipped, 1 uncovered
+--------------------------------------------------
+Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only  *=any/no content-type
+  ✓ GET /either  (1/1 responses)
+  ✓ GET /pets  (1/1 responses)
+  ✓ GET /pets/{id}  (2/2 responses)
+  ✗ POST /pets  (0/1 responses)
+
+
+
+Time: <time>, Memory: <memory>
+
+There was 1 failure:
+
+1) Studio\Gesso\Tests\Integration\Fixture\Golden\PetsTest::returns_a_name_of_the_wrong_type
+OpenAPI PSR-7 response validation failed for GET /pets/2 (spec: golden):
+[GSO212] [/name] <validator message>
+Reproduce: curl -X GET 'https://example.test/pets/2' -H 'Host: example.test'
+Failed asserting that false is true.
+
+<repo>/tests/Integration/Fixture/Golden/PetsTest.php:54
+
+FAILURES!
+Tests: 5, Assertions: 5, Failures: 1.
+
+--- stderr
+[OpenAPI Strict Required] NOTE: 1 observation pointer(s) landed on disjunction (anyOf/oneOf) schema nodes; skipped from drift detection because `required` is not safely AND-mergeable across disjunctions. Pin the shape with `allOf` if you need strict_required coverage there:
+  - golden :: GET /either :: 200:application/json:/ (anyOf at <root>)
+[OpenAPI Strict Required] WARNING: [GSO501] 1 endpoint response(s) have always-present fields missing from `required`.
+
+  GET /pets  200  application/json:[*]
+    Observed in 1 response(s); the following keys appeared every time but are not declared in `required`:
+      - tag
+
+Action: add these fields to the response schema's `required` array, or set `strict.required.run` to `off` if intentional.
+Configuration: gesso.php `'strict' => ['required' => ['run' => 'off'|'warn'|'fail']]`
+               (the phpunit.xml `strict_required` parameter is deprecated, removed in 3.0)
+
+=== file build/coverage.json
+{
+    "schema_version": 3,
+    "generated_at": "<timestamp>",
+    "tool": {
+        "name": "studio-design/gesso",
+        "version": "<version>"
+    },
+    "aggregate": {
+        "endpoint_total": 4,
+        "endpoint_fully_covered": 3,
+        "endpoint_partial": 0,
+        "endpoint_uncovered": 1,
+        "endpoint_request_only": 0,
+        "response_total": 5,
+        "response_covered": 4,
+        "response_skipped": 0,
+        "response_uncovered": 1,
+        "response_unconstrained": 0,
+        "attribute_skipped_requests": 0,
+        "sdk_exercise": {
+            "response_total": 3,
+            "response_exercised": 0,
+            "response_unexercised": 3
+        }
+    },
+    "specs": {
+        "golden": {
+            "aggregates": {
+                "endpoint_total": 4,
+                "endpoint_fully_covered": 3,
+                "endpoint_partial": 0,
+                "endpoint_uncovered": 1,
+                "endpoint_request_only": 0,
+                "response_total": 5,
+                "response_covered": 4,
+                "response_skipped": 0,
+                "response_uncovered": 1,
+                "response_unconstrained": 0,
+                "attribute_skipped_requests": 0
+            },
+            "endpoints": [
+                {
+                    "endpoint": "GET /either",
+                    "method": "GET",
+                    "path": "/either",
+                    "operation_id": null,
+                    "endpoint_state": "all-covered",
+                    "request_reached": false,
+                    "responses": [
+                        {
+                            "status_key": "200",
+                            "content_type_key": "application/json",
+                            "response_state": "validated",
+                            "hits": 1,
+                            "skip_reason": null,
+                            "unconstrained": false
+                        }
+                    ],
+                    "covered_response_count": 1,
+                    "skipped_response_count": 0,
+                    "unconstrained_response_count": 0,
+                    "total_response_count": 1,
+                    "unexpected_observations": [],
+                    "attribute_skipped_requests": 0,
+                    "attribute_skips": []
+                },
+                {
+                    "endpoint": "GET /pets",
+                    "method": "GET",
+                    "path": "/pets",
+                    "operation_id": null,
+                    "endpoint_state": "all-covered",
+                    "request_reached": false,
+                    "responses": [
+                        {
+                            "status_key": "200",
+                            "content_type_key": "application/json",
+                            "response_state": "validated",
+                            "hits": 1,
+                            "skip_reason": null,
+                            "unconstrained": false
+                        }
+                    ],
+                    "covered_response_count": 1,
+                    "skipped_response_count": 0,
+                    "unconstrained_response_count": 0,
+                    "total_response_count": 1,
+                    "unexpected_observations": [],
+                    "attribute_skipped_requests": 0,
+                    "attribute_skips": []
+                },
+                {
+                    "endpoint": "GET /pets/{id}",
+                    "method": "GET",
+                    "path": "/pets/{id}",
+                    "operation_id": null,
+                    "endpoint_state": "all-covered",
+                    "request_reached": false,
+                    "responses": [
+                        {
+                            "status_key": "200",
+                            "content_type_key": "application/json",
+                            "response_state": "validated",
+                            "hits": 2,
+                            "skip_reason": null,
+                            "unconstrained": false
+                        },
+                        {
+                            "status_key": "404",
+                            "content_type_key": "*",
+                            "response_state": "validated",
+                            "hits": 1,
+                            "skip_reason": null,
+                            "unconstrained": false
+                        }
+                    ],
+                    "covered_response_count": 2,
+                    "skipped_response_count": 0,
+                    "unconstrained_response_count": 0,
+                    "total_response_count": 2,
+                    "unexpected_observations": [],
+                    "attribute_skipped_requests": 0,
+                    "attribute_skips": []
+                },
+                {
+                    "endpoint": "POST /pets",
+                    "method": "POST",
+                    "path": "/pets",
+                    "operation_id": null,
+                    "endpoint_state": "uncovered",
+                    "request_reached": false,
+                    "responses": [
+                        {
+                            "status_key": "201",
+                            "content_type_key": "*",
+                            "response_state": "uncovered",
+                            "hits": 0,
+                            "skip_reason": null,
+                            "unconstrained": false
+                        }
+                    ],
+                    "covered_response_count": 0,
+                    "skipped_response_count": 0,
+                    "unconstrained_response_count": 0,
+                    "total_response_count": 1,
+                    "unexpected_observations": [],
+                    "attribute_skipped_requests": 0,
+                    "attribute_skips": []
+                }
+            ],
+            "unmatched_attribute_skips": [],
+            "sdk_exercise": {
+                "response_total": 3,
+                "response_exercised": 0,
+                "response_unexercised": 3,
+                "responses": [
+                    {
+                        "endpoint": "GET /either",
+                        "method": "GET",
+                        "path": "/either",
+                        "operation_id": null,
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "exercised": false,
+                        "hits": 0
+                    },
+                    {
+                        "endpoint": "GET /pets",
+                        "method": "GET",
+                        "path": "/pets",
+                        "operation_id": null,
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "exercised": false,
+                        "hits": 0
+                    },
+                    {
+                        "endpoint": "GET /pets/{id}",
+                        "method": "GET",
+                        "path": "/pets/{id}",
+                        "operation_id": null,
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "exercised": false,
+                        "hits": 0
+                    }
+                ],
+                "unexpected_observations": []
+            }
+        }
+    }
+}
+
+=== file build/coverage.md
+## OpenAPI Contract Test Coverage
+
+### golden — endpoints: 3/4 fully covered (75%)
+
+_responses: 4/5 covered (80%) — 0 skipped, 1 uncovered, 0 partial endpoints, 1 uncovered endpoints_
+
+| Status | Endpoint | Responses |
+|--------|----------|-----------|
+| :white_check_mark: | `GET /either` | 1/1 |
+| :white_check_mark: | `GET /pets` | 1/1 |
+| :white_check_mark: | `GET /pets/{id}` | 2/2 |
+| :x: | `POST /pets` | 0/1 (1 uncovered) |
+
+<details>
+<summary>Per-response detail</summary>
+
+#### `GET /either`
+
+| Status | Content-Type | State |
+|--------|--------------|-------|
+| :white_check_mark: 200 | application/json | validated (1 hits) |
+
+#### `GET /pets`
+
+| Status | Content-Type | State |
+|--------|--------------|-------|
+| :white_check_mark: 200 | application/json | validated (1 hits) |
+
+#### `GET /pets/{id}`
+
+| Status | Content-Type | State |
+|--------|--------------|-------|
+| :white_check_mark: 200 | application/json | validated (2 hits) |
+| :white_check_mark: 404 | * | validated (1 hits) |
+
+#### `POST /pets`
+
+| Status | Content-Type | State |
+|--------|--------------|-------|
+| :x: 201 | * | uncovered |
+
+</details>
+
+=== file build/step-summary.md
+## OpenAPI Contract Test Coverage
+
+### golden — endpoints: 3/4 fully covered (75%)
+
+_responses: 4/5 covered (80%) — 0 skipped, 1 uncovered, 0 partial endpoints, 1 uncovered endpoints_
+
+| Status | Endpoint | Responses |
+|--------|----------|-----------|
+| :white_check_mark: | `GET /either` | 1/1 |
+| :white_check_mark: | `GET /pets` | 1/1 |
+| :white_check_mark: | `GET /pets/{id}` | 2/2 |
+| :x: | `POST /pets` | 0/1 (1 uncovered) |
+
+<details>
+<summary>Per-response detail</summary>
+
+#### `GET /either`
+
+| Status | Content-Type | State |
+|--------|--------------|-------|
+| :white_check_mark: 200 | application/json | validated (1 hits) |
+
+#### `GET /pets`
+
+| Status | Content-Type | State |
+|--------|--------------|-------|
+| :white_check_mark: 200 | application/json | validated (1 hits) |
+
+#### `GET /pets/{id}`
+
+| Status | Content-Type | State |
+|--------|--------------|-------|
+| :white_check_mark: 200 | application/json | validated (2 hits) |
+| :white_check_mark: 404 | * | validated (1 hits) |
+
+#### `POST /pets`
+
+| Status | Content-Type | State |
+|--------|--------------|-------|
+| :x: 201 | * | uncovered |
+
+</details>
+
+## :warning: OpenAPI strict_required drift
+
+strict_required detected schema under-description (warn-only).
+
+```
+[OpenAPI Strict Required] WARNING: [GSO501] 1 endpoint response(s) have always-present fields missing from `required`.
+
+  GET /pets  200  application/json:[*]
+    Observed in 1 response(s); the following keys appeared every time but are not declared in `required`:
+      - tag
+
+Action: add these fields to the response schema's `required` array, or set `strict.required.run` to `off` if intentional.
+Configuration: gesso.php `'strict' => ['required' => ['run' => 'off'|'warn'|'fail']]`
+               (the phpunit.xml `strict_required` parameter is deprecated, removed in 3.0)
+```
+
+

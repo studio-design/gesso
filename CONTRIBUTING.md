@@ -50,6 +50,22 @@ fails when its links no longer match the sidebar and nav in
 `docs/.vitepress/config.mts`, naming each missing or unexpected URL. Add a
 sidebar page and its `llms.txt` line together.
 
+### Golden output
+
+`tests/Integration/Golden` runs a fixture project as real PHPUnit and
+`bin/gesso` subprocesses and compares the exit codes, stdout, stderr and
+written reports with the files under `tests/fixtures/golden/`, after
+normalising paths, times, memory, versions and gesso's own stack frames (the
+rules are listed in `GoldenOutputTestCase::normalise()`). When a change to
+that output is intended, regenerate the files and review their diff:
+
+```sh
+GESSO_UPDATE_GOLDEN=1 vendor/bin/phpunit tests/Integration/Golden
+```
+
+A case is a test method that runs `phpunit()` or `gesso()` and ends with
+`assertGolden('<dir>/<name>')`.
+
 `docs:links` needs [lychee](https://github.com/lycheeverse/lychee) on your
 `PATH` — it is a standalone binary rather than an npm package, so it is not
 installed by `npm ci`:
