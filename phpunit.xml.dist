@@ -28,6 +28,8 @@
             <exclude>tests/Integration/Fixture/ViolationBaseline</exclude>
             <!-- The golden-output fixture project, run by tests/Integration/Golden. -->
             <exclude>tests/Integration/Fixture/Golden</exclude>
+            <!-- Run by OpenApiSpecLoaderStaticBackupTest's subprocesses. -->
+            <exclude>tests/Integration/Fixture/LoaderStaticBackup</exclude>
             <!--
                 Pest tests are dispatched by the Pest CLI (`composer test:pest`),
                 which runs them through its own pipeline. Excluding them here
