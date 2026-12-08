@@ -73,6 +73,7 @@
             "style": "form",
             "schema": {
               "type": "array",
+              "maxItems": 2,
               "items": {
                 "type": "string"
               }
@@ -96,6 +97,7 @@
             "style": "form",
             "schema": {
               "type": "array",
+              "maxItems": 2,
               "items": {
                 "type": "string"
               }
