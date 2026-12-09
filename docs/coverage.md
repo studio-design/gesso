@@ -370,7 +370,7 @@ with a schema. It excludes no-content responses, non-JSON media types, missing
 or non-JSON schemas, and OpenAPI 3.2 `itemSchema` streaming responses. A
 configured SDK gate fails as unevaluable when that denominator is empty.
 
-Default is **warn-only**: a miss prints `[OpenAPI Coverage] WARN: …` to stderr but the run exits 0. Set `'strict' => true` to make a miss fail-fast with exit 1.
+Default is **warn-only**: a miss prints `[OpenAPI Coverage] WARN: …` to stderr but the run exits 0. Set `'strict' => true` to make a miss fail the run with exit 1. The exit comes after PHPUnit has printed its own result, so the summary can read `OK` while the run exits 1.
 
 > To stop coverage from *regressing*, prefer the
 > [coverage baseline](coverage-baseline.md): it gates the set of uncovered
