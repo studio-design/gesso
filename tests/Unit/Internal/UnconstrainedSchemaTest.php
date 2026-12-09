@@ -24,6 +24,8 @@ final class UnconstrainedSchemaTest extends TestCase
         yield 'untyped additionalProperties empty' => ['application/json', ['schema' => ['additionalProperties' => []]]];
         yield 'json suffix with parameters and casing' => ['Application/Problem+JSON; charset=utf-8', ['schema' => []]];
         yield 'urlencoded empty schema' => ['application/x-www-form-urlencoded', ['schema' => []]];
+        yield 'default only' => ['application/json', ['schema' => ['default' => 1]]];
+        yield 'writeOnly only' => ['application/json', ['schema' => ['writeOnly' => true]]];
         yield 'media examples beside empty schema' => ['application/json', ['schema' => [], 'example' => ['id' => 1]]];
     }
 
@@ -39,7 +41,6 @@ final class UnconstrainedSchemaTest extends TestCase
         yield 'media node list' => ['application/json', ['bad']];
         yield 'media node scalar' => ['application/json', 'bad'];
         yield 'itemSchema' => ['application/json', ['itemSchema' => []]];
-        yield 'default fills values' => ['application/json', ['schema' => ['default' => 1]]];
         yield 'nullable' => ['application/json', ['schema' => ['nullable' => true]]];
         yield 'required empty' => ['application/json', ['schema' => ['required' => []]]];
         yield 'items' => ['application/json', ['schema' => ['items' => []]]];
@@ -50,7 +51,6 @@ final class UnconstrainedSchemaTest extends TestCase
         yield 'oneOf of two empties' => ['application/json', ['schema' => ['oneOf' => [[], []]]]];
         yield 'additionalProperties false' => ['application/json', ['schema' => ['additionalProperties' => false]]];
         yield 'additionalProperties typed' => ['application/json', ['schema' => ['additionalProperties' => ['type' => 'string']]]];
-        yield 'writeOnly' => ['application/json', ['schema' => ['writeOnly' => true]]];
         yield 'unresolved ref' => ['application/json', ['schema' => ['$ref' => 'other.json#/X']]];
         yield 'minLength zero' => ['application/json', ['schema' => ['minLength' => 0]]];
         yield 'text plain without schema' => ['text/plain', []];

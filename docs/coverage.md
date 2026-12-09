@@ -211,12 +211,14 @@ A row is flagged when all of these hold:
 - The content-type key is JSON (`application/json` or a `+json` suffix) or
   `application/x-www-form-urlencoded`, and declares no `itemSchema`.
 - The `schema` is omitted, or is an object whose keys are only annotations
-  (`description`, `title`, `summary`, `$comment`, `deprecated`, `example`,
-  `examples`, `externalDocs`, `xml`), `x-*` extensions, `readOnly`, or
-  `additionalProperties: true` / `{}`. A `$ref` counts as its target.
+  (`description`, `title`, `summary`, `$comment`, `deprecated`, `default`,
+  `example`, `examples`, `externalDocs`, `xml`, `readOnly`, `writeOnly`),
+  `x-*` extensions, or `additionalProperties: true` / `{}`. A `$ref` counts as
+  its target. Gesso never fills in `default`, and enforces `readOnly` /
+  `writeOnly` only on properties, so none of these reject a body.
 
 Anything that can reject a value is not unconstrained, including
-`{type: object, additionalProperties: true}`, `nullable`, `default`, and any
+`{type: object, additionalProperties: true}`, `nullable`, and any
 combiner (`allOf`, `anyOf`, `oneOf`). Rows with no content (`*`), non-JSON
 media types without a schema, and wildcard keys (`application/*`, `*/*`) are
 never flagged. The flag reads the spec as it is loaded when the report is
