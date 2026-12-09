@@ -184,10 +184,10 @@ final class LinkFollower
      *
      * @param array{method: string, path: string, operation: array<string, mixed>} $target
      */
-    public function generate(string $name, array $target, int $seed): ExploredCase
+    public function generate(string $name, array $target, int $seed, QuerySyntax $querySyntax = QuerySyntax::OpenApi): ExploredCase
     {
         try {
-            foreach (OpenApiEndpointExplorer::explore($this->specName, $target['method'], $target['path'], 1, $seed) as $case) {
+            foreach (OpenApiEndpointExplorer::explore($this->specName, $target['method'], $target['path'], 1, $seed, $querySyntax) as $case) {
                 return $case;
             }
         } catch (InvalidArgumentException $e) {
@@ -209,7 +209,8 @@ final class LinkFollower
         $context = new RuntimeExpressionContext(
             url: $parent->uri(),
             method: $parent->method->value,
-            requestHeaders: HeaderNormalizer::normalize($parent->headers),
+            // `$request.header.*` is the header as sent (`X-Ids: 1,2`).
+            requestHeaders: HeaderNormalizer::normalize($parent->wireHeaders()),
             requestQuery: $parent->query,
             requestPath: $parent->pathParams,
             requestBody: $this->sendsBody($parent) ? DecodedBody::present($parent->body) : DecodedBody::absent(),

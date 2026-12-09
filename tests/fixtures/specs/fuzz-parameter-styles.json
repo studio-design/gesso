@@ -1,0 +1,951 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Fuzz parameter styles",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/labels/{tags}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "tags",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "maxLength": 8
+                            },
+                            "minItems": 1,
+                            "maxItems": 3
+                        },
+                        "style": "label"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/matrix/{point}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "point",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "x": {
+                                    "type": "integer",
+                                    "maximum": 9
+                                },
+                                "y": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "x",
+                                "y"
+                            ]
+                        },
+                        "style": "matrix",
+                        "explode": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/closed": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "maxLength": 8
+                                }
+                            },
+                            "required": [
+                                "name"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/open": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "maxLength": 8
+                                }
+                            },
+                            "required": [
+                                "name"
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/many": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "t",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "a"
+                                ]
+                            },
+                            "minItems": 1001,
+                            "maxItems": 1001
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/odd-key": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "f",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "a]tail": {
+                                    "type": "string",
+                                    "enum": [
+                                        "v"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "a]tail"
+                            ]
+                        },
+                        "required": true,
+                        "style": "deepObject"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/pipe-enum": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "t",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "a|b"
+                                ]
+                            },
+                            "minItems": 1
+                        },
+                        "required": true,
+                        "style": "pipeDelimited",
+                        "explode": false
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/files/{name}.{ext}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "name",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "a.tar"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "ext",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "gz"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/padded": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "X-Pad",
+                        "in": "header",
+                        "schema": {
+                            "type": "string",
+                            "const": " a "
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/literal-brackets": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "tags[]",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "a"
+                                ]
+                            },
+                            "minItems": 1
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/same-name": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "filter": {
+                                    "type": "integer",
+                                    "enum": [
+                                        1
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "filter"
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/collide": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "tags",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "a"
+                                ]
+                            },
+                            "minItems": 1
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "f",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "tags": {
+                                    "type": "string",
+                                    "enum": [
+                                        "x"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "tags"
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/two-open": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "a",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "x": {
+                                    "type": "string",
+                                    "enum": [
+                                        "1"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "x"
+                            ]
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "b",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "y": {
+                                    "type": "string",
+                                    "enum": [
+                                        "2"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "y"
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/lost": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "lost": {
+                                    "type": "null"
+                                }
+                            },
+                            "required": [
+                                "lost"
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/pipe-scalar": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "t",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "a"
+                            ]
+                        },
+                        "required": true,
+                        "style": "pipeDelimited",
+                        "explode": false
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/deep-scalar": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "t",
+                        "in": "query",
+                        "schema": {
+                            "enum": [
+                                "a"
+                            ]
+                        },
+                        "required": true,
+                        "style": "deepObject"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/comma": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "t",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "const": [
+                                "a,b",
+                                "c"
+                            ]
+                        },
+                        "required": true,
+                        "explode": false
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/header-eq": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "X-Obj",
+                        "in": "header",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "k": {
+                                    "type": "string",
+                                    "const": "a=b"
+                                }
+                            },
+                            "required": [
+                                "k"
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/cafe": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "X-Name",
+                        "in": "header",
+                        "schema": {
+                            "type": "string",
+                            "const": "café"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/bad/header-matrix": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "X-M",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "style": "matrix"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/bad/deep-null": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "f",
+                        "in": "query",
+                        "schema": {
+                            "type": "object"
+                        },
+                        "style": "deepObject",
+                        "explode": null
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/bad/header-explode-null": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "X-A",
+                        "in": "header",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "explode": null
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/bad/space-explode": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "t",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "style": "spaceDelimited",
+                        "explode": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/optional-empty": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "ids",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "maxItems": 0
+                        }
+                    },
+                    {
+                        "name": "x",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/required-text": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "x",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "X-Text",
+                        "in": "header",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/matrix-allof/{p}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "p",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "x": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "x"
+                            ],
+                            "allOf": [
+                                {
+                                    "properties": {
+                                        "x": {
+                                            "maximum": 9
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        "style": "matrix",
+                        "explode": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/host": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "Host",
+                        "in": "header",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "User-Agent",
+                        "in": "header",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/secured": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "api_key": {
+                                    "type": "string",
+                                    "enum": [
+                                        "k"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "api_key"
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "apiKey": []
+                    }
+                ]
+            }
+        },
+        "/links/source": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "X-Ids",
+                        "in": "header",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "integer",
+                                "enum": [
+                                    1,
+                                    2
+                                ]
+                            },
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "uniqueItems": true
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "X-Meta",
+                        "in": "header",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "k": {
+                                    "type": "string",
+                                    "enum": [
+                                        "v"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "k"
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "links": {
+                            "copy": {
+                                "operationId": "linkTarget",
+                                "parameters": {
+                                    "query.copied": "$request.header.X-Ids"
+                                }
+                            },
+                            "pipes": {
+                                "operationId": "linkPipes",
+                                "parameters": {
+                                    "query.t": [
+                                        "a|b"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "operationId": "linkSource"
+            }
+        },
+        "/links/target": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "copied",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "tags",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "a"
+                                ]
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "operationId": "linkTarget"
+            }
+        },
+        "/links/pipes": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "t",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "minItems": 1
+                        },
+                        "required": true,
+                        "style": "pipeDelimited",
+                        "explode": false
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "operationId": "linkPipes"
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "apiKey": {
+                "type": "apiKey",
+                "in": "query",
+                "name": "api_key"
+            }
+        }
+    }
+}

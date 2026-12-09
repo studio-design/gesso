@@ -11,6 +11,8 @@ use stdClass;
 use Studio\Gesso\Fuzz\ExploredCase;
 use Studio\Gesso\Fuzz\ExploredOperation;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
+use Studio\Gesso\Fuzz\ParameterWireCheck;
+use Studio\Gesso\Fuzz\QuerySyntax;
 use Studio\Gesso\Fuzz\RunsOperationHooks;
 use Studio\Gesso\Fuzz\SelectsExploredOperations;
 use Studio\Gesso\Fuzz\SpecPathsPreflight;
@@ -31,6 +33,7 @@ use function array_map;
 use function array_values;
 use function count;
 use function crc32;
+use function explode;
 use function get_debug_type;
 use function get_object_vars;
 use function implode;
@@ -78,6 +81,7 @@ final class ContractCheckPlan
 
     /** True only when the dispatcher was registered through {@see self::dispatchIsolatedUsing()}. */
     private bool $stateIsolated = false;
+    private QuerySyntax $querySyntax = QuerySyntax::OpenApi;
 
     /** @var null|array<string, list<string>> templates grouped by each method name they document, built once per plan */
     private ?array $templatesByDocumentedMethod = null;
@@ -149,6 +153,19 @@ final class ContractCheckPlan
             }
         }
         $this->expectedStatusClassOverrides[$check->value] = $statusClasses;
+
+        return $this;
+    }
+
+    /**
+     * The query syntax every probe is written in (default
+     * `QuerySyntax::OpenApi`). A dispatcher that sends `$case->uri()` into a
+     * PHP application (`Request::create()`, Laravel `call()`) must use
+     * `QuerySyntax::Php`, or PHP reads an exploded array as its last element.
+     */
+    public function querySyntax(QuerySyntax $querySyntax): self
+    {
+        $this->querySyntax = $querySyntax;
 
         return $this;
     }
@@ -464,6 +481,15 @@ final class ContractCheckPlan
         return $case->withHeaders($headers)->withQuery($query)->withCookies($cookies);
     }
 
+    private static function sharedQueryCredentialReason(string $name, string $probe): string
+    {
+        return sprintf(
+            "Another parameter sends the query key '%s' of the credential, so the %s probe cannot control whether the credential is present; the probe was not dispatched.",
+            $name,
+            $probe,
+        );
+    }
+
     /**
      * RFC 9110 §9.2.1 safe methods, restricted to the explorer's set. `QUERY`
      * is safe by design (draft-ietf-httpbis-safe-method-w-body); `HEAD`,
@@ -512,6 +538,32 @@ final class ContractCheckPlan
             $allow = $headers->get('Allow');
 
             return is_string($allow) ? $allow : '';
+        }
+
+        return null;
+    }
+
+    /**
+     * The name of a query credential whose key the probe, as its receiver
+     * reads it, does not carry as intended: present without credentials
+     * (`$expected === null`), or not exactly `$expected`. Another parameter
+     * can send the same key — an exploded object's property, or a name PHP
+     * rewrites (`api.key` → `api_key`).
+     *
+     * @param list<array{kind: 'apiKey', in: 'cookie'|'header'|'query', name: string}|array{kind: 'bearer'}> $credentials
+     */
+    private function queryCredentialSentByAnother(ExploredCase $probe, array $credentials, ?string $expected): ?string
+    {
+        $parts = explode('?', $probe->uri(), 2);
+        $query = ParameterWireCheck::readQuery($parts[1] ?? '', $this->querySyntax);
+        foreach ($credentials as $credential) {
+            if ($credential['kind'] !== 'apiKey' || $credential['in'] !== 'query') {
+                continue;
+            }
+            $sent = $query[$credential['name']] ?? null;
+            if ($expected === null ? $sent !== null : $sent !== $expected) {
+                return $credential['name'];
+            }
         }
 
         return null;
@@ -598,6 +650,12 @@ final class ContractCheckPlan
 
             $credentials = (new SecuritySchemeIntrospector())->injectableCredentialsFor($spec, $rawOperation);
             $unauthenticated = self::withoutCredentials($case, $credentials);
+            $shared = $this->queryCredentialSentByAnother($unauthenticated, $credentials, null);
+            if ($shared !== null) {
+                $skips[] = new ContractCheckSkip($check, $path, $operation->method, self::sharedQueryCredentialReason($shared, 'no-credential'));
+
+                continue;
+            }
             $probes[] = new ContractCheckProbe(
                 $unauthenticated,
                 $operation,
@@ -617,8 +675,15 @@ final class ContractCheckPlan
                 continue;
             }
 
+            $invalid = self::withInvalidCredentials($unauthenticated, $credentials);
+            $shared = $this->queryCredentialSentByAnother($invalid, $credentials, self::INVALID_CREDENTIAL);
+            if ($shared !== null) {
+                $skips[] = new ContractCheckSkip($check, $path, $operation->method, self::sharedQueryCredentialReason($shared, 'invalid-credential'));
+
+                continue;
+            }
             $probes[] = new ContractCheckProbe(
-                self::withInvalidCredentials($unauthenticated, $credentials),
+                $invalid,
                 $operation,
                 $operation->operationId,
                 'invalid credentials',
@@ -702,6 +767,14 @@ final class ContractCheckPlan
             }
 
             foreach ($requiredHeaders as $name) {
+                if (in_array(strtolower($name), ParameterWireCheck::TRANSPORT_HEADERS, true)) {
+                    $skips[] = new ContractCheckSkip($check, $path, $operation->method, sprintf(
+                        "Required header '%s' is supplied by the HTTP transport, so it cannot be omitted.",
+                        $name,
+                    ));
+
+                    continue;
+                }
                 if (!array_key_exists($name, $case->headers)) {
                     $skips[] = new ContractCheckSkip($check, $path, $operation->method, sprintf(
                         "Required header parameter '%s' has no generated value, so there is nothing to omit.",
@@ -833,7 +906,7 @@ final class ContractCheckPlan
             }
 
             try {
-                $invalid = OpenApiEndpointExplorer::exploreInvalid($this->specName, $operation->method, $operation->path, [4], self::NEGATIVE_CASES_PER_OPERATION, $derivedSeed)->cases;
+                $invalid = OpenApiEndpointExplorer::exploreInvalid($this->specName, $operation->method, $operation->path, [4], self::NEGATIVE_CASES_PER_OPERATION, $derivedSeed, $this->querySyntax)->cases;
             } catch (InvalidArgumentException $e) {
                 $skips[] = new ContractCheckSkip($check, $path, $operation->method, $e->getMessage());
 
@@ -914,7 +987,7 @@ final class ContractCheckPlan
         array &$skips,
     ): ?ExploredCase {
         try {
-            $cases = OpenApiEndpointExplorer::explore($this->specName, $operation->method, $operation->path, 1, $derivedSeed);
+            $cases = OpenApiEndpointExplorer::explore($this->specName, $operation->method, $operation->path, 1, $derivedSeed, $this->querySyntax);
         } catch (InvalidArgumentException $e) {
             $skips[] = new ContractCheckSkip($check, $path, $operation->method, $e->getMessage());
 
@@ -999,7 +1072,7 @@ final class ContractCheckPlan
             }
 
             try {
-                $cases = OpenApiEndpointExplorer::exploreUriOnly($this->specName, $operation->method, $operation->path, 1, $derivedSeed);
+                $cases = OpenApiEndpointExplorer::exploreUriOnly($this->specName, $operation->method, $operation->path, 1, $derivedSeed, $this->querySyntax);
             } catch (InvalidArgumentException $e) {
                 $lastReason = $e->getMessage();
 
@@ -1031,16 +1104,7 @@ final class ContractCheckPlan
                 }
 
                 return [new ContractCheckProbe(
-                    new ExploredCase(
-                        null,
-                        [],
-                        [],
-                        $sourceCase->pathParams,
-                        $safeCandidates[$derivedSeed % count($safeCandidates)],
-                        $path,
-                        seed: $derivedSeed,
-                        caseIndex: 0,
-                    ),
+                    $sourceCase->withMethod($safeCandidates[$derivedSeed % count($safeCandidates)]),
                     $operation,
                     // Path-level check: the probe's method has no documented
                     // operation by construction, so there is no operationId

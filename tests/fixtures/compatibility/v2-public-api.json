@@ -895,6 +895,27 @@
                     }
                 ]
             },
+            "querySyntax": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "self",
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    }
+                ]
+            },
             "report": {
                 "static": false,
                 "final": false,
@@ -3148,6 +3169,30 @@
                         "by_reference": false,
                         "default": "application/json",
                         "attributes": []
+                    },
+                    {
+                        "name": "parameters",
+                        "type": "array",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": [],
+                        "attributes": []
+                    },
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                            "value": {
+                                "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                                "value": "openapi"
+                            }
+                        },
+                        "attributes": []
                     }
                 ]
             },
@@ -3263,6 +3308,15 @@
                         "attributes": []
                     }
                 ]
+            },
+            "wireHeaders": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "array",
+                "attributes": [],
+                "parameters": []
             },
             "withBody": {
                 "static": false,
@@ -3572,6 +3626,21 @@
                             "unavailable": true
                         },
                         "attributes": []
+                    },
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                            "value": {
+                                "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                                "value": "openapi"
+                            }
+                        },
+                        "attributes": []
                     }
                 ]
             },
@@ -3591,6 +3660,21 @@
                         "by_reference": false,
                         "default": {
                             "unavailable": true
+                        },
+                        "attributes": []
+                    },
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                            "value": {
+                                "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                                "value": "openapi"
+                            }
                         },
                         "attributes": []
                     }
@@ -4209,6 +4293,21 @@
                         "by_reference": false,
                         "default": null,
                         "attributes": []
+                    },
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                            "value": {
+                                "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                                "value": "openapi"
+                            }
+                        },
+                        "attributes": []
                     }
                 ]
             },
@@ -4280,6 +4379,21 @@
                         "variadic": false,
                         "by_reference": false,
                         "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                            "value": {
+                                "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::OpenApi",
+                                "value": "openapi"
+                            }
+                        },
                         "attributes": []
                     }
                 ]
@@ -5203,6 +5317,27 @@
                     }
                 ]
             },
+            "querySyntax": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "self",
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    }
+                ]
+            },
             "setUpUsing": {
                 "static": false,
                 "final": false,
@@ -5301,6 +5436,98 @@
                         "variadic": false,
                         "by_reference": false,
                         "default": 1,
+                        "attributes": []
+                    }
+                ]
+            }
+        }
+    },
+    "Studio\\Gesso\\Fuzz\\QuerySyntax": {
+        "kind": "enum",
+        "final": true,
+        "abstract": false,
+        "readonly": false,
+        "instantiable": false,
+        "constructor": null,
+        "parent": null,
+        "interfaces": [
+            "BackedEnum",
+            "UnitEnum"
+        ],
+        "traits": [],
+        "attributes": [],
+        "backing_type": "string",
+        "cases": {
+            "OpenApi": "openapi",
+            "Php": "php"
+        },
+        "constants": [],
+        "properties": {
+            "name": {
+                "type": "string",
+                "static": false,
+                "readonly": true,
+                "default": {
+                    "unavailable": true
+                }
+            },
+            "value": {
+                "type": "string",
+                "static": false,
+                "readonly": true,
+                "default": {
+                    "unavailable": true
+                }
+            }
+        },
+        "methods": {
+            "cases": {
+                "static": true,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "array",
+                "attributes": [],
+                "parameters": []
+            },
+            "from": {
+                "static": true,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "static",
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "value",
+                        "type": "string|int",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    }
+                ]
+            },
+            "tryFrom": {
+                "static": true,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "?static",
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "value",
+                        "type": "string|int",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
                         "attributes": []
                     }
                 ]
@@ -6192,6 +6419,21 @@
                         "by_reference": false,
                         "default": null,
                         "attributes": []
+                    },
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                            "value": {
+                                "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                                "value": "php"
+                            }
+                        },
+                        "attributes": []
                     }
                 ]
             },
@@ -6252,6 +6494,21 @@
                         "variadic": false,
                         "by_reference": false,
                         "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                            "value": {
+                                "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                                "value": "php"
+                            }
+                        },
                         "attributes": []
                     }
                 ]
@@ -6379,6 +6636,21 @@
                         "by_reference": false,
                         "default": 1,
                         "attributes": []
+                    },
+                    {
+                        "name": "querySyntax",
+                        "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                            "value": {
+                                "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                                "value": "php"
+                            }
+                        },
+                        "attributes": []
                     }
                 ]
             }
@@ -6466,6 +6738,21 @@
                             "by_reference": false,
                             "default": null,
                             "attributes": []
+                        },
+                        {
+                            "name": "querySyntax",
+                            "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": {
+                                "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                                "value": {
+                                    "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                                    "value": "php"
+                                }
+                            },
+                            "attributes": []
                         }
                     ]
                 },
@@ -6527,6 +6814,21 @@
                             "variadic": false,
                             "by_reference": false,
                             "default": null,
+                            "attributes": []
+                        },
+                        {
+                            "name": "querySyntax",
+                            "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": {
+                                "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                                "value": {
+                                    "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                                    "value": "php"
+                                }
+                            },
                             "attributes": []
                         }
                     ]
@@ -6656,6 +6958,21 @@
                             "variadic": false,
                             "by_reference": false,
                             "default": 1,
+                            "attributes": []
+                        },
+                        {
+                            "name": "querySyntax",
+                            "type": "Studio\\Gesso\\Fuzz\\QuerySyntax",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": {
+                                "constant": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                                "value": {
+                                    "enum": "Studio\\Gesso\\Fuzz\\QuerySyntax::Php",
+                                    "value": "php"
+                                }
+                            },
                             "attributes": []
                         }
                     ]

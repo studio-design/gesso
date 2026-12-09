@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use stdClass;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 
 use function count;
 use function escapeshellarg;
 use function explode;
+use function get_object_vars;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_scalar;
+use function is_string;
 use function preg_match;
 use function preg_replace;
 use function rawurldecode;
@@ -114,6 +117,33 @@ final class CurlCommandFormatter
         }
 
         return false;
+    }
+
+    /**
+     * A copy of name → value parameters with the value of every sensitive
+     * name ({@see self::isSensitiveName()}) replaced by
+     * {@see self::REDACTED_PLACEHOLDER}, looking into object properties and
+     * list elements, so a credential inside a styled value (`filter=password,x`)
+     * is redacted before serialization. The input is not modified.
+     *
+     * @param array<array-key, mixed> $values
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function redactValues(array $values): array
+    {
+        $redacted = [];
+        foreach ($values as $name => $value) {
+            $redacted[$name] = is_string($name) && self::isSensitiveName($name)
+                ? self::REDACTED_PLACEHOLDER
+                : match (true) {
+                    $value instanceof stdClass => (object) self::redactValues(get_object_vars($value)),
+                    is_array($value) => self::redactValues($value),
+                    default => $value,
+                };
+        }
+
+        return $redacted;
     }
 
     /**

@@ -202,6 +202,32 @@ final class FuzzExportCommandTest extends TestCase
         $this->assertStringContainsString('The spec yields no case to export.', $this->stderr);
     }
 
+    #[Test]
+    public function request_uris_use_the_openapi_spelling_and_values_stay_typed(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/fuzz-parameter-styles.json';
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . $spec, '--side=requests', '--cases=1']));
+        $records = [];
+        foreach ($this->document()['requests'] as $record) {
+            $records[$record['kind'] . ' ' . $record['path']] ??= $record;
+        }
+
+        $this->assertMatchesRegularExpression('~^/links/target\?copied=[a-z]+&tags=a&tags=a$~', $records['valid /links/target']['uri']);
+        $this->assertSame([1, 2], $records['valid /links/source']['headers']['X-Ids']);
+        $this->assertSame('/comma?t=a%2Cb,c', $records['valid /comma']['uri']);
+    }
+
+    #[Test]
+    public function a_spec_whose_requests_are_all_skipped_names_the_reasons(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/fuzz-export-unsendable.json';
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $this->export(['--spec=' . $spec, '--side=requests']));
+        $this->assertStringContainsString('The spec yields no case to export.', $this->stderr);
+        $this->assertStringContainsString("[Gesso] Skipped request.valid GET /pipe-scalar: Operation GET '/pipe-scalar'", $this->stderr);
+        $this->assertStringContainsString('has style pipeDelimited, which carries only an array or object', $this->stderr);
+    }
+
     /** @param list<string> $argv */
     #[Test]
     #[DataProvider('provideUsage_errors_exit_2Cases')]

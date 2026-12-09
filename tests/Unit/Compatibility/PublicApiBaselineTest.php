@@ -32,12 +32,15 @@ use Studio\Gesso\Exception\EnumBindingException;
 use Studio\Gesso\Exception\EnumBindingReason;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Fuzz\ExploredCase;
+use Studio\Gesso\Fuzz\ExploredOperation;
 use Studio\Gesso\Fuzz\GeneratedResponseCase;
 use Studio\Gesso\Fuzz\GeneratedResponseCases;
 use Studio\Gesso\Fuzz\LinkChainCheck;
+use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
 use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
 use Studio\Gesso\Fuzz\OpenApiResponseSpecExploration;
 use Studio\Gesso\Fuzz\OpenApiSpecExploration;
+use Studio\Gesso\Fuzz\QuerySyntax;
 use Studio\Gesso\Fuzz\ResponseSpecExplorationFailure;
 use Studio\Gesso\Fuzz\ResponseSpecExplorationSkip;
 use Studio\Gesso\Fuzz\ResponseSpecExplorationSummary;
@@ -2086,6 +2089,49 @@ final class PublicApiBaselineTest extends TestCase
         $psr7MaxErrors = $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][1];
         $this->assertSame('maxErrors', $psr7MaxErrors['name']);
         $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][1] = $widenToProcessDefault($psr7MaxErrors);
+
+        // #809: explored cases are written in their declared style and in a
+        // chosen QuerySyntax — OpenApi by default in the core, Php in the
+        // Laravel trait. Every addition is an optional trailing argument or
+        // a new method; see UPGRADING.md.
+        $expected[QuerySyntax::class] = $actual[QuerySyntax::class];
+        $syntax = static fn(string $default): array => [
+            'name' => 'querySyntax',
+            'type' => QuerySyntax::class,
+            'optional' => true,
+            'variadic' => false,
+            'by_reference' => false,
+            'default' => [
+                'constant' => QuerySyntax::class . '::' . $default,
+                'value' => ['enum' => QuerySyntax::class . '::' . $default, 'value' => $default === 'Php' ? 'php' : 'openapi'],
+            ],
+            'attributes' => [],
+        ];
+        $expected[ExploredCase::class]['methods']['__construct']['parameters'][] = [
+            'name' => 'parameters',
+            'type' => 'array',
+            'optional' => true,
+            'variadic' => false,
+            'by_reference' => false,
+            'default' => [],
+            'attributes' => [],
+        ];
+        $expected[ExploredCase::class]['methods']['__construct']['parameters'][] = $syntax('OpenApi');
+        $expected[ExploredCase::class]['methods']['wireHeaders'] = $actual[ExploredCase::class]['methods']['wireHeaders'];
+        ksort($expected[ExploredCase::class]['methods']);
+        foreach (['explore', 'exploreInvalid'] as $method) {
+            $expected[OpenApiEndpointExplorer::class]['methods'][$method]['parameters'][] = $syntax('OpenApi');
+        }
+        foreach (['replaySnippet', 'replayInvalidSnippet'] as $method) {
+            $expected[ExploredOperation::class]['methods'][$method]['parameters'][] = $syntax('OpenApi');
+        }
+        foreach ([OpenApiSpecExploration::class, ContractCheckPlan::class] as $plan) {
+            $expected[$plan]['methods']['querySyntax'] = $actual[$plan]['methods']['querySyntax'];
+            ksort($expected[$plan]['methods']);
+        }
+        foreach (['exploreEndpoint', 'exploreInvalidEndpoint', 'exploreSpec'] as $method) {
+            $expected[ExploresOpenApiEndpoint::class]['methods'][$method]['parameters'][] = $syntax('Php');
+        }
 
         ksort($expected);
 

@@ -53,6 +53,7 @@ final class OpenApiSpecExploration
     /** Non-read follow-ups dispatched so far; a lifecycle check is only sound when none ran between parent and child. */
     private int $linkMutations = 0;
     private ?LinkFollower $linkFollower = null;
+    private QuerySyntax $querySyntax = QuerySyntax::OpenApi;
 
     public function __construct(
         private readonly string $specName,
@@ -80,6 +81,19 @@ final class OpenApiSpecExploration
             }
         }
         $this->negativeExpectedStatusClasses = $expectedStatusClasses;
+
+        return $this;
+    }
+
+    /**
+     * The query syntax every case, link follow-up included, is written in
+     * (default `QuerySyntax::OpenApi`). A dispatcher that sends
+     * `$case->uri()` into a PHP application (`Request::create()`, Laravel
+     * `call()`) must use `QuerySyntax::Php`.
+     */
+    public function querySyntax(QuerySyntax $querySyntax): self
+    {
+        $this->querySyntax = $querySyntax;
 
         return $this;
     }
@@ -177,6 +191,7 @@ final class OpenApiSpecExploration
                             $operation->path,
                             $this->casesPerOperation,
                             $operation->seed,
+                            $this->querySyntax,
                         )
                         : OpenApiEndpointExplorer::exploreInvalid(
                             $this->specName,
@@ -185,6 +200,7 @@ final class OpenApiSpecExploration
                             $this->negativeExpectedStatusClasses,
                             $this->casesPerOperation,
                             $operation->seed,
+                            $this->querySyntax,
                         );
                 } catch (InvalidArgumentException $e) {
                     $skips[] = new ExplorationSkip($operation, $e->getMessage());
@@ -194,7 +210,7 @@ final class OpenApiSpecExploration
                     throw new RuntimeException($this->generationFailureMessage($operation, $e), 0, $e);
                 }
 
-                $this->runOperation($operation, $cases, $executedCases);
+                $this->runOperation($operation, $cases, $executedCases, $skips);
                 $executedOperations++;
                 $operations[] = $operation;
             }
@@ -220,12 +236,14 @@ final class OpenApiSpecExploration
         return sprintf('%d. [%s] %s %s → %s', $position, $link, $case->method->value, $case->uri(), $status);
     }
 
+    /** @param list<ExplorationSkip> $skips */
     private function runOperation(
         ExploredOperation $operation,
         ExplorationCases $cases,
         int &$executedCases,
+        array &$skips,
     ): void {
-        $this->runWithOperationHooks($operation, true, function () use ($operation, $cases, &$executedCases): void {
+        $this->runWithOperationHooks($operation, true, function () use ($operation, $cases, &$executedCases, &$skips): void {
             foreach ($cases as $caseIndex => $generatedCase) {
                 $case = $generatedCase;
 
@@ -251,7 +269,7 @@ final class OpenApiSpecExploration
                 if ($this->linkFollower !== null) {
                     $observed = $this->observe($response, $operation, $case, $caseIndex);
                     $root = sprintf('1. %s %s → %d (case %d, operation seed %d)', $case->method->value, $case->uri(), $observed->statusCode, $caseIndex, $operation->seed);
-                    $this->followLinks($this->linkFollower, $operation, $caseIndex, $case, $observed, 1, [$root], [$case->method->value . ' ' . $case->matchedPath], $this->linkMutations);
+                    $this->followLinks($this->linkFollower, $operation, $caseIndex, $case, $observed, 1, [$root], [$case->method->value . ' ' . $case->matchedPath], $this->linkMutations, $skips);
                 }
             }
         });
@@ -260,6 +278,7 @@ final class OpenApiSpecExploration
     /**
      * @param list<string> $chain ordered chain lines so far
      * @param list<string> $visited `METHOD path` pairs already in the chain
+     * @param list<ExplorationSkip> $skips
      */
     private function followLinks(
         LinkFollower $follower,
@@ -271,6 +290,7 @@ final class OpenApiSpecExploration
         array $chain,
         array $visited,
         int $mutationsAtParent,
+        array &$skips,
     ): void {
         $followUps = [];
         foreach ($follower->links($parent->method->value, $parent->matchedPath, $parentResponse->statusCode) as $name => $link) {
@@ -292,7 +312,7 @@ final class OpenApiSpecExploration
         foreach ($followUps as [$name, $link, $target, $operation]) {
             $checkable = $this->linkMutations === $mutationsAtParent;
             $seed = crc32(implode("\0", [(string) $root->seed, (string) $caseIndex, ...$chain, $name])) & 0x7fffffff;
-            $child = $follower->generate($name, $target, $seed);
+            $child = $follower->generate($name, $target, $seed, $this->querySyntax);
 
             try {
                 if ($this->mutateCase !== null) {
@@ -305,6 +325,19 @@ final class OpenApiSpecExploration
 
                 // Authored link values win over mutations.
                 $child = $follower->apply($name, $link, $target, $child, $parent, $parentResponse);
+                // Link values and mutations can be values the declared style cannot carry.
+                $problems = OpenApiEndpointExplorer::wireCheck($this->specName, $target['method'], $target['path'], $this->querySyntax)->arrival($child);
+                if ($problems !== []) {
+                    $skips[] = new ExplorationSkip($operation, sprintf(
+                        "Link '%s' after %s %s: %s; the follow-up request was not dispatched.",
+                        $name,
+                        $parent->method->value,
+                        $parent->matchedPath,
+                        implode('; ', $problems),
+                    ));
+
+                    continue;
+                }
                 $response = ($this->dispatch)($child, $operation);
                 if ($this->assertResponse !== null) {
                     ($this->assertResponse)($response, $child, $operation);
@@ -328,7 +361,7 @@ final class OpenApiSpecExploration
 
             $key = $child->method->value . ' ' . $child->matchedPath;
             if ($depth < $this->maxLinkDepth && !in_array($key, $visited, true)) {
-                $this->followLinks($follower, $root, $caseIndex, $child, $observed, $depth + 1, $chainSoFar, [...$visited, $key], $this->linkMutations);
+                $this->followLinks($follower, $root, $caseIndex, $child, $observed, $depth + 1, $chainSoFar, [...$visited, $key], $this->linkMutations, $skips);
             }
         }
     }
@@ -412,9 +445,9 @@ final class OpenApiSpecExploration
     private function generationReplaySnippet(ExploredOperation $operation, int $caseIndex): string
     {
         if ($this->negativeExpectedStatusClasses !== null) {
-            return $operation->replayInvalidSnippet($caseIndex, $this->negativeExpectedStatusClasses);
+            return $operation->replayInvalidSnippet($caseIndex, $this->negativeExpectedStatusClasses, $this->querySyntax);
         }
 
-        return $operation->replaySnippet($caseIndex);
+        return $operation->replaySnippet($caseIndex, $this->querySyntax);
     }
 }

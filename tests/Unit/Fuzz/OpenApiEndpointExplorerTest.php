@@ -17,13 +17,14 @@ use Studio\Gesso\Fuzz\ExplorationCaseKind;
 use Studio\Gesso\Fuzz\ExplorationCases;
 use Studio\Gesso\Fuzz\ExploredCase;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
+use Studio\Gesso\Fuzz\ParameterWireCheck;
+use Studio\Gesso\Fuzz\QuerySyntax;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_unique;
 use function count;
-use function is_array;
 use function json_decode;
 use function json_encode;
 use function parse_str;
@@ -56,8 +57,6 @@ class OpenApiEndpointExplorerTest extends TestCase
         yield 'required header' => ['/required-header-object', 'header/name required'];
         // `page` is not a property of the exploded `filter`, so `?page=…` alone leaves it absent.
         yield 'exploded form object' => ['/form-object', 'query/name required'];
-        // `ids` is invalid on the wire before any mutation; that must not count for `filter`.
-        yield 'beside another invalid parameter' => ['/attribution', 'query/name required'];
     }
 
     /**
@@ -520,7 +519,7 @@ class OpenApiEndpointExplorerTest extends TestCase
             [, $path, $query, $headers] = $this->assertRejectedOnWire($case);
             $this->assertNotSame('/search/42', $path);
             $this->assertNotSame('42', $query['search'] ?? null);
-            $this->assertNotSame('42', is_array($query['filter'] ?? null) ? $query['filter']['name'] ?? null : null);
+            $this->assertNotSame('42', $query['filter[name]'] ?? null);
             $this->assertNotSame('42', $headers['X-Trace'] ?? null);
             if (($query['page'] ?? null) === 'not-a-number') {
                 $pageTypeCases++;
@@ -562,6 +561,26 @@ class OpenApiEndpointExplorerTest extends TestCase
     }
 
     #[Test]
+    public function a_query_name_php_renames_is_not_generatable_in_php_syntax(): void
+    {
+        // parse_str() reads `page.size` as `page_size`, so the value never arrives.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("query parameter 'page.size' does not arrive as generated");
+
+        OpenApiEndpointExplorer::explore('fuzz-string-parameters', 'GET', '/dotted', 1, seed: 7, querySyntax: QuerySyntax::Php);
+    }
+
+    #[Test]
+    public function a_required_parameter_that_must_stay_empty_is_not_generatable(): void
+    {
+        // `ids` is required with `maxItems: 0`: an empty list sends nothing.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("query parameter 'ids' does not arrive as generated");
+
+        OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/attribution', [4], 1, seed: 7);
+    }
+
+    #[Test]
     public function keeps_a_max_items_mutation_of_a_query_array(): void
     {
         // Issue #843: a lone `ids=not-an-array` is the valid one-item list
@@ -581,9 +600,9 @@ class OpenApiEndpointExplorerTest extends TestCase
         // Issue #843: the validator reads a lone value as a one-item list
         // inside a deepObject property too.
         $targets = [];
-        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids-nested', [4], 20, seed: 7) as $case) {
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids-nested', [4], 20, seed: 7, querySyntax: QuerySyntax::Php) as $case) {
             $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
-            $this->assertRejectedOnWire($case);
+            $this->assertRejectedOnWire($case, QuerySyntax::Php);
         }
 
         $this->assertContains('query/tags maxItems', $targets);
@@ -592,14 +611,24 @@ class OpenApiEndpointExplorerTest extends TestCase
     }
 
     #[Test]
+    public function a_nested_deep_object_is_not_generatable_in_openapi_syntax(): void
+    {
+        // OAS defines no spelling for a deepObject's nested values.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("query parameter 'filter' does not arrive as generated");
+
+        OpenApiEndpointExplorer::explore('fuzz-string-parameters', 'GET', '/ids-nested', 20, seed: 7);
+    }
+
+    #[Test]
     public function keeps_a_type_mutation_of_an_array_under_an_untyped_object_parameter(): void
     {
         // Without `type: object` on the parent the validator does not coerce
         // `tags`, so a lone `filter[tags]=not-an-array` stays a string (#843).
         $targets = [];
-        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids-untyped-parent', [4], 4, seed: 7) as $case) {
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/ids-untyped-parent', [4], 4, seed: 7, querySyntax: QuerySyntax::Php) as $case) {
             $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
-            $this->assertRejectedOnWire($case);
+            $this->assertRejectedOnWire($case, QuerySyntax::Php);
         }
 
         $this->assertContains('query/tags type', $targets);
@@ -658,23 +687,21 @@ class OpenApiEndpointExplorerTest extends TestCase
     }
 
     /**
-     * Rebuild the request as the server receives it and assert it is invalid.
+     * Rebuild the request as the server receives it in the case's query
+     * syntax and assert it is invalid.
      *
      * @return array{string, string, array<array-key, mixed>, array<string, string>}
      */
-    private function assertRejectedOnWire(ExploredCase $case): array
+    private function assertRejectedOnWire(ExploredCase $case, QuerySyntax $syntax = QuerySyntax::OpenApi): array
     {
         $uri = $case->uri();
         $path = parse_url($uri, PHP_URL_PATH);
         $this->assertIsString($path);
-        $query = [];
-        parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
-        $headers = [];
-        foreach ($case->headers as $name => $value) {
-            $headers[$name] = (string) $value;
-        }
+        $queryString = (string) parse_url($uri, PHP_URL_QUERY);
+        $query = ParameterWireCheck::readQuery($queryString, $syntax);
+        $headers = $case->wireHeaders();
 
-        $result = (new OpenApiRequestValidator())->validate('fuzz-string-parameters', 'GET', $path, $query, $headers, null);
+        $result = (new OpenApiRequestValidator())->validate('fuzz-string-parameters', 'GET', $path, $query, $headers, null, rawQueryString: $queryString === '' ? null : $queryString);
         $this->assertFalse($result->isValid(), "{$uri} {$case->targetPointer} {$case->targetKeyword}");
 
         return [$uri, $path, $query, $headers];

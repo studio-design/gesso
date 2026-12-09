@@ -65,15 +65,16 @@ final readonly class ExploredOperation
     /**
      * Return a minimal expression that regenerates the exact input case.
      */
-    public function replaySnippet(int $caseIndex): string
+    public function replaySnippet(int $caseIndex, QuerySyntax $querySyntax = QuerySyntax::OpenApi): string
     {
         return sprintf(
-            'OpenApiEndpointExplorer::explore(%s, %s, %s, cases: %d, seed: %d)->cases[%d]',
+            'OpenApiEndpointExplorer::explore(%s, %s, %s, cases: %d, seed: %d%s)->cases[%d]',
             var_export($this->specName, true),
             var_export($this->method, true),
             var_export($this->path, true),
             $caseIndex + 1,
             $this->seed,
+            self::syntaxArgument($querySyntax),
             $caseIndex,
         );
     }
@@ -83,16 +84,17 @@ final readonly class ExploredOperation
      *
      * @param list<int> $expectedStatusClasses
      */
-    public function replayInvalidSnippet(int $caseIndex, array $expectedStatusClasses): string
+    public function replayInvalidSnippet(int $caseIndex, array $expectedStatusClasses, QuerySyntax $querySyntax = QuerySyntax::OpenApi): string
     {
         return sprintf(
-            'OpenApiEndpointExplorer::exploreInvalid(%s, %s, %s, expectedStatusClasses: [%s], cases: %d, seed: %d)->cases[%d]',
+            'OpenApiEndpointExplorer::exploreInvalid(%s, %s, %s, expectedStatusClasses: [%s], cases: %d, seed: %d%s)->cases[%d]',
             var_export($this->specName, true),
             var_export($this->method, true),
             var_export($this->path, true),
             implode(', ', $expectedStatusClasses),
             $caseIndex + 1,
             $this->seed,
+            self::syntaxArgument($querySyntax),
             $caseIndex,
         );
     }
@@ -103,5 +105,11 @@ final readonly class ExploredOperation
     public function coverageKey(): string
     {
         return $this->method . ' ' . $this->path;
+    }
+
+    /** The replay expression's query-syntax argument; empty for the default. */
+    private static function syntaxArgument(QuerySyntax $querySyntax): string
+    {
+        return $querySyntax === QuerySyntax::OpenApi ? '' : ', querySyntax: QuerySyntax::' . $querySyntax->name;
     }
 }

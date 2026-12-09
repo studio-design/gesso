@@ -27,6 +27,7 @@ use function is_object;
 use function json_decode;
 use function json_encode;
 use function sprintf;
+use function str_replace;
 
 /**
  * One generated request case produced by {@see OpenApiEndpointExplorer}.
@@ -41,7 +42,14 @@ use function sprintf;
  * the `pathParams` keys are the placeholder *names* extracted from
  * `matchedPath` (e.g. `petId`), not positional. `matchedPath` is the spec
  * template with `{placeholders}` unsubstituted. Use {@see self::uri()} for a
- * concrete URI.
+ * concrete URI and {@see self::wireHeaders()} for the header values to send.
+ *
+ * The values are the generated (typed) values. A case built by the explorer
+ * also carries the operation's parameter declarations and a
+ * {@see QuerySyntax}, so `uri()` and `wireHeaders()` write each value in its
+ * declared `style` / `explode`; a name without a declaration (a hand-built
+ * case, a name the spec does not declare) is written as before: brackets via
+ * `http_build_query` in the query, `rawurlencode` in the path.
  *
  * A dispatcher must forward `cookies` to its client's cookie bag — Laravel and
  * Symfony test clients take cookies as a separate `SymfonyRequest::create()`
@@ -78,6 +86,9 @@ final readonly class ExploredCase
         /** @var array<string, mixed> name → value; dispatchers must forward these to the client's cookie bag */
         public array $cookies = [],
         public string $contentType = 'application/json',
+        /** @var list<array<string, mixed>> the operation's Parameter Objects; set by the explorer */
+        private array $parameters = [],
+        private QuerySyntax $querySyntax = QuerySyntax::OpenApi,
     ) {
         if ($matchedPath === '') {
             throw new InvalidArgumentException(
@@ -213,9 +224,40 @@ final readonly class ExploredCase
         return $fields;
     }
 
+    /**
+     * The `@internal` copy of this case with another method, keeping its
+     * declarations and query syntax.
+     *
+     * @internal for the `unsupported_method` contract probe
+     */
+    public function withMethod(HttpMethod $method): self
+    {
+        return $this->copy($this->body, $this->query, $this->headers, $this->pathParams, method: $method);
+    }
+
+    /**
+     * The request target: path parameters and query parameters written in
+     * their declared `style` / `explode`, the query in the case's
+     * {@see QuerySyntax}. With `QuerySyntax::OpenApi` (the core explorers'
+     * default) this is the OAS Style Examples spelling, which PHP's query
+     * parser reads only partly (`tags=a&tags=b` arrives as `"b"`); explore
+     * with `QuerySyntax::Php` for a case dispatched into a PHP application.
+     */
     public function uri(string $prefix = ''): string
     {
-        return RequestUriBuilder::build($this->matchedPath, $this->pathParams, $this->query, $prefix);
+        return RequestUriBuilder::build($this->matchedPath, $this->pathParams, $this->query, $prefix, $this->parameters, $this->querySyntax === QuerySyntax::Php);
+    }
+
+    /**
+     * The header values to send, each written in its `simple` style
+     * (`X-Ids: 1,2`, `X-Color: R,100,G,200`). A header with nothing to send
+     * is left out.
+     *
+     * @return array<string, string>
+     */
+    public function wireHeaders(): array
+    {
+        return RequestUriBuilder::headers($this->headers, $this->parameters);
     }
 
     public function replayToken(): string
@@ -228,36 +270,54 @@ final readonly class ExploredCase
             'kind' => $this->kind->value,
             'keyword' => $this->targetKeyword,
             'pointer' => $this->targetPointer,
+            'syntax' => $this->querySyntax->value,
         ]));
     }
 
     public function replaySnippet(string $specName): string
     {
+        $syntax = $this->querySyntax === QuerySyntax::OpenApi ? '' : ', querySyntax: QuerySyntax::' . $this->querySyntax->name;
         if ($this->kind === ExplorationCaseKind::Invalid) {
             return sprintf(
-                "OpenApiEndpointExplorer::exploreInvalid('%s', '%s', '%s', expectedStatusClasses: [%s], cases: %d, seed: %d)",
+                "OpenApiEndpointExplorer::exploreInvalid('%s', '%s', '%s', expectedStatusClasses: [%s], cases: %d, seed: %d%s)",
                 $specName,
                 $this->method->value,
                 $this->matchedPath,
                 implode(', ', $this->expectedStatusClasses),
                 ($this->caseIndex ?? 0) + 1,
                 $this->seed ?? 0,
+                $syntax,
             );
         }
 
         return sprintf(
-            "OpenApiEndpointExplorer::explore('%s', '%s', '%s', cases: %d, seed: %d)",
+            "OpenApiEndpointExplorer::explore('%s', '%s', '%s', cases: %d, seed: %d%s)",
             $specName,
             $this->method->value,
             $this->matchedPath,
             ($this->caseIndex ?? 0) + 1,
             $this->seed ?? 0,
+            $syntax,
         );
     }
 
+    /**
+     * A curl command that sends this case as {@see self::uri()} and
+     * {@see self::wireHeaders()} do. Unless `$redactSensitiveHeaders` is
+     * false, the value of every sensitive name (`token`, `password`, …) is
+     * redacted before serialization, inside object and list values too.
+     */
     public function curlSnippet(string $baseUrl = '', bool $redactSensitiveHeaders = true): string
     {
-        $headers = $this->headers;
+        $case = $redactSensitiveHeaders
+            ? $this->copy(
+                $this->body,
+                CurlCommandFormatter::redactValues($this->query),
+                CurlCommandFormatter::redactValues($this->headers),
+                CurlCommandFormatter::redactValues($this->pathParams),
+            )
+            : $this;
+        $headers = $case->wireHeaders();
         $body = null;
         if ($this->body !== null) {
             $headers['Content-Type'] = $this->contentType;
@@ -273,9 +333,12 @@ final readonly class ExploredCase
             $headers['Cookie'] = implode('; ', $pairs);
         }
 
+        // The placeholder's own `<` `>` are percent-encoded in a URI.
+        $uri = str_replace('%3Credacted%3E', CurlCommandFormatter::REDACTED_PLACEHOLDER, $case->uri($baseUrl));
+
         return CurlCommandFormatter::format(
             $this->method->value,
-            $this->uri($baseUrl),
+            $uri,
             $headers,
             $body,
             $body !== null ? $this->contentType : null,
@@ -303,13 +366,14 @@ final readonly class ExploredCase
         array $headers,
         array $pathParams,
         ?array $cookies = null,
+        ?HttpMethod $method = null,
     ): self {
         return new self(
             $body,
             $query,
             $headers,
             $pathParams,
-            $this->method,
+            $method ?? $this->method,
             $this->matchedPath,
             $this->kind,
             $this->targetKeyword,
@@ -319,6 +383,8 @@ final readonly class ExploredCase
             $this->caseIndex,
             $cookies ?? $this->cookies,
             $this->contentType,
+            $this->parameters,
+            $this->querySyntax,
         );
     }
 }
