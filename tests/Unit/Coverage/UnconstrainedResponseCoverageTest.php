@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Coverage;
 
 use const JSON_THROW_ON_ERROR;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\ConsoleCoverageRenderer;
@@ -19,8 +20,17 @@ use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
+use function array_keys;
+use function file_put_contents;
 use function json_decode;
+use function json_encode;
+use function ltrim;
+use function mkdir;
+use function rmdir;
 use function substr_count;
+use function sys_get_temp_dir;
+use function uniqid;
+use function unlink;
 
 /**
  * Issue #776: a response validated only against a schema that accepts every
@@ -50,6 +60,15 @@ final class UnconstrainedResponseCoverageTest extends TestCase
         OpenApiCoverageTracker::resetCurrent();
         OpenApiSpecLoader::reset();
         parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideA_schema_of_one_annotation_keyword_accepts_every_body_and_is_reported_unconstrainedCases(): iterable
+    {
+        yield 'OpenAPI 3.0' => ['3.0.3'];
+        yield 'OpenAPI 3.1' => ['3.1.0'];
     }
 
     #[Test]
@@ -227,6 +246,67 @@ final class UnconstrainedResponseCoverageTest extends TestCase
         $json = json_decode(JsonCoverageRenderer::render($results), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(0, $json['aggregate']['response_unconstrained']);
         $this->assertSame(0, $json['specs'][self::SPEC]['aggregates']['response_unconstrained']);
+    }
+
+    /**
+     * Issue #937: every keyword the predicate skips as annotation-only must
+     * let the validator accept any body, and a schema of only that keyword
+     * is reported unconstrained.
+     */
+    #[Test]
+    #[DataProvider('provideA_schema_of_one_annotation_keyword_accepts_every_body_and_is_reported_unconstrainedCases')]
+    public function a_schema_of_one_annotation_keyword_accepts_every_body_and_is_reported_unconstrained(string $openapi): void
+    {
+        $keywords = [
+            'summary' => 's',
+            'description' => 'd',
+            'title' => 't',
+            '$comment' => 'c',
+            'deprecated' => true,
+            'example' => ['id' => 1],
+            'examples' => [['id' => 1]],
+            'externalDocs' => ['url' => 'https://docs.studio.test'],
+            'xml' => ['name' => 'x'],
+            'default' => ['id' => 1],
+            'readOnly' => true,
+            'writeOnly' => true,
+            'x-internal' => true,
+        ];
+        $paths = [];
+        foreach ($keywords as $keyword => $value) {
+            $paths['/' . ltrim($keyword, '$')] = ['get' => ['responses' => ['200' => [
+                'description' => 'ok',
+                'content' => ['application/json' => ['schema' => [$keyword => $value]]],
+            ]]]];
+        }
+        $dir = sys_get_temp_dir() . '/gesso-annotation-only-' . uniqid();
+        mkdir($dir);
+        $spec = 'annotation-only';
+        file_put_contents("{$dir}/{$spec}.json", json_encode(
+            ['openapi' => $openapi, 'info' => ['title' => 't', 'version' => '1'], 'paths' => $paths],
+            JSON_THROW_ON_ERROR,
+        ));
+
+        try {
+            OpenApiSpecLoader::configure($dir);
+            foreach (array_keys($paths) as $path) {
+                foreach ([0, 'x', true, [1, 'a'], ['other' => 'shape']] as $body) {
+                    $this->assertTrue(
+                        $this->validator->validate($spec, 'GET', $path, 200, $body, 'application/json')->isValid(),
+                        $path . ' ' . json_encode($body),
+                    );
+                }
+            }
+
+            $flags = $this->unconstrainedFlags($this->tracker->computeCoverageOn($spec));
+        } finally {
+            unlink("{$dir}/{$spec}.json");
+            rmdir($dir);
+        }
+
+        foreach (array_keys($paths) as $path) {
+            $this->assertTrue($flags["GET {$path} 200 application/json"], $path);
+        }
     }
 
     private function validateEveryPlainPath(): void

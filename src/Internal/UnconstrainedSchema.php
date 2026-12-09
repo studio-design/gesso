@@ -27,6 +27,13 @@ use function str_starts_with;
 final class UnconstrainedSchema
 {
     /**
+     * JSON Schema 2020-12 meta-data annotations the validator never checks
+     * at the schema root: `default` is not applied (#935), and `readOnly` /
+     * `writeOnly` are enforced only on properties (issue #937).
+     */
+    private const ROOT_ANNOTATION_KEYS = ['default', 'readOnly', 'writeOnly'];
+
+    /**
      * @param string $contentTypeKey the spec's media-type key, as declared
      * @param mixed $media the resolved Media Type Object
      */
@@ -54,7 +61,7 @@ final class UnconstrainedSchema
             if (
                 in_array($key, OpenApiRefResolver::ANNOTATION_ONLY_SIBLING_KEYS, true) ||
                 str_starts_with($key, 'x-') ||
-                $key === 'readOnly' ||
+                in_array($key, self::ROOT_ANNOTATION_KEYS, true) ||
                 ($key === 'additionalProperties' && ($value === true || $value === []))
             ) {
                 continue;
