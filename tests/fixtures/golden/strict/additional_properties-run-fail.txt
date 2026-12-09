@@ -1,4 +1,4 @@
-=== run <repo>/vendor/bin/phpunit -c phpunit.xml
+=== run <repo>/vendor/bin/phpunit -c phpunit.xml --display-warnings
 --- exit 1
 --- stdout
 PHPUnit <version> by Sebastian Bergmann and contributors.
@@ -6,7 +6,7 @@ PHPUnit <version> by Sebastian Bergmann and contributors.
 Runtime: <runtime>
 Configuration: <project>/phpunit.xml
 
-...F..                                                              6 / 6 (100%)
+......                                                              6 / 6 (100%)
 
 OpenAPI Contract Test Coverage
 ==================================================
@@ -22,6 +22,7 @@ Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only 
 
 
 --- stderr
+[Gesso] baseline: 1 entries, 1 hit, 0 stale (removable).
 [OpenAPI Strict Additional Properties] FATAL: [GSO502] 1 undocumented response property was observed.
 
   - /nickname (nickname) — spec 'golden', GET /pets/{id}, 200, application/json; observed in 1 response(s)
@@ -322,4 +323,22 @@ strict_additional_properties found undocumented response fields and the test run
 Action: declare each property in `properties` / `patternProperties`, explicitly document the object as open with `additionalProperties` / `unevaluatedProperties`, or set `strict.additional_properties.run` to `off` in gesso.php.
 ```
 
+
+=== file build/violations-baseline.json
+{
+    "baseline_version": 1,
+    "violations": [
+        {
+            "spec": "golden",
+            "method": "GET",
+            "path": "/pets/{id}",
+            "status_code": "200",
+            "content_type": "application/json",
+            "category": "response.body",
+            "parameter": null,
+            "instance_path": "/name",
+            "keyword": "type"
+        }
+    ]
+}
 

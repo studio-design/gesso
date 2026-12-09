@@ -1,7 +1,25 @@
-=== run <repo>/vendor/bin/phpunit -c phpunit.xml
+=== run <repo>/vendor/bin/phpunit -c phpunit.xml --display-warnings
 --- exit 1
 --- stdout
 
 --- stderr
 [Gesso] FATAL: Invalid Gesso configuration in <project>/gesso.php: "strict.additional_properties.per_call" expected one of off, warn, got 'fail'.
+
+=== file build/violations-baseline.json
+{
+    "baseline_version": 1,
+    "violations": [
+        {
+            "spec": "golden",
+            "method": "GET",
+            "path": "/pets/{id}",
+            "status_code": "200",
+            "content_type": "application/json",
+            "category": "response.body",
+            "parameter": null,
+            "instance_path": "/name",
+            "keyword": "type"
+        }
+    ]
+}
 

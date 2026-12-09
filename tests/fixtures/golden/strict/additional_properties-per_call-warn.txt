@@ -1,12 +1,12 @@
-=== run <repo>/vendor/bin/phpunit -c phpunit.xml
---- exit 1
+=== run <repo>/vendor/bin/phpunit -c phpunit.xml --display-warnings
+--- exit 0
 --- stdout
 PHPUnit <version> by Sebastian Bergmann and contributors.
 
 Runtime: <runtime>
 Configuration: <project>/phpunit.xml
 
-...F.W                                                              6 / 6 (100%)
+.....W                                                              6 / 6 (100%)
 
 OpenAPI Contract Test Coverage
 ==================================================
@@ -24,20 +24,23 @@ Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only 
 
 Time: <time>, Memory: <memory>
 
-There was 1 failure:
+1 test triggered 1 warning:
 
-1) Studio\Gesso\Tests\Integration\Fixture\Golden\PetsTest::returns_a_name_of_the_wrong_type
-OpenAPI PSR-7 response validation failed for GET /pets/2 (spec: golden):
-[GSO212] [/name] <validator message>
-Reproduce: curl -X GET 'https://example.test/pets/2' -H 'Host: example.test'
-Failed asserting that false is true.
+1) <src>
+[OpenAPI Strict Additional Properties per-call] WARN: GET /pets/{id}  200  application/json returned 1 undocumented response property:
+  - /nickname (nickname)
+Action: declare the properties, explicitly document the object as open, or set `strict.additional_properties.per_call` to `off` in gesso.php.
 
-<repo>/tests/Integration/Fixture/Golden/PetsTest.php:54
+Triggered by:
 
-FAILURES!
-Tests: 6, Assertions: 6, Failures: 1, Warnings: 1.
+* Studio\Gesso\Tests\Integration\Fixture\Golden\UndocumentedFieldTest::returns_an_undocumented_field
+  <repo>/tests/Integration/Fixture/Golden/UndocumentedFieldTest.php:24
+
+OK, but there were issues!
+Tests: 6, Assertions: 6, Warnings: 1.
 
 --- stderr
+[Gesso] baseline: 1 entries, 1 hit, 0 stale (removable).
 
 === file build/coverage.json
 {
@@ -321,4 +324,22 @@ _responses: 4/5 covered (80%) — 0 skipped, 1 uncovered, 0 partial endpoints, 1
 
 </details>
 
+
+=== file build/violations-baseline.json
+{
+    "baseline_version": 1,
+    "violations": [
+        {
+            "spec": "golden",
+            "method": "GET",
+            "path": "/pets/{id}",
+            "status_code": "200",
+            "content_type": "application/json",
+            "category": "response.body",
+            "parameter": null,
+            "instance_path": "/name",
+            "keyword": "type"
+        }
+    ]
+}
 

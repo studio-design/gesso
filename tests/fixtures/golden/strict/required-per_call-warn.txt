@@ -1,12 +1,12 @@
-=== run <repo>/vendor/bin/phpunit -c phpunit.xml
---- exit 1
+=== run <repo>/vendor/bin/phpunit -c phpunit.xml --display-warnings
+--- exit 0
 --- stdout
 PHPUnit <version> by Sebastian Bergmann and contributors.
 
 Runtime: <runtime>
 Configuration: <project>/phpunit.xml
 
-W..F.                                                               5 / 5 (100%)
+W....                                                               5 / 5 (100%)
 
 OpenAPI Contract Test Coverage
 ==================================================
@@ -24,32 +24,25 @@ Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only 
 
 Time: <time>, Memory: <memory>
 
-There was 1 failure:
+1 test triggered 1 warning:
 
-1) Studio\Gesso\Tests\Integration\Fixture\Golden\PetsTest::returns_a_name_of_the_wrong_type
-OpenAPI PSR-7 response validation failed for GET /pets/2 (spec: golden):
-[GSO212] [/name] <validator message>
-Reproduce: curl -X GET 'https://example.test/pets/2' -H 'Host: example.test'
-Failed asserting that false is true.
+1) <src>
+[OpenAPI Strict Required per-call] WARN: GET /pets  200  application/json: response carries 1 optional field(s) not declared in `required` at the matching schema pointer(s):
+  [*] : tag
+Action: add these fields to the schema's `required` array, or set `strict.required.per_call` to `off` in gesso.php if intentional.
+Note: per-call mode warns on every legitimately-optional field present in this single observation. See docs/strict-required.md "Per-call mode" for the trade-off.
 
-<repo>/tests/Integration/Fixture/Golden/PetsTest.php:54
+Triggered by:
 
-FAILURES!
-Tests: 5, Assertions: 5, Failures: 1, Warnings: 1.
+* Studio\Gesso\Tests\Integration\Fixture\Golden\PetsTest::lists_pets
+  <repo>/tests/Integration/Fixture/Golden/PetsTest.php:25
+
+OK, but there were issues!
+Tests: 5, Assertions: 5, Warnings: 1.
 
 --- stderr
 [OpenAPI Strict Required per-call] NOTE: GET /either (200/application/json in spec 'golden') observation at pointer '/' is covered by anyOf at '<root>'; per-call drift detection skipped because `required` has no AND-semantic across disjunctions. Pin the shape with `allOf` if you need per-call coverage here.
-[OpenAPI Strict Required] NOTE: 1 observation pointer(s) landed on disjunction (anyOf/oneOf) schema nodes; skipped from drift detection because `required` is not safely AND-mergeable across disjunctions. Pin the shape with `allOf` if you need strict_required coverage there:
-  - golden :: GET /either :: 200:application/json:/ (anyOf at <root>)
-[OpenAPI Strict Required] WARNING: [GSO501] 1 endpoint response(s) have always-present fields missing from `required`.
-
-  GET /pets  200  application/json:[*]
-    Observed in 1 response(s); the following keys appeared every time but are not declared in `required`:
-      - tag
-
-Action: add these fields to the response schema's `required` array, or set `strict.required.run` to `off` if intentional.
-Configuration: gesso.php `'strict' => ['required' => ['run' => 'off'|'warn'|'fail']]`
-               (the phpunit.xml `strict_required` parameter is deprecated, removed in 3.0)
+[Gesso] baseline: 1 entries, 1 hit, 0 stale (removable).
 
 === file build/coverage.json
 {
@@ -333,20 +326,22 @@ _responses: 4/5 covered (80%) — 0 skipped, 1 uncovered, 0 partial endpoints, 1
 
 </details>
 
-## :warning: OpenAPI strict_required drift
 
-strict_required detected schema under-description (warn-only).
-
-```
-[OpenAPI Strict Required] WARNING: [GSO501] 1 endpoint response(s) have always-present fields missing from `required`.
-
-  GET /pets  200  application/json:[*]
-    Observed in 1 response(s); the following keys appeared every time but are not declared in `required`:
-      - tag
-
-Action: add these fields to the response schema's `required` array, or set `strict.required.run` to `off` if intentional.
-Configuration: gesso.php `'strict' => ['required' => ['run' => 'off'|'warn'|'fail']]`
-               (the phpunit.xml `strict_required` parameter is deprecated, removed in 3.0)
-```
-
+=== file build/violations-baseline.json
+{
+    "baseline_version": 1,
+    "violations": [
+        {
+            "spec": "golden",
+            "method": "GET",
+            "path": "/pets/{id}",
+            "status_code": "200",
+            "content_type": "application/json",
+            "category": "response.body",
+            "parameter": null,
+            "instance_path": "/name",
+            "keyword": "type"
+        }
+    ]
+}
 

@@ -251,7 +251,9 @@ abstract class GoldenOutputTestCase extends TestCase
      *  - stack-trace frames inside `src/` are dropped. Their file names and
      *    line numbers move with any internal edit, and the restructuring
      *    this harness guards must not have to regenerate golden files for
-     *    that. The fixture test's own frame stays;
+     *    that. The fixture test's own frame stays. Where PHPUnit numbers
+     *    an issue by its `src/` origin (`1) <repo>/src/...:58`), the
+     *    file and line become `<src>`;
      *  - the validator message after the pointer (`[/name] The data ...`)
      *    is opis/json-schema's prose, not gesso's, so a compatible opis
      *    update must not fail the harness. The code, pointer and agent
@@ -269,6 +271,7 @@ abstract class GoldenOutputTestCase extends TestCase
                 '/"generated_at": "[^"]+"/',
                 '/("name": "studio-design\/gesso",\s+"version": )"[^"]*"/',
                 '/^<repo>\/src\/\S+:\d+\n/m',
+                '/^(\d+\) )<repo>\/src\/\S+:\d+$/m',
                 '/^(\[GSO\d+\] .*?\[\/[^\]]*\]) .+$/m',
             ],
             [
@@ -278,6 +281,7 @@ abstract class GoldenOutputTestCase extends TestCase
                 '"generated_at": "<timestamp>"',
                 '$1"<version>"',
                 '',
+                '$1<src>',
                 '$1 <validator message>',
             ],
             $text,

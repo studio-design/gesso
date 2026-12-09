@@ -1,12 +1,12 @@
-=== run <repo>/vendor/bin/phpunit -c phpunit.xml
---- exit 1
+=== run <repo>/vendor/bin/phpunit -c phpunit.xml --display-warnings
+--- exit 0
 --- stdout
 PHPUnit <version> by Sebastian Bergmann and contributors.
 
 Runtime: <runtime>
 Configuration: <project>/phpunit.xml
 
-...F..                                                              6 / 6 (100%)
+......                                                              6 / 6 (100%)
 
 OpenAPI Contract Test Coverage
 ==================================================
@@ -24,20 +24,10 @@ Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only 
 
 Time: <time>, Memory: <memory>
 
-There was 1 failure:
-
-1) Studio\Gesso\Tests\Integration\Fixture\Golden\PetsTest::returns_a_name_of_the_wrong_type
-OpenAPI PSR-7 response validation failed for GET /pets/2 (spec: golden):
-[GSO212] [/name] <validator message>
-Reproduce: curl -X GET 'https://example.test/pets/2' -H 'Host: example.test'
-Failed asserting that false is true.
-
-<repo>/tests/Integration/Fixture/Golden/PetsTest.php:54
-
-FAILURES!
-Tests: 6, Assertions: 6, Failures: 1.
+OK (6 tests, 6 assertions)
 
 --- stderr
+[Gesso] baseline: 1 entries, 1 hit, 0 stale (removable).
 [OpenAPI Strict Additional Properties] WARNING: [GSO502] 1 undocumented response property was observed.
 
   - /nickname (nickname) — spec 'golden', GET /pets/{id}, 200, application/json; observed in 1 response(s)
@@ -338,4 +328,22 @@ strict_additional_properties found undocumented response fields (warn-only).
 Action: declare each property in `properties` / `patternProperties`, explicitly document the object as open with `additionalProperties` / `unevaluatedProperties`, or set `strict.additional_properties.run` to `off` in gesso.php.
 ```
 
+
+=== file build/violations-baseline.json
+{
+    "baseline_version": 1,
+    "violations": [
+        {
+            "spec": "golden",
+            "method": "GET",
+            "path": "/pets/{id}",
+            "status_code": "200",
+            "content_type": "application/json",
+            "category": "response.body",
+            "parameter": null,
+            "instance_path": "/name",
+            "keyword": "type"
+        }
+    ]
+}
 

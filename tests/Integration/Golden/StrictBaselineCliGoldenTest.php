@@ -47,21 +47,22 @@ final class StrictBaselineCliGoldenTest extends GoldenOutputTestCase
     }
 
     /**
-     * `per_call` accepts only `off` and `warn`; its `fail` case records the
-     * configuration error.
+     * Each mode alone, on a run whose only contract violation is baselined,
+     * so the exit code is the gate's. `--display-warnings` shows what a
+     * `per_call` warning says. `per_call` accepts only `off` and `warn`; its
+     * `fail` case records the configuration error.
      */
     #[Test]
     #[DataProvider('provideStrict_modeCases')]
     public function strict_mode(string $gate, string $mode, string $value): void
     {
-        $this->configure(['strict' => [
-            'required' => ['run' => 'off'],
-            $gate => [$mode => $value],
-        ]]);
+        $this->configure(['strict' => ['required' => ['run' => 'off']]]);
+        $this->configure(['strict' => [$gate => [$mode => $value]]]);
+        $this->enforceBaseline('violations', 'violations-baseline.json');
         if ($gate === 'additional_properties') {
             $this->addFixtureSuite('UndocumentedFieldTest.php');
         }
-        $this->phpunit();
+        $this->phpunit(['--display-warnings']);
         $this->assertGolden(sprintf('strict/%s-%s-%s', $gate, $mode, $value));
     }
 
