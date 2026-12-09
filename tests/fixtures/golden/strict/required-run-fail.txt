@@ -21,6 +21,11 @@ Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only 
   ✗ POST /pets  (0/1 responses)
 
 
+
+Time: <time>, Memory: <memory>
+
+OK (5 tests, 5 assertions)
+
 --- stderr
 [Gesso] baseline: 1 entries, 1 hit, 0 stale (removable).
 [OpenAPI Strict Required] NOTE: 1 observation pointer(s) landed on disjunction (anyOf/oneOf) schema nodes; skipped from drift detection because `required` is not safely AND-mergeable across disjunctions. Pin the shape with `allOf` if you need strict_required coverage there:

@@ -21,6 +21,11 @@ Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only 
   ✗ POST /pets  (0/1 responses)
 
 
+
+Time: <time>, Memory: <memory>
+
+OK (6 tests, 6 assertions)
+
 --- stderr
 [Gesso] baseline: 1 entries, 1 hit, 0 stale (removable).
 [OpenAPI Strict Additional Properties] FATAL: [GSO502] 1 undocumented response property was observed.
