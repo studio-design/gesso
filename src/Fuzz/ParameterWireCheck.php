@@ -42,6 +42,7 @@ use function ksort;
 use function parse_str;
 use function preg_match;
 use function rawurldecode;
+use function serialize;
 use function sprintf;
 use function str_contains;
 use function strcasecmp;
@@ -80,6 +81,15 @@ final class ParameterWireCheck
     private readonly PathParameterValidator $pathValidator;
     private readonly OpenApiPathMatcher $matcher;
 
+    /** The operation in the loader's cached spec, so the validators remember its schemas by location. */
+    private readonly string $scope;
+
+    /** @var array<string, array<string, array<string, mixed>>> in => name (lower-case for headers) => first declaration */
+    private readonly array $declarations;
+
+    /** @var array<string, list<array<string, mixed>>> "in\0name" => {@see self::targeting()} */
+    private array $targeting = [];
+
     /** @var WeakMap<ExploredCase, array<string, list<array{string, string}>>> */
     private WeakMap $pairs;
 
@@ -96,6 +106,16 @@ final class ParameterWireCheck
         private readonly QuerySyntax $syntax,
         private readonly bool $pathOnly = false,
     ) {
+        $this->scope = serialize([$specName, $method, $matchedPath]);
+        $declarations = [];
+        foreach ($parameters as $parameter) {
+            $in = $parameter['in'] ?? null;
+            $name = $parameter['name'] ?? null;
+            if (is_string($in) && is_string($name)) {
+                $declarations[$in][$in === 'header' ? strtolower($name) : $name] ??= $parameter;
+            }
+        }
+        $this->declarations = $declarations;
         $runner = new SchemaValidatorRunner(20);
         $this->queryValidator = new QueryParameterValidator($runner);
         $this->headerValidator = new HeaderParameterValidator($runner);
@@ -163,12 +183,12 @@ final class ParameterWireCheck
 
         $errors = $read['path'] === null
             ? [new NamedError(null, sprintf("the request path does not route to '%s'", $this->matchedPath))]
-            : $this->pathValidator->validate($this->method, $this->matchedPath, $this->parameters, $read['path'], $this->version, $this->dialect);
+            : $this->pathValidator->validate($this->method, $this->matchedPath, $this->parameters, $read['path'], $this->version, $this->dialect, $this->scope);
         if (!$this->pathOnly) {
             $errors = [
                 ...$errors,
-                ...$this->queryValidator->validate($this->method, $this->matchedPath, $this->parameters, $read['query'], $this->version, $this->dialect, $read['raw']),
-                ...$this->headerValidator->validate($this->method, $this->matchedPath, $this->parameters, $read['headers'], $this->version, $this->dialect),
+                ...$this->queryValidator->validate($this->method, $this->matchedPath, $this->parameters, $read['query'], $this->version, $this->dialect, $read['raw'], $this->scope),
+                ...$this->headerValidator->validate($this->method, $this->matchedPath, $this->parameters, $read['headers'], $this->version, $this->dialect, $this->scope),
             ];
         }
 
@@ -192,34 +212,36 @@ final class ParameterWireCheck
         if ($in === 'header' && (in_array(strtolower($name), self::TRANSPORT_HEADERS, true) || ($remove && self::suppliesHeader($name, $this->syntax)))) {
             return false;
         }
-        $declaration = RequestUriBuilder::declaration($this->parameters, $in, $name);
+        $declaration = $this->declaration($in, $name);
         if ($declaration === null) {
             return false;
         }
 
-        $pairs = $this->pairsOf($valid);
-        $mutated = match ($in) {
-            'query' => $valid->withQuery(self::replaced($valid->query, $name, $mutation->value, $remove, false)),
-            'header' => $valid->withHeaders(self::replaced($valid->headers, $name, $mutation->value, $remove, true)),
-            default => $valid->withPathParams(self::replaced($valid->pathParams, $name, $mutation->value, $remove, false)),
-        };
+        $queryString = '';
         if ($in === 'query') {
+            $pairs = $this->pairsOf($valid);
             $pairs[$name] = $remove ? [] : ParameterStyleSerializer::queryPairs($name, $mutation->value, $declaration, $this->syntax === QuerySyntax::Php);
             if (!$remove && $pairs[$name] === []) {
                 return false;
             }
+            $queryString = RequestUriBuilder::joinPairs($pairs);
         }
         if (!$remove && $this->transportProblem($in, $name, $mutation->value) !== null) {
             return false;
         }
 
-        $read = $this->read($mutated, RequestUriBuilder::joinPairs($pairs), RequestUriBuilder::path($mutated->matchedPath, $mutated->pathParams, $this->parameters));
+        // Each location is read only where the mutation went.
+        $read = match ($in) {
+            'query' => $this->read($valid, $queryString, null, withHeaders: false),
+            'header' => $this->read($valid->withHeaders(self::replaced($valid->headers, $name, $mutation->value, $remove, true)), null, null),
+            default => $this->read($valid, null, RequestUriBuilder::path($valid->matchedPath, self::replaced($valid->pathParams, $name, $mutation->value, $remove, false), $this->parameters), withHeaders: false),
+        };
         $errors = match ($in) {
-            'query' => $this->queryValidator->validate($this->method, $this->matchedPath, $this->targeting($name, $in), $read['query'], $this->version, $this->dialect, $read['raw']),
-            'header' => $this->headerValidator->validate($this->method, $this->matchedPath, $this->targeting($name, $in), $read['headers'], $this->version, $this->dialect),
+            'query' => $this->queryValidator->validate($this->method, $this->matchedPath, $this->targeting($name, $in), $read['query'], $this->version, $this->dialect, $read['raw'], $this->scope),
+            'header' => $this->headerValidator->validate($this->method, $this->matchedPath, $this->targeting($name, $in), $read['headers'], $this->version, $this->dialect, $this->scope),
             default => $read['path'] === null
                 ? []
-                : $this->pathValidator->validate($this->method, $this->matchedPath, $this->targeting($name, $in), $read['path'], $this->version, $this->dialect),
+                : $this->pathValidator->validate($this->method, $this->matchedPath, $this->targeting($name, $in), $read['path'], $this->version, $this->dialect, $this->scope),
         };
 
         foreach ($errors as $error) {
@@ -360,13 +382,27 @@ final class ParameterWireCheck
      */
     private function targeting(string $name, string $in): array
     {
+        if (isset($this->targeting[$in . "\0" . $name])) {
+            return $this->targeting[$in . "\0" . $name];
+        }
         $parameters = [];
         foreach ($this->parameters as $parameter) {
             $other = ($parameter['in'] ?? null) !== $in || ($parameter['name'] ?? null) !== $name;
             $parameters[] = $other && $in !== 'path' ? ['in' => $parameter['in'] ?? null, 'name' => $parameter['name'] ?? null] : $parameter;
         }
 
-        return $parameters;
+        return $this->targeting[$in . "\0" . $name] = $parameters;
+    }
+
+    /**
+     * The Parameter Object declaring `$name` in `$in`, as
+     * {@see RequestUriBuilder::declaration()} finds it.
+     *
+     * @return null|array<string, mixed>
+     */
+    private function declaration(string $in, string $name): ?array
+    {
+        return $this->declarations[$in][$in === 'header' ? strtolower($name) : $name] ?? null;
     }
 
     /**
@@ -408,18 +444,22 @@ final class ParameterWireCheck
     }
 
     /**
-     * The request as its receiver reads it.
+     * The request as its receiver reads it; a null query string or path,
+     * or `$withHeaders` false, leaves that part unread (empty).
      *
      * @return array{query: array<array-key, mixed>, raw: ?string, rawValues: array<string, list<string>>, headers: array<string, mixed>, path: null|array<string, string>}
      */
-    private function read(ExploredCase $case, string $queryString, string $path): array
+    private function read(ExploredCase $case, ?string $queryString, ?string $path, bool $withHeaders = true): array
     {
         $headers = [];
-        foreach (HeaderNormalizer::normalize($case->wireHeaders()) as $name => $value) {
-            // Transports trim a header value's surrounding whitespace (RFC 9110 §5.5).
-            $headers[$name] = trim((string) $value, " \t");
+        if ($withHeaders) {
+            foreach (HeaderNormalizer::normalize($case->wireHeaders()) as $name => $value) {
+                // Transports trim a header value's surrounding whitespace (RFC 9110 §5.5).
+                $headers[$name] = trim((string) $value, " \t");
+            }
         }
-        $match = $this->matcher->matchWithVariables($path);
+        $match = $path === null ? null : $this->matcher->matchWithVariables($path);
+        $queryString ??= '';
 
         return [
             'query' => self::readQuery($queryString, $this->syntax),
@@ -514,7 +554,7 @@ final class ParameterWireCheck
     private function transportProblem(string $in, string $name, mixed $value): ?string
     {
         if ($in === 'header') {
-            $text = ParameterStyleSerializer::headerValue($value, RequestUriBuilder::declaration($this->parameters, 'header', $name));
+            $text = ParameterStyleSerializer::headerValue($value, $this->declaration('header', $name));
 
             return $text !== null && preg_match('/[\x00-\x08\x0A-\x1F\x7F]/', $text) === 1 ? 'contains a control character a header cannot carry' : null;
         }
@@ -522,7 +562,7 @@ final class ParameterWireCheck
             return null;
         }
 
-        $segment = ParameterStyleSerializer::pathSegment($name, $value, RequestUriBuilder::declaration($this->parameters, 'path', $name));
+        $segment = ParameterStyleSerializer::pathSegment($name, $value, $this->declaration('path', $name));
         if ($segment === null) {
             return 'is an empty path segment';
         }
