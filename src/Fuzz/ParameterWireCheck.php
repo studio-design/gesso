@@ -30,11 +30,16 @@ use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function count;
 use function explode;
 use function get_object_vars;
 use function html_entity_decode;
 use function in_array;
+use function ini_get;
 use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
 use function is_scalar;
 use function is_string;
 use function json_encode;
@@ -42,6 +47,7 @@ use function ksort;
 use function parse_str;
 use function preg_match;
 use function rawurldecode;
+use function rawurlencode;
 use function serialize;
 use function sprintf;
 use function str_contains;
@@ -76,6 +82,12 @@ final class ParameterWireCheck
 
     /** Keywords reported at the object holding the mutated property, not at the property. */
     private const PARENT_KEYWORDS = ['required', 'additionalProperties', 'unevaluatedProperties'];
+
+    /** A name every reader keeps as is: no brackets, dots, spaces, or percent signs. */
+    private const PLAIN_NAME = '/^[A-Za-z_][A-Za-z0-9_-]*$/';
+
+    /** Test seam: when set, no check takes a shortcut and every request is read back in full. */
+    private static bool $fullReadBack = false;
     private readonly QueryParameterValidator $queryValidator;
     private readonly HeaderParameterValidator $headerValidator;
     private readonly PathParameterValidator $pathValidator;
@@ -87,11 +99,26 @@ final class ParameterWireCheck
     /** @var array<string, array<string, array<string, mixed>>> in => name (lower-case for headers) => first declaration */
     private readonly array $declarations;
 
+    /**
+     * Whether a location's declarations let a value's arrival be told
+     * without reading it back: schema-form, plain names, no `querystring`,
+     * and header names unique once lower-cased.
+     *
+     * @var array{path: bool, query: bool, header: bool}
+     */
+    private readonly array $plain;
+
+    /** PHP's `max_input_vars`: `parse_str()` drops the pairs past it. */
+    private readonly int $maxInputVars;
+
     /** @var array<string, list<array<string, mixed>>> "in\0name" => {@see self::targeting()} */
     private array $targeting = [];
 
     /** @var WeakMap<ExploredCase, array<string, list<array{string, string}>>> */
     private WeakMap $pairs;
+
+    /** Whether the template routes to itself, for an operation without path parameters. */
+    private ?bool $routes = null;
 
     /**
      * @param list<array<string, mixed>> $parameters the operation's collected Parameter Objects
@@ -116,6 +143,20 @@ final class ParameterWireCheck
             }
         }
         $this->declarations = $declarations;
+        $plain = ['path' => true, 'query' => !isset($declarations['querystring']), 'header' => true];
+        $headers = 0;
+        foreach ($parameters as $parameter) {
+            $in = $parameter['in'] ?? null;
+            if ($in !== 'path' && $in !== 'query' && $in !== 'header') {
+                continue;
+            }
+            $headers += $in === 'header' ? 1 : 0;
+            $plain[$in] = $plain[$in] && is_array($parameter['schema'] ?? null) &&
+                ($in === 'path' || (is_string($parameter['name'] ?? null) && preg_match(self::PLAIN_NAME, $parameter['name']) === 1));
+        }
+        $plain['header'] = $plain['header'] && $headers === count($declarations['header'] ?? []);
+        $this->plain = $plain;
+        $this->maxInputVars = (int) ini_get('max_input_vars');
         $runner = new SchemaValidatorRunner(20);
         $this->queryValidator = new QueryParameterValidator($runner);
         $this->headerValidator = new HeaderParameterValidator($runner);
@@ -124,6 +165,17 @@ final class ParameterWireCheck
         // Cases carry spec-relative paths: no prefix to strip, no base path to try.
         $this->matcher = OpenApiPathMatcher::shared(is_array($paths) ? array_keys(array_filter($paths, is_array(...))) : []);
         $this->pairs = new WeakMap();
+    }
+
+    /**
+     * Make every check read the request back in full, so a test can compare
+     * the shortcuts against it.
+     *
+     * @internal test seam
+     */
+    public static function forceFullReadBackForTesting(bool $force): void
+    {
+        self::$fullReadBack = $force;
     }
 
     /**
@@ -169,12 +221,18 @@ final class ParameterWireCheck
 
     /**
      * {@see self::arrival()} problems, then every validator error on the
-     * request as read back. `[]` when the case is a valid request.
+     * request as read back. `[]` when the case is a valid request. The
+     * case's values must satisfy their converted schemas, as generated
+     * values do: a case whose values provably arrive as generated is not
+     * read back ({@see self::arrivesAsGenerated()}).
      *
      * @return list<string>
      */
     public function errors(ExploredCase $case): array
     {
+        if ($this->arrivesAsGenerated($case)) {
+            return [];
+        }
         $read = $this->readSent($case);
         $problems = $this->arrivalProblems($case, $read);
         if ($problems !== []) {
@@ -317,6 +375,197 @@ final class ParameterWireCheck
     private static function shown(string $name, mixed $value): string
     {
         return (string) json_encode(CurlCommandFormatter::redactValues([$name => $value])[$name], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Whether every value of the case provably reaches the receiver as its
+     * text ({@see self::plainCount()}) and coerces back to itself, so that
+     * {@see self::errors()} has nothing to find: the explorer checked the
+     * generated values against the same converted schemas the validators
+     * use. `false` sends the case through the full read-back.
+     */
+    private function arrivesAsGenerated(ExploredCase $case): bool
+    {
+        if (self::$fullReadBack || !$this->routesAsText($case->pathParams) || !$this->coercesBack('path', $case->pathParams)) {
+            return false;
+        }
+
+        return $this->pathOnly || (
+            $this->queryPairCount($case) !== null &&
+            $this->plainHeaders($case->headers) &&
+            $this->coercesBack('query', $case->query) &&
+            $this->coercesBack('header', $case->headers)
+        );
+    }
+
+    /**
+     * Whether each value's text, coerced by its declaration's schema, is
+     * the value itself. Every name must be declared.
+     *
+     * @param array<array-key, mixed> $values
+     */
+    private function coercesBack(string $in, array $values): bool
+    {
+        foreach ($values as $name => $value) {
+            /** @var array<string, mixed> $schema */
+            $schema = $this->declaration($in, (string) $name)['schema'] ?? [];
+            if (TypeCoercer::coerce(ParameterStyleSerializer::text($value), $schema) !== $value) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The number of query pairs the case sends when every query value is
+     * plain ({@see self::plainCount()}), every name declared, and every
+     * required parameter present; `null` otherwise. In `QuerySyntax::Php`
+     * also `null` when `parse_str()` would drop pairs.
+     */
+    private function queryPairCount(ExploredCase $case): ?int
+    {
+        if (!$this->plain['query']) {
+            return null;
+        }
+        $count = 0;
+        $present = 0;
+        foreach ($this->declarations['query'] ?? [] as $name => $parameter) {
+            if (!array_key_exists($name, $case->query)) {
+                if (($parameter['required'] ?? false) === true) {
+                    return null;
+                }
+
+                continue;
+            }
+            $pairs = $this->plainCount('query', $parameter, $case->query[$name], true);
+            if ($pairs === null) {
+                return null;
+            }
+            $count += $pairs;
+            $present++;
+        }
+
+        return $present === count($case->query) && ($this->syntax === QuerySyntax::OpenApi || $count < $this->maxInputVars) ? $count : null;
+    }
+
+    /**
+     * Whether every header is declared, sent once, and plain, and every
+     * required header is present.
+     *
+     * @param array<array-key, mixed> $headers
+     */
+    private function plainHeaders(array $headers): bool
+    {
+        if (!$this->plain['header']) {
+            return false;
+        }
+        $sent = [];
+        foreach ($headers as $name => $value) {
+            $parameter = $this->declaration('header', (string) $name);
+            if ($parameter === null || isset($sent[strtolower((string) $name)]) || $this->plainCount('header', $parameter, $value, true) === null) {
+                return false;
+            }
+            $sent[strtolower((string) $name)] = true;
+        }
+        foreach ($this->declarations['header'] ?? [] as $name => $parameter) {
+            if (!isset($sent[$name]) && ($parameter['required'] ?? false) === true) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether the path with these values routes to the template and every
+     * declared path parameter is captured as its value's text.
+     *
+     * @param array<array-key, mixed> $pathParams
+     */
+    private function routesAsText(array $pathParams): bool
+    {
+        $declared = $this->declarations['path'] ?? [];
+        if (count($pathParams) !== count($declared)) {
+            return false;
+        }
+        foreach ($declared as $name => $parameter) {
+            if (!array_key_exists($name, $pathParams) || $this->plainCount('path', $parameter, $pathParams[$name], true) === null) {
+                return false;
+            }
+        }
+        if ($declared === [] && $this->routes !== null) {
+            return $this->routes;
+        }
+        $match = $this->matcher->matchWithVariables(RequestUriBuilder::path($this->matchedPath, $pathParams, $this->parameters));
+        $routes = $match !== null && $match['path'] === $this->matchedPath && count($match['variables']) === count($declared);
+        foreach ($routes ? $match['variables'] : [] as $name => $capture) {
+            if (!array_key_exists($name, $pathParams) || $capture !== rawurlencode((string) ParameterStyleSerializer::text($pathParams[$name]))) {
+                return false;
+            }
+        }
+        if ($declared === []) {
+            $this->routes = $routes;
+        }
+
+        return $routes;
+    }
+
+    /**
+     * How many query pairs (one for a header or path value) the value is
+     * sent as, when it provably reads back as its
+     * {@see ParameterStyleSerializer::text()} once type-coerced by the
+     * declaration's schema; `null` when only a read-back can tell.
+     *
+     * - A scalar (string, int, bool; a float only in `form`): in `form` with
+     *   a primitive schema or `explode: true`; as an invalid value (not
+     *   `$valid`) also in `deepObject`. In a header, one with no
+     *   surrounding blanks or control characters; in a path, a non-empty
+     *   `simple` value, without `/` for PHP's router.
+     * - A non-empty list of strings, ints, and bools: exploded `form` with
+     *   an array schema.
+     * - A non-empty map of plain names to strings, ints, and bools:
+     *   `deepObject` with an object schema.
+     *
+     * @param array<string, mixed> $parameter
+     */
+    private function plainCount(string $in, array $parameter, mixed $value, bool $valid): ?int
+    {
+        $schema = $parameter['schema'] ?? null;
+        if (!is_array($schema)) {
+            return null;
+        }
+        /** @var array<string, mixed> $schema */
+        $style = $parameter['style'] ?? ($in === 'query' ? 'form' : 'simple');
+        $explode = $parameter['explode'] ?? $style === 'form';
+        $kind = TypeCoercer::isArraySchema($schema) ? 'array' : (TypeCoercer::isObjectSchema($schema) ? 'object' : null);
+        if (is_string($value) || is_int($value) || is_bool($value) || is_float($value)) {
+            $text = (string) ParameterStyleSerializer::text($value);
+            $plain = match ($in) {
+                'query' => ($style === 'form' && ($kind === null || $explode === true)) || (!$valid && $style === 'deepObject' && !is_float($value)),
+                'header' => $style === 'simple' && $kind === null && $text !== '' && trim($text, " \t") === $text && preg_match('/[\x00-\x1F\x7F]/', $text) !== 1,
+                default => $style === 'simple' && $kind === null && $text !== '' && !($this->syntax === QuerySyntax::Php && str_contains($text, '/')),
+            };
+
+            return $plain ? 1 : null;
+        }
+        $items = $value instanceof stdClass ? get_object_vars($value) : $value;
+        if ($in !== 'query' || !is_array($items) || $items === []) {
+            return null;
+        }
+        foreach ($items as $key => $item) {
+            if (!is_string($item) && !is_int($item) && !is_bool($item)) {
+                return null;
+            }
+            if (!array_is_list($items) && (!is_string($key) || preg_match(self::PLAIN_NAME, $key) !== 1)) {
+                return null;
+            }
+        }
+        $plain = is_array($value) && array_is_list($items)
+            ? $style === 'form' && $explode === true && $kind === 'array'
+            : $style === 'deepObject' && $kind === 'object' && !array_is_list($items);
+
+        return $plain ? count($items) : null;
     }
 
     /**
