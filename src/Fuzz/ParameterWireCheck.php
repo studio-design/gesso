@@ -574,8 +574,7 @@ final class ParameterWireCheck
         }
         /** @var array<string, mixed> $schema */
         $schema = $declaration['schema'];
-        $errors = $this->runner->validateNamed($name, "{$in}.{$name}", $schema, TypeCoercer::coerce($text, $schema), $this->version, SchemaContext::Request, $this->dialect, $this->scope);
-        $verdict = self::reported(self::violated($errors, $name), $mutation);
+        $verdict = self::reported($this->runner->violatedNamed("{$in}.{$name}", $schema, TypeCoercer::coerce($text, $schema), $this->version, SchemaContext::Request, $this->dialect, $this->scope), $mutation);
         if ($key === null) {
             $this->structuredVerdicts[$mutation] = $verdict;
         } else {
