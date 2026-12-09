@@ -345,6 +345,16 @@ unless the operation only offers a `+json` or `application/x-www-form-urlencoded
 schema); `bodyAsString()` serializes the body in that media type, and
 `bodyAsFormFields()` returns the form field map behind it.
 
+`uri()` writes path and query parameters in their declared `style` / `explode`
+and `wireHeaders()` writes headers in their `simple` style. The query spelling
+follows the plan's `QuerySyntax`: `QuerySyntax::OpenApi` (the default, the OAS
+Style Examples) or `QuerySyntax::Php` (what PHP's query parser reads, for a
+dispatcher that sends `uri()` into a PHP application), set with
+`->querySyntax()` on this plan and on `OpenApiContractChecks::run()`, or the
+`querySyntax:` argument of `OpenApiEndpointExplorer::explore()` /
+`exploreInvalid()`. See
+[how parameters are written](fuzzing.md#how-parameters-are-written).
+
 Call `followLinksUsing(fn ($dispatched) => $psr7Response, maxDepth: 2)` to
 follow explicit response `links` from each valid case into seeded follow-up
 requests, checked for the `LinkChainCheck` cases `use_after_free` and

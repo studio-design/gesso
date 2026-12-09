@@ -33,7 +33,7 @@ class CreatePetTest extends TestCase
                     parameters: $form ? $case->bodyAsFormFields() : [],
                     cookies: $case->cookies,
                     server: $this->transformHeadersToServerVars([
-                        'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->headers,
+                        'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->wireHeaders(),
                     ]),
                     content: $form ? null : $case->bodyAsString(),
                 )->assertSuccessful();
@@ -48,8 +48,8 @@ What you get per case (`Studio\Gesso\Fuzz\ExploredCase`):
 |--------|-------------|
 | `body` | Generated body value (or `null` when the operation has no requestBody, or none the explorer can synthesize) |
 | `contentType` | The media type `body` was generated for: `application/json` or a `+json` type, or `application/x-www-form-urlencoded` when that is the only schema-carrying media type. `multipart/form-data` is never synthesized; a required multipart-only body fails loudly |
-| `query` | name → value for every `in: query` parameter |
-| `headers` | name → value for every `in: header` parameter (excludes the OpenAPI-reserved `Accept`/`Content-Type`/`Authorization`) |
+| `query` | name → generated value for every `in: query` parameter; send it with `uri()` |
+| `headers` | name → generated value for every `in: header` parameter (excludes the OpenAPI-reserved `Accept`/`Content-Type`/`Authorization`); send `wireHeaders()`, which writes each value in its declared style |
 | `pathParams` | name → value for every `{placeholder}` segment |
 | `cookies` | name → value; empty unless a check populated it (cookie generation is not implemented). A dispatcher must forward these to its client's cookie bag — a `Cookie:` header alone never reaches `$request->cookie(...)` in Laravel or Symfony test clients |
 | `method`, `matchedPath` | The resolved spec template (`/v1/pets/{petId}`) and its method |
@@ -86,9 +86,71 @@ operation fail loudly, and a negative-case mutation that becomes valid on the
 wire (a `type` mismatch such as `"42"` for a string, an empty list that drops
 out) is not used.
 
-`uri($prefix)` substitutes and URL-encodes path
-parameters, prepends an optional application prefix, and appends the generated
-query string.
+### How parameters are written
+
+`uri($prefix)` writes the path and query parameters in their declared `style`
+and `explode` ([OAS Style Examples][style-examples]), prepends an optional
+application prefix, and appends the query string. `wireHeaders()` writes each
+header in its `simple` style. The query string's spelling depends on the
+case's `QuerySyntax`, chosen when the case is explored:
+
+| Parameter | `QuerySyntax::OpenApi` | `QuerySyntax::Php` |
+|---|---|---|
+| path `simple` / `label` / `matrix`, header `simple` | Style Examples (`/pets/.1,2`, `X-Ids: 1,2`) | same |
+| query `form` (`explode: false`), `spaceDelimited`, `pipeDelimited` | Style Examples (`ids=1,2`, `ids=1%7C2`) | same |
+| query exploded `form` array | `ids=1&ids=2` | `ids[0]=1&ids[1]=2` (`ids[]=1&ids[]=2` when the name ends in `[]`) |
+| query exploded `form` object | `R=100&G=200` | same; nested values in brackets |
+| query `deepObject` | `color[R]=100` | same; nested values in brackets |
+| a name no parameter declares | brackets via `http_build_query` | same |
+
+| Entry point | Default |
+|---|---|
+| `OpenApiEndpointExplorer::explore()` / `exploreInvalid()` | `QuerySyntax::OpenApi` (`querySyntax:` argument) |
+| `OpenApiSpecExplorer::explore()`, `OpenApiContractChecks::run()` | `QuerySyntax::OpenApi` (`->querySyntax()`) |
+| `gesso fuzz:export` | `QuerySyntax::OpenApi` |
+| Laravel `exploreEndpoint()` / `exploreInvalidEndpoint()` / `exploreSpec()` | `QuerySyntax::Php` (`querySyntax:` argument) |
+
+PHP's query parser keeps only the last of repeated keys, so a PHP application
+receives `ids=1&ids=2` as `"2"`. Dispatch into a PHP application (Laravel
+`call()`, Symfony `Request::create()` or `KernelBrowser`, Pest) with
+`QuerySyntax::Php`; send to anything else with `QuerySyntax::OpenApi`:
+
+```php
+use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
+use Studio\Gesso\Fuzz\QuerySyntax;
+
+$cases = OpenApiEndpointExplorer::explore('front', 'GET', '/v1/pets', querySyntax: QuerySyntax::Php);
+```
+
+Each case is checked as its receiver reads it: the query with PHP's parser
+(`Php`) or as repeated keys (`OpenApi`), headers trimmed as HTTP clients send
+them, and the path through the spec's path matcher. A valid case must read back
+as the generated value and pass validation. For `QuerySyntax::Php`, that holds
+for the query map PHP's parser builds and for Gesso's verdict on it; changes
+made by middleware (Laravel's `TrimStrings`), header-name normalization, and how
+a route splits a decoded path segment are the application's.
+
+An operation is skipped (`exploreInvalid()` and `explore()` throw
+`InvalidArgumentException`) when a generated value cannot arrive as generated,
+for example:
+
+- an element that holds its style's delimiter (`a|b` for `pipeDelimited`), a
+  header with surrounding spaces or a line break, a path value that shifts a
+  capture (`a.tar` in `/files/{name}.{ext}`), or, in `Php`, a path value with
+  a `/`;
+- a nested value outside `deepObject` / exploded `form` in `Php`, or any nested
+  value in `OpenApi`, which OAS gives no spelling;
+- a value the reader takes apart or renames: an exploded object with a property
+  named like itself, two exploded objects that can hold each other's keys, and
+  in `Php` a name with `.` or a space, a name ending in `[]`, a key with `]`, or
+  more than 1,000 values;
+- a `null` or empty child, a required parameter whose value sends nothing, and
+  a scalar for `spaceDelimited` / `pipeDelimited` / `deepObject`;
+- a `style` / `explode` the location cannot use (`style: matrix` on a header,
+  `explode: true` with `spaceDelimited`, a non-boolean `explode`).
+
+An optional query or header parameter whose generated value is `null`, `[]`, or
+`{}` is left out of the case instead.
 
 ## Explore response payloads against a generated SDK
 
@@ -181,14 +243,14 @@ class ApiContractTest extends TestCase
                 $form = $case->contentType === 'application/x-www-form-urlencoded';
 
                 return match ($case->method) {
-                    HttpMethod::GET => $this->get($case->uri('/api'), $case->headers),
+                    HttpMethod::GET => $this->get($case->uri('/api'), $case->wireHeaders()),
                     HttpMethod::POST => $this->call(
                         'POST',
                         $case->uri('/api'),
                         parameters: $form ? $case->bodyAsFormFields() : [],
                         cookies: $case->cookies,
                         server: $this->transformHeadersToServerVars([
-                            'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->headers,
+                            'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->wireHeaders(),
                         ]),
                         content: $form ? null : $case->bodyAsString(),
                     ),
@@ -219,7 +281,9 @@ $summary = OpenApiSpecExplorer::explore('petstore', casesPerOperation: 20, seed:
 ```
 
 `dispatchUsing()` returns whatever your client produces and
-`assertResponseUsing()` validates it. The runnable
+`assertResponseUsing()` validates it. When the dispatcher hands
+`$case->uri()` to a PHP application, add `->querySyntax(QuerySyntax::Php)`
+([how parameters are written](#how-parameters-are-written)). The runnable
 [`examples/psr7`](https://github.com/studio-design/gesso/tree/main/examples/psr7)
 suite demonstrates this with `OpenApiPsr7Validator` assertions.
 
@@ -254,13 +318,16 @@ The global seed is deterministic. Each operation receives a stable derived
 seed based on `(spec, method, path, global seed)`, so adding or reordering a
 different operation does not change existing cases. A dispatch, mutation, or
 assertion failure prints the spec, operation ID, method/path, both seeds, case
-index, and a minimal `OpenApiEndpointExplorer::explore(...)` replay expression.
+index, and a minimal `OpenApiEndpointExplorer::explore(...)` replay expression
+(with `querySyntax: QuerySyntax::Php` for a `Php` case).
 Each case also exposes `replayToken()`, `replaySnippet($specName)`, and
-`curlSnippet($baseUrl)`. The token identifies generation inputs; the PHP and
-curl output include the concrete generated request. `curlSnippet()` redacts
-sensitive header, query, and form-field values (`Authorization`, `Cookie`,
-API-key/token/secret/password-style names) as `<redacted>` so the command is
-safe to paste into CI logs; pass
+`curlSnippet($baseUrl)`. The token identifies generation inputs, the query
+syntax included; the PHP and curl output include the concrete generated
+request. `curlSnippet()` redacts sensitive header, query, path, and form-field
+values (`Authorization`, `Cookie`, API-key/token/secret/password-style names)
+as `<redacted>`, inside object and list values too
+(`filter=password,<redacted>`), so the command is safe to paste into CI logs;
+pass
 `redactSensitiveHeaders: false` to keep the raw values.
 
 Summaries are local immutable values; the explorer adds no process-global
@@ -289,7 +356,12 @@ followed: Gesso generates one request for the target operation (seeded from the
 root case and the link names, so chains replay deterministically), applies
 `mutateCasesUsing()`, then overrides it with the link's `parameters` and
 `requestBody` evaluated from the parent request and response
-(`$response.body#/id`, `$request.path.petId`, …). The follow-up is dispatched
+(`$response.body#/id`, `$request.path.petId`, …; `$request.header.*` is the
+header as sent, `1,2` for an array). The follow-up is written in the plan's
+query syntax and checked again once the link values are in: a value its
+declared style cannot carry (`["a|b"]` for a `pipeDelimited` parameter) skips
+the follow-up, with the reason in `SpecExplorationSummary::$skips`, and its
+links are not followed. Otherwise the follow-up is dispatched
 and asserted through the same hooks, inside the root operation's
 `setUp`/`authenticate`/`tearDown` scope, and its own links are followed up to
 `maxDepth` hops (a `(method, path)` already in the chain is dispatched but not
@@ -434,7 +506,7 @@ $this->exploreInvalidEndpoint(
         parameters: $form ? $case->bodyAsFormFields() : [],
         cookies: $case->cookies,
         server: $this->transformHeadersToServerVars([
-            'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->headers,
+            'Accept' => 'application/json', 'Content-Type' => $case->contentType, ...$case->wireHeaders(),
         ]),
         content: $form ? null : $case->bodyAsString(),
     );
@@ -445,10 +517,14 @@ $this->exploreInvalidEndpoint(
 For a whole spec, add `->negativeCases([4])` before `dispatchUsing()` and
 inspect the same metadata in `assertResponseUsing()`. Each generated invalid
 case is self-checked to ensure it actually fails the complete schema.
-A query or header parameter mutation is kept only if the request still fails
-validation as the server receives it: an emptied object or list is not sent,
-so it reads as an absent parameter. A path parameter is never removed, because
-the URI would keep the literal `{name}` segment.
+A parameter mutation is kept only if the request, written in the case's query
+syntax and read back as its receiver reads it, still fails on the mutated
+keyword at the mutated location of that parameter: an emptied object or list is
+not sent, a lone value reads as a one-item list, and `;point=not-an-object` is
+reported as a missing property, not a wrong type. A removal is kept only if the
+parameter then arrives missing. A path parameter is never removed, because the
+URI would keep the literal `{name}` segment, and a `Host` header is neither
+removed nor changed, because the HTTP client supplies it.
 An operation with no invalid target, such as one whose only parameter is an
 unconstrained string query parameter, is reported as skipped by
 `negativeCases()`; `exploreInvalid()` throws `InvalidArgumentException` for it.
@@ -472,6 +548,8 @@ checks probe those directly and live in `Studio\Gesso\Contract\`. See
 
 - Arbitrary ECMA-262 regex synthesis and recursive/reference-cycle generation.
 - Cookie and `parameters[].content` fuzz generation.
+- An optional parameter whose value cannot arrive skips the whole operation
+  rather than leaving that parameter out.
 - Structural shrinking inside nested arrays/objects; current reduction removes
   top-level body members.
 - Measurement-based feature parity with Schemathesis.
@@ -479,4 +557,5 @@ checks probe those directly and live in `Studio\Gesso\Contract\`. See
   `Location`-header learning (#400 phase 2).
 
 [schemathesis]: https://github.com/schemathesis/schemathesis
+[style-examples]: https://spec.openapis.org/oas/v3.2.0.html#style-examples
 [faker]: https://github.com/FakerPHP/Faker

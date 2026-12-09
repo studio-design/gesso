@@ -30,6 +30,12 @@ $summary = OpenApiContractChecks::run('petstore', seed: 7)
 self::assertSame([], $summary->failures, $summary->describeFailures());
 ```
 
+Probes are written in `QuerySyntax::OpenApi` by default. A dispatcher that
+hands `$case->uri()` to a PHP application (Laravel `call()`, Symfony
+`Request::create()`) adds `->querySyntax(QuerySyntax::Php)`, or PHP reads an
+exploded array as its last element; see
+[how parameters are written](fuzzing.md#how-parameters-are-written).
+
 | Check | Probe | Default pass statuses |
 |---|---|---|
 | `ignored_auth` | per operation with an effective `security` requirement: the valid request with no credentials, then again with credentials the API cannot have issued | `401`, `403` |
@@ -83,7 +89,10 @@ fabricated credential in a guessed location.
 The no-credential probe also strips any `apiKey` header, query, or cookie value
 the generated valid case happened to carry, so it is genuinely credential-free.
 It cannot, however, see credentials your own `dispatchUsing()` closure adds —
-send the case as-is there.
+send the case as-is there. When another parameter sends the credential's query
+key itself (an exploded object with an `api_key` property, or, read by PHP, a
+parameter named `api.key`), the probe cannot control whether a credential is
+present, so it is skipped with that reason instead of dispatched.
 
 **Cookie credentials require dispatcher cooperation.** `apiKey` + `in: cookie`
 values land in `$case->cookies`, not in a `Cookie:` request header, because
@@ -94,6 +103,7 @@ the invalid-credential probe identical to the no-credential one, and an API
 that accepts any cookie value would pass. Forward them:
 
 ```php
+->querySyntax(QuerySyntax::Php) // `call()` reads the query with PHP's parser
 ->dispatchUsing(function (ExploredCase $case): int {
     // Laravel parses form fields only from `parameters`, never from raw content.
     $form = $case->contentType === 'application/x-www-form-urlencoded';
@@ -104,7 +114,7 @@ that accepts any cookie value would pass. Forward them:
         $form && $case->body !== null ? $case->bodyAsFormFields() : [],
         $case->cookies,      // <- not optional for cookie-secured operations
         [],
-        $this->transformHeadersToServerVars(['Content-Type' => $case->contentType, ...$case->headers]),
+        $this->transformHeadersToServerVars(['Content-Type' => $case->contentType, ...$case->wireHeaders()]),
         !$form && $case->body !== null ? $case->bodyAsString() : null,
     )->getStatusCode();
 })
@@ -117,7 +127,7 @@ that header so the failure names the one that was not enforced.
 `Accept`/`Content-Type`/`Authorization` parameter declarations are excluded:
 per OAS 3.x §4.7.12.1 they are ignored, and content negotiation and security
 schemes own them. Operations that declare no required header are skipped with
-a reason.
+a reason, and so is a required `Host` header, which the HTTP client supplies.
 
 The default expectation is the `4xx` class rather than a status list, because
 frameworks answer a missing required header with 400, 406, 422, or a

@@ -299,7 +299,10 @@ for (const c of responses) {
 keys. `JSON.parse` also rounds integers above 2^53; read the file with a
 parser that keeps them if your schemas allow such values. On the request
 side, compare what your SDK serializes for each `valid` case with that
-case's `body`, `query`, and `headers`.
+case's `body` and `uri`. `query`, `path_params`, and `headers` are the
+generated values, not their wire form: compare the headers your SDK sends with
+the spec's `simple` spelling of `headers` (`{"X-Ids": [1, 2]}` goes out as
+`X-Ids: 1,2`).
 
 ### Document format
 
@@ -353,6 +356,13 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
   response, `OpenApiEndpointExplorer::explore()` for a `valid` request, and
   `OpenApiEndpointExplorer::exploreInvalid()` with expected status classes
   `[4]` for an `invalid` one.
+- `requests[].uri` is the request target in the OAS
+  [Style Examples](https://spec.openapis.org/oas/v3.2.0.html#style-examples)
+  spelling of every declared parameter (`ids=1&ids=2` for an exploded array),
+  for any HTTP client. A PHP application reads repeated keys as the last one:
+  to replay a case into one, regenerate it from `seed` and `case` with
+  `querySyntax: QuerySyntax::Php` instead of sending `uri`. An operation whose
+  values cannot be written in their declared style is listed in `skips`.
 - `requests[].kind` is `valid` or `invalid`, the generator's classification.
   An invalid case breaks one constraint. One that removes a required path
   parameter leaves its `{placeholder}` in `uri`, so it cannot be sent as is.
