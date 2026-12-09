@@ -12,6 +12,7 @@ use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\RequestUriBuilder;
 use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiVersion;
+use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Request\HeaderParameterValidator;
@@ -86,12 +87,19 @@ final class ParameterWireCheck
     /** A name every reader keeps as is: no brackets, dots, spaces, or percent signs. */
     private const PLAIN_NAME = '/^[A-Za-z_][A-Za-z0-9_-]*$/';
 
+    /** Most remembered verdicts on scalar mutations; past it they are forgotten at once. */
+    private const MAX_VERDICTS = 4096;
+
     /** Test seam: when set, no check takes a shortcut and every request is read back in full. */
     private static bool $fullReadBack = false;
+
+    /** Test seam: how many candidates {@see self::rejects()} has read back. */
+    private static int $readBacks = 0;
     private readonly QueryParameterValidator $queryValidator;
     private readonly HeaderParameterValidator $headerValidator;
     private readonly PathParameterValidator $pathValidator;
     private readonly OpenApiPathMatcher $matcher;
+    private readonly SchemaValidatorRunner $runner;
 
     /** The operation in the loader's cached spec, so the validators remember its schemas by location. */
     private readonly string $scope;
@@ -116,6 +124,18 @@ final class ParameterWireCheck
 
     /** @var WeakMap<ExploredCase, array<string, list<array{string, string}>>> */
     private WeakMap $pairs;
+
+    /** @var WeakMap<ExploredCase, int> {@see self::queryPairCount()}, -1 for null */
+    private WeakMap $pairCounts;
+
+    /** @var array<string, bool> "in\0name\0keyword\0pointer\0text" => {@see self::violates()} of a scalar */
+    private array $verdicts = [];
+
+    /** @var WeakMap<SchemaMutation, bool> {@see self::violates()} of a list or map */
+    private WeakMap $structuredVerdicts;
+
+    /** @var array<string, bool> "in\0name" => whether the validator reports the parameter missing */
+    private array $removals = [];
 
     /** Whether the template routes to itself, for an operation without path parameters. */
     private ?bool $routes = null;
@@ -157,14 +177,16 @@ final class ParameterWireCheck
         $plain['header'] = $plain['header'] && $headers === count($declarations['header'] ?? []);
         $this->plain = $plain;
         $this->maxInputVars = (int) ini_get('max_input_vars');
-        $runner = new SchemaValidatorRunner(20);
-        $this->queryValidator = new QueryParameterValidator($runner);
-        $this->headerValidator = new HeaderParameterValidator($runner);
-        $this->pathValidator = new PathParameterValidator($runner);
+        $this->runner = new SchemaValidatorRunner(20);
+        $this->queryValidator = new QueryParameterValidator($this->runner);
+        $this->headerValidator = new HeaderParameterValidator($this->runner);
+        $this->pathValidator = new PathParameterValidator($this->runner);
         $paths = OpenApiSpecLoader::load($specName)['paths'] ?? [];
         // Cases carry spec-relative paths: no prefix to strip, no base path to try.
         $this->matcher = OpenApiPathMatcher::shared(is_array($paths) ? array_keys(array_filter($paths, is_array(...))) : []);
         $this->pairs = new WeakMap();
+        $this->pairCounts = new WeakMap();
+        $this->structuredVerdicts = new WeakMap();
     }
 
     /**
@@ -176,6 +198,16 @@ final class ParameterWireCheck
     public static function forceFullReadBackForTesting(bool $force): void
     {
         self::$fullReadBack = $force;
+    }
+
+    /**
+     * How many candidates {@see self::rejects()} has read back in full.
+     *
+     * @internal test seam
+     */
+    public static function readBacksForTesting(): int
+    {
+        return self::$readBacks;
     }
 
     /**
@@ -274,6 +306,11 @@ final class ParameterWireCheck
         if ($declaration === null) {
             return false;
         }
+        $judged = $remove ? $this->judgedRemoval($valid, $in, $name, $declaration) : $this->judged($valid, $in, $name, $mutation);
+        if ($judged !== null) {
+            return $judged;
+        }
+        self::$readBacks++;
 
         $queryString = '';
         if ($in === 'query') {
@@ -302,26 +339,40 @@ final class ParameterWireCheck
                 : $this->pathValidator->validate($this->method, $this->matchedPath, $this->targeting($name, $in), $read['path'], $this->version, $this->dialect, $this->scope),
         };
 
+        if (!$remove) {
+            return self::reported(self::violated($errors, $name), $mutation);
+        }
         foreach ($errors as $error) {
-            if ($error->name !== $name || $error->keyword !== $mutation->keyword) {
-                continue;
-            }
-            if ($remove) {
-                if ($error->instancePath === null && $this->restored($declaration, $read) === null) {
-                    return true;
-                }
-
-                continue;
-            }
-            if ($error->instancePath !== null && (
-                $error->instancePath === $mutation->pointer ||
-                (in_array($mutation->keyword, self::PARENT_KEYWORDS, true) && $error->instancePath === self::parent($mutation->pointer))
-            )) {
+            if ($error->name === $name && $error->keyword === $mutation->keyword && $error->instancePath === null && $this->restored($declaration, $read) === null) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * {@see self::rejects()} for a value mutation, decided without reading
+     * the request back: the mutated value provably arrives as its text
+     * ({@see self::plainCount()}) among the valid case's plain values, so
+     * the receiver validates `coerce(text(value))`. `null` when only the
+     * read-back can tell. The explorer asks it in place of judging a
+     * candidate against the schema itself.
+     */
+    public function judged(ExploredCase $valid, string $in, string $name, SchemaMutation $mutation): ?bool
+    {
+        $declaration = $this->declaration($in, $name);
+        if (self::$fullReadBack || $declaration === null || !($this->plain[$in] ?? false)) {
+            return null;
+        }
+        $plain = match ($in) {
+            'query' => $this->plainQueryMutation($valid, $name, $declaration, $mutation->value),
+            'header' => $this->declaration('header', $name) !== null && $this->plainHeaders($valid->headers) && $this->plainCount('header', $declaration, $mutation->value, false) !== null &&
+                $this->hasHeader($valid, $name),
+            default => $this->routesAsText(self::replaced($valid->pathParams, $name, $mutation->value, false, false)),
+        };
+
+        return $plain ? $this->violates($in, $declaration, $mutation) : null;
     }
 
     /** RFC 6901 parent of a non-empty pointer; `null` for the root. */
@@ -378,6 +429,46 @@ final class ParameterWireCheck
     }
 
     /**
+     * The keyword and instance pointer of each error on the parameter.
+     *
+     * @param list<NamedError> $errors
+     *
+     * @return list<array{string, string}>
+     */
+    private static function violated(array $errors, string $name): array
+    {
+        $violated = [];
+        foreach ($errors as $error) {
+            if ($error->name === $name && $error->keyword !== null && $error->instancePath !== null) {
+                $violated[] = [$error->keyword, $error->instancePath];
+            }
+        }
+
+        return $violated;
+    }
+
+    /**
+     * Whether one of the parameter's violations is the value mutation's
+     * keyword at the mutation's pointer (or, for `required` /
+     * `additionalProperties` / `unevaluatedProperties`, at its parent).
+     *
+     * @param list<array{string, string}> $violated keyword and instance pointer
+     */
+    private static function reported(array $violated, SchemaMutation $mutation): bool
+    {
+        foreach ($violated as [$keyword, $pointer]) {
+            if ($keyword === $mutation->keyword && (
+                $pointer === $mutation->pointer ||
+                (in_array($mutation->keyword, self::PARENT_KEYWORDS, true) && $pointer === self::parent($mutation->pointer))
+            )) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Whether every value of the case provably reaches the receiver as its
      * text ({@see self::plainCount()}) and coerces back to itself, so that
      * {@see self::errors()} has nothing to find: the explorer checked the
@@ -396,6 +487,105 @@ final class ParameterWireCheck
             $this->coercesBack('query', $case->query) &&
             $this->coercesBack('header', $case->headers)
         );
+    }
+
+    /**
+     * Whether the valid case's query is plain, carries the parameter, and
+     * stays under PHP's `max_input_vars` with the parameter's pairs
+     * replaced by the mutated value's, which must be plain too.
+     *
+     * @param array<string, mixed> $declaration
+     */
+    private function plainQueryMutation(ExploredCase $valid, string $name, array $declaration, mixed $value): bool
+    {
+        $count = $this->queryPairCount($valid);
+        if ($count === null || !array_key_exists($name, $valid->query)) {
+            return false;
+        }
+        $pairs = $this->plainCount('query', $declaration, $value, false);
+
+        return $pairs !== null && ($this->syntax === QuerySyntax::OpenApi ||
+            $count - (int) $this->plainCount('query', $declaration, $valid->query[$name], true) + $pairs < $this->maxInputVars);
+    }
+
+    private function hasHeader(ExploredCase $case, string $name): bool
+    {
+        foreach (array_keys($case->headers) as $key) {
+            if (strcasecmp((string) $key, $name) === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * {@see self::rejects()} for a removal without reading the request
+     * back: in a plain valid case nothing else carries the parameter's
+     * keys, so the receiver sees it absent, and whether that is reported
+     * missing depends on the declaration alone. `null` when only the
+     * read-back can tell.
+     *
+     * @param array<string, mixed> $declaration
+     */
+    private function judgedRemoval(ExploredCase $valid, string $in, string $name, array $declaration): ?bool
+    {
+        $plain = !self::$fullReadBack && ($this->plain[$in] ?? false) && match ($in) {
+            'query' => $this->queryPairCount($valid) !== null && array_key_exists($name, $valid->query),
+            'header' => $this->plainHeaders($valid->headers) && $this->hasHeader($valid, $name),
+            default => false,
+        };
+        if (!$plain) {
+            return null;
+        }
+        $key = $in . "\0" . $name;
+        if (!isset($this->removals[$key])) {
+            $errors = $in === 'query'
+                ? $this->queryValidator->validate($this->method, $this->matchedPath, [$declaration], [], $this->version, $this->dialect, null, $this->scope)
+                : $this->headerValidator->validate($this->method, $this->matchedPath, [$declaration], [], $this->version, $this->dialect, $this->scope);
+            $this->removals[$key] = false;
+            foreach ($errors as $error) {
+                if ($error->name === $name && $error->keyword === 'required' && $error->instancePath === null) {
+                    $this->removals[$key] = true;
+                }
+            }
+        }
+
+        return $this->removals[$key];
+    }
+
+    /**
+     * Whether the validator reports the mutation on the parameter when it
+     * receives the mutated value as its text, type-coerced as the
+     * validators coerce it. Remembered per mutation; a scalar's verdict
+     * also per keyword, pointer, and text.
+     *
+     * @param array<string, mixed> $declaration
+     */
+    private function violates(string $in, array $declaration, SchemaMutation $mutation): bool
+    {
+        $text = ParameterStyleSerializer::text($mutation->value);
+        /** @var string $name */
+        $name = $declaration['name'];
+        $key = is_string($text) ? "{$in}\0{$name}\0{$mutation->keyword}\0{$mutation->pointer}\0{$text}" : null;
+        $known = $key === null ? $this->structuredVerdicts[$mutation] ?? null : $this->verdicts[$key] ?? null;
+        if ($known !== null) {
+            return $known;
+        }
+        /** @var array<string, mixed> $schema */
+        $schema = $declaration['schema'];
+        $errors = $this->runner->validateNamed($name, "{$in}.{$name}", $schema, TypeCoercer::coerce($text, $schema), $this->version, SchemaContext::Request, $this->dialect, $this->scope);
+        $verdict = self::reported(self::violated($errors, $name), $mutation);
+        if ($key === null) {
+            $this->structuredVerdicts[$mutation] = $verdict;
+        } else {
+            if (count($this->verdicts) >= self::MAX_VERDICTS) {
+                $this->verdicts = [];
+            }
+            $this->verdicts[$key] = $verdict;
+        }
+
+        return $verdict;
     }
 
     /**
@@ -424,6 +614,13 @@ final class ParameterWireCheck
      * also `null` when `parse_str()` would drop pairs.
      */
     private function queryPairCount(ExploredCase $case): ?int
+    {
+        $count = $this->pairCounts[$case] ??= $this->countQueryPairs($case) ?? -1;
+
+        return $count < 0 ? null : $count;
+    }
+
+    private function countQueryPairs(ExploredCase $case): ?int
     {
         if (!$this->plain['query']) {
             return null;

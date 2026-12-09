@@ -153,7 +153,8 @@ final class OpenApiEndpointExplorer
                 }
 
                 try {
-                    foreach (SchemaMutationGenerator::generate($parameter['schema'], 100, $faker, $index, textOnWire: true) as $mutation) {
+                    $judge = static fn(SchemaMutation $mutation): ?bool => $wire->judged($validCase, $parameter['in'], $parameter['name'], $mutation);
+                    foreach (SchemaMutationGenerator::generate($parameter['schema'], 100, $faker, $index, textOnWire: true, judge: $judge) as $mutation) {
                         // Keep a mutation only if the request as written and
                         // read back still breaks that keyword on this
                         // parameter: values vanish (#840), delimiters split,

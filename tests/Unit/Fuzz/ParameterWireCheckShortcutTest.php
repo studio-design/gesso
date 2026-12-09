@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Fuzz;
 
 use const JSON_THROW_ON_ERROR;
 
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -14,6 +15,7 @@ use Studio\Gesso\Fuzz\ExploredCase;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
 use Studio\Gesso\Fuzz\ParameterWireCheck;
 use Studio\Gesso\Fuzz\QuerySyntax;
+use Studio\Gesso\Fuzz\SchemaMutation;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\OpenApiVersion;
@@ -30,6 +32,7 @@ use function array_map;
 use function array_values;
 use function file_get_contents;
 use function in_array;
+use function ini_get;
 use function json_decode;
 use function json_encode;
 
@@ -197,6 +200,86 @@ final class ParameterWireCheckShortcutTest extends TestCase
         foreach (['path', 'query', 'header'] as $in) {
             $this->assertGreaterThan(10, $checked[$in] ?? 0, "{$in} values checked");
         }
+    }
+
+    #[Test]
+    public function mutation_shortcuts_reject_what_a_full_read_back_rejects(): void
+    {
+        $mismatches = [];
+        $judged = 0;
+        foreach (self::TARGETS as [$spec, $path, $in, $name]) {
+            foreach (QuerySyntax::cases() as $syntax) {
+                $wire = OpenApiEndpointExplorer::wireCheck($spec, 'GET', $path, $syntax);
+
+                try {
+                    $valid = OpenApiEndpointExplorer::explore($spec, 'GET', $path, 1, 7, $syntax)->cases[0];
+                } catch (InvalidArgumentException) {
+                    continue;
+                }
+                $mutations = [new SchemaMutation(null, 'required', '')];
+                foreach (self::awkwardValues() as $value) {
+                    foreach (['type', 'maxLength', 'minLength', 'pattern', 'enum', 'maxItems', 'required', 'additionalProperties'] as $keyword) {
+                        foreach (['', '/name', '/0'] as $pointer) {
+                            $mutations[] = new SchemaMutation($value, $keyword, $pointer);
+                        }
+                    }
+                }
+                foreach ($mutations as $i => $mutation) {
+                    $judged += $wire->judged($valid, $in, $name, $mutation) === null ? 0 : 1;
+                    $shortcut = $wire->rejects($valid, $in, $name, $mutation, remove: $i === 0);
+                    ParameterWireCheck::forceFullReadBackForTesting(true);
+                    $full = $wire->rejects($valid, $in, $name, $mutation, remove: $i === 0);
+                    ParameterWireCheck::forceFullReadBackForTesting(false);
+                    if ($shortcut !== $full) {
+                        $mismatches[] = [$spec, $path, $in, $name, $syntax->name, json_encode($mutation), $shortcut];
+                    }
+                }
+            }
+        }
+
+        $this->assertSame([], $mismatches);
+        $this->assertGreaterThan(1000, $judged);
+    }
+
+    #[Test]
+    public function a_list_past_max_input_vars_is_read_back(): void
+    {
+        $limit = (int) ini_get('max_input_vars');
+        $mutation = new SchemaMutation([...array_fill(0, $limit, 1), 'x'], 'type', "/{$limit}");
+        foreach (QuerySyntax::cases() as $syntax) {
+            $wire = OpenApiEndpointExplorer::wireCheck('fuzz-many-query-parameters', 'GET', '/long', $syntax);
+            $valid = OpenApiEndpointExplorer::explore('fuzz-many-query-parameters', 'GET', '/long', 1, 7, $syntax)->cases[0];
+
+            // parse_str() drops the pairs past the limit, the bad item with them.
+            $this->assertSame($syntax === QuerySyntax::OpenApi, $wire->rejects($valid, 'query', 'ids', $mutation), $syntax->name);
+        }
+    }
+
+    #[Test]
+    public function a_removed_parameter_another_one_restores_is_read_back(): void
+    {
+        foreach (QuerySyntax::cases() as $syntax) {
+            /** @var list<array<string, mixed>> $parameters */
+            $parameters = OpenApiSpecLoader::load('fuzz-parameter-styles')['paths']['/two-open']['get']['parameters'];
+            $valid = new ExploredCase(null, ['a' => ['x' => '1'], 'b' => ['y' => '2']], [], [], HttpMethod::GET, '/two-open', parameters: $parameters, querySyntax: $syntax);
+            $wire = OpenApiEndpointExplorer::wireCheck('fuzz-parameter-styles', 'GET', '/two-open', $syntax);
+
+            // Without `a`, its exploded object takes `b`'s `y=2`: present, so not missing.
+            $this->assertFalse($wire->rejects($valid, 'query', 'a', new SchemaMutation(null, 'required', ''), remove: true), $syntax->name);
+        }
+    }
+
+    #[Test]
+    public function plain_parameters_are_judged_without_reading_back(): void
+    {
+        $before = ParameterWireCheck::readBacksForTesting();
+        OpenApiEndpointExplorer::exploreInvalid('fuzz-many-query-parameters', 'GET', '/many', [4], 10, 7, QuerySyntax::Php);
+        OpenApiEndpointExplorer::exploreInvalid('fuzz-string-parameters', 'GET', '/search/{scope}', [4], 10, 7);
+        $this->assertSame($before, ParameterWireCheck::readBacksForTesting());
+
+        // A non-exploded form list is not plain: it is read back.
+        OpenApiEndpointExplorer::exploreInvalid('fuzz-parameter-styles', 'GET', '/comma', [4], 3, 7);
+        $this->assertGreaterThan($before, ParameterWireCheck::readBacksForTesting());
     }
 
     /**
