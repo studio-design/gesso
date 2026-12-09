@@ -59,9 +59,21 @@ cat > "${project}/composer.json" <<JSON
 JSON
 
 cd "${project}"
-composer install --no-interaction --no-progress
-if [ -L vendor/studio-design/gesso ]; then
-    echo "vendor/studio-design/gesso is a symlink; the archive was not installed" >&2
+# Retried like .github/actions/composer-install: only the network is flaky.
+for attempt in 1 2 3; do
+    if composer install --no-interaction --no-progress; then
+        break
+    fi
+    if [ "${attempt}" -eq 3 ]; then
+        exit 1
+    fi
+    sleep "$((attempt * 10))"
+done
+
+# Packagist serves released versions too; make sure Gesso came from the zip.
+source_url="$(jq -r '.packages[] | select(.name == "studio-design/gesso") | .dist.url' composer.lock)"
+if [ "${source_url}" != "${zip}" ]; then
+    echo "studio-design/gesso was installed from '${source_url}', not ${zip}" >&2
     exit 1
 fi
 
