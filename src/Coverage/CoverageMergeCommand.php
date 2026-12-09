@@ -1767,18 +1767,10 @@ final class CoverageMergeCommand
             return true;
         }
 
-        ['reports' => $reports, 'unresolved' => $unresolved] = StrictRequiredAsserter::analyse($mode);
+        ['reports' => $reports, 'unresolved' => $unresolved, 'unwalkable' => $unwalkable] = StrictRequiredAsserter::analyse($mode, $strictRequiredTracker);
 
-        if ($unresolved !== []) {
-            // Observed an endpoint with no matching response schema. The user
-            // cannot distinguish "no drift" from "no schema to compare" by
-            // reading the no-drift report alone — surface every offender so
-            // they can spot the spec lookup miss.
-            $this->writeStderr(sprintf(
-                "[OpenAPI Strict Required] NOTE: %d observation group(s) had no matching response schema; skipped from drift detection:\n  - %s\n",
-                count($unresolved),
-                implode("\n  - ", $unresolved),
-            ));
+        foreach (StrictRequiredAsserter::renderNotes($unresolved, $unwalkable) as $note) {
+            $this->writeStderr($note);
         }
 
         if ($reports === []) {

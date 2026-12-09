@@ -368,28 +368,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
         ['reports' => $reports, 'unresolved' => $unresolved, 'unwalkable' => $unwalkable] = StrictRequiredAsserter::analyse($this->strictRequiredMode);
 
-        if ($unresolved !== []) {
-            // Validator only records on Success, so reaching this branch
-            // means a spec lookup miss the user cannot diagnose by reading
-            // the no-drift output. Surface every offender so they can
-            // distinguish "no drift" from "no schema to compare against".
-            $this->writeStderr(sprintf(
-                "[OpenAPI Strict Required] NOTE: %d observation group(s) had no matching response schema; skipped from drift detection:\n  - %s\n",
-                count($unresolved),
-                implode("\n  - ", $unresolved),
-            ));
-        }
-
-        if ($unwalkable !== []) {
-            // Pointers landed on schema nodes (anyOf / oneOf) where
-            // "required" has no AND-semantic; "add to required" drift
-            // advice would actively mislead. Surface as a NOTE so users
-            // can pin those shapes via `allOf` or accept the gap.
-            $this->writeStderr(sprintf(
-                "[OpenAPI Strict Required] NOTE: %d observation pointer(s) landed on disjunction (anyOf/oneOf) schema nodes; skipped from drift detection because `required` is not safely AND-mergeable across disjunctions. Pin the shape with `allOf` if you need strict_required coverage there:\n  - %s\n",
-                count($unwalkable),
-                implode("\n  - ", $unwalkable),
-            ));
+        foreach (StrictRequiredAsserter::renderNotes($unresolved, $unwalkable) as $note) {
+            $this->writeStderr($note);
         }
 
         if ($reports === []) {
