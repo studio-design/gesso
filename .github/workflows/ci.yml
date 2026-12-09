@@ -496,3 +496,36 @@ jobs:
 
       - name: Run markdown lint test
         run: vendor/bin/phpunit --filter MarkdownCoverageRendererLintTest
+
+  # The one check the branch rulesets require from this workflow, so a matrix
+  # change needs no ruleset edit. `always()` makes it run (and fail) when a
+  # needed job failed: without it this job would be skipped, and a skipped
+  # required check counts as passed. Every other job must be listed in
+  # `needs`; tests/Unit/Build/CiResultJobTest.php enforces that.
+  ci-result:
+    name: CI result
+    if: always()
+    needs:
+      - tests
+      - pest
+      - rector
+      - phpunit-json
+      - pest-example
+      - psr7-example
+      - quickstart-examples
+      - scramble-example
+      - docs
+      - static-analysis
+      - code-style
+      - composer-validate
+      - composer-audit
+      - markdown-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every needed job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: |
+          echo "$NEEDS"
+          exit 1
