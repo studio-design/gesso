@@ -427,6 +427,15 @@ response body that left such a property out passed. It now fails with a
 `required` issue, for OpenAPI 3.0, 3.1, and 3.2. `gesso doctor` checks examples
 the same way.
 
+### A reused validator follows the loader's configuration
+
+A request or response validator kept across a change of loader configuration
+now matches paths with the current spec, strip prefixes and server base paths
+([#887](https://github.com/studio-design/gesso/issues/887)). v2 kept the path
+matcher the validator first built for each spec name, so after
+`OpenApiSpecLoader::configure()` changed the base path or strip prefixes it
+could fail with a path-not-found issue on a path a new validator matched.
+
 ### 405 responses need an `Allow` header
 
 The `unsupported_method` contract check now fails a 405 that has no `Allow`

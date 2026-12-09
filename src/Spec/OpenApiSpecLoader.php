@@ -24,6 +24,7 @@ use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 use function array_key_exists;
+use function array_keys;
 use function file_exists;
 use function file_get_contents;
 use function getenv;
@@ -69,6 +70,9 @@ final class OpenApiSpecLoader
 
     /** @var array<string, OpenApiPathItems> spec name => its webhook and callback Path Items */
     private static array $pathItems = [];
+
+    /** @var array<string, OpenApiPathMatcher> spec name => its matcher under the current strip prefixes */
+    private static array $pathMatchers = [];
     private static ?ClientInterface $httpClient = null;
     private static ?RequestFactoryInterface $requestFactory = null;
     private static bool $allowRemoteRefs = false;
@@ -241,6 +245,7 @@ final class OpenApiSpecLoader
     public static function setStripPrefixes(array $stripPrefixes): void
     {
         self::$stripPrefixes = $stripPrefixes;
+        self::$pathMatchers = [];
     }
 
     /** @return array<string, mixed> */
@@ -334,6 +339,7 @@ final class OpenApiSpecLoader
         self::$objectEnums = [];
         self::$serverBasePaths = [];
         self::$pathItems = [];
+        self::$pathMatchers = [];
         OpenApiPathMatcher::clearShared();
         SchemaValidatorRunner::clearShared();
     }
@@ -350,6 +356,29 @@ final class OpenApiSpecLoader
     public static function serverBasePaths(string $specName): array
     {
         return self::$serverBasePaths[$specName] ??= OpenApiServerBasePaths::fromSpec(self::load($specName));
+    }
+
+    /**
+     * The path matcher for a named spec's `paths` keys, the current strip
+     * prefixes and its server base paths, built once per cached spec. Held
+     * here rather than per validator so a reused validator follows
+     * {@see self::configure()}, {@see self::setStripPrefixes()} and
+     * {@see self::clearCache()} (issue #887).
+     *
+     * @internal Request path matching only. A non-object `paths` yields a
+     * matcher over no paths; callers report it as malformed first.
+     */
+    public static function pathMatcher(string $specName): OpenApiPathMatcher
+    {
+        if (isset(self::$pathMatchers[$specName])) {
+            return self::$pathMatchers[$specName];
+        }
+
+        $paths = self::load($specName)['paths'] ?? [];
+        /** @var list<string> $specPaths */
+        $specPaths = array_keys(is_array($paths) ? $paths : []);
+
+        return self::$pathMatchers[$specName] = OpenApiPathMatcher::shared($specPaths, self::$stripPrefixes, self::serverBasePaths($specName));
     }
 
     /**

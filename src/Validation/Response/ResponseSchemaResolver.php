@@ -9,7 +9,6 @@ use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
-use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\BodyStructureInspector;
@@ -56,9 +55,6 @@ final class ResponseSchemaResolver
 {
     private const NO_SEQUENTIAL_WIRE_TYPE = 'no sequential media type was given as the response Content-Type, so the raw stream was not read';
 
-    /** @var array<string, OpenApiPathMatcher> */
-    private array $pathMatchers = [];
-
     /**
      * Stage 0: load the spec, match the path, and resolve the operation —
      * without inspecting its `responses` map. This is also the request
@@ -98,8 +94,8 @@ final class ResponseSchemaResolver
 
         // The root `paths` must decode to a JSON object; a scalar, `null`, or
         // a JSON list is a malformed spec ({@see MalformedSpecNode}).
-        // Unguarded, a non-array reaches the `array_keys()` call below
-        // (uncaught TypeError) and a list mis-resolves silently. The presence
+        // Unguarded, a non-array would reach the matcher as an empty `paths`
+        // (a silent path miss) and a list mis-resolves silently. The presence
         // test uses `array_key_exists` (not `isset`) so a present-but-`null`
         // `paths` is caught here rather than coalesced to an empty map by
         // `?? []` (issue #259).
@@ -113,11 +109,7 @@ final class ResponseSchemaResolver
             ));
         }
 
-        /** @var string[] $specPaths */
-        $specPaths = array_keys($spec['paths'] ?? []);
-        // Validators are rebuilt per test case, so the compiled matcher comes
-        // from the process-wide memo; this map only skips rebuilding its key.
-        $matcher = $this->pathMatchers[$specName] ??= OpenApiPathMatcher::shared($specPaths, OpenApiSpecLoader::getStripPrefixes(), OpenApiSpecLoader::serverBasePaths($specName));
+        $matcher = OpenApiSpecLoader::pathMatcher($specName);
         $matched = $matcher->matchWithVariables($requestPath);
 
         if ($matched === null) {

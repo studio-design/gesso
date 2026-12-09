@@ -22,6 +22,7 @@ use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function array_map;
+use function file_get_contents;
 use function file_put_contents;
 use function glob;
 use function implode;
@@ -35,9 +36,9 @@ use function unlink;
 /**
  * Characterization (issue #906, item A1 of the 2026-12-07 v3 design note):
  * what a validator built under one loader configuration does after the
- * loader is reconfigured. Each test pins today's outcome, including the
- * stale matcher a reused validator keeps (named fix F0, item A6 #887), so
- * the PR that changes one outcome edits exactly one expectation.
+ * loader is reconfigured. Each test pins today's outcome. Since named fix
+ * F0 (item A6 #887) a reused validator matches with the current
+ * configuration, exactly like a fresh one.
  *
  * Every configuration serves a spec named `svc` with one path: `/a` under
  * base path `a`, `/b` under `b`, `/c` under `c`. Under each configuration
@@ -83,15 +84,15 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
         parent::tearDown();
     }
 
-    /** F0 (#887): a reused validator keeps matching against the spec paths it first saw. */
+    /** F0 (#887): a reused validator matches against the spec paths of the current base path. */
     #[Test]
-    public function a_reused_validator_keeps_the_first_base_paths_matcher_across_a_b_a(): void
+    public function a_reused_validator_matches_the_current_base_paths_spec_across_a_b_a(): void
     {
         $reused = $this->validators();
 
         $this->assertSame([
             'a' => ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
-            'b' => ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => 'matched /b'],
+            'b' => ['request' => 'matched /b', 'response' => 'matched /b', 'fresh' => 'matched /b'],
             'a again' => ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
         ], [
             'a' => $this->step($reused, 'a'),
@@ -102,7 +103,7 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
 
     /** F0 (#887): the same holds when configure() changes only the strip prefixes. */
     #[Test]
-    public function a_reused_validator_keeps_the_first_configured_strip_prefixes_across_a_b_a(): void
+    public function a_reused_validator_uses_the_current_configured_strip_prefixes_across_a_b_a(): void
     {
         $reused = $this->validators();
         $outcomes = [];
@@ -113,7 +114,7 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
 
         $this->assertSame([
             ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
-            ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => 'matched /a'],
+            ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
             ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
         ], $outcomes);
     }
@@ -124,7 +125,7 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
      * matcher only in configure() leaves this case stale.
      */
     #[Test]
-    public function a_reused_validator_keeps_the_first_strip_prefixes_set_without_reconfiguring(): void
+    public function a_reused_validator_uses_the_current_strip_prefixes_set_without_reconfiguring(): void
     {
         OpenApiSpecLoader::configure($this->dir . '/a');
         $reused = $this->validators();
@@ -136,7 +137,7 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
 
         $this->assertSame([
             ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
-            ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => 'matched /a'],
+            ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
             ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
         ], $outcomes);
     }
@@ -146,10 +147,10 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
      * {@see OpenApiSpecLoader::exportConfiguration()}, configures its own
      * base path and restores the saved arguments on the way out. A validator
      * first used at the outer level and one first used at the middle level
-     * are both reused at every step.
+     * are both reused at every step and match with the current level's spec.
      */
     #[Test]
-    public function validators_first_used_at_different_levels_keep_their_first_matcher_when_nested(): void
+    public function validators_first_used_at_different_levels_match_the_current_level_when_nested(): void
     {
         OpenApiSpecLoader::configure($this->dir . '/a');
         $outer = $this->validators();
@@ -166,18 +167,17 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
         });
         $steps['a again'] = ['outer' => $this->outcomes($outer, '/a'), 'middle' => $this->outcomes($middle, '/a')];
 
-        $stale = static fn(string $path): array => ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => "matched /{$path}"];
         $matched = static fn(string $path): array => ['request' => "matched /{$path}", 'response' => "matched /{$path}", 'fresh' => "matched /{$path}"];
         $this->assertSame([
             'a' => $matched('a'),
-            'b' => ['outer' => $stale('b'), 'middle' => $matched('b')],
-            'c' => ['outer' => $stale('c'), 'middle' => $stale('c')],
-            'b again' => ['outer' => $stale('b'), 'middle' => $matched('b')],
-            'a again' => ['outer' => $matched('a'), 'middle' => $stale('a')],
+            'b' => ['outer' => $matched('b'), 'middle' => $matched('b')],
+            'c' => ['outer' => $matched('c'), 'middle' => $matched('c')],
+            'b again' => ['outer' => $matched('b'), 'middle' => $matched('b')],
+            'a again' => ['outer' => $matched('a'), 'middle' => $matched('a')],
         ], $steps);
     }
 
-    /** An exception inside the inner configuration still restores the outer one; the reused validator's matcher is unaffected by either. */
+    /** An exception inside the inner configuration still restores the outer one; the reused validator follows both. */
     #[Test]
     public function a_reused_validator_across_a_reconfiguration_left_by_an_exception(): void
     {
@@ -197,11 +197,30 @@ final class OpenApiSpecLoaderReconfigurationTest extends TestCase
 
         $this->assertSame(
             [
-                'inner' => ['request' => 'request.path_match', 'response' => 'response.request_context', 'fresh' => 'matched /b'],
+                'inner' => ['request' => 'matched /b', 'response' => 'matched /b', 'fresh' => 'matched /b'],
                 'restored base path' => $this->dir . '/a',
                 'after' => ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
             ],
             ['inner' => $inner, 'restored base path' => OpenApiSpecLoader::getBasePath(), 'after' => $this->outcomes($reused, '/a')],
+        );
+    }
+
+    /** F0 (#887): clearCache() re-reads the spec, and a reused validator matches the paths it now declares. */
+    #[Test]
+    public function a_reused_validator_matches_the_reloaded_spec_after_clear_cache(): void
+    {
+        OpenApiSpecLoader::configure($this->dir . '/a');
+        $reused = $this->validators();
+        $before = $this->outcomes($reused, '/a');
+        file_put_contents("{$this->dir}/a/svc.json", file_get_contents("{$this->dir}/b/svc.json"));
+        OpenApiSpecLoader::clearCache();
+
+        $this->assertSame(
+            [
+                'before' => ['request' => 'matched /a', 'response' => 'matched /a', 'fresh' => 'matched /a'],
+                'after' => ['request' => 'matched /b', 'response' => 'matched /b', 'fresh' => 'matched /b'],
+            ],
+            ['before' => $before, 'after' => $this->outcomes($reused, '/b')],
         );
     }
 
