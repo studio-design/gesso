@@ -55,6 +55,7 @@ use function str_contains;
 use function strcasecmp;
 use function strrpos;
 use function strtolower;
+use function strtr;
 use function substr;
 use function trim;
 
@@ -107,7 +108,7 @@ final class ParameterWireCheck
     /** @var array<string, array<string, array<string, mixed>>> in => name (lower-case for headers) => first declaration */
     private readonly array $declarations;
 
-    /** @var array<string, array<string, array{mixed, mixed, null|'array'|'object'}>> as {@see self::$declarations}: style, explode, and schema kind of a schema-form one */
+    /** @var array<string, array<string, array{mixed, mixed, null|'array'|'object', ?string}>> as {@see self::$declarations}: style, explode, schema kind, and the primitive type a scalar coerces to, of a schema-form one */
     private readonly array $shapes;
 
     /**
@@ -170,10 +171,12 @@ final class ParameterWireCheck
             if (is_array($schema)) {
                 /** @var array<string, mixed> $schema */
                 $style = $parameter['style'] ?? ($in === 'query' ? 'form' : 'simple');
+                $types = TypeCoercer::typeCandidates($schema);
                 $shapes[$in][$key] = [
                     $style,
                     $parameter['explode'] ?? $style === 'form',
                     TypeCoercer::isArraySchema($schema) ? 'array' : (TypeCoercer::isObjectSchema($schema) ? 'object' : null),
+                    $types === null ? null : TypeCoercer::firstPrimitiveType($types),
                 ];
             }
         }
@@ -612,9 +615,18 @@ final class ParameterWireCheck
     private function coercesBack(string $in, array $values): bool
     {
         foreach ($values as $name => $value) {
-            /** @var array<string, mixed> $schema */
-            $schema = $this->declaration($in, (string) $name)['schema'] ?? [];
-            if (TypeCoercer::coerce(ParameterStyleSerializer::text($value), $schema) !== $value) {
+            $name = (string) $name;
+            $shape = $this->shapes[$in][$in === 'header' ? strtolower($name) : $name] ?? null;
+            $text = ParameterStyleSerializer::text($value);
+            // TypeCoercer::coerce() of a value whose schema is neither an array nor an object.
+            if ($shape !== null && $shape[2] === null) {
+                $coerced = TypeCoercer::coercePrimitiveFromType($text, $shape[3]);
+            } else {
+                /** @var array<string, mixed> $schema */
+                $schema = $this->declaration($in, $name)['schema'] ?? [];
+                $coerced = TypeCoercer::coerce($text, $schema);
+            }
+            if ($coerced !== $value) {
                 return false;
             }
         }
@@ -700,18 +712,21 @@ final class ParameterWireCheck
         if (count($pathParams) !== count($declared)) {
             return false;
         }
+        // A plain `simple` scalar is written as its percent-encoded text.
+        $segments = [];
         foreach ($declared as $name => $parameter) {
-            if (!array_key_exists($name, $pathParams) || $this->plainCount('path', $name, $pathParams[$name], true) === null) {
+            if (!array_key_exists($name, $pathParams) || $this->plainCount('path', (string) $name, $pathParams[$name], true) === null) {
                 return false;
             }
+            $segments['{' . $name . '}'] = rawurlencode((string) ParameterStyleSerializer::text($pathParams[$name]));
         }
         if ($declared === [] && $this->routes !== null) {
             return $this->routes;
         }
-        $match = $this->matcher->matchWithVariables(RequestUriBuilder::path($this->matchedPath, $pathParams, $this->parameters));
+        $match = $this->matcher->matchWithVariables(strtr($this->matchedPath, $segments));
         $routes = $match !== null && $match['path'] === $this->matchedPath && count($match['variables']) === count($declared);
         foreach ($routes ? $match['variables'] : [] as $name => $capture) {
-            if (!array_key_exists($name, $pathParams) || $capture !== rawurlencode((string) ParameterStyleSerializer::text($pathParams[$name]))) {
+            if ($capture !== ($segments['{' . $name . '}'] ?? null)) {
                 return false;
             }
         }
