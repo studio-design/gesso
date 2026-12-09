@@ -270,6 +270,19 @@ final class ParameterWireCheckShortcutTest extends TestCase
     }
 
     #[Test]
+    public function an_operation_keeps_its_check_until_the_loader_forgets_the_spec(): void
+    {
+        $check = OpenApiEndpointExplorer::wireCheck('fuzz-string-parameters', 'GET', '/search/{scope}', QuerySyntax::Php);
+
+        $this->assertSame($check, OpenApiEndpointExplorer::wireCheck('fuzz-string-parameters', 'GET', '/search/{scope}', QuerySyntax::Php));
+        $this->assertNotSame($check, OpenApiEndpointExplorer::wireCheck('fuzz-string-parameters', 'GET', '/search/{scope}', QuerySyntax::OpenApi));
+
+        OpenApiSpecLoader::clearCache();
+
+        $this->assertNotSame($check, OpenApiEndpointExplorer::wireCheck('fuzz-string-parameters', 'GET', '/search/{scope}', QuerySyntax::Php));
+    }
+
+    #[Test]
     public function plain_parameters_are_judged_without_reading_back(): void
     {
         $before = ParameterWireCheck::readBacksForTesting();

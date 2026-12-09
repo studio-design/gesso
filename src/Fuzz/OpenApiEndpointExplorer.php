@@ -250,7 +250,7 @@ final class OpenApiEndpointExplorer
         $parameters = ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation, $version)->parameters;
         $pathParameters = array_values(array_filter($parameters, static fn(array $p): bool => ($p['in'] ?? null) === 'path'));
         self::assertParametersGeneratable($pathParameters, $methodEnum->value, $matchedPath, $specName);
-        $wire = new ParameterWireCheck($specName, $parameters, $methodEnum->value, $matchedPath, $version, $jsonSchemaDialect, $querySyntax, pathOnly: true);
+        $wire = ParameterWireCheck::shared($specName, $parameters, $methodEnum->value, $matchedPath, $version, $jsonSchemaDialect, $querySyntax, pathOnly: true);
 
         $faker = SchemaDataGenerator::createFaker($seed);
         $built = [];
@@ -333,7 +333,7 @@ final class OpenApiEndpointExplorer
         /** @var list<array<string, mixed>> $parameters */
         $parameters = ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation, $version)->parameters;
 
-        return new ParameterWireCheck($specName, $parameters, $methodEnum->value, $matchedPath, $version, OpenApiSchemaDialect::fromSpec($spec, $version), $querySyntax);
+        return ParameterWireCheck::shared($specName, $parameters, $methodEnum->value, $matchedPath, $version, OpenApiSchemaDialect::fromSpec($spec, $version), $querySyntax);
     }
 
     /**
@@ -437,7 +437,7 @@ final class OpenApiEndpointExplorer
         /** @var list<array<string, mixed>> $parameters */
         $parameters = ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version)->parameters;
         self::assertParametersGeneratable($parameters, $methodUpper, $matchedPath, $specName);
-        $wire = new ParameterWireCheck($specName, $parameters, $methodUpper, $matchedPath, $version, $jsonSchemaDialect, $querySyntax);
+        $wire = ParameterWireCheck::shared($specName, $parameters, $methodUpper, $matchedPath, $version, $jsonSchemaDialect, $querySyntax);
 
         $faker = SchemaDataGenerator::createFaker($seed);
         $built = [];
@@ -854,14 +854,14 @@ final class OpenApiEndpointExplorer
      */
     private static function withoutOptionalEmptyValues(array $values, array $parameters, string $location): array
     {
-        foreach ($parameters as $parameter) {
-            $name = $parameter['name'] ?? null;
-            if (($parameter['in'] ?? null) !== $location || !is_string($name) || ($parameter['required'] ?? false) === true || !array_key_exists($name, $values)) {
+        foreach ($values as $name => $value) {
+            if ($value !== null && $value !== [] && !($value instanceof stdClass && get_object_vars($value) === [])) {
                 continue;
             }
-            $value = $values[$name];
-            if ($value === null || $value === [] || ($value instanceof stdClass && get_object_vars($value) === [])) {
-                unset($values[$name]);
+            foreach ($parameters as $parameter) {
+                if (($parameter['in'] ?? null) === $location && ($parameter['name'] ?? null) === (string) $name && ($parameter['required'] ?? false) !== true) {
+                    unset($values[$name]);
+                }
             }
         }
 

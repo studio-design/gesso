@@ -29,6 +29,7 @@ use WeakMap;
 use function array_filter;
 use function array_is_list;
 use function array_key_exists;
+use function array_key_first;
 use function array_keys;
 use function array_map;
 use function count;
@@ -53,6 +54,7 @@ use function serialize;
 use function sprintf;
 use function str_contains;
 use function strcasecmp;
+use function strlen;
 use function strrpos;
 use function strtolower;
 use function strtr;
@@ -88,8 +90,17 @@ final class ParameterWireCheck
     /** A name every reader keeps as is: no brackets, dots, spaces, or percent signs. */
     private const PLAIN_NAME = '/^[A-Za-z_][A-Za-z0-9_-]*$/';
 
-    /** Most remembered verdicts on scalar mutations; past it they are forgotten at once. */
-    private const MAX_VERDICTS = 4096;
+    /** Most remembered verdicts per check; past it they are forgotten at once. */
+    private const MAX_VERDICTS = 1024;
+
+    /** Longest mutation text whose verdict is remembered. */
+    private const MAX_VERDICT_KEY_BYTES = 512;
+
+    /** Most checks {@see self::shared()} keeps, least recently used first out. */
+    private const MAX_SHARED = 8;
+
+    /** @var array<string, self> {@see self::shared()} */
+    private static array $shared = [];
 
     /** Test seam: when set, no check takes a shortcut and every request is read back in full. */
     private static bool $fullReadBack = false;
@@ -132,11 +143,8 @@ final class ParameterWireCheck
     /** @var WeakMap<ExploredCase, int> {@see self::queryPairCount()}, -1 for null */
     private WeakMap $pairCounts;
 
-    /** @var array<string, bool> "in\0name\0keyword\0pointer\0text" => {@see self::violates()} of a scalar */
+    /** @var array<string, bool> "in\0name\0keyword\0pointer\0serialized text" => {@see self::violates()} */
     private array $verdicts = [];
-
-    /** @var WeakMap<SchemaMutation, bool> {@see self::violates()} of a list or map */
-    private WeakMap $structuredVerdicts;
 
     /** @var array<string, bool> "in\0name" => whether the validator reports the parameter missing */
     private array $removals = [];
@@ -205,7 +213,45 @@ final class ParameterWireCheck
         $this->matcher = OpenApiPathMatcher::shared(is_array($paths) ? array_keys(array_filter($paths, is_array(...))) : []);
         $this->pairs = new WeakMap();
         $this->pairCounts = new WeakMap();
-        $this->structuredVerdicts = new WeakMap();
+    }
+
+    /**
+     * The check for an operation, kept across explorations of it so that
+     * its verdicts are remembered; {@see OpenApiSpecLoader::clearCache()}
+     * forgets them with the spec they came from. The arguments must come
+     * from the loader's cached spec named `$specName`.
+     *
+     * @param list<array<string, mixed>> $parameters the operation's collected Parameter Objects
+     */
+    public static function shared(
+        string $specName,
+        array $parameters,
+        string $method,
+        string $matchedPath,
+        OpenApiVersion $version,
+        string $dialect,
+        QuerySyntax $syntax,
+        bool $pathOnly = false,
+    ): self {
+        $key = serialize([$specName, $method, $matchedPath, $syntax, $pathOnly]);
+        $check = self::$shared[$key] ?? new self($specName, $parameters, $method, $matchedPath, $version, $dialect, $syntax, $pathOnly);
+        // Re-appending keeps the map ordered least recently used first.
+        unset(self::$shared[$key]);
+        if (count(self::$shared) >= self::MAX_SHARED) {
+            unset(self::$shared[array_key_first(self::$shared)]);
+        }
+
+        return self::$shared[$key] = $check;
+    }
+
+    /**
+     * Forget every {@see self::shared()} check.
+     *
+     * @internal for {@see OpenApiSpecLoader::clearCache()}
+     */
+    public static function clearShared(): void
+    {
+        self::$shared = [];
     }
 
     /**
@@ -586,17 +632,14 @@ final class ParameterWireCheck
         $text = ParameterStyleSerializer::text($mutation->value);
         /** @var string $name */
         $name = $declaration['name'];
-        $key = is_string($text) ? "{$in}\0{$name}\0{$mutation->keyword}\0{$mutation->pointer}\0{$text}" : null;
-        $known = $key === null ? $this->structuredVerdicts[$mutation] ?? null : $this->verdicts[$key] ?? null;
-        if ($known !== null) {
-            return $known;
+        $key = "{$in}\0{$name}\0{$mutation->keyword}\0{$mutation->pointer}\0" . serialize($text);
+        if (isset($this->verdicts[$key])) {
+            return $this->verdicts[$key];
         }
         /** @var array<string, mixed> $schema */
         $schema = $declaration['schema'];
         $verdict = self::reported($this->runner->violatedNamed("{$in}.{$name}", $schema, TypeCoercer::coerce($text, $schema), $this->version, SchemaContext::Request, $this->dialect, $this->scope), $mutation);
-        if ($key === null) {
-            $this->structuredVerdicts[$mutation] = $verdict;
-        } else {
+        if (strlen($key) <= self::MAX_VERDICT_KEY_BYTES) {
             if (count($this->verdicts) >= self::MAX_VERDICTS) {
                 $this->verdicts = [];
             }
@@ -617,6 +660,14 @@ final class ParameterWireCheck
         foreach ($values as $name => $value) {
             $name = (string) $name;
             $shape = $this->shapes[$in][$in === 'header' ? strtolower($name) : $name] ?? null;
+            if ($shape !== null && $shape[2] === null && (
+                // TypeCoercer::coercePrimitiveFromType() converts a string only to these types,
+                (is_string($value) && !in_array($shape[3], ['integer', 'number', 'boolean'], true)) ||
+                // and an int's text is the canonical form it reads back as an integer.
+                (is_int($value) && $shape[3] === 'integer')
+            )) {
+                continue;
+            }
             $text = ParameterStyleSerializer::text($value);
             // TypeCoercer::coerce() of a value whose schema is neither an array nor an object.
             if ($shape !== null && $shape[2] === null) {
