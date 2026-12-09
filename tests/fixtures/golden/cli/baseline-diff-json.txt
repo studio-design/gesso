@@ -1,0 +1,37 @@
+=== run <repo>/bin/gesso baseline:diff --base=base.json --head=head.json --format=json
+--- exit 1
+--- stdout
+{
+    "schema_version": 1,
+    "tool": {
+        "name": "studio-design/gesso",
+        "version": "<version>"
+    },
+    "kind": "violations",
+    "summary": {
+        "base": 1,
+        "head": 2,
+        "added": 1,
+        "removed": 0
+    },
+    "allow_growth": false,
+    "code": "GSO407",
+    "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso407",
+    "added": [
+        {
+            "spec": "golden",
+            "method": "GET",
+            "path": "/pets",
+            "status_code": "200",
+            "content_type": "application/json",
+            "category": "response.body",
+            "parameter": null,
+            "instance_path": "/*/id",
+            "keyword": "type"
+        }
+    ],
+    "removed": []
+}
+
+--- stderr
+

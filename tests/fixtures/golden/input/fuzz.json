@@ -1,0 +1,31 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Golden fuzz:export input: values that do not depend on faker", "version": "1.0.0" },
+  "paths": {
+    "/status": {
+      "get": {
+        "parameters": [
+          { "name": "verbose", "in": "query", "required": true, "schema": { "type": "string", "enum": ["yes"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Only const and single-value enum leaves",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state", "version"],
+                  "properties": {
+                    "state": { "const": "ok" },
+                    "version": { "type": "integer", "enum": [1] }
+                  }
+                }
+              }
+            }
+          },
+          "204": { "description": "No body" }
+        }
+      }
+    }
+  }
+}

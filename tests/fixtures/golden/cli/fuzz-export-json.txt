@@ -1,0 +1,114 @@
+=== run <repo>/bin/gesso fuzz:export --spec=fuzz.json --cases=2 --format=json
+--- exit 0
+--- stdout
+{
+    "schema_version": 1,
+    "tool": {
+        "name": "studio-design/gesso",
+        "version": "<version>"
+    },
+    "spec": "fuzz",
+    "seed": 1,
+    "cases_per_operation": 2,
+    "faker": true,
+    "responses": [
+        {
+            "method": "GET",
+            "path": "/status",
+            "operation_id": null,
+            "status": 200,
+            "declared_status": "200",
+            "content_type": "application/json",
+            "seed": 128711945,
+            "case": 0,
+            "pinned_branch": null,
+            "body": {
+                "state": "ok",
+                "version": 1
+            }
+        }
+    ],
+    "requests": [
+        {
+            "kind": "valid",
+            "method": "GET",
+            "path": "/status",
+            "operation_id": null,
+            "uri": "/status?verbose=yes",
+            "path_params": {},
+            "query": {
+                "verbose": "yes"
+            },
+            "headers": {},
+            "cookies": {},
+            "content_type": null,
+            "body": null,
+            "seed": 128711945,
+            "case": 0
+        },
+        {
+            "kind": "valid",
+            "method": "GET",
+            "path": "/status",
+            "operation_id": null,
+            "uri": "/status?verbose=yes",
+            "path_params": {},
+            "query": {
+                "verbose": "yes"
+            },
+            "headers": {},
+            "cookies": {},
+            "content_type": null,
+            "body": null,
+            "seed": 128711945,
+            "case": 1
+        },
+        {
+            "kind": "invalid",
+            "method": "GET",
+            "path": "/status",
+            "operation_id": null,
+            "uri": "/status",
+            "path_params": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "content_type": null,
+            "body": null,
+            "seed": 128711945,
+            "case": 0
+        },
+        {
+            "kind": "invalid",
+            "method": "GET",
+            "path": "/status",
+            "operation_id": null,
+            "uri": "/status?verbose=x",
+            "path_params": {},
+            "query": {
+                "verbose": "x"
+            },
+            "headers": {},
+            "cookies": {},
+            "content_type": null,
+            "body": null,
+            "seed": 128711945,
+            "case": 1
+        }
+    ],
+    "skips": [
+        {
+            "scope": "response",
+            "method": "GET",
+            "path": "/status",
+            "operation_id": null,
+            "status": "204",
+            "content_type": null,
+            "reason": "NoContent: the response declares no content block"
+        }
+    ]
+}
+
+--- stderr
+[Gesso] 1 declared request or response shape(s) skipped; see "skips" in the export.
+

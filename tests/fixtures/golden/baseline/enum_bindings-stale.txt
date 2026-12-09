@@ -1,0 +1,43 @@
+=== run <repo>/vendor/bin/phpunit -c phpunit.xml
+--- exit 1
+--- stdout
+
+--- stderr
+[OpenAPI Enum Drift] 1 bound (1 by name, 0 by attribute), 0 unbound.
+  Studio\Gesso\Tests\Integration\Fixture\Golden\Enums\Species  ->  #/components/schemas/Species
+[Gesso] FATAL: [GSO408] 1 enum binding(s) listed in the enum binding baseline no longer hold:
+  - Studio\Gesso\Tests\Integration\Fixture\Golden\Enums\Colour  ->  #/components/schemas/Colour (the enum was not found under enum_drift.scan_namespaces)
+  Action: restore or rename the component, or bind the enum with #[BoundToOpenApiEnum(component: '...')]. If the change is intended, regenerate the baseline with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`.
+[Gesso] NOTE: [GSO409] 1 bound enum(s) are not listed in the enum binding baseline:
+  - Studio\Gesso\Tests\Integration\Fixture\Golden\Enums\Species  ->  #/components/schemas/Species
+  Action: regenerate the baseline with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`.
+
+=== file build/enum_bindings-baseline.json
+{
+    "enum_binding_baseline_version": 1,
+    "bindings": [
+        {
+            "enum": "Studio\\Gesso\\Tests\\Integration\\Fixture\\Golden\\Enums\\Colour",
+            "spec_path": "#/components/schemas/Colour"
+        }
+    ]
+}
+
+=== file build/step-summary.md
+## :rotating_light: FATAL OpenAPI enum binding baseline
+
+The enum bindings no longer match the committed enum binding baseline and the test run was aborted.
+
+```
+[OpenAPI Enum Drift] 1 bound (1 by name, 0 by attribute), 0 unbound.
+  Studio\Gesso\Tests\Integration\Fixture\Golden\Enums\Species  ->  #/components/schemas/Species
+
+[Gesso] FATAL: [GSO408] 1 enum binding(s) listed in the enum binding baseline no longer hold:
+  - Studio\Gesso\Tests\Integration\Fixture\Golden\Enums\Colour  ->  #/components/schemas/Colour (the enum was not found under enum_drift.scan_namespaces)
+  Action: restore or rename the component, or bind the enum with #[BoundToOpenApiEnum(component: '...')]. If the change is intended, regenerate the baseline with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`.
+[Gesso] NOTE: [GSO409] 1 bound enum(s) are not listed in the enum binding baseline:
+  - Studio\Gesso\Tests\Integration\Fixture\Golden\Enums\Species  ->  #/components/schemas/Species
+  Action: regenerate the baseline with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`.
+```
+
+

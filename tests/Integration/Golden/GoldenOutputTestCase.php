@@ -6,7 +6,10 @@ namespace Studio\Gesso\Tests\Integration\Golden;
 
 use const PHP_BINARY;
 
+use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use Studio\Gesso\Tests\Integration\Fixture\Golden\EitherTest;
 use Studio\Gesso\Tests\Integration\Fixture\Golden\PetsTest;
 
@@ -16,6 +19,7 @@ use function array_keys;
 use function array_map;
 use function array_replace_recursive;
 use function array_values;
+use function copy;
 use function file_exists;
 use function file_get_contents;
 use function file_put_contents;
@@ -33,6 +37,8 @@ use function rmdir;
 use function scandir;
 use function sprintf;
 use function str_replace;
+use function strlen;
+use function substr;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -112,6 +118,25 @@ abstract class GoldenOutputTestCase extends TestCase
         file_put_contents($this->project . '/gesso.php', "<?php\n\nreturn " . var_export($this->config, true) . ";\n");
     }
 
+    /** Add a fixture test file as one more suite (`C`) of the project's PHPUnit run. */
+    final protected function addFixtureSuite(string $file): void
+    {
+        $xml = $this->project . '/phpunit.xml';
+        file_put_contents($xml, str_replace(
+            '</testsuites>',
+            sprintf('<testsuite name="C"><file>%s/tests/Integration/Fixture/Golden/%s</file></testsuite></testsuites>', $this->repoRoot, $file),
+            (string) file_get_contents($xml),
+        ));
+    }
+
+    /** Copy `tests/fixtures/golden/input/<input>` into the project as `<target>`. */
+    final protected function copyInput(string $input, string $target): void
+    {
+        if (!copy($this->repoRoot . '/tests/fixtures/golden/input/' . $input, $this->project . '/' . $target)) {
+            $this->fail('Could not copy the golden input ' . $input);
+        }
+    }
+
     /**
      * Run the project's PHPUnit and record the result.
      *
@@ -148,10 +173,9 @@ abstract class GoldenOutputTestCase extends TestCase
     {
         $actual = $this->transcript;
         $files = [];
-        foreach (scandir($this->project . '/build') ?: [] as $file) {
-            if ($file !== '.' && $file !== '..') {
-                $files[$file] = (string) file_get_contents($this->project . '/build/' . $file);
-            }
+        $build = $this->project . '/build/';
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($build, FilesystemIterator::SKIP_DOTS)) as $path => $_) {
+            $files[substr((string) $path, strlen($build))] = (string) file_get_contents((string) $path);
         }
         ksort($files);
         foreach ($files as $file => $contents) {

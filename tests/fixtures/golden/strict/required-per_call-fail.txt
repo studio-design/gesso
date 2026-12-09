@@ -1,0 +1,7 @@
+=== run <repo>/vendor/bin/phpunit -c phpunit.xml
+--- exit 1
+--- stdout
+
+--- stderr
+[Gesso] FATAL: Invalid Gesso configuration in <project>/gesso.php: "strict.required.per_call" expected one of off, warn, got 'fail'.
+

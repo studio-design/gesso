@@ -1,0 +1,12 @@
+=== run <repo>/bin/gesso coverage:gate --base-spec=base.json --spec=<repo>/tests/fixtures/golden/golden.json --coverage=coverage.json --format=text
+--- exit 1
+--- stdout
+[Gesso] 1 operation changed against the base spec:
+
+  POST /pets
+    201 (no content)    UNCOVERED [GSO401]
+
+1 changed response is not covered by any test.
+
+--- stderr
+
