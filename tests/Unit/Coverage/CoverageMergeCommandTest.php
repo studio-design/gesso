@@ -2518,6 +2518,64 @@ class CoverageMergeCommandTest extends TestCase
     }
 
     #[Test]
+    public function strict_required_emits_unwalkable_pointers_note_in_warn_mode(): void
+    {
+        // Issue #888: the sequential run prints a NOTE for observations under
+        // anyOf / oneOf; the merge CLI must print the same NOTE so parallel
+        // runs do not hide the exclusion.
+        OpenApiCoverageTracker::reset();
+        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::recordResponse(
+            'under-described',
+            'GET',
+            '/either-shape',
+            '200',
+            'application/json',
+            schemaValidated: true,
+        );
+        StrictRequiredTracker::record(
+            'under-described',
+            'GET',
+            '/either-shape',
+            '200',
+            'application/json',
+            ['/' => ['a']],
+        );
+        $envelope = CoverageSidecarEnvelope::build(
+            OpenApiCoverageTracker::exportState(),
+            StrictRequiredTracker::exportState(),
+        );
+        CoverageSidecarWriter::write($this->sidecarDir, '1', $envelope);
+        OpenApiCoverageTracker::reset();
+        StrictRequiredTracker::reset();
+
+        $stderr = '';
+        $command = new CoverageMergeCommand(
+            stdoutWriter: static fn(string $msg): null => null,
+            stderrWriter: static function (string $msg) use (&$stderr): void {
+                $stderr .= $msg;
+            },
+        );
+
+        $exit = $command->run([
+            'sidecar_dir' => $this->sidecarDir,
+            'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+            'specs' => ['under-described'],
+            'output_file' => $this->outputFile,
+            'strict_required' => 'warn',
+            'cleanup' => true,
+        ]);
+
+        $this->assertSame(0, $exit, "stderr: {$stderr}");
+        $this->assertStringContainsString(
+            '[OpenAPI Strict Required] NOTE: 1 observation pointer(s) landed on disjunction (anyOf/oneOf) schema nodes;',
+            $stderr,
+        );
+        $this->assertStringContainsString('under-described :: GET /either-shape :: 200:application/json:/ (anyOf at <root>)', $stderr);
+        $this->assertStringNotContainsString('[OpenAPI Strict Required] WARNING', $stderr);
+    }
+
+    #[Test]
     public function strict_required_fail_appends_block_to_github_step_summary(): void
     {
         // The merge CLI must surface drift to $GITHUB_STEP_SUMMARY so a CI

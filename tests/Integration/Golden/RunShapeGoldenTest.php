@@ -7,9 +7,8 @@ namespace Studio\Gesso\Tests\Integration\Golden;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * Today's output for each way a suite is run (#902). The merge case records
- * that `coverage:merge` drops the strict-required `unwalkable` NOTE the
- * sequential run prints (F1, fixed by #888).
+ * Today's output for each way a suite is run (#902). The merge case prints
+ * the same strict-required `unwalkable` NOTE as the sequential run (#888).
  */
 final class RunShapeGoldenTest extends GoldenOutputTestCase
 {

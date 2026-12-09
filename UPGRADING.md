@@ -175,6 +175,13 @@ strict gate only through `coverage:merge --strict-required=…` or
 `gesso.php` the workers load. Until then the merge reports the workers that
 did not record: `fail` exits `1`, `warn` prints a WARNING.
 
+`coverage:merge --strict-required=…` now prints the strict-required NOTE for
+observations under `anyOf` / `oneOf` nodes, as the sequential run already did
+([#888](https://github.com/studio-design/gesso/issues/888)). The 2.x merge left
+those observations out of drift detection without saying so. A log check that
+expects no `[OpenAPI Strict Required] NOTE` from the merge step may need
+updating.
+
 ### Enum binding
 
 Enums bind to the spec by component name only

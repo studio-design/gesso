@@ -102,6 +102,45 @@ final class StrictRequiredAsserter
     }
 
     /**
+     * Render the `unresolved` and `unwalkable` NOTEs from {@see self::analyse()},
+     * one string per non-empty list, so the subscriber and the merge CLI
+     * print the same lines.
+     *
+     * - unresolved: a recorded group with no matching response schema. The
+     *   validator only records on Success, so this is a spec lookup miss
+     *   the user could not tell apart from "no drift".
+     * - unwalkable: a pointer on an `anyOf` / `oneOf` node, where `required`
+     *   has no AND-semantic and drift advice would mislead.
+     *
+     * @param list<string> $unresolved
+     * @param list<string> $unwalkable
+     *
+     * @return list<string>
+     *
+     * @internal Shared by CoverageReportSubscriber and CoverageMergeCommand.
+     */
+    public static function renderNotes(array $unresolved, array $unwalkable): array
+    {
+        $notes = [];
+        if ($unresolved !== []) {
+            $notes[] = sprintf(
+                "[OpenAPI Strict Required] NOTE: %d observation group(s) had no matching response schema; skipped from drift detection:\n  - %s\n",
+                count($unresolved),
+                implode("\n  - ", $unresolved),
+            );
+        }
+        if ($unwalkable !== []) {
+            $notes[] = sprintf(
+                "[OpenAPI Strict Required] NOTE: %d observation pointer(s) landed on disjunction (anyOf/oneOf) schema nodes; skipped from drift detection because `required` is not safely AND-mergeable across disjunctions. Pin the shape with `allOf` if you need strict_required coverage there:\n  - %s\n",
+                count($unwalkable),
+                implode("\n  - ", $unwalkable),
+            );
+        }
+
+        return $notes;
+    }
+
+    /**
      * Render the diagnostic block describing every drifting endpoint.
      *
      * @param list<StrictRequiredReport> $reports
@@ -162,10 +201,15 @@ final class StrictRequiredAsserter
      *
      * @return array{reports: list<StrictRequiredReport>, unresolved: list<string>, unwalkable: list<string>}
      *
+     * `$tracker` defaults to {@see StrictRequiredTracker::current()}; the
+     * merge CLI passes the tracker it imported the sidecars into.
+     *
      * @internal Consumed by CoverageReportSubscriber and CoverageMergeCommand.
      */
-    public static function analyse(StrictRequiredMode $mode): array
+    public static function analyse(StrictRequiredMode $mode, ?StrictRequiredTracker $tracker = null): array
     {
+        $tracker ??= StrictRequiredTracker::current();
+
         if ($mode === StrictRequiredMode::Off) {
             return ['reports' => [], 'unresolved' => [], 'unwalkable' => []];
         }
@@ -173,8 +217,8 @@ final class StrictRequiredAsserter
         $reports = [];
         $unresolved = [];
         $unwalkable = [];
-        foreach (StrictRequiredTracker::current()->recordedSpecsOn() as $specName) {
-            $spec = self::reportsForSpec($specName);
+        foreach ($tracker->recordedSpecsOn() as $specName) {
+            $spec = self::reportsForSpec($specName, $tracker);
             array_push($reports, ...$spec['reports']);
             array_push($unresolved, ...$spec['unresolved']);
             array_push($unwalkable, ...$spec['unwalkable']);
@@ -188,9 +232,9 @@ final class StrictRequiredAsserter
     /**
      * @return array{reports: list<StrictRequiredReport>, unresolved: list<string>, unwalkable: list<string>}
      */
-    private static function reportsForSpec(string $specName): array
+    private static function reportsForSpec(string $specName, StrictRequiredTracker $tracker): array
     {
-        $observations = StrictRequiredTracker::current()->getObservationsOn($specName);
+        $observations = $tracker->getObservationsOn($specName);
         if ($observations === []) {
             return ['reports' => [], 'unresolved' => [], 'unwalkable' => []];
         }
