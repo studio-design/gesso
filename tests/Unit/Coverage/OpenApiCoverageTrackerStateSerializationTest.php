@@ -500,17 +500,17 @@ class OpenApiCoverageTrackerStateSerializationTest extends TestCase
     }
 
     #[Test]
-    public function import_state_rejects_non_string_spec_name(): void
+    public function import_state_reads_an_integer_key_as_a_numeric_spec_name(): void
     {
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('invalid spec entry');
-
+        // json_decode() turns the spec name "42" back into the key 42 (#916).
         $this->tracker->importStateOn([
             'version' => 1,
             'specs' => [
                 42 => ['GET /v1/pets' => ['requestReached' => true, 'responses' => []]],
             ],
         ]);
+
+        $this->assertArrayHasKey('42', $this->tracker->exportStateOn()['specs']);
     }
 
     #[Test]

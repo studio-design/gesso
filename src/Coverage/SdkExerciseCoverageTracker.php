@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 use const PHP_INT_MAX;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 
 use function array_is_list;
@@ -153,13 +154,14 @@ final class SdkExerciseCoverageTracker
             ));
         }
 
-        $observations = $state['observations'] ?? null;
-        if (!is_array($observations) || ($observations !== [] && array_is_list($observations))) {
+        $entries = SpecKeyedMap::entries($state['observations'] ?? null);
+        if ($entries === null) {
             throw new InvalidArgumentException('SDK exercise coverage state "observations" must be an object map.');
         }
 
-        foreach ($observations as $specName => $endpoints) {
-            if (!is_string($specName) || !is_array($endpoints) || ($endpoints !== [] && array_is_list($endpoints))) {
+        $observations = [];
+        foreach ($entries as [$specName, $endpoints]) {
+            if (!is_array($endpoints) || ($endpoints !== [] && array_is_list($endpoints))) {
                 throw new InvalidArgumentException('SDK exercise coverage state contains a malformed spec row.');
             }
 
@@ -189,6 +191,7 @@ final class SdkExerciseCoverageTracker
                     }
                 }
             }
+            $observations[$specName] = $endpoints;
         }
 
         /** @var SdkExerciseObservations $observations */

@@ -194,6 +194,12 @@ a new envelope version.
 | `baselineHits` | violation-baseline hit state `version: 1` (enforcing workers only) |
 | `schemaBranches` | schema-branch state `version: 1` (only when `coverage.schema_branches` is on) |
 
+Maps keyed by spec name (`coverage.specs`, `coverage.attributeSkips`, and the
+`observations` of the strict, SDK exercise and schema-branch halves) are JSON
+objects. In 2.7 through 3.0.0-beta.3, a spec named `0`, `1`, … made the
+writer emit some of them as a JSON array; the reader still accepts that array,
+reading each index as the spec name (#916). The inner versions are unchanged.
+
 The `baselineHits` half (#740) is
 `{"version": 1, "enforced": <violation-baseline document>, "hits": <violation-baseline document>, "partialRun": string|null, "incomplete": string|null, "shard": string|null}`.
 Every field is required; a missing field, a wrong type, or an explicit `null`

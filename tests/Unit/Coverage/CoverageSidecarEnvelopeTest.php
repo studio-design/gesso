@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Coverage;
 
+use const JSON_THROW_ON_ERROR;
+
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -13,6 +15,8 @@ use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
 use function array_key_exists;
 use function array_keys;
 use function get_debug_type;
+use function json_decode;
+use function json_encode;
 use function sprintf;
 
 /**
@@ -93,7 +97,12 @@ class CoverageSidecarEnvelopeTest extends TestCase
             deprecationsState: $supplied['deprecations'] ? $halves['deprecations'] : null,
             baselineHitsState: $supplied['baselineHits'] ? $halves['baselineHits'] : null,
         );
-        $parsed = CoverageSidecarEnvelope::parse($envelope);
+        // Through JSON as the merge reads it: build() writes the spec-keyed
+        // maps as objects (#916).
+        $wire = json_decode(json_encode($envelope, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($wire);
+        /** @var array<string, mixed> $wire */
+        $parsed = CoverageSidecarEnvelope::parse($wire);
 
         $this->assertSame(10, $envelope['envelopeVersion']);
         foreach ($halves as $key => $half) {

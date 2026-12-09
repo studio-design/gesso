@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Internal\Deprecations;
+use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
@@ -61,9 +62,9 @@ use function sprintf;
  *
  * @phpstan-type SidecarEnvelopePayload array{
  *     envelopeVersion: int,
- *     coverage: CoverageStatePayload,
- *     strictRequired?: StrictRequiredStatePayload,
- *     strictAdditionalProperties?: StrictAdditionalPropertiesState,
+ *     coverage: array<string, mixed>,
+ *     strictRequired?: array<string, mixed>,
+ *     strictAdditionalProperties?: array<string, mixed>,
  *     sdkExercise?: array<string, mixed>,
  *     deprecations?: array<string, mixed>,
  *     baseline?: array<string, mixed>,
@@ -122,13 +123,13 @@ final class CoverageSidecarEnvelope
     ): array {
         $payload = [
             'envelopeVersion' => self::ENVELOPE_VERSION,
-            'coverage' => $coverageState,
+            'coverage' => self::specKeyedAsObjects($coverageState, 'specs', 'attributeSkips'),
         ];
 
         foreach ([
-            'strictRequired' => $strictRequiredState,
-            'strictAdditionalProperties' => $strictAdditionalPropertiesState,
-            'sdkExercise' => $sdkExerciseState,
+            'strictRequired' => $strictRequiredState === null ? null : self::specKeyedAsObjects($strictRequiredState, 'observations'),
+            'strictAdditionalProperties' => $strictAdditionalPropertiesState === null ? null : self::specKeyedAsObjects($strictAdditionalPropertiesState, 'observations'),
+            'sdkExercise' => $sdkExerciseState === null ? null : self::specKeyedAsObjects($sdkExerciseState, 'observations'),
             'deprecations' => $deprecationsState,
             'baseline' => $baselineDocument,
             'baselineHits' => $baselineHitsState,
@@ -201,6 +202,28 @@ final class CoverageSidecarEnvelope
             $version > self::ENVELOPE_VERSION => sprintf('Sidecar envelope version %d was written by a newer Gesso worker', $version),
             default => sprintf('Unsupported sidecar envelope version %d', $version),
         };
+    }
+
+    /**
+     * PHP stores the spec name "0" as the integer key 0, so a spec-keyed map
+     * holding only "0", "1", … is a list that `json_encode()` would write as
+     * a JSON array (#916). Cast those maps to objects; the trackers read both
+     * shapes back through {@see SpecKeyedMap}. {@see SchemaBranchTracker}
+     * casts its own map.
+     *
+     * @param array<string, mixed> $state
+     *
+     * @return array<string, mixed>
+     */
+    private static function specKeyedAsObjects(array $state, string ...$keys): array
+    {
+        foreach ($keys as $key) {
+            if (is_array($state[$key] ?? null)) {
+                $state[$key] = (object) $state[$key];
+            }
+        }
+
+        return $state;
     }
 
     /**
