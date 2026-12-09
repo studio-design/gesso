@@ -455,6 +455,23 @@ header, as RFC 9110 requires, when the dispatcher returns a response object. A
 dispatcher that returns only the status code is checked as before. Laravel and
 Symfony set the header on their own 405 responses.
 
+### A failing gate exits after PHPUnit's result
+
+A failing strict gate, or another check that fails the run after the last test
+(baseline enforcement or generation, strict required / additional
+properties), now ends the process at shutdown, after PHPUnit has finished
+([#931](https://github.com/studio-design/gesso/issues/931)). v2 exited inside
+PHPUnit's run-finished event, which PHPUnit 13.5 reports as a premature end
+with status 2. The run still exits 1, and the gate's `FAIL` line still follows
+the coverage report, but PHPUnit's own summary (`Time: …` and `OK (…)` or
+`FAILURES!`) is now printed after it, so a run can read `OK` and exit 1. PHPUnit's
+own coverage reports, `--generate-baseline`, and other extensions' run-finished
+subscribers now also run. Gate on the exit code, not on the summary line.
+
+A configuration error still ends the run at bootstrap with exit 1; PHPUnit 13.5
+reports that exit as a premature end with status 2, and no extension API lets
+the run end there with another status.
+
 ### Contract-check aliases
 
 The `Studio\Gesso\Fuzz\` aliases of the named contract checks are gone

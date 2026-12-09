@@ -85,8 +85,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      * @param null|float $minResponseCoverage Same idea, but at `(method, path, status, content-type)` granularity.
      * @param null|float $minSdkExerciseCoverage Gate SDK decoder exercise at eligible response-schema granularity.
      * @param bool $minCoverageStrict Treat threshold misses as exit non-zero (default warn-only).
-     * @param null|Closure(int): void $exitHandler Test seam for the strict-miss exit. Defaults to native `exit()`
-     *                                             so production behavior matches PHPUnit's own coverage gate.
+     * @param null|Closure(int): void $exitHandler Test seam for the strict-miss exit. Defaults to `exit(1)`
+     *                                             deferred to shutdown, after PHPUnit has finished.
      * @param null|string $baselineGeneratePath Issue #402: destination of a violation-baseline generation run
      *                                          (`GESSO_BASELINE_GENERATE`). When non-null the subscriber writes the
      *                                          collected fingerprints here at run end; partial runs refuse the write
@@ -122,8 +122,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      *                                                      (`GESSO_SIDECAR_TOKEN`) reports as partial when it stages
      *                                                      violation-baseline hits for the merge.
      * @param bool $phpunitPrintsJson Issue #890: PHPUnit writes its result as JSON to stdout (`--json`, PHPUnit
-     *                                13.5+). The console report goes to STDERR, and a failing gate ends the
-     *                                process at shutdown, after PHPUnit has written its document.
+     *                                13.5+). The console report goes to STDERR.
      */
     public function __construct(
         private array $specs,
@@ -212,7 +211,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         try {
             $this->finishRun();
         } catch (DeferredGateExit) {
-            // A gate failed under PHPUnit's JSON output; the exit waits for shutdown.
+            // A gate failed; the exit waits for shutdown.
         }
     }
 
@@ -1016,10 +1015,12 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      * fatal gate or a failed baseline generation must terminate the process
      * itself to be visible to CI.
      *
-     * Issue #890: under PHPUnit's JSON output the exit is registered for
-     * shutdown instead, which runs after PHPUnit has written its document and
-     * overrides PHPUnit's own exit status, and {@see DeferredGateExit} stops
-     * the remaining gate work.
+     * The exit is registered for shutdown, which runs after PHPUnit has
+     * finished and overrides PHPUnit's own exit status, and
+     * {@see DeferredGateExit} stops the remaining gate work. Issue #890: under
+     * PHPUnit's JSON output this keeps stdout one complete document. Issue
+     * #931: PHPUnit 13.5 reports an exit inside an event subscriber as a
+     * premature end with status 2.
      */
     private function exitNonZero(): void
     {
@@ -1032,15 +1033,11 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             return;
         }
 
-        if ($this->phpunitPrintsJson) {
-            register_shutdown_function(static function (): never {
-                exit(1);
-            });
+        register_shutdown_function(static function (): never {
+            exit(1);
+        });
 
-            throw new DeferredGateExit();
-        }
-
-        exit(1);
+        throw new DeferredGateExit();
     }
 
     /**

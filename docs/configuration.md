@@ -65,7 +65,9 @@ of the `--request-prefix` option used to generate test requests.
 - Paths **inside** `gesso.php` resolve against that file's directory: spec base
   path, report outputs, sidecar directory, and baseline files.
 - An explicitly selected missing file, unknown key, invalid value, or PHP
-  evaluation error aborts PHPUnit with exit 1 even without `failOnWarning`.
+  evaluation error aborts PHPUnit with exit 1 even without `failOnWarning`
+  (status 2 on PHPUnit 13.5 and later, which reports the exit as a premature
+  end).
   An absent conventional file preserves existing behavior.
 
 For example, `cd tests && ../vendor/bin/phpunit -c ../phpunit.xml` reads the

@@ -45,6 +45,7 @@ final class PhpunitJsonOutputIntegrationTest extends TestCase
     private const string REPORT = 'OpenAPI Contract Test Coverage';
     private const string GATE_LINE = '[OpenAPI Coverage] FAIL: [GSO402]';
     private const string LATER_GATE = '[OpenAPI Strict Additional Properties]';
+    private const string PREMATURE_END = 'Premature end of PHP process';
     private string $repoRoot = '';
     private string $dir = '';
 
@@ -110,22 +111,40 @@ final class PhpunitJsonOutputIntegrationTest extends TestCase
     }
 
     /**
-     * Outside JSON output the report stays on stdout and the gate still ends
-     * the run before PHPUnit prints its result. PHPUnit 13.5 reports that exit
-     * as a premature end with status 2, so only non-zero is asserted.
+     * Issue #931: outside JSON output the report stays on stdout, and a failing
+     * gate exits 1 after PHPUnit has printed its result, so PHPUnit 13.5 does
+     * not report a premature end with status 2.
      */
     #[Test]
-    public function a_human_run_keeps_the_report_on_stdout(): void
+    public function a_human_run_keeps_the_report_on_stdout_and_exits_one(): void
     {
         $this->configure(['PassingTest', 'UndocumentedPropertyTest'], gated: true);
 
         [$exit, $stdout, $stderr] = $this->phpunit([]);
 
-        $this->assertNotSame(0, $exit, $stdout . $stderr);
+        $this->assertSame(1, $exit, $stdout . $stderr);
         $this->assertStringContainsString(self::REPORT, $stdout);
-        $this->assertStringNotContainsString('OK (2 tests', $stdout);
+        $this->assertStringContainsString('OK (2 tests', $stdout);
+        $this->assertStringNotContainsString(self::PREMATURE_END, $stdout . $stderr);
         $this->assertStringContainsString(self::GATE_LINE, $stderr);
         $this->assertStringNotContainsString(self::LATER_GATE, $stdout . $stderr);
+    }
+
+    /**
+     * Issue #931: a configuration error ends the run at bootstrap, before any
+     * test. PHPUnit 13.5 reports that exit as a premature end with status 2,
+     * and no extension API lets the run end there with another status.
+     */
+    #[Test]
+    public function a_configuration_error_ends_the_run_at_bootstrap(): void
+    {
+        $this->configure(['PassingTest'], gated: false, config: ['coverage' => ['min_coverage' => ['endpoint' => 200]]]);
+
+        [$exit, $stdout, $stderr] = $this->phpunit([]);
+
+        $this->assertSame(version_compare(Version::id(), '13.5.0', '<') ? 1 : 2, $exit, $stdout . $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL', $stderr);
+        $this->assertStringNotContainsString('OK (', $stdout);
     }
 
     private function requireJsonOutput(): void
@@ -153,10 +172,11 @@ final class PhpunitJsonOutputIntegrationTest extends TestCase
      * undocumented property if the run went on past that gate.
      *
      * @param list<string> $fixtures
+     * @param array<string, mixed> $config merged over the spec configuration
      */
-    private function configure(array $fixtures, bool $gated): void
+    private function configure(array $fixtures, bool $gated, array $config = []): void
     {
-        $config = ['spec' => ['base_path' => $this->repoRoot . '/tests/fixtures/specs', 'names' => ['psr7'], 'default' => 'psr7']];
+        $config += ['spec' => ['base_path' => $this->repoRoot . '/tests/fixtures/specs', 'names' => ['psr7'], 'default' => 'psr7']];
         if ($gated) {
             $config['coverage'] = ['min_coverage' => ['endpoint' => 100, 'strict' => true]];
             $config['strict'] = ['additional_properties' => ['run' => 'fail']];
