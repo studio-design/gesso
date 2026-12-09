@@ -134,9 +134,6 @@ final class ParameterWireCheck
     /** PHP's `max_input_vars`: `parse_str()` drops the pairs past it. */
     private readonly int $maxInputVars;
 
-    /** @var array<string, list<array<string, mixed>>> "in\0name" => {@see self::targeting()} */
-    private array $targeting = [];
-
     /** @var WeakMap<ExploredCase, array<string, list<array{string, string}>>> */
     private WeakMap $pairs;
 
@@ -190,7 +187,8 @@ final class ParameterWireCheck
         }
         $this->declarations = $declarations;
         $this->shapes = $shapes;
-        $plain = ['path' => true, 'query' => !isset($declarations['querystring']), 'header' => true];
+        // parse_str() splits on `arg_separator.input`; the shortcuts assume `&`.
+        $plain = ['path' => true, 'query' => !isset($declarations['querystring']) && ($syntax === QuerySyntax::OpenApi || ini_get('arg_separator.input') === '&'), 'header' => true];
         $headers = 0;
         foreach ($parameters as $parameter) {
             $in = $parameter['in'] ?? null;
@@ -903,16 +901,13 @@ final class ParameterWireCheck
      */
     private function targeting(string $name, string $in): array
     {
-        if (isset($this->targeting[$in . "\0" . $name])) {
-            return $this->targeting[$in . "\0" . $name];
-        }
         $parameters = [];
         foreach ($this->parameters as $parameter) {
             $other = ($parameter['in'] ?? null) !== $in || ($parameter['name'] ?? null) !== $name;
             $parameters[] = $other && $in !== 'path' ? ['in' => $parameter['in'] ?? null, 'name' => $parameter['name'] ?? null] : $parameter;
         }
 
-        return $this->targeting[$in . "\0" . $name] = $parameters;
+        return $parameters;
     }
 
     /**
