@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit colors="false">
+    <extensions>
+        <bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">
+            <parameter name="spec_base_path" value="openapi"/>
+            <parameter name="specs" value="front,admin"/>
+            <parameter name="strict_required" value="fail"/>
+            <parameter name="min_endpoint_coverage" value="80"/>
+        </bootstrap>
+    </extensions>
+</phpunit>

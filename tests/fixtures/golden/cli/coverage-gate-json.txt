@@ -1,0 +1,34 @@
+=== run <repo>/bin/gesso coverage:gate --base-spec=base.json --spec=<repo>/tests/fixtures/golden/golden.json --coverage=coverage.json --format=json
+--- exit 1
+--- stdout
+{
+    "schema_version": 2,
+    "tool": {
+        "name": "studio-design/gesso",
+        "version": "<version>"
+    },
+    "summary": {
+        "operations": 1,
+        "uncovered": 1
+    },
+    "operations": [
+        {
+            "endpoint": "POST /pets",
+            "change": "added",
+            "responses": [
+                {
+                    "status": "201",
+                    "content_type": "*",
+                    "change": "added",
+                    "state": "uncovered",
+                    "covered": false,
+                    "code": "GSO401",
+                    "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso401"
+                }
+            ]
+        }
+    ]
+}
+
+--- stderr
+

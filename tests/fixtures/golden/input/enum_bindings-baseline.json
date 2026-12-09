@@ -1,0 +1,9 @@
+{
+    "enum_binding_baseline_version": 1,
+    "bindings": [
+        {
+            "enum": "Studio\\Gesso\\Tests\\Integration\\Fixture\\Golden\\Enums\\Species",
+            "spec_path": "#/components/schemas/Species"
+        }
+    ]
+}

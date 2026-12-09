@@ -76,5 +76,14 @@
         }
       }
     }
+  },
+  "components": {
+    "schemas": {
+      "Species": {
+        "description": "Unreferenced; the enum binding baseline cases bind a PHP enum to it",
+        "type": "string",
+        "enum": ["dog", "cat"]
+      }
+    }
   }
 }

@@ -1,0 +1,12 @@
+=== run <repo>/bin/gesso baseline:diff --base=base.json --head=head.json --format=text
+--- exit 1
+--- stdout
+[Gesso] violation baseline: 1 entry added against the base (1 -> 2 entries, 0 removed).
+
+Added:
+  + [golden] GET /pets status=200 content-type=application/json response.body instance_path=/*/id keyword=type
+
+[GSO407] A baseline gains entries only by an approved decision. Fix the listed violation and remove the entry; a maintainer can allow intended growth with --allow-growth.
+
+--- stderr
+

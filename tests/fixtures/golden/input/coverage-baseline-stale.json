@@ -1,0 +1,19 @@
+{
+    "coverage_baseline_version": 1,
+    "uncovered_responses": [
+        {
+            "spec": "golden",
+            "method": "GET",
+            "path": "/pets/{id}",
+            "status": "404",
+            "content_type": "*"
+        },
+        {
+            "spec": "golden",
+            "method": "POST",
+            "path": "/pets",
+            "status": "201",
+            "content_type": "*"
+        }
+    ]
+}

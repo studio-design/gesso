@@ -1,0 +1,12 @@
+=== run <repo>/bin/gesso doctor --spec=<repo>/tests/fixtures/golden/golden.json --format=text
+--- exit 0
+--- stdout
+OpenAPI Doctor: COMPATIBLE
+Specs: 1 | Operations: 4 | Responses: 5
+  OK <repo>/tests/fixtures/golden/golden.json (OpenAPI 3.1.0, 4 operations, 5 responses)
+  WARNING [GSO315] [enum] <repo>/tests/fixtures/golden/golden.json: Enum component `Species` is not referenced by any operation; enum drift can still bind a backed enum to it.
+    Fix: Reference it from an operation, or remove it so enum drift does not check a schema the API does not use.
+Errors: 0 | Warnings: 1 | Skipped: 0
+
+--- stderr
+

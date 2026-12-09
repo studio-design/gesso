@@ -1,0 +1,45 @@
+=== run <repo>/bin/gesso doctor --spec=<repo>/tests/fixtures/golden/golden.json --format=json
+--- exit 0
+--- stdout
+{
+    "schema_version": 2,
+    "tool": {
+        "name": "studio-design/gesso",
+        "version": "<version>"
+    },
+    "status": "warning",
+    "summary": {
+        "specs": 1,
+        "operations": 4,
+        "responses": 5,
+        "errors": 0,
+        "warnings": 1,
+        "skipped": 0
+    },
+    "specs": [
+        {
+            "path": "<repo>/tests/fixtures/golden/golden.json",
+            "name": "golden",
+            "openapi": "3.1.0",
+            "dialect": "https://spec.openapis.org/oas/3.1/dialect/base",
+            "operations": 4,
+            "responses": 5
+        }
+    ],
+    "issues": [
+        {
+            "severity": "warning",
+            "category": "enum",
+            "spec": "<repo>/tests/fixtures/golden/golden.json",
+            "message": "Enum component `Species` is not referenced by any operation; enum drift can still bind a backed enum to it.",
+            "suggestion": "Reference it from an operation, or remove it so enum drift does not check a schema the API does not use.",
+            "code": "GSO315",
+            "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso315",
+            "pointer": "/components/schemas/Species"
+        }
+    ],
+    "phpunit": null
+}
+
+--- stderr
+

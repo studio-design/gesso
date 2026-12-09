@@ -1,0 +1,24 @@
+=== run <repo>/bin/gesso explain GSO212 --format=text
+--- exit 0
+--- stdout
+GSO212: Response body value has the wrong type
+
+A response body value has a JSON type the schema does not allow.
+
+Validator issue category `response.body` with keyword `type`.
+
+Common causes:
+  - A value is `null` but the schema is not nullable.
+  - A numeric string is returned where the spec says number, or the reverse.
+  - An empty PHP array serializes as `[]` where the schema expects an object.
+
+How to fix:
+  - Implementation wrong: cast the value.
+  - Spec wrong: widen `type` (OpenAPI 3.0: `nullable: true`; 3.1+: `type: [x, "null"]`).
+
+Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`, or regenerate the violation baseline to make this pass.
+
+Docs: https://studio-design.github.io/gesso/3.x/failure-codes#gso212
+
+--- stderr
+

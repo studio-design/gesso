@@ -1,0 +1,28 @@
+=== run <repo>/bin/gesso explain GSO212 --format=json
+--- exit 0
+--- stdout
+{
+    "schema_version": 1,
+    "tool": {
+        "name": "studio-design/gesso",
+        "version": "<version>"
+    },
+    "code": "GSO212",
+    "title": "Response body value has the wrong type",
+    "summary": "A response body value has a JSON type the schema does not allow.",
+    "source": "Validator issue category `response.body` with keyword `type`.",
+    "causes": [
+        "A value is `null` but the schema is not nullable.",
+        "A numeric string is returned where the spec says number, or the reverse.",
+        "An empty PHP array serializes as `[]` where the schema expects an object."
+    ],
+    "fix": [
+        "Implementation wrong: cast the value.",
+        "Spec wrong: widen `type` (OpenAPI 3.0: `nullable: true`; 3.1+: `type: [x, \"null\"]`)."
+    ],
+    "do_not": "Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`, or regenerate the violation baseline to make this pass.",
+    "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso212"
+}
+
+--- stderr
+
