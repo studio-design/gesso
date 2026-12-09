@@ -77,7 +77,7 @@ final class OpenApiEndpointExplorer
         ?int $seed = null,
         QuerySyntax $querySyntax = QuerySyntax::OpenApi,
     ): ExplorationCases {
-        return self::buildValidCases($specName, $method, $path, $cases, $seed, $querySyntax);
+        return self::buildValidCases($specName, $method, $path, $cases, $seed, $querySyntax)[0];
     }
 
     /**
@@ -110,8 +110,7 @@ final class OpenApiEndpointExplorer
             }
         }
 
-        $validCases = self::buildValidCases($specName, $method, $path, $cases, $seed, $querySyntax);
-        [$bodySchema, $parameterSchemas, $bodyRequired, $formWireErrors, $wire, $parameters] = self::schemasForOperation($specName, $method, $path, $querySyntax);
+        [$validCases, $bodySchema, $parameterSchemas, $bodyRequired, $formWireErrors, $wire, $parameters] = self::buildValidCases($specName, $method, $path, $cases, $seed, $querySyntax);
         $faker = SchemaDataGenerator::createFaker($seed);
         $built = [];
 
@@ -251,12 +250,13 @@ final class OpenApiEndpointExplorer
 
         $faker = SchemaDataGenerator::createFaker($seed);
         $built = [];
+        $converted = [];
         for ($i = 0; $i < $cases; $i++) {
             $case = new ExploredCase(
                 body: null,
                 query: [],
                 headers: [],
-                pathParams: self::generateParameterValues($pathParameters, 'path', $version, $jsonSchemaDialect, $faker, $i),
+                pathParams: self::generateParameterValues($pathParameters, 'path', $version, $jsonSchemaDialect, $faker, $i, $converted),
                 method: $methodEnum,
                 matchedPath: $matchedPath,
                 seed: $seed,
@@ -313,7 +313,7 @@ final class OpenApiEndpointExplorer
      */
     public static function generatesRequestBody(string $specName, string $method, string $path): bool
     {
-        return self::schemasForOperation($specName, $method, $path, QuerySyntax::OpenApi)[0] !== null;
+        return self::schemasForOperation($specName, $method, $path)[0] !== null;
     }
 
     /**
@@ -406,6 +406,15 @@ final class OpenApiEndpointExplorer
         };
     }
 
+    /**
+     * The valid cases, and what {@see self::exploreInvalid()} mutates them
+     * with, from one resolution of the operation: the request body schema,
+     * the converted schema of each schema-form parameter (collection order),
+     * whether a body is required, the form wire check, the parameter wire
+     * check, and the collected parameters.
+     *
+     * @return array{0: ExplorationCases, 1: null|array<string, mixed>, 2: list<array{in: string, name: string, required: bool, schema: array<string, mixed>}>, 3: bool, 4: null|Closure(ExploredCase): ?list<string>, 5: ParameterWireCheck, 6: list<array<string, mixed>>}
+     */
     private static function buildValidCases(
         string $specName,
         string $method,
@@ -413,7 +422,7 @@ final class OpenApiEndpointExplorer
         int $cases,
         ?int $seed,
         QuerySyntax $querySyntax,
-    ): ExplorationCases {
+    ): array {
         [$spec, $methodEnum, $matchedPath, $pathSpec, $operation] = self::resolveOperationContext($specName, $method, $path, $cases);
         $methodUpper = $methodEnum->value;
 
@@ -428,14 +437,15 @@ final class OpenApiEndpointExplorer
 
         $faker = SchemaDataGenerator::createFaker($seed);
         $built = [];
+        $converted = [];
         for ($i = 0; $i < $cases; $i++) {
             $body = $bodySchema !== null ? SchemaDataGenerator::generateOne($bodySchema, $faker, $i) : null;
             if ($bodySchema !== null) {
                 SchemaValueValidator::assertValid($body, $bodySchema, $i);
             }
-            $query = self::withoutOptionalEmptyValues(self::generateParameterValues($parameters, 'query', $version, $jsonSchemaDialect, $faker, $i), $parameters, 'query');
-            $headers = self::withoutOptionalEmptyValues(self::generateParameterValues($parameters, 'header', $version, $jsonSchemaDialect, $faker, $i), $parameters, 'header');
-            $pathParams = self::generateParameterValues($parameters, 'path', $version, $jsonSchemaDialect, $faker, $i);
+            $query = self::withoutOptionalEmptyValues(self::generateParameterValues($parameters, 'query', $version, $jsonSchemaDialect, $faker, $i, $converted), $parameters, 'query');
+            $headers = self::withoutOptionalEmptyValues(self::generateParameterValues($parameters, 'header', $version, $jsonSchemaDialect, $faker, $i, $converted), $parameters, 'header');
+            $pathParams = self::generateParameterValues($parameters, 'path', $version, $jsonSchemaDialect, $faker, $i, $converted);
             $case = new ExploredCase(
                 body: $body,
                 query: $query,
@@ -469,7 +479,28 @@ final class OpenApiEndpointExplorer
             $built[] = $case;
         }
 
-        return new ExplorationCases($built);
+        $parameterSchemas = [];
+        foreach ($parameters as $index => $parameter) {
+            if (!is_string($parameter['in'] ?? null) || !is_string($parameter['name'] ?? null) || !is_array($parameter['schema'] ?? null)) {
+                continue;
+            }
+            $parameterSchemas[] = [
+                'in' => $parameter['in'],
+                'name' => $parameter['name'],
+                'required' => ($parameter['required'] ?? false) === true || $parameter['in'] === 'path',
+                'schema' => $converted[$index] ?? OpenApiSchemaConverter::convert($parameter['schema'], $version, SchemaContext::Request, null, $jsonSchemaDialect),
+            ];
+        }
+
+        return [
+            new ExplorationCases($built),
+            $bodySchema,
+            $parameterSchemas,
+            ($operation['requestBody']['required'] ?? false) === true,
+            $formWireErrors,
+            $wire,
+            $parameters,
+        ];
     }
 
     /**
@@ -535,9 +566,9 @@ final class OpenApiEndpointExplorer
     }
 
     /**
-     * @return array{0: null|array<string, mixed>, 1: list<array{in: string, name: string, required: bool, schema: array<string, mixed>}>, 2: bool, 3: null|Closure(ExploredCase): ?list<string>, 4: ParameterWireCheck, 5: list<array<string, mixed>>}
+     * @return array{0: null|array<string, mixed>, 1: list<array{in: string, name: string, required: bool, schema: array<string, mixed>}>, 2: bool, 3: null|Closure(ExploredCase): ?list<string>}
      */
-    private static function schemasForOperation(string $specName, string $method, string $path, QuerySyntax $querySyntax): array
+    private static function schemasForOperation(string $specName, string $method, string $path): array
     {
         [$spec, $methodEnum, $matchedPath, $pathSpec, $operation] = self::resolveOperationContext($specName, $method, $path, 1);
         $methodUpper = $methodEnum->value;
@@ -564,8 +595,6 @@ final class OpenApiEndpointExplorer
             $parameterSchemas,
             ($operation['requestBody']['required'] ?? false) === true,
             self::formWireCheck($bodyContentType, $specName, $operation, $version, $dialect, $spec),
-            new ParameterWireCheck($specName, $parameters, $methodUpper, $matchedPath, $version, $dialect, $querySyntax),
-            $parameters,
         ];
     }
 
@@ -774,6 +803,7 @@ final class OpenApiEndpointExplorer
      * the request unsatisfiable; remaining ones are non-required and skipped.
      *
      * @param list<array<string, mixed>> $parameters
+     * @param array<int, array<string, mixed>> $converted each parameter's converted schema by its index in `$parameters`, filled on first use
      *
      * @return array<string, mixed>
      */
@@ -784,6 +814,7 @@ final class OpenApiEndpointExplorer
         string $jsonSchemaDialect,
         ?Generator $faker,
         int $iteration,
+        array &$converted,
     ): array {
         $filtered = array_filter(
             $parameters,
@@ -791,16 +822,16 @@ final class OpenApiEndpointExplorer
         );
 
         $values = [];
-        foreach ($filtered as $param) {
+        foreach ($filtered as $index => $param) {
             /** @var string $name */
             $name = $param['name'];
             $schema = isset($param['schema']) && is_array($param['schema']) ? $param['schema'] : null;
             if ($schema === null) {
                 continue;
             }
-            $converted = OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Request, null, $jsonSchemaDialect);
-            $value = SchemaDataGenerator::generateOne($converted, $faker, $iteration);
-            SchemaValueValidator::assertValid($value, $converted, $iteration);
+            $converted[$index] ??= OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Request, null, $jsonSchemaDialect);
+            $value = SchemaDataGenerator::generateOne($converted[$index], $faker, $iteration);
+            SchemaValueValidator::assertValid($value, $converted[$index], $iteration);
             $values[$name] = $value;
         }
 
