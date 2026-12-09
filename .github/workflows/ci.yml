@@ -534,6 +534,7 @@ jobs:
       - pest-example
       - psr7-example
       - quickstart-examples
+      - install-from-archive
       - scramble-example
       - docs
       - static-analysis
