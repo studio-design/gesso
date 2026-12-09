@@ -1037,9 +1037,18 @@ final class ParameterWireCheck
         /** @var string $name */
         $name = $parameter['name'];
 
-        return $restored !== null && $restored === $expected
-            ? null
-            : sprintf('does not arrive as generated: %s is read back as %s', self::shown($name, $expected), self::shown($name, $restored));
+        if ($restored !== null && $restored === $expected) {
+            return null;
+        }
+        // Read back in another shape, a redacted part can no longer be told
+        // apart: a value with any is not shown at all.
+        $hidden = CurlCommandFormatter::redactValues([$name => $expected]) !== [$name => $expected];
+
+        return sprintf(
+            'does not arrive as generated: %s is read back as %s',
+            self::shown($name, $expected),
+            $hidden ? json_encode(CurlCommandFormatter::REDACTED_PLACEHOLDER) : self::shown($name, $restored),
+        );
     }
 
     /**

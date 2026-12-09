@@ -244,6 +244,19 @@ final class ParameterSerializationTest extends TestCase
     }
 
     #[Test]
+    public function a_value_read_back_in_another_shape_is_not_shown_when_it_held_a_secret(): void
+    {
+        $wire = OpenApiEndpointExplorer::wireCheck(self::SPEC, 'GET', '/header-eq', QuerySyntax::OpenApi);
+        /** @var list<array<string, mixed>> $parameters */
+        $parameters = OpenApiSpecLoader::load(self::SPEC)['paths']['/header-eq']['get']['parameters'];
+        $case = new ExploredCase(null, [], ['X-Obj' => ['password' => 'sentinel,more']], [], HttpMethod::GET, '/header-eq', parameters: $parameters);
+
+        $problems = $wire->arrival($case);
+
+        $this->assertSame(["header parameter 'X-Obj' does not arrive as generated: {\"password\":\"<redacted>\"} is read back as \"<redacted>\""], $problems);
+    }
+
+    #[Test]
     public function a_lone_value_counts_as_a_list_only_where_the_validator_makes_it_one(): void
     {
         $case = OpenApiEndpointExplorer::exploreUriOnly(self::SPEC, 'GET', '/any-of', 1, seed: 7)->cases[0];
