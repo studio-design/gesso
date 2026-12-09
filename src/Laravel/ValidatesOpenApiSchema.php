@@ -51,6 +51,7 @@ use function filter_var;
 use function function_exists;
 use function fwrite;
 use function get_debug_type;
+use function in_array;
 use function is_array;
 use function is_int;
 use function is_string;
@@ -554,11 +555,12 @@ trait ValidatesOpenApiSchema
         $this->skipNextRequestValidation = false;
         $expectInvalid = $this->expectInvalidNextRequest;
         $this->expectInvalidNextRequest = false;
+        $dispatchMethod = $method?->value ?? self::unlistedDispatchMethod($request);
 
         if ($expectInvalid) {
-            $this->assertInvalid('request', function () use ($request, $method, $path): void {
-                if ($request !== null && $method !== null) {
-                    $this->runRequestAssertion($request, $method, $path, null);
+            $this->assertInvalid('request', function () use ($request, $dispatchMethod, $path): void {
+                if ($request !== null && $dispatchMethod !== null) {
+                    $this->runRequestAssertionFor($request, $dispatchMethod, $path, null);
                 }
             });
 
@@ -573,11 +575,10 @@ trait ValidatesOpenApiSchema
             return;
         }
 
-        // No request object or unrecognizable HTTP verb → nothing meaningful
-        // to validate. Stay silent rather than fabricating an error; Laravel
-        // only passes null/unknown in edge cases (direct TestResponse
-        // construction outside MakesHttpRequests).
-        if ($request === null || $method === null) {
+        // No request object, or a verb outside HttpMethod other than HEAD,
+        // OPTIONS and TRACE → nothing meaningful to validate. Stay silent
+        // rather than fabricating an error.
+        if ($request === null || $dispatchMethod === null) {
             return;
         }
 
@@ -606,7 +607,7 @@ trait ValidatesOpenApiSchema
             return;
         }
 
-        $this->runRequestAssertion($request, $method, $path, $responseStatusCode);
+        $this->runRequestAssertionFor($request, $dispatchMethod, $path, $responseStatusCode);
     }
 
     protected function maybeAutoAssertOpenApiSchema(
@@ -698,6 +699,20 @@ trait ValidatesOpenApiSchema
         $first = is_array($value) ? ($value[array_key_first($value) ?? ''] ?? null) : $value;
 
         return is_string($first) && $first !== '';
+    }
+
+    /**
+     * @internal #886: the dispatch method when it is HEAD, OPTIONS or TRACE.
+     * {@see HttpMethod} does not list them (its cases are the
+     * `unsupported_method` probe candidates), so the hooks receive `null`;
+     * the automatic request side validates them under this string. Other
+     * unlisted verbs stay unvalidated.
+     */
+    private static function unlistedDispatchMethod(?Request $request): ?string
+    {
+        $method = $request?->getMethod();
+
+        return in_array($method, ['HEAD', 'OPTIONS', 'TRACE'], true) ? $method : null;
     }
 
     /**
@@ -879,12 +894,25 @@ trait ValidatesOpenApiSchema
         ?int $responseStatusCode,
         ?OpenApiPathItem $target = null,
     ): void {
+        $this->runRequestAssertionFor($request, $method->value, $path, $responseStatusCode, $target);
+    }
+
+    /**
+     * @internal #886: the body of {@see self::runRequestAssertion()}, taking
+     * the method as the string the core validator reads.
+     */
+    private function runRequestAssertionFor(
+        Request $request,
+        string $resolvedMethod,
+        ?string $path,
+        ?int $responseStatusCode,
+        ?OpenApiPathItem $target = null,
+    ): void {
         $specName = $this->resolveOpenApiSpec();
         if ($specName === '') {
             CleanTraceAssert::fail(self::EMPTY_SPEC_MESSAGE);
         }
 
-        $resolvedMethod = $method->value;
         $resolvedPath = $path ?? $request->getPathInfo();
         $label = $target?->address() ?? $resolvedPath;
 
