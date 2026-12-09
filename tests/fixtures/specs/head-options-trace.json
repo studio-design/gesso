@@ -1,0 +1,35 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "HEAD, OPTIONS and TRACE operations",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/v1/probe": {
+            "parameters": [
+                {
+                    "name": "limit",
+                    "in": "query",
+                    "required": true,
+                    "schema": {"type": "integer", "minimum": 1}
+                }
+            ],
+            "get": {
+                "operationId": "getProbe",
+                "responses": {"200": {"description": "OK"}}
+            },
+            "head": {
+                "operationId": "headProbe",
+                "responses": {"200": {"description": "OK"}}
+            },
+            "options": {
+                "operationId": "optionsProbe",
+                "responses": {"200": {"description": "OK"}}
+            },
+            "trace": {
+                "operationId": "traceProbe",
+                "responses": {"200": {"description": "OK"}}
+            }
+        }
+    }
+}

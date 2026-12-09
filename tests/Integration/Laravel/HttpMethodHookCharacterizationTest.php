@@ -49,6 +49,19 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
     }
 
     /**
+     * #886 (A5e): HEAD, OPTIONS and TRACE reach the hooks as `null` and are
+     * then validated against their own operation.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function provideA_head_options_or_trace_request_with_an_invalid_documented_parameter_failsCases(): iterable
+    {
+        yield 'HEAD' => ['HEAD'];
+        yield 'OPTIONS' => ['OPTIONS'];
+        yield 'TRACE' => ['TRACE'];
+    }
+
+    /**
      * @param TestResponse<Response> $response
      * @param string[] $extraSkipResponseCodes
      */
@@ -139,9 +152,10 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
     #[Test]
     public function a_head_dispatch_reaches_the_automatic_hooks_as_null(): void
     {
+        config()->set('gesso.spec.default', 'head-options-trace');
         config()->set('gesso.laravel.auto_validate_request', true);
 
-        $this->call('HEAD', '/v1/pets/search?limit=5')->assertOk();
+        $this->call('HEAD', '/v1/probe?limit=5')->assertOk();
 
         $this->assertSame(
             ['maybeAutoValidateOpenApiRequest:null', 'maybeAutoAssertOpenApiSchema:null'],
@@ -150,17 +164,67 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
     }
 
     /**
-     * Flipped by #886 (A5e, "a HEAD call with an invalid documented parameter
-     * fails"): the request side returns on a `null` method, so `limit=0`
-     * (documented `minimum: 1`) passes and nothing is recorded.
+     * Flipped by #886: the request side validates HEAD under the raw dispatch
+     * method, as the response side already does, so a path that documents
+     * only `get` fails GSO102 before the response hook runs.
      */
     #[Test]
-    public function a_head_request_on_a_get_only_path_passes_with_an_invalid_documented_parameter(): void
+    public function a_head_request_on_a_get_only_path_fails_as_an_undocumented_method(): void
     {
         config()->set('gesso.laravel.auto_validate_request', true);
 
-        $this->call('HEAD', '/v1/pets/search?limit=0')->assertOk();
+        $message = $this->failureOf(fn() => $this->call('HEAD', '/v1/pets/search?limit=5'));
 
+        $this->assertStringContainsString('[GSO102]', $message);
+        $this->assertStringContainsString('HEAD /v1/pets/search', $message);
+        $this->assertSame(['maybeAutoValidateOpenApiRequest:null'], $this->hookCalls);
+    }
+
+    #[Test]
+    #[DataProvider('provideA_head_options_or_trace_request_with_an_invalid_documented_parameter_failsCases')]
+    public function a_head_options_or_trace_request_with_an_invalid_documented_parameter_fails(string $method): void
+    {
+        config()->set('gesso.spec.default', 'head-options-trace');
+        config()->set('gesso.laravel.auto_validate_request', true);
+
+        $this->call($method, '/v1/probe?limit=5')->assertOk();
+        $message = $this->failureOf(fn() => $this->call($method, '/v1/probe?limit=0'));
+
+        $this->assertStringContainsString($method . ' /v1/probe', $message);
+        $this->assertStringContainsString('limit', $message);
+        $this->assertSame(
+            ['maybeAutoValidateOpenApiRequest:null', 'maybeAutoAssertOpenApiSchema:null', 'maybeAutoValidateOpenApiRequest:null'],
+            $this->hookCalls,
+        );
+    }
+
+    #[Test]
+    public function expect_invalid_request_holds_for_an_invalid_head_request(): void
+    {
+        config()->set('gesso.spec.default', 'head-options-trace');
+
+        $this->expectInvalidRequest()->call('HEAD', '/v1/probe?limit=0')->assertOk();
+
+        $message = $this->failureOf(fn() => $this->expectInvalidRequest()->call('HEAD', '/v1/probe?limit=5'));
+        $this->assertStringContainsString('/v1/probe', $message);
+        $this->assertStringContainsString('matched', $message);
+    }
+
+    /**
+     * Kept by #886: Symfony upper-cases the dispatch method, so a lower-case
+     * custom verb is `PURGE` here and the request side stays silent.
+     */
+    #[Test]
+    public function a_lower_case_custom_verb_skips_the_request_side(): void
+    {
+        config()->set('gesso.laravel.auto_validate_request', true);
+
+        $this->call('purge', '/v1/pets/search?limit=0')->assertOk();
+
+        $this->assertSame(
+            ['maybeAutoValidateOpenApiRequest:null', 'maybeAutoAssertOpenApiSchema:null'],
+            $this->hookCalls,
+        );
         $this->assertSame([], OpenApiCoverageTracker::getCovered());
     }
 
@@ -305,6 +369,7 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
     {
         Route::get('/v1/pets/search', static fn() => response()->json(['data' => []]));
         Route::addRoute('PURGE', '/v1/pets/search', static fn() => response()->json(['data' => []]));
+        Route::match(['GET', 'HEAD', 'OPTIONS', 'TRACE'], '/v1/probe', static fn() => response(''));
         Route::post('/receiver/pets', static fn() => response()->noContent());
         Route::get('/receiver/pets', static fn() => response()->noContent());
     }

@@ -111,7 +111,7 @@ A property counts as marked when its own schema or any of its `allOf` branches c
 - **`readOnly` / `writeOnly`**: enforced on the property, including through its `allOf` branches (see [readOnly / writeOnly enforcement](#readonly--writeonly-enforcement)).
 
 ## HTTP methods
-The PHPUnit coverage report counts `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, OpenAPI 3.2 `QUERY`, and every custom method declared under `additionalOperations`. Laravel, Symfony, Pest, and the fuzz explorer accept the six named enum methods including `QUERY`; arbitrary custom tokens are supported by the direct validators, PSR-7 adapter, and coverage tracker. Whole-spec exploration enumerates `HEAD`, `OPTIONS`, `TRACE`, and case-sensitive custom methods but records them as explicit skips because it cannot dispatch them through the enum-based generated-case API. Direct validator and PSR-7 adapter calls can still resolve them.
+The PHPUnit coverage report counts `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, OpenAPI 3.2 `QUERY`, and every custom method declared under `additionalOperations`. Laravel, Symfony, Pest, and the fuzz explorer accept the six named enum methods including `QUERY`; Laravel's automatic request and response validation also covers `HEAD`, `OPTIONS`, and `TRACE` dispatches; arbitrary custom tokens are supported by the direct validators, PSR-7 adapter, and coverage tracker. Whole-spec exploration enumerates `HEAD`, `OPTIONS`, `TRACE`, and case-sensitive custom methods but records them as explicit skips because it cannot dispatch them through the enum-based generated-case API. Direct validator and PSR-7 adapter calls can still resolve them.
 
 ## Response links
 

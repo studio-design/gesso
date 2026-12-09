@@ -436,6 +436,18 @@ matcher the validator first built for each spec name, so after
 `OpenApiSpecLoader::configure()` changed the base path or strip prefixes it
 could fail with a path-not-found issue on a path a new validator matched.
 
+### Laravel validates HEAD, OPTIONS and TRACE requests
+
+With `auto_validate_request` on (or after `expectInvalidRequest()`), a Laravel
+`HEAD`, `OPTIONS` or `TRACE` call now has its request validated against the
+spec's `head`, `options` or `trace` operation
+([#886](https://github.com/studio-design/gesso/issues/886)). v2 skipped the
+request side for these methods, so an invalid query, header or cookie passed,
+and a call to a path that documents only `get` now fails as an undocumented
+method. The response side already validated them. The `?HttpMethod` hooks
+still receive `null` for these methods; other verbs outside `HttpMethod` stay
+unvalidated on the request side.
+
 ### 405 responses need an `Allow` header
 
 The `unsupported_method` contract check now fails a 405 that has no `Allow`
