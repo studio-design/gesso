@@ -15,6 +15,7 @@ use function array_intersect;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
+use function array_map;
 use function array_unique;
 use function array_values;
 use function get_debug_type;
@@ -25,6 +26,7 @@ use function ksort;
 use function sort;
 use function sprintf;
 use function strtoupper;
+use function strval;
 use function trigger_error;
 
 /**
@@ -362,7 +364,8 @@ final class StrictRequiredTracker
      */
     public function recordedSpecsOn(): array
     {
-        return array_keys($this->observations);
+        // PHP stores a numeric spec name such as "0" as an int key.
+        return array_map(strval(...), array_keys($this->observations));
     }
 
     /**

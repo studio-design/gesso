@@ -9,9 +9,11 @@ use DOMElement;
 use RuntimeException;
 
 use function array_keys;
+use function array_map;
 use function array_unique;
 use function implode;
 use function sprintf;
+use function strval;
 
 /**
  * Render coverage results as a JUnit XML document for CI dashboards (GitLab,
@@ -72,7 +74,8 @@ final class JUnitCoverageRenderer
         $totalFailures = 0;
         $totalSkipped = 0;
 
-        $specNames = array_unique([...array_keys($results), ...array_keys($sdkResults)]);
+        // PHP stores a numeric spec name such as "0" as an int key.
+        $specNames = array_map(strval(...), array_unique([...array_keys($results), ...array_keys($sdkResults)]));
         foreach ($specNames as $specName) {
             [$suite, $suiteTests, $suiteFailures, $suiteSkipped] = self::renderSpec(
                 $doc,

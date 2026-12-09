@@ -12,6 +12,7 @@ use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 
 use function array_keys;
+use function array_map;
 use function get_debug_type;
 use function is_array;
 use function is_int;
@@ -21,6 +22,7 @@ use function sort;
 use function sprintf;
 use function strlen;
 use function strpos;
+use function strval;
 
 /**
  * Aggregates undocumented response properties per operation.
@@ -109,7 +111,8 @@ final class StrictAdditionalPropertiesTracker
      */
     public function recordedSpecsOn(): array
     {
-        $specs = array_keys($this->observations);
+        // PHP stores a numeric spec name such as "0" as an int key.
+        $specs = array_map(strval(...), array_keys($this->observations));
         sort($specs);
 
         return $specs;
