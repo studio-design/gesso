@@ -752,6 +752,23 @@ final class ContractCheckPlan
 
                 continue;
             }
+            // Decided before the control request, so an operation with only
+            // headers the client supplies dispatches nothing.
+            $omittable = [];
+            foreach ($requiredHeaders as $name) {
+                if (ParameterWireCheck::suppliesHeader($name, $this->querySyntax)) {
+                    $skips[] = new ContractCheckSkip($check, $path, $operation->method, sprintf(
+                        "Required header '%s' is supplied by the HTTP %s, so it cannot be omitted.",
+                        $name,
+                        in_array(strtolower($name), ParameterWireCheck::TRANSPORT_HEADERS, true) ? 'transport' : 'test client (Request::create())',
+                    ));
+                } else {
+                    $omittable[] = $name;
+                }
+            }
+            if ($omittable === []) {
+                continue;
+            }
 
             if ($this->skipsStateChange($check, $path, $operation, 'omission probes', 'header enforcement', $skips)) {
                 continue;
@@ -766,15 +783,7 @@ final class ContractCheckPlan
                 continue;
             }
 
-            foreach ($requiredHeaders as $name) {
-                if (in_array(strtolower($name), ParameterWireCheck::TRANSPORT_HEADERS, true)) {
-                    $skips[] = new ContractCheckSkip($check, $path, $operation->method, sprintf(
-                        "Required header '%s' is supplied by the HTTP transport, so it cannot be omitted.",
-                        $name,
-                    ));
-
-                    continue;
-                }
+            foreach ($omittable as $name) {
                 if (!array_key_exists($name, $case->headers)) {
                     $skips[] = new ContractCheckSkip($check, $path, $operation->method, sprintf(
                         "Required header parameter '%s' has no generated value, so there is nothing to omit.",

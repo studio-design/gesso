@@ -127,7 +127,9 @@ that header so the failure names the one that was not enforced.
 `Accept`/`Content-Type`/`Authorization` parameter declarations are excluded:
 per OAS 3.x §4.7.12.1 they are ignored, and content negotiation and security
 schemes own them. Operations that declare no required header are skipped with
-a reason, and so is a required `Host` header, which the HTTP client supplies.
+a reason, and so is a required `Host` header, which the HTTP client supplies
+(with `QuerySyntax::Php`, also `User-Agent`, `Accept-Language`, and
+`Accept-Charset`, which `Request::create()` fills in).
 
 The default expectation is the `4xx` class rather than a status list, because
 frameworks answer a missing required header with 400, 406, 422, or a

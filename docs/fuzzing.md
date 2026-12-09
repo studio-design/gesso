@@ -524,7 +524,9 @@ not sent, a lone value reads as a one-item list, and `;point=not-an-object` is
 reported as a missing property, not a wrong type. A removal is kept only if the
 parameter then arrives missing. A path parameter is never removed, because the
 URI would keep the literal `{name}` segment, and a `Host` header is neither
-removed nor changed, because the HTTP client supplies it.
+removed nor changed, because the HTTP client supplies it. In `QuerySyntax::Php`
+`User-Agent`, `Accept-Language`, and `Accept-Charset` are not removed either:
+`Request::create()` fills them in.
 An operation with no invalid target, such as one whose only parameter is an
 unconstrained string query parameter, is reported as skipped by
 `negativeCases()`; `exploreInvalid()` throws `InvalidArgumentException` for it.

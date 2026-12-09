@@ -39,6 +39,7 @@ use function array_map;
 use function base64_decode;
 use function basename;
 use function count;
+use function ini_get;
 use function parse_url;
 use function str_contains;
 
@@ -107,7 +108,10 @@ final class ParameterSerializationTest extends TestCase
     public static function provideC5_c17_c24_values_that_do_not_arrive_as_generated_are_not_generatableCases(): iterable
     {
         $notAsGenerated = 'does not arrive as generated';
-        yield '1,001 elements cut at 1,000 (Php)' => ['/many', QuerySyntax::Php, "query parameter 't' {$notAsGenerated}"];
+        // `max_input_vars` (PHP_INI_PERDIR) decides where parse_str() stops.
+        if (ini_get('max_input_vars') === '1000') {
+            yield '1,001 elements cut at 1,000 (Php)' => ['/many', QuerySyntax::Php, "query parameter 't' {$notAsGenerated}"];
+        }
         yield 'deepObject key a]tail (Php)' => ['/odd-key', QuerySyntax::Php, "query parameter 'f' {$notAsGenerated}"];
         foreach (QuerySyntax::cases() as $syntax) {
             yield "pipeDelimited element a|b ({$syntax->value})" => ['/pipe-enum', $syntax, "query parameter 't' {$notAsGenerated}"];
@@ -225,6 +229,57 @@ final class ParameterSerializationTest extends TestCase
         $this->expectExceptionMessage($reason);
 
         OpenApiEndpointExplorer::explore(self::SPEC, 'GET', $path, 3, seed: 7, querySyntax: $syntax);
+    }
+
+    #[Test]
+    public function a_mismatch_diagnostic_redacts_sensitive_values(): void
+    {
+        try {
+            OpenApiEndpointExplorer::explore(self::SPEC, 'GET', '/padded-key', 1, seed: 7);
+            $this->fail('A trimmed header value must not be generatable.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('"<redacted>" is read back as "<redacted>"', $e->getMessage());
+            $this->assertStringNotContainsString('secret-value', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function a_lone_value_counts_as_a_list_only_where_the_validator_makes_it_one(): void
+    {
+        $case = OpenApiEndpointExplorer::exploreUriOnly(self::SPEC, 'GET', '/any-of', 1, seed: 7)->cases[0];
+        $wire = OpenApiEndpointExplorer::wireCheck(self::SPEC, 'GET', '/any-of', QuerySyntax::OpenApi);
+
+        // `t=a` stays the string "a" under `anyOf: [string, array]`.
+        $this->assertSame(["query parameter 't' does not arrive as generated: [\"a\"] is read back as \"a\""], $wire->arrival($case->withQuery(['t' => ['a']])));
+        $this->assertSame([], $wire->arrival($case->withQuery(['t' => ['a', 'b']])));
+    }
+
+    #[Test]
+    public function an_omitted_parameter_must_not_arrive_through_another_ones_keys(): void
+    {
+        $case = OpenApiEndpointExplorer::exploreUriOnly(self::SPEC, 'GET', '/optional-open', 1, seed: 7)->cases[0]->withQuery(['b' => ['y' => '2']]);
+        $wire = OpenApiEndpointExplorer::wireCheck(self::SPEC, 'GET', '/optional-open', QuerySyntax::OpenApi);
+
+        $this->assertSame(["query parameter 'a' is not sent but is read back as {\"y\":\"2\"}"], $wire->arrival($case));
+    }
+
+    #[Test]
+    public function the_check_reads_the_uri_the_case_itself_sends(): void
+    {
+        // A case built without declarations writes brackets, whatever the check's syntax.
+        $case = new ExploredCase(null, ['copied' => 'x', 'tags' => ['a', 'a']], [], [], HttpMethod::GET, '/links/target');
+        $wire = OpenApiEndpointExplorer::wireCheck(self::SPEC, 'GET', '/links/target', QuerySyntax::OpenApi);
+
+        $this->assertSame(["query parameter 'tags' does not arrive as generated: [\"a\",\"a\"] is read back as null"], $wire->arrival($case));
+    }
+
+    #[Test]
+    public function a_spec_path_that_starts_like_a_strip_prefix_is_not_stripped_again(): void
+    {
+        OpenApiSpecLoader::reset();
+        OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs', ['/api']);
+
+        $this->assertSame('/api-keys/k1', OpenApiEndpointExplorer::explore(self::SPEC, 'GET', '/api/api-keys/k1', 1, seed: 7)->cases[0]->uri());
     }
 
     #[Test]
@@ -413,6 +468,11 @@ final class ParameterSerializationTest extends TestCase
             );
         }
         $this->assertContains('header required', array_map(static fn(ExploredCase $case): string => $case->targetPointer . ' ' . $case->targetKeyword, $hostCases->cases));
+
+        // Request::create() fills in a missing User-Agent, so in Php it cannot be removed.
+        foreach (OpenApiEndpointExplorer::exploreInvalid(self::SPEC, 'GET', '/host', [4], 12, seed: 7, querySyntax: QuerySyntax::Php) as $case) {
+            $this->assertArrayHasKey('User-Agent', $case->headers);
+        }
     }
 
     #[Test]
@@ -436,6 +496,17 @@ final class ParameterSerializationTest extends TestCase
         $this->assertContains("Required header 'Host' is supplied by the HTTP transport, so it cannot be omitted.", $reasons);
         // The control and the User-Agent omission were dispatched.
         $this->assertSame(2, $summary->dispatchedProbes);
+
+        $php = OpenApiContractChecks::run(self::SPEC)
+            ->checks([ContractCheck::MissingRequiredHeader])
+            ->includePaths(['/host', '/host-only'])
+            ->querySyntax(QuerySyntax::Php)
+            ->dispatchUsing(static fn(): int => 200)
+            ->report();
+        $reasons = array_map(static fn(ContractCheckSkip $skip): string => $skip->reason, $php->skips);
+        $this->assertContains("Required header 'User-Agent' is supplied by the HTTP test client (Request::create()), so it cannot be omitted.", $reasons);
+        // Nothing is left to omit, so not even the control request is sent.
+        $this->assertSame(0, $php->dispatchedProbes);
     }
 
     /**

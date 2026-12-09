@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Fuzz;
 
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
+
 use stdClass;
+use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\RequestUriBuilder;
 use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiVersion;
@@ -18,6 +22,7 @@ use Studio\Gesso\Validation\Support\NamedError;
 use Studio\Gesso\Validation\Support\ParameterStyleDeserializer;
 use Studio\Gesso\Validation\Support\ParameterStyleSerializer;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
+use Studio\Gesso\Validation\Support\TypeCoercer;
 use WeakMap;
 
 use function array_filter;
@@ -25,6 +30,7 @@ use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function explode;
 use function get_object_vars;
 use function html_entity_decode;
 use function in_array;
@@ -64,6 +70,9 @@ final class ParameterWireCheck
     /** Headers an HTTP transport supplies itself, so a case cannot omit or choose them. */
     public const TRANSPORT_HEADERS = ['host'];
 
+    /** Headers Symfony's `Request::create()` (Laravel's `call()`) fills in when a request omits them. */
+    public const PHP_CLIENT_HEADERS = ['user-agent', 'accept', 'accept-language', 'accept-charset'];
+
     /** Keywords reported at the object holding the mutated property, not at the property. */
     private const PARENT_KEYWORDS = ['required', 'additionalProperties', 'unevaluatedProperties'];
     private readonly QueryParameterValidator $queryValidator;
@@ -92,12 +101,22 @@ final class ParameterWireCheck
         $this->headerValidator = new HeaderParameterValidator($runner);
         $this->pathValidator = new PathParameterValidator($runner);
         $paths = OpenApiSpecLoader::load($specName)['paths'] ?? [];
-        $this->matcher = OpenApiPathMatcher::shared(
-            is_array($paths) ? array_keys(array_filter($paths, is_array(...))) : [],
-            OpenApiSpecLoader::getStripPrefixes(),
-            OpenApiSpecLoader::serverBasePaths($specName),
-        );
+        // Cases carry spec-relative paths: no prefix to strip, no base path to try.
+        $this->matcher = OpenApiPathMatcher::shared(is_array($paths) ? array_keys(array_filter($paths, is_array(...))) : []);
         $this->pairs = new WeakMap();
+    }
+
+    /**
+     * Whether the request reaches the server without a header the case
+     * omits: the transport supplies `Host`, and in `QuerySyntax::Php` PHP's
+     * test client supplies {@see self::PHP_CLIENT_HEADERS}.
+     */
+    public static function suppliesHeader(string $name, QuerySyntax $syntax): bool
+    {
+        $name = strtolower($name);
+
+        return in_array($name, self::TRANSPORT_HEADERS, true) ||
+            ($syntax === QuerySyntax::Php && in_array($name, self::PHP_CLIENT_HEADERS, true));
     }
 
     /**
@@ -125,24 +144,7 @@ final class ParameterWireCheck
      */
     public function arrival(ExploredCase $case): array
     {
-        $problems = [];
-        $read = $this->read($case, $this->pairsOf($case));
-        foreach ($this->declared() as $parameter) {
-            $in = $parameter['in'];
-            $name = $parameter['name'];
-            $value = $this->valueOf($case, $in, $name);
-            if (!$value[0]) {
-                continue;
-            }
-            $problem = $this->transportProblem($in, $name, $value[1])
-                ?? $this->kindProblem($parameter, $value[1])
-                ?? $this->comparison($parameter, $value[1], $read);
-            if ($problem !== null) {
-                $problems[] = sprintf('%s parameter \'%s\' %s', $in, $name, $problem);
-            }
-        }
-
-        return $problems;
+        return $this->arrivalProblems($case, $this->readSent($case));
     }
 
     /**
@@ -153,12 +155,12 @@ final class ParameterWireCheck
      */
     public function errors(ExploredCase $case): array
     {
-        $problems = $this->arrival($case);
+        $read = $this->readSent($case);
+        $problems = $this->arrivalProblems($case, $read);
         if ($problems !== []) {
             return $problems;
         }
 
-        $read = $this->read($case, $this->pairsOf($case));
         $errors = $read['path'] === null
             ? [new NamedError(null, sprintf("the request path does not route to '%s'", $this->matchedPath))]
             : $this->pathValidator->validate($this->method, $this->matchedPath, $this->parameters, $read['path'], $this->version, $this->dialect);
@@ -187,7 +189,7 @@ final class ParameterWireCheck
             // ponytail: cookie candidates stay unchecked, as before; #929 sends and checks them.
             return true;
         }
-        if ($in === 'header' && in_array(strtolower($name), self::TRANSPORT_HEADERS, true)) {
+        if ($in === 'header' && (in_array(strtolower($name), self::TRANSPORT_HEADERS, true) || ($remove && self::suppliesHeader($name, $this->syntax)))) {
             return false;
         }
         $declaration = RequestUriBuilder::declaration($this->parameters, $in, $name);
@@ -211,7 +213,7 @@ final class ParameterWireCheck
             return false;
         }
 
-        $read = $this->read($mutated, $pairs);
+        $read = $this->read($mutated, RequestUriBuilder::joinPairs($pairs), RequestUriBuilder::path($mutated->matchedPath, $mutated->pathParams, $this->parameters));
         $errors = match ($in) {
             'query' => $this->queryValidator->validate($this->method, $this->matchedPath, $this->targeting($name, $in), $read['query'], $this->version, $this->dialect, $read['raw']),
             'header' => $this->headerValidator->validate($this->method, $this->matchedPath, $this->targeting($name, $in), $read['headers'], $this->version, $this->dialect),
@@ -289,6 +291,44 @@ final class ParameterWireCheck
         return $value;
     }
 
+    /** A value for a diagnostic, with sensitive names and properties redacted as in curlSnippet(). */
+    private static function shown(string $name, mixed $value): string
+    {
+        return (string) json_encode(CurlCommandFormatter::redactValues([$name => $value])[$name], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param array{query: array<array-key, mixed>, raw: ?string, rawValues: array<string, list<string>>, headers: array<string, mixed>, path: null|array<string, string>} $read
+     *
+     * @return list<string>
+     */
+    private function arrivalProblems(ExploredCase $case, array $read): array
+    {
+        $problems = [];
+        foreach ($this->declared() as $parameter) {
+            $in = $parameter['in'];
+            $name = $parameter['name'];
+            $value = $this->valueOf($case, $in, $name);
+            if (!$value[0]) {
+                // Another parameter's keys can make an omitted one arrive.
+                $restored = $this->restored($parameter, $read);
+                if ($restored !== null) {
+                    $problems[] = sprintf("%s parameter '%s' is not sent but is read back as %s", $in, $name, self::shown($name, self::normalized($restored)));
+                }
+
+                continue;
+            }
+            $problem = $this->transportProblem($in, $name, $value[1])
+                ?? $this->kindProblem($parameter, $value[1])
+                ?? $this->comparison($parameter, $value[1], $read);
+            if ($problem !== null) {
+                $problems[] = sprintf('%s parameter \'%s\' %s', $in, $name, $problem);
+            }
+        }
+
+        return $problems;
+    }
+
     /**
      * Declared schema-form parameters this check reads, in collection order.
      *
@@ -355,25 +395,36 @@ final class ParameterWireCheck
     }
 
     /**
+     * The request the case itself sends ({@see ExploredCase::uri()}), as its
+     * receiver reads it.
+     *
+     * @return array{query: array<array-key, mixed>, raw: ?string, rawValues: array<string, list<string>>, headers: array<string, mixed>, path: null|array<string, string>}
+     */
+    private function readSent(ExploredCase $case): array
+    {
+        $parts = explode('?', $case->uri(), 2);
+
+        return $this->read($case, $parts[1] ?? '', $parts[0]);
+    }
+
+    /**
      * The request as its receiver reads it.
      *
-     * @param array<string, list<array{string, string}>> $pairs
-     *
-     * @return array{query: array<array-key, mixed>, raw: ?string, headers: array<string, mixed>, path: null|array<string, string>}
+     * @return array{query: array<array-key, mixed>, raw: ?string, rawValues: array<string, list<string>>, headers: array<string, mixed>, path: null|array<string, string>}
      */
-    private function read(ExploredCase $case, array $pairs): array
+    private function read(ExploredCase $case, string $queryString, string $path): array
     {
-        $queryString = RequestUriBuilder::joinPairs($pairs);
         $headers = [];
         foreach (HeaderNormalizer::normalize($case->wireHeaders()) as $name => $value) {
             // Transports trim a header value's surrounding whitespace (RFC 9110 §5.5).
             $headers[$name] = trim((string) $value, " \t");
         }
-        $match = $this->matcher->matchWithVariables(RequestUriBuilder::path($case->matchedPath, $case->pathParams, $this->parameters));
+        $match = $this->matcher->matchWithVariables($path);
 
         return [
             'query' => self::readQuery($queryString, $this->syntax),
             'raw' => $queryString === '' ? null : $queryString,
+            'rawValues' => $queryString === '' ? [] : ParameterStyleDeserializer::parseRawValues($queryString),
             'headers' => $headers,
             'path' => $match !== null && $match['path'] === $this->matchedPath ? $match['variables'] : null,
         ];
@@ -384,7 +435,7 @@ final class ParameterWireCheck
      * `null` when it did not arrive.
      *
      * @param array<string, mixed> $parameter
-     * @param array{query: array<array-key, mixed>, raw: ?string, headers: array<string, mixed>, path: null|array<string, string>} $read
+     * @param array{query: array<array-key, mixed>, raw: ?string, rawValues: array<string, list<string>>, headers: array<string, mixed>, path: null|array<string, string>} $read
      */
     private function restored(array $parameter, array $read): mixed
     {
@@ -399,7 +450,7 @@ final class ParameterWireCheck
                 $schema,
                 $read['query'],
                 $this->parameters,
-                $read['raw'] === null ? [] : ParameterStyleDeserializer::parseRawValues($read['raw']),
+                $read['rawValues'],
             ),
             'header' => ParameterStyleDeserializer::headerValue($parameter, $schema, $read['headers'][strtolower($name)] ?? null),
             default => match (true) {
@@ -412,23 +463,27 @@ final class ParameterWireCheck
 
     /**
      * @param array<string, mixed> $parameter
-     * @param array{query: array<array-key, mixed>, raw: ?string, headers: array<string, mixed>, path: null|array<string, string>} $read
+     * @param array{query: array<array-key, mixed>, raw: ?string, rawValues: array<string, list<string>>, headers: array<string, mixed>, path: null|array<string, string>} $read
      */
     private function comparison(array $parameter, mixed $value, array $read): ?string
     {
         $expected = self::normalized(ParameterStyleSerializer::text($value));
         $restored = self::normalized($this->restored($parameter, $read));
+        // A lone value is a one-item list only where the validator coerces it into one.
         if (is_array($expected) && array_is_list($expected) && is_scalar($restored)) {
-            $restored = [$restored];
+            /** @var array<string, mixed> $schema */
+            $schema = $parameter['schema'];
+            $coerced = TypeCoercer::coerce($restored, $schema);
+            if (is_array($coerced) && array_is_list($coerced)) {
+                $restored = [$restored];
+            }
         }
+        /** @var string $name */
+        $name = $parameter['name'];
 
         return $restored !== null && $restored === $expected
             ? null
-            : sprintf(
-                'does not arrive as generated: %s is read back as %s',
-                (string) json_encode($expected),
-                (string) json_encode($restored),
-            );
+            : sprintf('does not arrive as generated: %s is read back as %s', self::shown($name, $expected), self::shown($name, $restored));
     }
 
     /**

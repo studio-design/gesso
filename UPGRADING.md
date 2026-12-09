@@ -493,7 +493,8 @@ In both:
 - Negative cases keep a parameter mutation only if the receiver reports that
   keyword at that location, so some operations get fewer or no invalid cases.
   A required `Host` header is never removed or changed, and
-  `missing_required_header` skips it.
+  `missing_required_header` skips it; in `Php`, so are `User-Agent`,
+  `Accept-Language`, and `Accept-Charset` removals.
 - `replayToken()` values change (they include the syntax), and replay
   expressions add `querySyntax: QuerySyntax::Php` for a `Php` case.
 - `fuzz:export`'s `requests[].uri` is the OAS spelling. To replay a case into a

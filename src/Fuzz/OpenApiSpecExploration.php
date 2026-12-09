@@ -400,7 +400,7 @@ final class OpenApiSpecExploration
             $root->specName,
             $this->seed,
             implode("\n", $chain),
-            $root->replaySnippet($caseIndex) . ' (the chain root; follow-ups are derived deterministically from it)',
+            $root->replaySnippet($caseIndex, $this->querySyntax) . ' (the chain root; follow-ups are derived deterministically from it)',
             $last->curlSnippet(),
         );
     }

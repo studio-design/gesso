@@ -745,6 +745,139 @@
                 }
             }
         },
+        "/padded-key": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "X-Api-Key",
+                        "in": "header",
+                        "schema": {
+                            "type": "string",
+                            "const": " secret-value "
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/any-of": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "t",
+                        "in": "query",
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                }
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/optional-open": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "a",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "x": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    {
+                        "name": "b",
+                        "in": "query",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "y": {
+                                    "type": "string",
+                                    "enum": [
+                                        "2"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "y"
+                            ]
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/api-keys/{id}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "k1"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/host-only": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "Host",
+                        "in": "header",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
         "/host": {
             "get": {
                 "parameters": [
