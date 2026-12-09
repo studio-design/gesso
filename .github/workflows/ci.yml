@@ -62,10 +62,6 @@ jobs:
             ${{ matrix.deps == 'lowest' && '--prefer-lowest' || '' }}
           cache-key: php${{ matrix.php }}-phpunit${{ matrix.phpunit }}-${{ matrix.deps }}
 
-      - name: Temporary failure (demo, reverted)
-        if: matrix.php == '8.6' && matrix.phpunit == '13'
-        run: exit 1
-
       - name: Run tests
         run: vendor/bin/phpunit
 
