@@ -24,6 +24,7 @@ use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use ValueError;
+use WeakMap;
 
 use function array_filter;
 use function array_key_exists;
@@ -152,13 +153,16 @@ final class OpenApiEndpointExplorer
                 }
 
                 try {
-                    $judge = static fn(SchemaMutation $mutation): ?bool => $wire->judged($validCase, $parameter['in'], $parameter['name'], $mutation);
+                    /** @var WeakMap<SchemaMutation, ?bool> $judged */
+                    $judged = new WeakMap();
+                    $judge = static fn(SchemaMutation $mutation): ?bool => $judged[$mutation] = $wire->judged($validCase, $parameter['in'], $parameter['name'], $mutation);
                     foreach (SchemaMutationGenerator::generate($parameter['schema'], 100, $faker, $index, textOnWire: true, judge: $judge) as $mutation) {
                         // Keep a mutation only if the request as written and
                         // read back still breaks that keyword on this
                         // parameter: values vanish (#840), delimiters split,
                         // and a lone value reads as a one-item list (#843).
-                        if (!$wire->rejects($validCase, $parameter['in'], $parameter['name'], $mutation)) {
+                        // A verdict the generator already took stands.
+                        if (($judged[$mutation] ?? null) !== true && !$wire->rejects($validCase, $parameter['in'], $parameter['name'], $mutation)) {
                             continue;
                         }
                         $targets[] = [

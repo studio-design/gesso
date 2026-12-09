@@ -107,6 +107,9 @@ final class ParameterWireCheck
     /** @var array<string, array<string, array<string, mixed>>> in => name (lower-case for headers) => first declaration */
     private readonly array $declarations;
 
+    /** @var array<string, array<string, array{mixed, mixed, null|'array'|'object'}>> as {@see self::$declarations}: style, explode, and schema kind of a schema-form one */
+    private readonly array $shapes;
+
     /**
      * Whether a location's declarations let a value's arrival be told
      * without reading it back: schema-form, plain names, no `querystring`,
@@ -155,14 +158,27 @@ final class ParameterWireCheck
     ) {
         $this->scope = serialize([$specName, $method, $matchedPath]);
         $declarations = [];
+        $shapes = [];
         foreach ($parameters as $parameter) {
             $in = $parameter['in'] ?? null;
             $name = $parameter['name'] ?? null;
-            if (is_string($in) && is_string($name)) {
-                $declarations[$in][$in === 'header' ? strtolower($name) : $name] ??= $parameter;
+            if (!is_string($in) || !is_string($name) || isset($declarations[$in][$key = $in === 'header' ? strtolower($name) : $name])) {
+                continue;
+            }
+            $declarations[$in][$key] = $parameter;
+            $schema = $parameter['schema'] ?? null;
+            if (is_array($schema)) {
+                /** @var array<string, mixed> $schema */
+                $style = $parameter['style'] ?? ($in === 'query' ? 'form' : 'simple');
+                $shapes[$in][$key] = [
+                    $style,
+                    $parameter['explode'] ?? $style === 'form',
+                    TypeCoercer::isArraySchema($schema) ? 'array' : (TypeCoercer::isObjectSchema($schema) ? 'object' : null),
+                ];
             }
         }
         $this->declarations = $declarations;
+        $this->shapes = $shapes;
         $plain = ['path' => true, 'query' => !isset($declarations['querystring']), 'header' => true];
         $headers = 0;
         foreach ($parameters as $parameter) {
@@ -365,10 +381,12 @@ final class ParameterWireCheck
         if (self::$fullReadBack || $declaration === null || !($this->plain[$in] ?? false)) {
             return null;
         }
+        if ($in === 'header' && in_array(strtolower($name), self::TRANSPORT_HEADERS, true)) {
+            return false;
+        }
         $plain = match ($in) {
-            'query' => $this->plainQueryMutation($valid, $name, $declaration, $mutation->value),
-            'header' => $this->declaration('header', $name) !== null && $this->plainHeaders($valid->headers) && $this->plainCount('header', $declaration, $mutation->value, false) !== null &&
-                $this->hasHeader($valid, $name),
+            'query' => $this->plainQueryMutation($valid, $name, $mutation->value),
+            'header' => $this->plainHeaders($valid->headers) && $this->plainCount('header', $name, $mutation->value, false) !== null && $this->hasHeader($valid, $name),
             default => $this->routesAsText(self::replaced($valid->pathParams, $name, $mutation->value, false, false)),
         };
 
@@ -493,19 +511,17 @@ final class ParameterWireCheck
      * Whether the valid case's query is plain, carries the parameter, and
      * stays under PHP's `max_input_vars` with the parameter's pairs
      * replaced by the mutated value's, which must be plain too.
-     *
-     * @param array<string, mixed> $declaration
      */
-    private function plainQueryMutation(ExploredCase $valid, string $name, array $declaration, mixed $value): bool
+    private function plainQueryMutation(ExploredCase $valid, string $name, mixed $value): bool
     {
         $count = $this->queryPairCount($valid);
         if ($count === null || !array_key_exists($name, $valid->query)) {
             return false;
         }
-        $pairs = $this->plainCount('query', $declaration, $value, false);
+        $pairs = $this->plainCount('query', $name, $value, false);
 
         return $pairs !== null && ($this->syntax === QuerySyntax::OpenApi ||
-            $count - (int) $this->plainCount('query', $declaration, $valid->query[$name], true) + $pairs < $this->maxInputVars);
+            $count - (int) $this->plainCount('query', $name, $valid->query[$name], true) + $pairs < $this->maxInputVars);
     }
 
     private function hasHeader(ExploredCase $case, string $name): bool
@@ -634,7 +650,7 @@ final class ParameterWireCheck
 
                 continue;
             }
-            $pairs = $this->plainCount('query', $parameter, $case->query[$name], true);
+            $pairs = $this->plainCount('query', $name, $case->query[$name], true);
             if ($pairs === null) {
                 return null;
             }
@@ -658,8 +674,7 @@ final class ParameterWireCheck
         }
         $sent = [];
         foreach ($headers as $name => $value) {
-            $parameter = $this->declaration('header', (string) $name);
-            if ($parameter === null || isset($sent[strtolower((string) $name)]) || $this->plainCount('header', $parameter, $value, true) === null) {
+            if (isset($sent[strtolower((string) $name)]) || $this->plainCount('header', (string) $name, $value, true) === null) {
                 return false;
             }
             $sent[strtolower((string) $name)] = true;
@@ -686,7 +701,7 @@ final class ParameterWireCheck
             return false;
         }
         foreach ($declared as $name => $parameter) {
-            if (!array_key_exists($name, $pathParams) || $this->plainCount('path', $parameter, $pathParams[$name], true) === null) {
+            if (!array_key_exists($name, $pathParams) || $this->plainCount('path', $name, $pathParams[$name], true) === null) {
                 return false;
             }
         }
@@ -722,19 +737,14 @@ final class ParameterWireCheck
      *   an array schema.
      * - A non-empty map of plain names to strings, ints, and bools:
      *   `deepObject` with an object schema.
-     *
-     * @param array<string, mixed> $parameter
      */
-    private function plainCount(string $in, array $parameter, mixed $value, bool $valid): ?int
+    private function plainCount(string $in, string $name, mixed $value, bool $valid): ?int
     {
-        $schema = $parameter['schema'] ?? null;
-        if (!is_array($schema)) {
+        $shape = $this->shapes[$in][$in === 'header' ? strtolower($name) : $name] ?? null;
+        if ($shape === null) {
             return null;
         }
-        /** @var array<string, mixed> $schema */
-        $style = $parameter['style'] ?? ($in === 'query' ? 'form' : 'simple');
-        $explode = $parameter['explode'] ?? $style === 'form';
-        $kind = TypeCoercer::isArraySchema($schema) ? 'array' : (TypeCoercer::isObjectSchema($schema) ? 'object' : null);
+        [$style, $explode, $kind] = $shape;
         if (is_string($value) || is_int($value) || is_bool($value) || is_float($value)) {
             $text = (string) ParameterStyleSerializer::text($value);
             $plain = match ($in) {
