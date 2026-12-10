@@ -124,7 +124,9 @@ final class CurlCommandFormatter
      * name ({@see self::isSensitiveName()}) replaced by
      * {@see self::REDACTED_PLACEHOLDER}, looking into object properties and
      * list elements, so a credential inside a styled value (`filter=password,x`)
-     * is redacted before serialization. The input is not modified.
+     * is redacted before serialization. A `null` value carries nothing and
+     * stays `null`, so a field the request leaves out is not printed. The
+     * input is not modified.
      *
      * @param array<array-key, mixed> $values
      *
@@ -134,7 +136,7 @@ final class CurlCommandFormatter
     {
         $redacted = [];
         foreach ($values as $name => $value) {
-            $redacted[$name] = is_string($name) && self::isSensitiveName($name)
+            $redacted[$name] = is_string($name) && $value !== null && self::isSensitiveName($name)
                 ? self::REDACTED_PLACEHOLDER
                 : match (true) {
                     $value instanceof stdClass => (object) self::redactValues(get_object_vars($value)),

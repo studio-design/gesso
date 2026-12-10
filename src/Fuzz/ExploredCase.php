@@ -305,13 +305,16 @@ final readonly class ExploredCase
      * A curl command that sends this case as {@see self::uri()} and
      * {@see self::wireHeaders()} do. Unless `$redactSensitiveHeaders` is
      * false, the value of every sensitive name (`token`, `password`, …) is
-     * redacted before serialization, inside object and list values too.
+     * redacted before serialization, inside object and list values too —
+     * in a form or JSON body as well; the case itself is not modified.
      */
     public function curlSnippet(string $baseUrl = '', bool $redactSensitiveHeaders = true): string
     {
         $case = $redactSensitiveHeaders
             ? $this->copy(
-                $this->body,
+                // Wrapped in a list so a root object, list, or scalar body
+                // goes through the same recursive rule as the parameters.
+                CurlCommandFormatter::redactValues([$this->body])[0],
                 CurlCommandFormatter::redactValues($this->query),
                 CurlCommandFormatter::redactValues($this->headers),
                 CurlCommandFormatter::redactValues($this->pathParams),
@@ -321,7 +324,8 @@ final readonly class ExploredCase
         $body = null;
         if ($this->body !== null) {
             $headers['Content-Type'] = $this->contentType;
-            $body = $this->bodyAsString();
+            // A form body percent-encodes the placeholder as the URI does.
+            $body = str_replace('%3Credacted%3E', CurlCommandFormatter::REDACTED_PLACEHOLDER, $case->bodyAsString());
         }
         if ($this->cookies !== []) {
             // Rendered as the wire form so the pasted command reproduces the

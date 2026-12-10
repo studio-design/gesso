@@ -16,6 +16,7 @@ use Studio\Gesso\HttpMethod;
 
 use function http_build_query;
 use function parse_str;
+use function str_replace;
 
 class ExploredCaseTest extends TestCase
 {
@@ -267,6 +268,61 @@ class ExploredCaseTest extends TestCase
         $this->assertStringContainsString("-H 'Content-Type: application/x-www-form-urlencoded'", $snippet);
         $this->assertStringContainsString("--data 'grant_type=x&client_secret=<redacted>&password=<redacted>'", $snippet);
         $this->assertStringContainsString('client_secret=s3cr3t', $case->curlSnippet(redactSensitiveHeaders: false));
+    }
+
+    #[Test]
+    public function redacts_sensitive_keys_nested_in_form_field_values_in_the_curl_snippet(): void
+    {
+        // Issue #957: an object-valued field is JSON-encoded into the form,
+        // so its sensitive keys need redacting before serialization.
+        $body = (object) [
+            'profile' => (object) ['password' => 'SENTINEL', 'nickname' => 'snowy'],
+            'devices' => [(object) ['api_token' => 'SENTINEL-2', 'model' => 'x1']],
+            'grant_type' => 'client_credentials',
+        ];
+        $case = new ExploredCase($body, [], [], [], HttpMethod::POST, '/login', contentType: 'application/x-www-form-urlencoded');
+        $original = $case->bodyAsString();
+
+        $snippet = $case->curlSnippet();
+
+        $this->assertStringNotContainsString('SENTINEL', $snippet);
+        $this->assertStringContainsString(
+            "--data '" . str_replace('%3Credacted%3E', '<redacted>', http_build_query([
+                'profile' => '{"password":"<redacted>","nickname":"snowy"}',
+                'devices' => ['{"api_token":"<redacted>","model":"x1"}'],
+                'grant_type' => 'client_credentials',
+            ])) . "'",
+            $snippet,
+        );
+        $this->assertSame($original, $case->bodyAsString());
+        $this->assertSame('SENTINEL', $case->body->profile->password);
+        $this->assertStringContainsString('SENTINEL', $case->curlSnippet(redactSensitiveHeaders: false));
+    }
+
+    #[Test]
+    public function leaves_an_absent_form_field_out_of_the_curl_snippet_and_writes_one_placeholder_spelling(): void
+    {
+        $case = new ExploredCase((object) ['password' => null, 'secret' => 'S', 'name' => 'a'], [], [], [], HttpMethod::POST, '/login', contentType: 'application/x-www-form-urlencoded');
+
+        $this->assertStringContainsString("--data 'secret=<redacted>&name=a'", $case->curlSnippet());
+    }
+
+    #[Test]
+    public function redacts_sensitive_keys_in_a_json_body_in_the_curl_snippet(): void
+    {
+        $case = $this->caseWithBody([
+            (object) ['user' => (object) ['password' => 'SENTINEL', 'name' => 'snowy'], 'tags' => ['a']],
+        ]);
+
+        $snippet = $case->curlSnippet();
+
+        $this->assertStringContainsString(
+            "--data '[{\"user\":{\"password\":\"<redacted>\",\"name\":\"snowy\"},\"tags\":[\"a\"]}]'",
+            $snippet,
+        );
+        $this->assertStringNotContainsString('SENTINEL', $snippet);
+        $this->assertStringContainsString('SENTINEL', $case->bodyAsJson());
+        $this->assertStringContainsString("--data '\"scalar\"'", $this->caseWithBody('scalar')->curlSnippet());
     }
 
     #[Test]
