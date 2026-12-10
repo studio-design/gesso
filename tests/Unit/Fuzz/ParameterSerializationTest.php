@@ -132,10 +132,14 @@ final class ParameterSerializationTest extends TestCase
      */
     public static function provideC7_a_style_the_location_cannot_use_fails_loudlyCases(): iterable
     {
-        yield 'header matrix' => ['/bad/header-matrix', '`style: matrix`'];
-        yield 'deepObject explode null' => ['/bad/deep-null', '`explode` must be a boolean'];
-        yield 'header explode null' => ['/bad/header-explode-null', '`explode` must be a boolean'];
-        yield 'spaceDelimited explode true' => ['/bad/space-explode', '`style: spaceDelimited` with `explode: true`'];
+        // An invalid declaration (#958): the same message request validation
+        // and `gesso doctor` report.
+        $invalid = 'The declaration is invalid';
+        yield 'header matrix' => ['/bad/header-matrix', "declares 'style: matrix', which OpenAPI 3.1 does not allow for an 'in: header' parameter (allowed: simple). {$invalid}"];
+        yield 'deepObject explode null' => ['/bad/deep-null', "'explode' must be a boolean. {$invalid}"];
+        yield 'header explode null' => ['/bad/header-explode-null', "'explode' must be a boolean. {$invalid}"];
+        // A valid declaration the explorer cannot serialize.
+        yield 'spaceDelimited explode true' => ['/bad/space-explode', '`style: spaceDelimited` with `explode: true`, which has no defined serialization; the explorer cannot write it'];
     }
 
     #[DataProvider('provideStyleRowCases')]

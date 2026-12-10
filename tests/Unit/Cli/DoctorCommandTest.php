@@ -42,6 +42,7 @@ use function file_put_contents;
 use function fsockopen;
 use function getcwd;
 use function glob;
+use function in_array;
 use function json_decode;
 use function json_encode;
 use function md5;
@@ -54,6 +55,7 @@ use function realpath;
 use function rmdir;
 use function str_contains;
 use function str_ends_with;
+use function str_starts_with;
 use function stream_socket_get_name;
 use function stream_socket_server;
 use function substr_count;
@@ -1511,7 +1513,10 @@ class DoctorCommandTest extends TestCase
             $expected = [];
             foreach ($fixture['paths'] as $path => $_) {
                 $path = (string) $path;
-                $invalid = $openapi === '3.2.0' && str_ends_with($path, '/false') && !str_contains($path, '/scalar/');
+                // `style: cookie` exists only in 3.2 (#958).
+                $invalid = $openapi === '3.2.0'
+                    ? str_ends_with($path, '/false') && !str_contains($path, '/scalar/')
+                    : str_starts_with($path, '/cookie/');
                 if ($invalid) {
                     $expected[] = ['error', 'structure', $path];
                 }
@@ -1527,6 +1532,55 @@ class DoctorCommandTest extends TestCase
             $actual = array_map(static fn(array $issue): array => [$issue['severity'], $issue['category'], (string) preg_replace('/^.* for GET (\S+): .*$/s', '$1', $issue['message'])], $report['issues']);
             $this->assertSame($expected, $actual, $openapi);
             $this->assertSame($expected === [] ? DoctorCommand::EXIT_OK : DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit, $openapi);
+        }
+    }
+
+    /**
+     * The Parameter Object style values table (OAS 3.0.4, 3.1.2, 3.2.0
+     * §4.7.12.4 / §4.8.12.4 / §4.12.2.4): a schema parameter's `style` must be
+     * allowed for its `in`, and `style: cookie` exists only in 3.2. Doctor
+     * reports each disallowed pair and request validation rejects it (#958).
+     */
+    #[Test]
+    public function doctor_and_runtime_agree_on_parameter_style_locations(): void
+    {
+        $fixture = json_decode((string) file_get_contents(__DIR__ . '/../../fixtures/specs/parameter-style-locations.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($fixture);
+        $this->assertIsArray($fixture['paths']);
+        $this->assertCount(38, $fixture['paths']);
+        $valid = [
+            '/path/simple/{v}', '/path/label/{v}', '/path/matrix/{v}',
+            '/header/simple',
+            '/query/form', '/query/spaceDelimited', '/query/pipeDelimited', '/query/deepObject', '/query/no-style',
+            '/cookie/form',
+            '/override', '/content',
+        ];
+        $requestPaths = ['/path/simple/{v}' => '/path/simple/x', '/path/label/{v}' => '/path/label/.x', '/path/matrix/{v}' => '/path/matrix/;v=x'];
+
+        foreach (['3.0.3', '3.1.0', '3.2.0'] as $openapi) {
+            $report = $this->runJsonDoctor($this->writeSpec('styles.json', (string) json_encode(['openapi' => $openapi] + $fixture, JSON_THROW_ON_ERROR)), $exit);
+            OpenApiSpecLoader::configure($this->workDir);
+            $expected = [];
+            foreach ($fixture['paths'] as $path => $_) {
+                $path = (string) $path;
+                $invalid = !in_array($path, $valid, true) && !($path === '/cookie/cookie' && $openapi === '3.2.0');
+                if ($invalid) {
+                    $expected[] = ['error', 'structure', $path];
+                }
+
+                $result = (new OpenApiRequestValidator())->validateWithoutRecording('styles', 'GET', $requestPaths[$path] ?? $path, [], [], null);
+                $this->assertSame(!$invalid, $result->isValid(), "{$openapi} {$path}: {$result->errorMessage()}");
+                if ($invalid) {
+                    // A dropped path parameter also leaves its placeholder undeclared.
+                    $categories = str_starts_with($path, '/path/') ? ['request.spec', 'request.parameter.path'] : ['request.spec'];
+                    $this->assertSame($categories, array_map(static fn(ValidationIssue $issue): string => $issue->category, $result->issues()), "{$openapi} {$path}");
+                }
+            }
+            OpenApiSpecLoader::reset();
+
+            $actual = array_map(static fn(array $issue): array => [$issue['severity'], $issue['category'], (string) preg_replace('/^.* for GET (\S+): .*$/s', '$1', $issue['message'])], $report['issues']);
+            $this->assertSame($expected, $actual, $openapi);
+            $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit, $openapi);
         }
     }
 

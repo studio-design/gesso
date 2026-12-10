@@ -1,0 +1,753 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Parameter style per location (OAS Parameter Object style values)",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/path/simple/{v}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "path",
+                        "required": true,
+                        "style": "simple",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/path/label/{v}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "path",
+                        "required": true,
+                        "style": "label",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/path/matrix/{v}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "path",
+                        "required": true,
+                        "style": "matrix",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/path/form/{v}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "path",
+                        "required": true,
+                        "style": "form",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/path/spaceDelimited/{v}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "path",
+                        "required": true,
+                        "style": "spaceDelimited",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/path/pipeDelimited/{v}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "path",
+                        "required": true,
+                        "style": "pipeDelimited",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/path/deepObject/{v}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "path",
+                        "required": true,
+                        "style": "deepObject",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/path/cookie/{v}": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "path",
+                        "required": true,
+                        "style": "cookie",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/header/simple": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "header",
+                        "style": "simple",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/header/matrix": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "header",
+                        "style": "matrix",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/header/label": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "header",
+                        "style": "label",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/header/form": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "header",
+                        "style": "form",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/header/spaceDelimited": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "header",
+                        "style": "spaceDelimited",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/header/pipeDelimited": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "header",
+                        "style": "pipeDelimited",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/header/deepObject": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "header",
+                        "style": "deepObject",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/header/cookie": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "header",
+                        "style": "cookie",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/query/form": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": "form",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/query/spaceDelimited": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": "spaceDelimited",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/query/pipeDelimited": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": "pipeDelimited",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/query/deepObject": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": "deepObject",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/query/matrix": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": "matrix",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/query/label": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": "label",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/query/simple": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": "simple",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/query/cookie": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": "cookie",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/cookie/form": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "cookie",
+                        "style": "form",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/cookie/cookie": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "cookie",
+                        "style": "cookie",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/cookie/matrix": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "cookie",
+                        "style": "matrix",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/cookie/label": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "cookie",
+                        "style": "label",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/cookie/simple": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "cookie",
+                        "style": "simple",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/cookie/spaceDelimited": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "cookie",
+                        "style": "spaceDelimited",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/cookie/pipeDelimited": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "cookie",
+                        "style": "pipeDelimited",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/cookie/deepObject": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "cookie",
+                        "style": "deepObject",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/query/no-style": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "explode": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/unknown/tabDelimited": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": "tabDelimited",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/type/style-number": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "style": 1,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/type/explode-null": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "v",
+                        "in": "query",
+                        "explode": null,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
+        "/override": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "X-V",
+                        "in": "header",
+                        "style": "simple",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            },
+            "parameters": [
+                {
+                    "name": "X-V",
+                    "in": "header",
+                    "style": "matrix",
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ]
+        },
+        "/content": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "X-V",
+                        "in": "header",
+                        "style": "matrix",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        }
+    }
+}

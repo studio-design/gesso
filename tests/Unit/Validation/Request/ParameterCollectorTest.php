@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\OpenApiVersion;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 
 class ParameterCollectorTest extends TestCase
@@ -203,5 +204,38 @@ class ParameterCollectorTest extends TestCase
         $inherited = ParameterCollector::collect('GET', '/pets', $pathSpec, [], OpenApiVersion::V3_2);
         $this->assertSame([], $inherited->parameters);
         $this->assertCount(1, $inherited->specErrors);
+    }
+
+    #[Test]
+    public function a_style_the_location_does_not_allow_drops_the_parameter(): void
+    {
+        $header = ['name' => 'X-A', 'in' => 'header', 'schema' => ['type' => 'string']];
+        $message = "Malformed parameter 'header.X-A' for GET /pets: declares 'style: matrix', which OpenAPI 3.1 does not allow for an 'in: header' parameter (allowed: simple).";
+
+        $result = ParameterCollector::collect('GET', '/pets', [], ['parameters' => [['style' => 'matrix'] + $header]], OpenApiVersion::V3_1);
+        $this->assertSame([], $result->parameters);
+        $this->assertSame([$message], $result->specErrors);
+        $this->assertSame([$message], $result->styleDefects);
+
+        // Judged on the merged declaration: a valid operation-level override clears it, a bad one is reported.
+        $overridden = ParameterCollector::collect('GET', '/pets', ['parameters' => [['style' => 'matrix'] + $header]], ['parameters' => [$header]], OpenApiVersion::V3_1);
+        $this->assertSame([], $overridden->specErrors);
+        $this->assertCount(1, $overridden->parameters);
+
+        $badOverride = ParameterCollector::collect('GET', '/pets', ['parameters' => [$header]], ['parameters' => [['style' => 'matrix'] + $header]], OpenApiVersion::V3_1);
+        $this->assertSame([$message], $badOverride->styleDefects);
+        $this->assertSame([], $badOverride->parameters);
+    }
+
+    #[Test]
+    public function shared_results_are_forgotten_with_the_spec_cache(): void
+    {
+        $operation = ['parameters' => [['name' => 'q', 'in' => 'query', 'schema' => ['type' => 'string']]]];
+        $first = ParameterCollector::shared('scope', 'GET', '/pets', [], $operation, OpenApiVersion::V3_1);
+        $this->assertSame($first, ParameterCollector::shared('scope', 'GET', '/pets', [], [], OpenApiVersion::V3_1));
+
+        OpenApiSpecLoader::clearCache();
+        $this->assertSame([], ParameterCollector::shared('scope', 'GET', '/pets', [], [], OpenApiVersion::V3_1)->parameters);
+        OpenApiSpecLoader::clearCache();
     }
 }

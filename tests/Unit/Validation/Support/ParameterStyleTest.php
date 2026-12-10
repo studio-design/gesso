@@ -7,7 +7,11 @@ namespace Studio\Gesso\Tests\Unit\Validation\Support;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Support\ParameterStyle;
+
+use function implode;
+use function in_array;
 
 class ParameterStyleTest extends TestCase
 {
@@ -52,6 +56,23 @@ class ParameterStyleTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{array<string, mixed>, null|string}>
+     */
+    public static function provideDefect_checks_types_and_skips_what_has_no_style_tableCases(): iterable
+    {
+        yield 'style not a string' => [['in' => 'query', 'style' => 1, 'schema' => []], "'style' must be a string"];
+        yield 'style null' => [['in' => 'query', 'style' => null, 'schema' => []], "'style' must be a string"];
+        yield 'explode null' => [['in' => 'cookie', 'explode' => null, 'schema' => []], "'explode' must be a boolean"];
+        yield 'explode string' => [['in' => 'header', 'explode' => 'true', 'schema' => []], "'explode' must be a boolean"];
+        // Valid declarations the explorer alone cannot serialize.
+        yield 'exploded spaceDelimited' => [['in' => 'query', 'style' => 'spaceDelimited', 'explode' => true, 'schema' => []], null];
+        yield 'deepObject not exploded' => [['in' => 'query', 'style' => 'deepObject', 'explode' => false, 'schema' => []], null];
+        yield 'content parameter' => [['in' => 'header', 'style' => 'matrix', 'content' => []], null];
+        yield 'querystring' => [['in' => 'querystring', 'style' => 'form', 'schema' => []], null];
+        yield 'in not a string' => [['in' => 1, 'style' => 'matrix', 'schema' => []], null];
+    }
+
+    /**
      * @param array<string, mixed> $parameter
      * @param null|array{string, bool} $expected
      */
@@ -93,5 +114,48 @@ class ParameterStyleTest extends TestCase
         $this->assertSame(['', ','], [$style('simple', true)->prefix('object', 'c'), $style('simple', true)->delimiter('object', 'c')]);
         $this->assertSame(['', '|'], [$style('pipeDelimited', false)->prefix('array', 'c'), $style('pipeDelimited', false)->delimiter('array', 'c')]);
         $this->assertSame(['', ' '], [$style('spaceDelimited', false)->prefix('array', 'c'), $style('spaceDelimited', false)->delimiter('array', 'c')]);
+    }
+
+    /**
+     * Every location x style pair against the Parameter Object style values
+     * table, which is the same in 3.0, 3.1 and 3.2 except `cookie` (3.2 only).
+     */
+    #[Test]
+    public function defect_follows_the_style_values_table(): void
+    {
+        $allowed = [
+            'path' => ['simple', 'label', 'matrix'],
+            'header' => ['simple'],
+            'query' => ['form', 'spaceDelimited', 'pipeDelimited', 'deepObject'],
+            'cookie' => ['form'],
+        ];
+        $styles = ['simple', 'label', 'matrix', 'form', 'spaceDelimited', 'pipeDelimited', 'deepObject', 'cookie', 'tabDelimited'];
+        foreach (OpenApiVersion::cases() as $version) {
+            foreach ($allowed as $in => $styleNames) {
+                if ($in === 'cookie' && $version === OpenApiVersion::V3_2) {
+                    $styleNames[] = 'cookie';
+                }
+                foreach ($styles as $style) {
+                    $defect = ParameterStyle::defect(['in' => $in, 'style' => $style, 'schema' => []], $version);
+                    $label = "{$version->value} {$in} {$style}";
+                    if (in_array($style, $styleNames, true)) {
+                        $this->assertNull($defect, $label);
+                    } else {
+                        $this->assertSame("declares 'style: {$style}', which OpenAPI {$version->value} does not allow for an 'in: {$in}' parameter (allowed: " . implode(', ', $styleNames) . ')', $defect, $label);
+                    }
+                }
+                $this->assertNull(ParameterStyle::defect(['in' => $in, 'schema' => []], $version), "{$version->value} {$in} without style");
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $parameter
+     */
+    #[Test]
+    #[DataProvider('provideDefect_checks_types_and_skips_what_has_no_style_tableCases')]
+    public function defect_checks_types_and_skips_what_has_no_style_table(array $parameter, ?string $expected): void
+    {
+        $this->assertSame($expected, ParameterStyle::defect($parameter, OpenApiVersion::V3_1));
     }
 }

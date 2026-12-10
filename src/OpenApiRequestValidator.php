@@ -237,10 +237,14 @@ final class OpenApiRequestValidator
             throw new LogicException('Resolved operation resolution must carry the spec, dialect, matched path, variables, path item, and operation.');
         }
 
+        // The operation came from the loader's cached spec, so its schemas
+        // can be remembered by where they sit in it (issue #724).
+        $scope = serialize([$specName, $method, $matchedPath]);
+
         // Collect merged path/operation parameters once so path + query + header
         // validation share a single view of the spec and malformed-entry errors
         // are surfaced only once.
-        $collected = ParameterCollector::collect($method, $matchedPath, $pathSpec, $operation, $version);
+        $collected = ParameterCollector::shared($scope, $method, $matchedPath, $pathSpec, $operation, $version);
 
         // Each sub-validator is wrapped in ValidatorErrorBoundary::safelyNamed() so a
         // RuntimeException thrown from one (typically an opis/json-schema
@@ -262,9 +266,6 @@ final class OpenApiRequestValidator
         // Carry the resolved root + enforce gate so the body validator can
         // lower `discriminator.mapping` into enforceable conditionals (#262).
         $discriminatorContext = new DiscriminatorContext($spec, DiscriminatorEnforcement::isEnabled());
-        // The operation came from the loader's cached spec, so its schemas
-        // can be remembered by where they sit in it (issue #724).
-        $scope = serialize([$specName, $method, $matchedPath]);
         // A failed transport decode provides no value to validate. The adapter
         // supplies its parse issue after aggregation; still collect siblings,
         // and do not downgrade them on the strength of a documented 4xx.
