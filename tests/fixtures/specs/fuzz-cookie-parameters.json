@@ -294,6 +294,106 @@
           }
         }
       }
+    },
+    "/php-session": {
+      "get": {
+        "parameters": [
+          {
+            "name": "PHPSESSID",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 8,
+              "pattern": "^[a-z]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/flat-credentials": {
+      "get": {
+        "parameters": [
+          {
+            "name": "creds",
+            "in": "cookie",
+            "required": true,
+            "explode": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "password": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 8,
+                  "pattern": "^[a-z]+$"
+                },
+                "user": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 8,
+                  "pattern": "^[a-z]+$"
+                }
+              },
+              "required": [
+                "password",
+                "user"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie-auth": {
+      "get": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 8,
+              "pattern": "^[a-z]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
+      }
     }
   }
 }

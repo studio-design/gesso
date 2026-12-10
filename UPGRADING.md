@@ -533,9 +533,9 @@ In both:
   an operation with a required cookie a cookie map cannot carry (an exploded
   array of two or more items, a `style: cookie` value with reserved characters)
   is skipped, and such an optional cookie is left out. `curlSnippet()` sends
-  cookies with `-b`, redacting sensitive names and names no `in: cookie`
-  parameter declares instead of the whole `Cookie` header, and `fuzz:export`
-  fills `cookies`.
+  cookies with `-b` instead of a wholly redacted `Cookie` header, showing only
+  a cookie that still has its generated value and a name that is not
+  sensitive, and `fuzz:export` fills `cookies`.
 
 ### 405 responses need an `Allow` header
 

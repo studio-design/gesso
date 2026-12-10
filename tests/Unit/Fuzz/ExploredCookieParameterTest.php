@@ -28,6 +28,7 @@ use function file_get_contents;
 use function in_array;
 use function json_decode;
 use function parse_url;
+use function rawurlencode;
 use function sort;
 use function sprintf;
 use function str_starts_with;
@@ -207,16 +208,57 @@ class ExploredCookieParameterTest extends TestCase
     }
 
     #[Test]
-    public function the_curl_snippet_sends_cookies_with_b_and_redacts_by_name(): void
+    public function the_curl_snippet_shows_only_generated_cookies(): void
     {
-        $case = OpenApiEndpointExplorer::explore('fuzz-cookie-parameters', 'GET', '/sensitive', 1, seed: 7)->cases[0]
-            ->withCookies(['n' => 'a;b', 'session_token' => 'abc', 'other' => 'x']);
+        $case = OpenApiEndpointExplorer::explore('fuzz-cookie-parameters', 'GET', '/sensitive', 1, seed: 7)->cases[0];
+        $n = (string) $case->cookies['n'];
 
-        $this->assertStringEndsWith("-b 'n=a%3Bb; session_token=<redacted>; other=<redacted>'", $case->curlSnippet());
-        $this->assertStringEndsWith("-b 'n=a%3Bb; session_token=abc; other=x'", $case->curlSnippet(redactSensitiveHeaders: false));
-        $this->assertSame('n=a%3Bb; session_token=abc; other=x', $case->cookieHeader());
+        // A sensitive name is redacted even with its generated value.
+        $this->assertStringEndsWith("-b 'session_token=<redacted>; n={$n}'", $case->curlSnippet());
+        // A value a hook sets or adds is redacted, whatever its name.
+        $hooked = $case->withCookies(['n' => 'a;b', 'other' => 'x'] + $case->cookies);
+        $this->assertStringEndsWith("-b 'n=<redacted>; other=<redacted>; session_token=<redacted>'", $hooked->curlSnippet());
+        $header = 'n=a%3Bb; other=x; session_token=' . rawurlencode((string) $case->cookies['session_token']);
+        $this->assertSame($header, $hooked->cookieHeader());
+        $this->assertStringEndsWith("-b '{$header}'", $hooked->curlSnippet(redactSensitiveHeaders: false));
         $this->assertNull($case->withCookies([])->cookieHeader());
         $this->assertStringNotContainsString(' -b ', $case->withCookies([])->curlSnippet());
+    }
+
+    #[Test]
+    public function a_session_cookie_a_hook_injects_is_redacted(): void
+    {
+        // `PHPSESSID` is not a sensitive name, but a value the generator did not produce may be a credential.
+        $case = OpenApiEndpointExplorer::explore('fuzz-cookie-parameters', 'GET', '/php-session', 1, seed: 7)->cases[0];
+        $this->assertStringEndsWith("-b 'PHPSESSID={$case->cookies['PHPSESSID']}'", $case->curlSnippet());
+
+        $hooked = $case->withCookies(['PHPSESSID' => 'REAL-SESSION-SECRET'] + $case->cookies);
+        $this->assertStringNotContainsString('REAL-SESSION-SECRET', $hooked->curlSnippet('https://x'));
+        $this->assertStringEndsWith("-b 'PHPSESSID=<redacted>'", $hooked->curlSnippet('https://x'));
+    }
+
+    #[Test]
+    public function a_sensitive_property_of_a_non_exploded_object_is_redacted(): void
+    {
+        $case = OpenApiEndpointExplorer::explore('fuzz-cookie-parameters', 'GET', '/flat-credentials', 1, seed: 7)->cases[0];
+        $user = ParameterStyleDeserializer::deserialize((string) $case->cookies['creds'], ['in' => 'cookie', 'name' => 'creds', 'explode' => false], ['type' => 'object'])['user'];
+
+        $this->assertStringEndsWith("-b 'creds=password%2C<redacted>%2Cuser%2C{$user}'", $case->curlSnippet());
+        $this->assertStringEndsWith("-b '{$case->cookieHeader()}'", $case->curlSnippet(redactSensitiveHeaders: false));
+    }
+
+    #[Test]
+    public function an_exploded_object_mutation_is_shown(): void
+    {
+        $shown = 0;
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-cookie-parameters', 'GET', '/object', [4], 12, seed: 7) as $case) {
+            if ($case->targetPointer === 'cookie/R' && $case->targetKeyword === 'maximum') {
+                $this->assertStringContainsString("R={$case->cookies['R']}", $case->curlSnippet());
+                $shown++;
+            }
+        }
+
+        $this->assertGreaterThan(0, $shown);
     }
 
     /**

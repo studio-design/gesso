@@ -198,7 +198,7 @@ final class OpenApiEndpointExplorer
                     'cookie' => $validCase->withCookies($wire->cookies()->with($validCase, (string) $target['name'], $mutation->value, false) ?? $validCase->cookies),
                     default => $validCase,
                 };
-            $built[] = new ExploredCase(
+            $invalid = new ExploredCase(
                 $mutated->body,
                 $mutated->query,
                 $mutated->headers,
@@ -216,6 +216,8 @@ final class OpenApiEndpointExplorer
                 parameters: $parameters,
                 querySyntax: $querySyntax,
             );
+            // The mutated cookies are generated too: curlSnippet() shows them.
+            $built[] = $mutated->cookies === [] ? $invalid : $invalid->withGeneratedCookies($mutated->cookies);
         }
 
         return new ExplorationCases($built);
@@ -489,7 +491,7 @@ final class OpenApiEndpointExplorer
             foreach ($built as $i => $case) {
                 [$cookies, $problems] = $wire->cookies()->valid(self::withoutOptionalEmptyValues(self::generateParameterValues($parameters, 'cookie', $version, $jsonSchemaDialect, $faker, $i, $converted), $parameters, 'cookie'));
                 self::assertSendable($problems, $methodUpper, $matchedPath, $specName, $i);
-                $built[$i] = $case->withCookies($cookies);
+                $built[$i] = $case->withGeneratedCookies($cookies);
             }
         }
 

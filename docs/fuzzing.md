@@ -347,8 +347,10 @@ API-key/token/secret/password-style names) as `<redacted>`, inside object and
 list values too (`filter=password,<redacted>`,
 a JSON body's `{"profile":{"password":"<redacted>"}}`), so the command is safe to paste into CI
 logs; the case's own body is not changed.
-Cookies go out with `-b 'n=6; sid=<redacted>'`: a sensitive name and a name no
-`in: cookie` parameter declares (a credential a hook added) are redacted;
+Cookies go out with `-b 'n=6; PHPSESSID=<redacted>'`: a cookie is shown only
+while it has the value the explorer generated and its name is not sensitive, so
+one a hook adds or changes (a session cookie) is redacted, and so are the
+sensitive properties inside a non-exploded object (`creds=password%2C<redacted>`);
 pass
 `redactSensitiveHeaders: false` to keep the raw values.
 

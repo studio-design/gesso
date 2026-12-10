@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Fuzz;
 
+use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\RequestUriBuilder;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Request\CookieParameterValidator;
 use Studio\Gesso\Validation\Support\ParameterStyleDeserializer;
 use Studio\Gesso\Validation\Support\ParameterStyleSerializer;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
+use Studio\Gesso\Validation\Support\TypeCoercer;
+use WeakMap;
 
+use function array_is_list;
+use function array_key_exists;
 use function array_keys;
 use function implode;
 use function is_array;
+use function is_scalar;
+use function is_string;
 use function preg_match;
 use function rawurldecode;
 use function rawurlencode;
@@ -31,6 +38,9 @@ final class CookieWireCheck
 {
     /** A cookie name: an RFC 6265 §4.1.1 token. */
     private const NAME = '/^[!#$%&\'*+\-.^_`|~0-9A-Za-z]+$/';
+
+    /** @var null|WeakMap<ExploredCase, array<array-key, mixed>> the cookies the explorer generated, by case */
+    private static ?WeakMap $generated = null;
     private readonly CookieParameterValidator $validator;
 
     /**
@@ -84,6 +94,50 @@ final class CookieWireCheck
         $pairs = [];
         foreach ($cookies as $name => $value) {
             $pairs[] = $name . '=' . rawurlencode((string) RequestUriBuilder::serialise($value));
+        }
+
+        return implode('; ', $pairs);
+    }
+
+    /**
+     * Remember `$cookies` as what the explorer generated for `$case`.
+     *
+     * @param array<array-key, mixed> $cookies
+     */
+    public static function generated(ExploredCase $case, array $cookies): void
+    {
+        self::$generated ??= new WeakMap();
+        self::$generated[$case] = $cookies;
+    }
+
+    /** Let a copy of a case remember what was generated for the case. */
+    public static function carryGenerated(ExploredCase $from, ExploredCase $to): void
+    {
+        if (self::$generated !== null && isset(self::$generated[$from])) {
+            self::$generated[$to] = self::$generated[$from];
+        }
+    }
+
+    /**
+     * The `-b` argument of a curl snippet: {@see self::header()}, with every
+     * cookie redacted unless it still has the value the explorer generated
+     * and its name is not sensitive; inside a non-exploded object, the
+     * values of sensitive properties are redacted as in a query.
+     * `$redact` false shows them all.
+     *
+     * @param list<array<string, mixed>> $parameters the case's Parameter Objects
+     */
+    public static function curl(ExploredCase $case, array $parameters, bool $redact): string
+    {
+        if (!$redact) {
+            return (string) self::header($case->cookies);
+        }
+        $generated = self::$generated[$case] ?? null;
+        $pairs = [];
+        foreach ($case->cookies as $name => $value) {
+            $name = (string) $name;
+            $shown = $generated !== null && array_key_exists($name, $generated) && $generated[$name] === $value && !CurlCommandFormatter::isSensitiveName($name);
+            $pairs[] = $shown ? self::shown($name, $value, RequestUriBuilder::declaration($parameters, 'cookie', $name)) : $name . '=' . CurlCommandFormatter::REDACTED_PLACEHOLDER;
         }
 
         return implode('; ', $pairs);
@@ -242,6 +296,32 @@ final class CookieWireCheck
         }
 
         return $written === [] ? null : $written;
+    }
+
+    /**
+     * One cookie as {@see self::header()} writes it; a non-exploded object,
+     * read back as the validator reads it, with the values of its sensitive
+     * properties redacted.
+     *
+     * @param null|array<string, mixed> $declaration
+     */
+    private static function shown(string $name, mixed $value, ?array $declaration): string
+    {
+        $schema = $declaration === null ? [] : self::schema($declaration);
+        $object = $declaration !== null && is_string($value) && TypeCoercer::isObjectSchema($schema)
+            ? ParameterStyleDeserializer::deserialize($value, $declaration, $schema)
+            : null;
+        $redacted = is_array($object) && !array_is_list($object) ? CurlCommandFormatter::redactValues($object) : $object;
+        if ($redacted === $object) {
+            return (string) self::header([$name => $value]);
+        }
+        $pieces = [];
+        foreach ((array) $redacted as $key => $item) {
+            $pieces[] = rawurlencode((string) $key);
+            $pieces[] = $item === CurlCommandFormatter::REDACTED_PLACEHOLDER ? $item : rawurlencode(is_scalar($item) ? (string) $item : '');
+        }
+
+        return $name . '=' . implode('%2C', $pieces);
     }
 
     /**

@@ -329,15 +329,6 @@ final readonly class ExploredCase
             // A form body percent-encodes the placeholder as the URI does.
             $body = str_replace('%3Credacted%3E', CurlCommandFormatter::REDACTED_PLACEHOLDER, $case->bodyAsString());
         }
-        // Each cookie as {@see self::cookieHeader()} writes it, redacted by
-        // name: a sensitive one, and one no `in: cookie` parameter declares.
-        $cookies = [];
-        foreach ($this->cookies as $name => $value) {
-            $name = (string) $name;
-            $cookies[] = $redactSensitiveHeaders && (CurlCommandFormatter::isSensitiveName($name) || RequestUriBuilder::declaration($this->parameters, 'cookie', $name) === null)
-                ? $name . '=' . CurlCommandFormatter::REDACTED_PLACEHOLDER
-                : (string) CookieWireCheck::header([$name => $value]);
-        }
 
         // The placeholder's own `<` `>` are percent-encoded in a URI.
         $uri = str_replace('%3Credacted%3E', CurlCommandFormatter::REDACTED_PLACEHOLDER, $case->uri($baseUrl));
@@ -349,7 +340,7 @@ final readonly class ExploredCase
             $body,
             $body !== null ? $this->contentType : null,
             $redactSensitiveHeaders,
-            $cookies === [] ? null : implode('; ', $cookies),
+            $this->cookies === [] ? null : CookieWireCheck::curl($this, $this->parameters, $redactSensitiveHeaders),
         );
     }
 
@@ -361,6 +352,23 @@ final readonly class ExploredCase
     public function cookieHeader(): ?string
     {
         return CookieWireCheck::header($this->cookies);
+    }
+
+    /**
+     * This case with `$cookies` as the cookies the explorer generated for
+     * it: {@see self::curlSnippet()} shows a cookie only while it still has
+     * its generated value, so one a hook adds or changes stays redacted.
+     *
+     * @internal for the explorer
+     *
+     * @param array<string, mixed> $cookies
+     */
+    public function withGeneratedCookies(array $cookies): self
+    {
+        $copy = $this->withCookies($cookies);
+        CookieWireCheck::generated($copy, $cookies);
+
+        return $copy;
     }
 
     /** One form field value: objects (and nested lists) as JSON, scalars as text. */
@@ -385,7 +393,7 @@ final readonly class ExploredCase
         ?array $cookies = null,
         ?HttpMethod $method = null,
     ): self {
-        return new self(
+        $copy = new self(
             $body,
             $query,
             $headers,
@@ -403,5 +411,10 @@ final readonly class ExploredCase
             $this->parameters,
             $this->querySyntax,
         );
+        if ($this->cookies !== []) {
+            CookieWireCheck::carryGenerated($this, $copy);
+        }
+
+        return $copy;
     }
 }
