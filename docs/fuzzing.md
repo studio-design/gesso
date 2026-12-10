@@ -327,7 +327,7 @@ request. `curlSnippet()` redacts sensitive header, query, path, form-field,
 and JSON body values (`Authorization`, `Cookie`,
 API-key/token/secret/password-style names) as `<redacted>`, inside object and
 list values too (`filter=password,<redacted>`,
-`profile={"password":"<redacted>"}`), so the command is safe to paste into CI
+a JSON body's `{"profile":{"password":"<redacted>"}}`), so the command is safe to paste into CI
 logs; the case's own body is not changed;
 pass
 `redactSensitiveHeaders: false` to keep the raw values.

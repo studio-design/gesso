@@ -16,6 +16,7 @@ use Studio\Gesso\HttpMethod;
 
 use function http_build_query;
 use function parse_str;
+use function str_replace;
 
 class ExploredCaseTest extends TestCase
 {
@@ -286,16 +287,24 @@ class ExploredCaseTest extends TestCase
 
         $this->assertStringNotContainsString('SENTINEL', $snippet);
         $this->assertStringContainsString(
-            "--data '" . http_build_query([
+            "--data '" . str_replace('%3Credacted%3E', '<redacted>', http_build_query([
                 'profile' => '{"password":"<redacted>","nickname":"snowy"}',
                 'devices' => ['{"api_token":"<redacted>","model":"x1"}'],
                 'grant_type' => 'client_credentials',
-            ]) . "'",
+            ])) . "'",
             $snippet,
         );
         $this->assertSame($original, $case->bodyAsString());
         $this->assertSame('SENTINEL', $case->body->profile->password);
         $this->assertStringContainsString('SENTINEL', $case->curlSnippet(redactSensitiveHeaders: false));
+    }
+
+    #[Test]
+    public function leaves_an_absent_form_field_out_of_the_curl_snippet_and_writes_one_placeholder_spelling(): void
+    {
+        $case = new ExploredCase((object) ['password' => null, 'secret' => 'S', 'name' => 'a'], [], [], [], HttpMethod::POST, '/login', contentType: 'application/x-www-form-urlencoded');
+
+        $this->assertStringContainsString("--data 'secret=<redacted>&name=a'", $case->curlSnippet());
     }
 
     #[Test]

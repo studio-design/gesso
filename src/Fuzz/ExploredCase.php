@@ -324,7 +324,8 @@ final readonly class ExploredCase
         $body = null;
         if ($this->body !== null) {
             $headers['Content-Type'] = $this->contentType;
-            $body = $case->bodyAsString();
+            // A form body percent-encodes the placeholder as the URI does.
+            $body = str_replace('%3Credacted%3E', CurlCommandFormatter::REDACTED_PLACEHOLDER, $case->bodyAsString());
         }
         if ($this->cookies !== []) {
             // Rendered as the wire form so the pasted command reproduces the
