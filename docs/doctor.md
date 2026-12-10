@@ -30,9 +30,12 @@ and request-content nodes retain the runtime behavior, and response-side
 Parameter declarations are merged and checked by the runtime validator's
 collector, so each error it raises on every request to an operation (a
 parameter without `name` or `in`, both or neither of `schema` and `content`, a
-`content` map without exactly one media type, a misused `in: querystring`, or
-in an OpenAPI 3.2 document an array or object `in: cookie` parameter with
-`explode: false`) is also a doctor `structure` error.
+`content` map without exactly one media type, a misused `in: querystring`, a
+`style` the parameter's location does not allow (such as `style: matrix` on a
+header, or `style: cookie` outside OpenAPI 3.2), a non-string `style` or
+non-boolean `explode`, or in an OpenAPI 3.2 document an array or object
+`in: cookie` parameter with `explode: false`) is also a doctor `structure`
+error.
 
 ## Features runtime validation does not enforce
 

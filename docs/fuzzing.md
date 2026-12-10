@@ -146,8 +146,11 @@ for example:
   more than 1,000 values;
 - a `null` or empty child, a required parameter whose value sends nothing, and
   a scalar for `spaceDelimited` / `pipeDelimited` / `deepObject`;
-- a `style` / `explode` the location cannot use (`style: matrix` on a header,
-  `explode: true` with `spaceDelimited`, a non-boolean `explode`).
+- a `style` / `explode` with no defined serialization (`explode: true` with
+  `spaceDelimited` / `pipeDelimited`, `explode: false` with `deepObject`);
+- an invalid declaration that request validation and `gesso doctor` also
+  reject: a `style` the location does not allow (`style: matrix` on a header),
+  or a non-string `style` / non-boolean `explode`.
 
 An optional query or header parameter whose generated value is `null`, `[]`, or
 `{}` is left out of the case instead.

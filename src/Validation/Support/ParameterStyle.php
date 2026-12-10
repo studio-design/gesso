@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Support;
 
+use Studio\Gesso\OpenApiVersion;
+
 use function array_key_exists;
+use function implode;
 use function in_array;
 use function is_bool;
 use function is_string;
+use function sprintf;
 
 /**
  * A parameter's declared `style` / `explode` (OAS 3.2 §4.12.2.2, Style
@@ -26,6 +30,18 @@ final readonly class ParameterStyle
         'pipeDelimited' => '|',
         'spaceDelimited' => ' ',
         'cookie' => ',',
+    ];
+
+    /**
+     * The styles each location allows: the Style Values table of OAS 3.0.4,
+     * 3.1.2 and 3.2.0 §Parameter Object, and their meta-schemas. `cookie`
+     * joins `form` in 3.2 ({@see self::defect()}).
+     */
+    private const ALLOWED = [
+        'path' => ['simple', 'label', 'matrix'],
+        'header' => ['simple'],
+        'query' => ['form', 'spaceDelimited', 'pipeDelimited', 'deepObject'],
+        'cookie' => ['form'],
     ];
 
     private function __construct(
@@ -51,6 +67,44 @@ final readonly class ParameterStyle
         $explode = array_key_exists('explode', $parameter) ? $parameter['explode'] : in_array($style, ['form', 'cookie'], true);
 
         return is_string($style) && is_bool($explode) && isset(self::DELIMITERS[$style]) ? new self($style, $explode) : null;
+    }
+
+    /**
+     * Why a schema-form parameter's declared `style` / `explode` is invalid
+     * for its `in`, or null when it is valid. A `content` parameter (no
+     * `schema`) and a location without a style table (`querystring`) are out
+     * of scope.
+     *
+     * @param array<string, mixed> $parameter
+     */
+    public static function defect(array $parameter, OpenApiVersion $version): ?string
+    {
+        $in = $parameter['in'] ?? null;
+        if (!array_key_exists('schema', $parameter) || !is_string($in) || !isset(self::ALLOWED[$in])) {
+            return null;
+        }
+        if (array_key_exists('style', $parameter) && !is_string($parameter['style'])) {
+            return "'style' must be a string";
+        }
+        if (array_key_exists('explode', $parameter) && !is_bool($parameter['explode'])) {
+            return "'explode' must be a boolean";
+        }
+        if (!array_key_exists('style', $parameter)) {
+            return null;
+        }
+
+        $allowed = self::ALLOWED[$in];
+        if ($in === 'cookie' && $version === OpenApiVersion::V3_2) {
+            $allowed[] = 'cookie';
+        }
+
+        return in_array($parameter['style'], $allowed, true) ? null : sprintf(
+            "declares 'style: %s', which OpenAPI %s does not allow for an 'in: %s' parameter (allowed: %s)",
+            $parameter['style'],
+            $version->value,
+            $in,
+            implode(', ', $allowed),
+        );
     }
 
     /**

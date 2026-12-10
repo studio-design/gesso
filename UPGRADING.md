@@ -326,6 +326,21 @@ adapter, is read as before. A schema written for the decoded value must
 describe the encoded one. `style: form` values, and every cookie in an
 OpenAPI 3.0 or 3.1 document, are read as before.
 
+### Parameter styles must be allowed for their location
+
+A `schema` parameter whose `style` its `in` does not allow (for example
+`in: header, style: matrix`), or whose `style` / `explode` has the wrong type,
+now fails every request to the operation with
+[GSO103](docs/failure-codes.md#gso103), and `gesso doctor` reports it as a
+`structure` error instead of `COMPATIBLE`
+([#958](https://github.com/studio-design/gesso/issues/958)). Earlier versions
+read the value with the declared style anyway. The Parameter Object style
+values table allows: path — `simple`, `label`, `matrix`; header — `simple`;
+query — `form`, `spaceDelimited`, `pipeDelimited`, `deepObject`; cookie —
+`form`, plus `cookie` in OpenAPI 3.2 only. Fix the `style`, or remove it to use
+the location's default. The explorer refuses such an operation with the same
+message.
+
 ### Parameters declared with `content` are validated
 
 A path, query, header, or cookie parameter declared with `content` and a JSON
@@ -487,8 +502,10 @@ In both:
 - More operations are skipped (`explore()` throws `InvalidArgumentException`)
   when a generated value cannot arrive as generated, for example an element
   holding its style's delimiter, a nested value OAS gives no spelling, or, in
-  `Php`, a query name with `.` or a space. A `style` / `explode` the location
-  cannot use now fails loudly. An optional parameter whose value is `null`,
+  `Php`, a query name with `.` or a space. A `style` / `explode` with no
+  defined serialization, or one the location does not allow
+  ([above](#parameter-styles-must-be-allowed-for-their-location)), now fails
+  loudly. An optional parameter whose value is `null`,
   `[]`, or `{}` is left out of the case.
 - Negative cases keep a parameter mutation only if the receiver reports that
   keyword at that location, so some operations get fewer or no invalid cases.

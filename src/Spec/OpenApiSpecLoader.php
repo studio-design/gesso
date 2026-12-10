@@ -22,6 +22,7 @@ use Studio\Gesso\Internal\SpecDocumentDecoder;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Internal\YamlAvailability;
 use Studio\Gesso\OpenApiVersion;
+use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 use function array_key_exists;
@@ -344,6 +345,7 @@ final class OpenApiSpecLoader
         OpenApiPathMatcher::clearShared();
         SchemaValidatorRunner::clearShared();
         ParameterWireCheck::clearShared();
+        ParameterCollector::clearShared();
     }
 
     /**

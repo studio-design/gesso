@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Studio\Gesso\Validation\Request;
 
 use Studio\Gesso\OpenApiVersion;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\ParameterContent;
+use Studio\Gesso\Validation\Support\ParameterStyle;
 use Studio\Gesso\Validation\Support\TypeCoercer;
 
+use function array_key_exists;
 use function array_values;
 use function in_array;
 use function is_array;
@@ -27,6 +30,35 @@ final class ParameterCollector
      * (and often disagree with) the framework's own handling.
      */
     private const RESERVED_HEADER_NAMES = ['accept', 'content-type', 'authorization'];
+
+    /** @var array<string, CollectionResult> {@see self::shared()} results by scope */
+    private static array $shared = [];
+
+    /**
+     * {@see self::collect()} for an operation of the loader's cached spec,
+     * remembered under `$scope` (the request validator's
+     * `[specName, method, matchedPath]`), so repeated requests to it do not
+     * merge and check its declarations again;
+     * {@see OpenApiSpecLoader::clearCache()} forgets
+     * them with the spec they came from.
+     *
+     * @param array<string, mixed> $pathSpec
+     * @param array<string, mixed> $operation
+     */
+    public static function shared(string $scope, string $method, string $matchedPath, array $pathSpec, array $operation, OpenApiVersion $version): CollectionResult
+    {
+        return self::$shared[$scope] ??= self::collect($method, $matchedPath, $pathSpec, $operation, $version);
+    }
+
+    /**
+     * Forget every {@see self::shared()} result.
+     *
+     * @internal for {@see OpenApiSpecLoader::clearCache()}
+     */
+    public static function clearShared(): void
+    {
+        self::$shared = [];
+    }
 
     /**
      * Merge path-level and operation-level parameters. Operation-level entries
@@ -97,7 +129,16 @@ final class ParameterCollector
 
         // Checked on the merged declarations, so an operation that overrides
         // the path-level parameter is judged by its own.
+        $styleDefects = [];
         foreach ($merged as $key => $param) {
+            if ((array_key_exists('style', $param) || array_key_exists('explode', $param)) &&
+                ($defect = ParameterStyle::defect($param, $version)) !== null
+            ) {
+                unset($merged[$key]);
+                $errors[] = $styleDefects[] = "Malformed parameter '{$param['in']}.{$param['name']}' for {$method} {$matchedPath}: {$defect}.";
+
+                continue;
+            }
             if (self::explodesCookieDefect($param, $version)) {
                 unset($merged[$key]);
                 $errors[] = "Malformed parameter 'cookie.{$param['name']}' for {$method} {$matchedPath}: OpenAPI 3.2 forbids 'explode: false' on an array or object cookie parameter, because the Cookie header prohibits unencoded commas.";
@@ -121,7 +162,7 @@ final class ParameterCollector
             $errors[] = "OpenAPI 3.2 forbids mixing 'in: querystring' with 'in: query' parameters for {$method} {$matchedPath}.";
         }
 
-        return new CollectionResult(array_values($merged), $errors);
+        return new CollectionResult(array_values($merged), $errors, $styleDefects);
     }
 
     /**

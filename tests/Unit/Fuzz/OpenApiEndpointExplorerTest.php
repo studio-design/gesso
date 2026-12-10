@@ -687,6 +687,32 @@ class OpenApiEndpointExplorerTest extends TestCase
     }
 
     /**
+     * A style the location does not allow is an invalid declaration (#958):
+     * every entry point refuses it with the request validator's message
+     * instead of generating cases without the parameter.
+     */
+    #[Test]
+    public function a_style_the_location_does_not_allow_is_refused_by_every_entry_point(): void
+    {
+        $message = "Malformed parameter 'header.v' for GET /header/matrix: declares 'style: matrix', which OpenAPI 3.1 does not allow for an 'in: header' parameter (allowed: simple). The declaration is invalid in spec 'parameter-style-locations'";
+        $entryPoints = [
+            'explore' => static fn(): mixed => OpenApiEndpointExplorer::explore('parameter-style-locations', 'GET', '/header/matrix', 1, seed: 1),
+            'exploreInvalid' => static fn(): mixed => OpenApiEndpointExplorer::exploreInvalid('parameter-style-locations', 'GET', '/header/matrix', [4], 1, seed: 1),
+            'exploreUriOnly' => static fn(): mixed => OpenApiEndpointExplorer::exploreUriOnly('parameter-style-locations', 'GET', '/header/matrix', 1, seed: 1),
+        ];
+        foreach ($entryPoints as $name => $explore) {
+            try {
+                $explore();
+                $this->fail("{$name} explored an invalid declaration");
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString($message, $e->getMessage(), $name);
+            }
+        }
+
+        $this->assertCount(1, OpenApiEndpointExplorer::explore('parameter-style-locations', 'GET', '/header/simple', 1, seed: 1));
+    }
+
+    /**
      * Rebuild the request as the server receives it in the case's query
      * syntax and assert it is invalid.
      *

@@ -18,25 +18,24 @@ use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Request\CollectionResult;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Request\RequestBodyValidator;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
+use Studio\Gesso\Validation\Support\ParameterStyle;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use ValueError;
 use WeakMap;
 
 use function array_filter;
-use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
 use function get_object_vars;
 use function implode;
-use function in_array;
 use function is_array;
-use function is_bool;
 use function is_string;
 use function sprintf;
 use function str_ends_with;
@@ -247,7 +246,7 @@ final class OpenApiEndpointExplorer
         $version = OpenApiVersion::fromSpec($spec);
         $jsonSchemaDialect = OpenApiSchemaDialect::fromSpec($spec, $version);
         /** @var list<array<string, mixed>> $parameters */
-        $parameters = ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation, $version)->parameters;
+        $parameters = self::generatableParameters(ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation, $version), $specName);
         $pathParameters = array_values(array_filter($parameters, static fn(array $p): bool => ($p['in'] ?? null) === 'path'));
         self::assertParametersGeneratable($pathParameters, $methodEnum->value, $matchedPath, $specName);
         $wire = ParameterWireCheck::shared($specName, $parameters, $methodEnum->value, $matchedPath, $version, $jsonSchemaDialect, $querySyntax, pathOnly: true);
@@ -331,7 +330,7 @@ final class OpenApiEndpointExplorer
         [$spec, $methodEnum, $matchedPath, $pathSpec, $operation] = self::resolveOperationContext($specName, $method, $path, 1);
         $version = OpenApiVersion::fromSpec($spec);
         /** @var list<array<string, mixed>> $parameters */
-        $parameters = ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation, $version)->parameters;
+        $parameters = self::generatableParameters(ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation, $version), $specName);
 
         return ParameterWireCheck::shared($specName, $parameters, $methodEnum->value, $matchedPath, $version, OpenApiSchemaDialect::fromSpec($spec, $version), $querySyntax);
     }
@@ -435,7 +434,7 @@ final class OpenApiEndpointExplorer
         [$bodySchema, $bodyContentType] = self::extractRequestBodySchema($operation, $version, $methodUpper, $matchedPath, $specName, $jsonSchemaDialect, $spec);
         $formWireErrors = self::formWireCheck($bodyContentType, $specName, $operation, $version, $jsonSchemaDialect, $spec);
         /** @var list<array<string, mixed>> $parameters */
-        $parameters = ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version)->parameters;
+        $parameters = self::generatableParameters(ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version), $specName);
         self::assertParametersGeneratable($parameters, $methodUpper, $matchedPath, $specName);
         $wire = ParameterWireCheck::shared($specName, $parameters, $methodUpper, $matchedPath, $version, $jsonSchemaDialect, $querySyntax);
 
@@ -581,7 +580,7 @@ final class OpenApiEndpointExplorer
         [$body, $bodyContentType] = self::extractRequestBodySchema($operation, $version, $methodUpper, $matchedPath, $specName, $dialect, $spec);
         $parameterSchemas = [];
         /** @var list<array<string, mixed>> $parameters */
-        $parameters = ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version)->parameters;
+        $parameters = self::generatableParameters(ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version), $specName);
         foreach ($parameters as $parameter) {
             if (!is_string($parameter['in'] ?? null) || !is_string($parameter['name'] ?? null) || !is_array($parameter['schema'] ?? null)) {
                 continue;
@@ -869,37 +868,48 @@ final class OpenApiEndpointExplorer
     }
 
     /**
-     * The `style` / `explode` a schema-form path, query, or header parameter
-     * may declare (OAS 3.2 §4.12.2.2): the problem with the declaration, or
-     * null when the explorer can write it.
+     * The collected parameters, refusing an operation that declares a `style`
+     * / `explode` invalid for a parameter's location. The collector drops such
+     * a parameter, so generating without it would only make cases that every
+     * request validation rejects.
+     *
+     * @return list<array<string, mixed>>
+     *
+     * @throws InvalidArgumentException
+     */
+    private static function generatableParameters(CollectionResult $collected, string $specName): array
+    {
+        if ($collected->styleDefects !== []) {
+            throw new InvalidArgumentException(sprintf(
+                "%s The declaration is invalid in spec '%s' (gesso doctor reports it); the explorer does not generate cases for it.",
+                $collected->styleDefects[0],
+                $specName,
+            ));
+        }
+
+        return $collected->parameters;
+    }
+
+    /**
+     * A valid `style` / `explode` pair with no defined serialization (OAS 3.2
+     * §4.12.6 Style Examples has none for an exploded `spaceDelimited` /
+     * `pipeDelimited` or a non-exploded `deepObject`), or null. The location
+     * and the value types were already checked by
+     * {@see ParameterStyle::defect()}.
      *
      * @param array<string, mixed> $parameter
      */
-    private static function styleProblem(array $parameter, string $location): ?string
+    private static function styleProblem(array $parameter): ?string
     {
-        if (array_key_exists('style', $parameter) && !is_string($parameter['style'])) {
-            return '`style` must be a string';
-        }
-        if (array_key_exists('explode', $parameter) && !is_bool($parameter['explode'])) {
-            return '`explode` must be a boolean';
-        }
-        $style = $parameter['style'] ?? match ($location) {
-            'query' => 'form',
-            default => 'simple',
-        };
+        $style = $parameter['style'] ?? null;
         $explode = $parameter['explode'] ?? null;
-        $allowed = match ($location) {
-            'path' => in_array($style, ['simple', 'label', 'matrix'], true),
-            'header' => $style === 'simple',
-            default => match ($style) {
-                'form' => true,
-                'spaceDelimited', 'pipeDelimited' => $explode !== true,
-                'deepObject' => $explode !== false,
-                default => false,
-            },
+        $ungeneratable = match ($style) {
+            'spaceDelimited', 'pipeDelimited' => $explode === true,
+            'deepObject' => $explode === false,
+            default => false,
         };
 
-        return $allowed ? null : sprintf('declares `style: %s`%s, which an %s parameter cannot use', $style, $explode === null ? '' : sprintf(' with `explode: %s`', $explode ? 'true' : 'false'), $location);
+        return $ungeneratable ? sprintf('declares `style: %s` with `explode: %s`, which has no defined serialization', $style, $explode ? 'true' : 'false') : null;
     }
 
     /**
@@ -923,7 +933,7 @@ final class OpenApiEndpointExplorer
             $location = is_string($param['in'] ?? null) ? $param['in'] : '';
             $required = ($param['required'] ?? false) === true || $location === 'path';
             $hasSchema = isset($param['schema']) && is_array($param['schema']);
-            $styleProblem = $hasSchema && in_array($location, ['path', 'query', 'header'], true) ? self::styleProblem($param, $location) : null;
+            $styleProblem = $hasSchema ? self::styleProblem($param) : null;
             if ($styleProblem !== null) {
                 throw new InvalidArgumentException(sprintf(
                     "%s parameter '%s' on %s '%s' in spec '%s' %s; the explorer cannot write it.",
