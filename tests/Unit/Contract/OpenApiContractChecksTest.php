@@ -590,7 +590,7 @@ class OpenApiContractChecksTest extends TestCase
         // probe indistinguishable from the no-credential one.
         $this->assertSame('gesso-invalid-credential', $dispatched[1]->cookies['session']);
         $this->assertArrayNotHasKey('Cookie', $dispatched[1]->headers);
-        $this->assertStringContainsString("-H 'Cookie: <redacted>'", $dispatched[1]->curlSnippet());
+        $this->assertStringContainsString("-b 'session=<redacted>'", $dispatched[1]->curlSnippet());
     }
 
     #[Test]

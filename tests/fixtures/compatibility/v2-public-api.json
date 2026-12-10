@@ -3232,6 +3232,15 @@
                 "attributes": [],
                 "parameters": []
             },
+            "cookieHeader": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "?string",
+                "attributes": [],
+                "parameters": []
+            },
             "curlSnippet": {
                 "static": false,
                 "final": false,

@@ -100,7 +100,9 @@ Laravel's and Symfony's test clients build their cookie bag from a separate
 `SymfonyRequest::create()` argument — a header alone leaves
 `$request->cookie(...)` empty. A dispatcher that drops `$case->cookies` makes
 the invalid-credential probe identical to the no-credential one, and an API
-that accepts any cookie value would pass. Forward them:
+that accepts any cookie value would pass. The map also holds the operation's
+generated `in: cookie` parameters, so a hook that adds a cookie merges into it
+(`$case->withCookies([...$case->cookies, 'session' => $token])`). Forward them:
 
 ```php
 ->querySyntax(QuerySyntax::Php) // `call()` reads the query with PHP's parser

@@ -496,8 +496,10 @@ class OpenApiEndpointExplorerTest extends TestCase
         // #889: the explorer reads parameters through the same collector as
         // the validator, so a 3.2 `explode: false` array cookie is dropped
         // like any other malformed declaration instead of being explored.
+        // (An exploded array cookie has no sendable mutation either: its
+        // repeated name does not fit a cookie map, #929.)
         $targets = [];
-        foreach (OpenApiEndpointExplorer::exploreInvalid('cookie-explode-matrix', 'GET', '/form/array/true', [4], 1, seed: 7) as $case) {
+        foreach (OpenApiEndpointExplorer::exploreInvalid('cookie-explode-matrix', 'GET', '/form/object/true', [4], 1, seed: 7) as $case) {
             $targets[] = $case->targetPointer;
         }
         $this->assertContains('cookie', $targets);

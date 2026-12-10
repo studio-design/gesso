@@ -44,7 +44,7 @@ use function json_encode;
 final class ParameterWireCheckShortcutTest extends TestCase
 {
     private const FIXTURES = __DIR__ . '/../../fixtures/specs';
-    private const SPECS = ['fuzz-parameter-styles', 'fuzz-string-parameters', 'fuzz-many-query-parameters'];
+    private const SPECS = ['fuzz-parameter-styles', 'fuzz-string-parameters', 'fuzz-many-query-parameters', 'fuzz-cookie-parameters'];
     private const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace', 'query'];
 
     /** Parameters of every shortcut row, and of the rows that must not take one. */
@@ -67,6 +67,11 @@ final class ParameterWireCheckShortcutTest extends TestCase
         ['fuzz-parameter-styles', '/api-keys/{id}', 'path', 'id'],
         ['fuzz-parameter-styles', '/labels/{tags}', 'path', 'tags'],
         ['fuzz-parameter-styles', '/header-eq', 'header', 'X-Obj'],
+        ['fuzz-cookie-parameters', '/c', 'cookie', 'n'],
+        ['fuzz-cookie-parameters', '/sensitive', 'cookie', 'session_token'],
+        ['fuzz-cookie-parameters', '/object', 'cookie', 'color'],
+        ['fuzz-cookie-parameters', '/exploded-array', 'cookie', 'tags'],
+        ['cookie-explode-matrix', '/cookie/scalar/true', 'cookie', 'color'],
     ];
 
     protected function setUp(): void
@@ -159,6 +164,10 @@ final class ParameterWireCheckShortcutTest extends TestCase
         $mismatches = [];
         $checked = [];
         foreach (self::TARGETS as [$spec, $path, $in, $name]) {
+            // errors() reads no cookies: CookieWireCheck::valid() checks a valid case's.
+            if ($in === 'cookie') {
+                continue;
+            }
             foreach (QuerySyntax::cases() as $syntax) {
                 $wire = OpenApiEndpointExplorer::wireCheck($spec, 'GET', $path, $syntax);
                 /** @var list<array<string, mixed>> $parameters */

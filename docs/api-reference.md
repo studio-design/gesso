@@ -346,7 +346,10 @@ schema); `bodyAsString()` serializes the body in that media type, and
 `bodyAsFormFields()` returns the form field map behind it.
 
 `uri()` writes path and query parameters in their declared `style` / `explode`
-and `wireHeaders()` writes headers in their `simple` style. The query spelling
+and `wireHeaders()` writes headers in their `simple` style. `cookies` holds the
+cookies to send, name → value as a cookie bag holds them, and `cookieHeader()`
+the `Cookie` header that carries them (`null` without cookies) for a client
+that takes a header. The query spelling
 follows the plan's `QuerySyntax`: `QuerySyntax::OpenApi` (the default, the OAS
 Style Examples) or `QuerySyntax::Php` (what PHP's query parser reads, for a
 dispatcher that sends `uri()` into a PHP application), set with

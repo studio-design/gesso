@@ -23,6 +23,8 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use function array_map;
 use function dirname;
 use function implode;
+use function is_string;
+use function preg_match;
 
 class WholeSpecExplorationIntegrationTest extends TestCase
 {
@@ -129,6 +131,22 @@ class WholeSpecExplorationIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function cookie_cases_reach_the_route_as_cookies(): void
+    {
+        // #929: a cookie mutation travels in the case's cookie map, so a
+        // route that reads $request->cookie() rejects it.
+        config()->set('gesso.spec.default', 'fuzz-cookie-parameters');
+        config()->set('gesso.laravel.auto_assert', false);
+
+        foreach ($this->exploreInvalidEndpoint('GET', '/c', [4], cases: 3, seed: 7) as $case) {
+            $this->call('GET', $case->uri(), cookies: $case->cookies)->assertStatus(422);
+        }
+        foreach ($this->exploreEndpoint('GET', '/c', cases: 3, seed: 7) as $case) {
+            $this->call('GET', $case->uri(), cookies: $case->cookies)->assertOk();
+        }
+    }
+
+    #[Test]
     public function array_only_json_helper_cannot_send_an_empty_object(): void
     {
         config()->set('gesso.spec.default', 'body-boundaries');
@@ -147,6 +165,11 @@ class WholeSpecExplorationIntegrationTest extends TestCase
     {
         Route::get('/pets', static fn() => response()->noContent(200));
         Route::post('/pets', static fn() => response()->noContent(201));
+        Route::get('/c', static function (Request $request) {
+            $n = $request->cookie('n');
+
+            return response()->noContent($n === null || (is_string($n) && preg_match('/^-?\d+$/', $n) === 1 && (int) $n <= 5) ? 200 : 422);
+        });
         foreach (['/query/form/explode/array', '/query/form/flat/array', '/query/form/explode/object'] as $path) {
             Route::get($path, static fn(Request $request) => response()->json($request->query()));
         }

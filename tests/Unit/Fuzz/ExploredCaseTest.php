@@ -98,10 +98,10 @@ class ExploredCaseTest extends TestCase
         $this->assertSame([], $case->cookies, 'the original case is unchanged');
         $this->assertSame(['session' => 'abc123'], $withCookies->withHeaders(['X-Other' => '1'])->cookies);
 
-        // The curl snippet still renders the wire form so the command replays.
-        $this->assertStringContainsString("-H 'Cookie: <redacted>'", $withCookies->curlSnippet());
+        // The curl snippet sends them with -b; a cookie no parameter declares is redacted.
+        $this->assertStringContainsString("-b 'session=<redacted>'", $withCookies->curlSnippet());
         $this->assertStringContainsString(
-            "-H 'Cookie: session=abc123'",
+            "-b 'session=abc123'",
             $withCookies->curlSnippet(redactSensitiveHeaders: false),
         );
     }

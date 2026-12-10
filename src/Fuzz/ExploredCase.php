@@ -55,7 +55,9 @@ use function str_replace;
  * Symfony test clients take cookies as a separate `SymfonyRequest::create()`
  * argument, so a `Cookie:` request header alone never reaches
  * `$request->cookie(...)`. A dispatcher that drops them would make a
- * cookie-credential `ignored_auth` probe pass for the wrong reason.
+ * cookie-credential `ignored_auth` probe pass for the wrong reason. The
+ * explorer fills `cookies` with what is sent, name → decoded value as a cookie
+ * bag holds it; a client that takes a header sends {@see self::cookieHeader()}.
  */
 final readonly class ExploredCase
 {
@@ -327,14 +329,14 @@ final readonly class ExploredCase
             // A form body percent-encodes the placeholder as the URI does.
             $body = str_replace('%3Credacted%3E', CurlCommandFormatter::REDACTED_PLACEHOLDER, $case->bodyAsString());
         }
-        if ($this->cookies !== []) {
-            // Rendered as the wire form so the pasted command reproduces the
-            // request; the formatter redacts `Cookie` values by default.
-            $pairs = [];
-            foreach ($this->cookies as $name => $value) {
-                $pairs[] = $name . '=' . (string) RequestUriBuilder::serialise($value);
-            }
-            $headers['Cookie'] = implode('; ', $pairs);
+        // Each cookie as {@see self::cookieHeader()} writes it, redacted by
+        // name: a sensitive one, and one no `in: cookie` parameter declares.
+        $cookies = [];
+        foreach ($this->cookies as $name => $value) {
+            $name = (string) $name;
+            $cookies[] = $redactSensitiveHeaders && (CurlCommandFormatter::isSensitiveName($name) || RequestUriBuilder::declaration($this->parameters, 'cookie', $name) === null)
+                ? $name . '=' . CurlCommandFormatter::REDACTED_PLACEHOLDER
+                : (string) CookieWireCheck::header([$name => $value]);
         }
 
         // The placeholder's own `<` `>` are percent-encoded in a URI.
@@ -347,7 +349,18 @@ final readonly class ExploredCase
             $body,
             $body !== null ? $this->contentType : null,
             $redactSensitiveHeaders,
+            $cookies === [] ? null : implode('; ', $cookies),
         );
+    }
+
+    /**
+     * The `Cookie` header that sends {@see self::$cookies}: each value
+     * percent-encoded, as PHP decodes `$_COOKIE`. For a client that takes a
+     * header rather than a cookie map (PSR-7). `null` without cookies.
+     */
+    public function cookieHeader(): ?string
+    {
+        return CookieWireCheck::header($this->cookies);
     }
 
     /** One form field value: objects (and nested lists) as JSON, scalars as text. */

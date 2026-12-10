@@ -51,13 +51,19 @@ What you get per case (`Studio\Gesso\Fuzz\ExploredCase`):
 | `query` | name → generated value for every `in: query` parameter; send it with `uri()` |
 | `headers` | name → generated value for every `in: header` parameter (excludes the OpenAPI-reserved `Accept`/`Content-Type`/`Authorization`); send `wireHeaders()`, which writes each value in its declared style |
 | `pathParams` | name → value for every `{placeholder}` segment |
-| `cookies` | name → value; empty unless a check populated it (cookie generation is not implemented). A dispatcher must forward these to its client's cookie bag — a `Cookie:` header alone never reaches `$request->cookie(...)` in Laravel or Symfony test clients |
+| `cookies` | name → value to send for every `in: cookie` parameter, as a cookie bag holds it (decoded strings, an exploded object as one cookie per property). A dispatcher must forward these to its client's cookie bag — a `Cookie:` header alone never reaches `$request->cookie(...)` in Laravel or Symfony test clients. A PSR-7 client sends `cookieHeader()` as its `Cookie` header instead |
 | `method`, `matchedPath` | The resolved spec template (`/v1/pets/{petId}`) and its method |
 | `kind`, `targetKeyword`, `targetPointer` | Valid/invalid classification and the single constraint targeted by a negative case |
 | `expectedStatusClasses` | Explicit response classes supplied for a negative case (for example `[4]`) |
 | `seed`, `caseIndex` | Stable replay identity |
 
 The collection is `Countable` and `IteratorAggregate`, so `foreach ($cases as $case)` works too if you prefer it over the fluent `each()` helper.
+
+A Laravel route behind the `EncryptCookies` middleware (the `web` group)
+decrypts every cookie and reads one that fails to decrypt as absent, so the
+plain `cookies:` passed to `call()` arrive missing there. Send them with
+`$this->withCookies($case->cookies)` and `get()` / `post()`, which encrypt
+them, or list their names in the middleware's `$except`.
 
 Use `$case->bodyAsString()` to serialize the body in `$case->contentType` for a
 client that sends raw bytes; for JSON it is `$case->bodyAsJson()`, which encodes
@@ -101,6 +107,7 @@ case's `QuerySyntax`, chosen when the case is explored:
 | query exploded `form` array | `ids=1&ids=2` | `ids[0]=1&ids[1]=2` (`ids[]=1&ids[]=2` when the name ends in `[]`) |
 | query exploded `form` object | `R=100&G=200` | same; nested values in brackets |
 | query `deepObject` | `color[R]=100` | same; nested values in brackets |
+| cookie `form` / `cookie` | `cookies`: `['ids' => '1,2']` (`explode: false`), `['R' => '100', 'G' => '200']` (exploded object); `cookieHeader()` percent-encodes each value | same |
 | a name no parameter declares | brackets via `http_build_query` | same |
 
 | Entry point | Default |
@@ -124,7 +131,8 @@ $cases = OpenApiEndpointExplorer::explore('front', 'GET', '/v1/pets', querySynta
 
 Each case is checked as its receiver reads it: the query with PHP's parser
 (`Php`) or as repeated keys (`OpenApi`), headers trimmed as HTTP clients send
-them, and the path through the spec's path matcher. A valid case must read back
+them, the path through the spec's path matcher, and cookies as the validator
+reads a framework's cookie map. A valid case must read back
 as the generated value and pass validation. For `QuerySyntax::Php`, that holds
 for the query map PHP's parser builds and for Gesso's verdict on it; changes
 made by middleware (Laravel's `TrimStrings`), header-name normalization, and how
@@ -150,7 +158,12 @@ for example:
   `spaceDelimited` / `pipeDelimited`, `explode: false` with `deepObject`);
 - an invalid declaration that request validation and `gesso doctor` also
   reject: a `style` the location does not allow (`style: matrix` on a header),
-  or a non-string `style` / non-boolean `explode`.
+  or a non-string `style` / non-boolean `explode`;
+- a required cookie a cookie map cannot carry: an exploded array of two or
+  more items (one value per name), a name that is not an RFC 6265 token, or,
+  in `style: cookie`, a value with characters outside the unreserved set,
+  which is validated without percent-decoding. An optional one is left out of
+  the case.
 
 An optional query or header parameter whose generated value is `null`, `[]`, or
 `{}` is left out of the case instead.
@@ -305,6 +318,8 @@ suite demonstrates this with `OpenApiPsr7Validator` assertions.
   `ExploredCase`. Its `withBody()`, `withQuery()`, `withHeaders()`,
   `withCookies()`, and `withPathParams()` helpers support credentials, stateful
   IDs, and other request-specific changes without mutating shared state.
+  `withCookies()` replaces the map, generated cookies included: merge into it
+  (`$case->withCookies([...$case->cookies, 'session' => $token])`).
 
 Operations that are declared but cannot be generated are returned in
 `SpecExplorationSummary::$skips` with their reason. This includes schema-less
@@ -331,7 +346,9 @@ and JSON body values (`Authorization`, `Cookie`,
 API-key/token/secret/password-style names) as `<redacted>`, inside object and
 list values too (`filter=password,<redacted>`,
 a JSON body's `{"profile":{"password":"<redacted>"}}`), so the command is safe to paste into CI
-logs; the case's own body is not changed;
+logs; the case's own body is not changed.
+Cookies go out with `-b 'n=6; sid=<redacted>'`: a sensitive name and a name no
+`in: cookie` parameter declares (a credential a hook added) are redacted;
 pass
 `redactSensitiveHeaders: false` to keep the raw values.
 
@@ -554,7 +571,10 @@ checks probe those directly and live in `Studio\Gesso\Contract\`. See
 ## Remaining gaps
 
 - Arbitrary ECMA-262 regex synthesis and recursive/reference-cycle generation.
-- Cookie and `parameters[].content` fuzz generation.
+- `parameters[].content` fuzz generation.
+- Cookies a name → value map cannot carry: an exploded array of two or more
+  items, and `style: cookie` values with reserved characters (they would need
+  the raw `Cookie` header sent beside the map).
 - An optional parameter whose value cannot arrive skips the whole operation
   rather than leaving that parameter out.
 - Structural shrinking inside nested arrays/objects; current reduction removes

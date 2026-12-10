@@ -189,12 +189,13 @@ final class OpenApiEndpointExplorer
             /** @var SchemaMutation $mutation */
             $mutation = $target['mutation'];
             $mutated = $target['remove'] === true
-                ? self::removeInput($validCase, $target['location'], $target['name'])
+                ? self::removeInput($validCase, $target['location'], $target['name'], $wire)
                 : match ($target['location']) {
                     'body' => $validCase->withBody($mutation->value),
                     'query' => $validCase->withQuery(self::replaceValue($validCase->query, $target['name'], $mutation->value)),
                     'header' => $validCase->withHeaders(self::replaceValue($validCase->headers, $target['name'], $mutation->value)),
                     'path' => $validCase->withPathParams(self::replaceValue($validCase->pathParams, $target['name'], $mutation->value)),
+                    'cookie' => $validCase->withCookies($wire->cookies()->with($validCase, (string) $target['name'], $mutation->value, false) ?? $validCase->cookies),
                     default => $validCase,
                 };
             $built[] = new ExploredCase(
@@ -210,6 +211,7 @@ final class OpenApiEndpointExplorer
                 $expectedStatusClasses,
                 $seed,
                 $index,
+                cookies: $mutated->cookies,
                 contentType: $mutated->contentType,
                 parameters: $parameters,
                 querySyntax: $querySyntax,
@@ -435,7 +437,7 @@ final class OpenApiEndpointExplorer
         $formWireErrors = self::formWireCheck($bodyContentType, $specName, $operation, $version, $jsonSchemaDialect, $spec);
         /** @var list<array<string, mixed>> $parameters */
         $parameters = self::generatableParameters(ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version), $specName);
-        self::assertParametersGeneratable($parameters, $methodUpper, $matchedPath, $specName);
+        $sendsCookies = self::assertParametersGeneratable($parameters, $methodUpper, $matchedPath, $specName);
         $wire = ParameterWireCheck::shared($specName, $parameters, $methodUpper, $matchedPath, $version, $jsonSchemaDialect, $querySyntax);
 
         $faker = SchemaDataGenerator::createFaker($seed);
@@ -480,6 +482,15 @@ final class OpenApiEndpointExplorer
             }
             self::assertSendable($wire->errors($case), $methodUpper, $matchedPath, $specName, $i);
             $built[] = $case;
+        }
+        // Cookies are drawn after every other value, so adding a cookie
+        // parameter leaves the other values of a seed as they were.
+        if ($sendsCookies) {
+            foreach ($built as $i => $case) {
+                [$cookies, $problems] = $wire->cookies()->valid(self::withoutOptionalEmptyValues(self::generateParameterValues($parameters, 'cookie', $version, $jsonSchemaDialect, $faker, $i, $converted), $parameters, 'cookie'));
+                self::assertSendable($problems, $methodUpper, $matchedPath, $specName, $i);
+                $built[$i] = $case->withCookies($cookies);
+            }
         }
 
         $parameterSchemas = [];
@@ -615,7 +626,7 @@ final class OpenApiEndpointExplorer
         return $values;
     }
 
-    private static function removeInput(ExploredCase $case, mixed $location, mixed $name): ExploredCase
+    private static function removeInput(ExploredCase $case, mixed $location, mixed $name, ParameterWireCheck $wire): ExploredCase
     {
         if ($location === 'body') {
             return $case->withBody(null);
@@ -627,6 +638,7 @@ final class OpenApiEndpointExplorer
         return match ($location) {
             'query' => $case->withQuery(self::withoutKey($case->query, $name)),
             'header' => $case->withHeaders(self::withoutKey($case->headers, $name)),
+            'cookie' => $case->withCookies($wire->cookies()->with($case, $name, null, true) ?? $case->cookies),
             default => $case,
         };
     }
@@ -920,6 +932,8 @@ final class OpenApiEndpointExplorer
      *
      * @param list<array<string, mixed>> $parameters
      *
+     * @return bool whether a schema-form cookie parameter is declared
+     *
      * @throws InvalidArgumentException
      */
     private static function assertParametersGeneratable(
@@ -927,12 +941,14 @@ final class OpenApiEndpointExplorer
         string $method,
         string $matchedPath,
         string $specName,
-    ): void {
+    ): bool {
+        $cookies = false;
         foreach ($parameters as $param) {
             $name = is_string($param['name'] ?? null) ? $param['name'] : '';
             $location = is_string($param['in'] ?? null) ? $param['in'] : '';
             $required = ($param['required'] ?? false) === true || $location === 'path';
             $hasSchema = isset($param['schema']) && is_array($param['schema']);
+            $cookies = $cookies || ($hasSchema && $location === 'cookie');
             $styleProblem = $hasSchema ? self::styleProblem($param) : null;
             if ($styleProblem !== null) {
                 throw new InvalidArgumentException(sprintf(
@@ -963,5 +979,7 @@ final class OpenApiEndpointExplorer
                 $reason,
             ));
         }
+
+        return $cookies;
     }
 }

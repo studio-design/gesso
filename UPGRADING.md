@@ -522,6 +522,20 @@ In both:
 - `ExploredCase::__construct()` takes two optional trailing arguments, the
   operation's parameter declarations and the syntax. A case built without them
   writes every name as v2 did.
+- Cookies are generated and mutated
+  ([#929](https://github.com/studio-design/gesso/issues/929)): `cookies` holds
+  every `in: cookie` parameter, name → value as a cookie bag holds it (an
+  exploded object as one cookie per property), and a negative case can target
+  one. The other values of a seed are unchanged. Forward `$case->cookies` to
+  your client's cookie bag, or send `cookieHeader()` from a PSR-7 client; a
+  hook that adds a cookie merges into `withCookies()` instead of replacing the
+  map. A cookie `style` / `explode` the explorer cannot write now fails loudly,
+  an operation with a required cookie a cookie map cannot carry (an exploded
+  array of two or more items, a `style: cookie` value with reserved characters)
+  is skipped, and such an optional cookie is left out. `curlSnippet()` sends
+  cookies with `-b`, redacting sensitive names and names no `in: cookie`
+  parameter declares instead of the whole `Cookie` header, and `fuzz:export`
+  fills `cookies`.
 
 ### 405 responses need an `Allow` header
 
