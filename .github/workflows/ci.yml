@@ -348,7 +348,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.0'
           cache: npm
 
       # `npm audit` runs weekly in scheduled-checks.yml instead: a newly
@@ -503,7 +503,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.0'
 
       - name: Verify Node toolchain is usable
         run: |
