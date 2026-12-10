@@ -14,6 +14,10 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // response body, a request with several parameters and a request body, then
 // for batches that cycle over every resource of the spec (issue #724). It only
 // uses the public validators, so the same script measures any revision.
+$asJson = \in_array('--json', $argv, true);
+$argv = \array_values(\array_diff($argv, ['--json']));
+$asJson && \ob_start();
+$metrics = [];
 $resources = isset($argv[1]) ? \max(1, (int) $argv[1]) : 100;
 $calls = isset($argv[2]) ? \max(1, (int) $argv[2]) : 1_000;
 $rounds = 5;
@@ -145,7 +149,8 @@ for ($i = 0; $i < $resources; $i++) {
     $bodyRequest($i);
 }
 \gc_collect_cycles();
-\printf("Retained after one pass over every schema: %.1f MB\n\n", (\memory_get_usage() - $before) / 1024 / 1024);
+$metrics['retained (bytes)'] = \memory_get_usage() - $before;
+\printf("Retained after one pass over every schema: %.1f MB\n\n", $metrics['retained (bytes)'] / 1024 / 1024);
 
 $scenarios = [
     'Response, 10-item list body, one operation' => static fn(int $k) => $listResponse(0),
@@ -167,5 +172,10 @@ foreach ($scenarios as $label => $step) {
         $samples[] = (\hrtime(true) - $start) / 1_000 / $calls;
     }
     \sort($samples);
+    $metrics["{$label} (µs)"] = $samples[\intdiv($rounds, 2)];
     \printf("| %s | %.0f | %.0f |\n", $label, $samples[\intdiv($rounds, 2)], $samples[$rounds - 1]);
+}
+if ($asJson) {
+    \ob_end_clean();
+    echo \json_encode($metrics + ['process peak (bytes)' => \memory_get_peak_usage()], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE), "\n";
 }

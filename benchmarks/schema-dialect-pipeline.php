@@ -9,6 +9,10 @@ use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
+$asJson = in_array('--json', $argv, true);
+$argv = array_values(array_diff($argv, ['--json']));
+$asJson && ob_start();
+$metrics = [];
 $iterations = isset($argv[1]) ? max(1, (int) $argv[1]) : 10_000;
 $rounds = 5;
 $data = ObjectConverter::convert([
@@ -78,6 +82,8 @@ foreach ($schemas as $name => [$version, $schema]) {
     sort($conversionSamples);
     sort($validationSamples);
     $middle = intdiv($rounds, 2);
+    $metrics["{$name} conversion (ms)"] = $conversionSamples[$middle];
+    $metrics["{$name} validation (ms)"] = $validationSamples[$middle];
     $results[$name] = [
         'conversion_ms' => round($conversionSamples[$middle], 2),
         'validation_ms' => round($validationSamples[$middle], 2),
@@ -91,3 +97,7 @@ echo json_encode([
     'rounds' => $rounds,
     'results' => $results,
 ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL;
+if ($asJson) {
+    ob_end_clean();
+    echo json_encode($metrics + ['process peak (bytes)' => memory_get_peak_usage()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), "\n";
+}

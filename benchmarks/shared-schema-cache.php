@@ -14,6 +14,10 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // framework adapters do: retained memory after one pass over every response
 // schema, then the time for a batch of validations (issue #723). It only uses
 // the public validators, so the same script measures any revision.
+$asJson = \in_array('--json', $argv, true);
+$argv = \array_values(\array_diff($argv, ['--json']));
+$asJson && \ob_start();
+$metrics = [];
 $resources = isset($argv[1]) ? \max(1, (int) $argv[1]) : 100;
 $validations = isset($argv[2]) ? \max(1, (int) $argv[2]) : 1_000;
 $rounds = 5;
@@ -133,7 +137,8 @@ for ($k = 0; $k < $distinct; $k++) {
     $response(new OpenApiResponseValidator($tracker), $k);
 }
 \gc_collect_cycles();
-\printf("Retained after %d distinct response schemas: %.1f MB\n\n", $distinct, (\memory_get_usage() - $before) / 1024 / 1024);
+$metrics['retained (bytes)'] = \memory_get_usage() - $before;
+\printf("Retained after %d distinct response schemas: %.1f MB\n\n", $distinct, $metrics['retained (bytes)'] / 1024 / 1024);
 
 $reused = new OpenApiResponseValidator($tracker);
 $scenarios = [
@@ -153,5 +158,10 @@ foreach ($scenarios as $label => $step) {
         $samples[] = (\hrtime(true) - $start) / 1_000_000;
     }
     \sort($samples);
+    $metrics["{$label} (ms)"] = $samples[\intdiv($rounds, 2)];
     \printf("| %s | %.0f | %.0f |\n", $label, $samples[\intdiv($rounds, 2)], $samples[$rounds - 1]);
+}
+if ($asJson) {
+    \ob_end_clean();
+    echo \json_encode($metrics + ['process peak (bytes)' => \memory_get_peak_usage()], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE), "\n";
 }
