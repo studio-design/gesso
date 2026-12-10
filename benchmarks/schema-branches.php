@@ -21,6 +21,10 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // declares `example: 0`, which is tried, and fails, on every call.
 // It only uses the public validators, so on a revision without the feature it
 // prints the "off" rows alone.
+$asJson = \in_array('--json', $argv, true);
+$argv = \array_values(\array_diff($argv, ['--json']));
+$asJson && \ob_start();
+$metrics = [];
 $calls = isset($argv[1]) ? \max(1, (int) $argv[1]) : 1_000;
 $rounds = 5;
 
@@ -140,6 +144,12 @@ foreach ($scenarios as $label => [$path, $body]) {
                 $run($path, $body);
             }
             : static fn() => $run($path, $body);
-        \printf("%-40s %-5s %10.1f\n", $label, $mode, $median($call));
+        $us = $median($call);
+        $metrics["{$label}, {$mode} (µs)"] = $us;
+        \printf("%-40s %-5s %10.1f\n", $label, $mode, $us);
     }
+}
+if ($asJson) {
+    \ob_end_clean();
+    echo \json_encode($metrics + ['process peak (bytes)' => \memory_get_peak_usage()], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE), "\n";
 }

@@ -10,6 +10,10 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // same spec keeps every component schema in a file of its own, referenced as
 // `$ref: ./schemas/Name.json` (issue #728). It only uses the public loader,
 // so the same script measures any revision.
+$asJson = \in_array('--json', $argv, true);
+$argv = \array_values(\array_diff($argv, ['--json']));
+$asJson && \ob_start();
+$metrics = [];
 $resources = isset($argv[1]) ? \max(1, (int) $argv[1]) : 100;
 $rounds = 5;
 
@@ -112,6 +116,9 @@ foreach ($layouts as $name => $label) {
         unset($spec);
     }
     \sort($times);
+    $metrics["{$name} (ms)"] = $times[\intdiv($rounds, 2)];
+    $metrics["{$name} peak (bytes)"] = $peak;
+    $metrics["{$name} retained (bytes)"] = $retained;
     \printf("| %s, %s | %.1f | %.1f | %.1f | `%s` |\n", $name, $label, $times[\intdiv($rounds, 2)], $peak / 1_048_576, $retained / 1_048_576, $digest);
 }
 
@@ -120,3 +127,7 @@ foreach ($layouts as $name => $label) {
 \unlink("{$dir}/bundled.json");
 \unlink("{$dir}/split.json");
 \rmdir($dir);
+if ($asJson) {
+    \ob_end_clean();
+    echo \json_encode($metrics + ['process peak (bytes)' => \memory_get_peak_usage()], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE), "\n";
+}

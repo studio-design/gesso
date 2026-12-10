@@ -12,6 +12,10 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 // injection: what it cost when every request compiled the matcher and walked
 // the spec for its server base paths, and what it costs with both reused
 // (issue #720).
+$asJson = in_array('--json', $argv, true);
+$argv = array_values(array_diff($argv, ['--json']));
+$asJson && ob_start();
+$metrics = [];
 $pathCount = isset($argv[1]) ? max(1, (int) $argv[1]) : 276;
 $iterations = isset($argv[2]) ? max(1, (int) $argv[2]) : 2_000;
 $rounds = 5;
@@ -70,8 +74,14 @@ foreach ($specs as $name => [$requestPath]) {
         },
     ];
     foreach ($steps as $label => $step) {
-        printf("| %s | %s | %.1f |\n", $name, $label, $median($step));
+        $us = $median($step);
+        $metrics["{$name}, {$label} (µs)"] = $us;
+        printf("| %s | %s | %.1f |\n", $name, $label, $us);
     }
     unlink("{$dir}/{$name}.json");
 }
 rmdir($dir);
+if ($asJson) {
+    ob_end_clean();
+    echo json_encode($metrics + ['process peak (bytes)' => memory_get_peak_usage()], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), "\n";
+}

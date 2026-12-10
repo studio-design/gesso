@@ -46,3 +46,17 @@ php benchmarks/validate-response.php 1000
 The script passes its own `pcre.jit`, `opcache.enable_cli`, `opcache.jit` and
 `memory_limit` to the processes that measure, and prints them in its first
 line. To measure under other settings, give them as `-d` options to this command.
+
+## On pull requests
+
+The Benchmarks workflow runs every `benchmarks/*.php` on the base and the head
+of a pull request that touches `src/`, `benchmarks/` or `composer.json`: on one
+runner, interleaved, five runs per side, with smaller arguments than the
+defaults. The job summary gives the medians and the change per metric. Run
+against itself ten times, unchanged code moved peak memory by at most
+TODO(#945)% and time by at most TODO(#945)%. So only the peak memory of
+this script's rows fails the job, above +1%; time is reported, not gated. The
+check is not required. To compare locally, check out the base and the head in
+two directories with paths of the same length, copy the head's
+`benchmarks/*.php` into the base, and run
+`php scripts/compare-benchmarks.php <base> <head>`.

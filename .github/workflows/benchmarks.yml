@@ -1,0 +1,88 @@
+name: Benchmarks
+
+# Runs benchmarks/*.php on the base and on the head of a pull request, on the
+# same runner and interleaved, and writes the medians to the job summary
+# (issue #945). Not a required check. See scripts/compare-benchmarks.php for
+# what fails the job.
+
+on:
+  pull_request:
+    branches: [main, 2.x, 1.x]
+    paths:
+      - 'src/**'
+      - 'benchmarks/**'
+      - 'composer.json'
+      - 'scripts/compare-benchmarks.php'
+      - '.github/workflows/benchmarks.yml'
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: JSON list; one job per entry, each comparing the ref against itself
+        default: '[1,2,3,4,5,6,7,8,9,10]'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmarks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Benchmarks vs base${{ github.event_name == 'workflow_dispatch' && format(' (null run {0})', matrix.run) || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.runs || '[1]') }}
+
+    steps:
+      # The pull request checkout is the merge commit, so its first parent is
+      # the exact base. A manual run compares the ref against itself.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: head
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Resolve the base commit
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "${EVENT}" = pull_request ]; then rev='HEAD^1'; else rev=HEAD; fi
+          echo "sha=$(git -C head rev-parse "${rev}")" >> "$GITHUB_OUTPUT"
+
+      # `base` and `head` have the same length, so the paths the autoloader
+      # and the specs carry cost the same memory on both sides.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: base
+          ref: ${{ steps.base.outputs.sha }}
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      # No composer.lock, and the two manifests may differ: install each.
+      - name: Install base dependencies
+        uses: ./head/.github/actions/composer-install
+        with:
+          working-directory: base
+          cache-key: bench
+
+      - name: Install head dependencies
+        uses: ./head/.github/actions/composer-install
+        with:
+          working-directory: head
+          cache-key: bench
+
+      - name: Use the head's benchmark scripts on both trees
+        run: cp head/benchmarks/*.php base/benchmarks/
+
+      - name: Compare
+        run: php head/scripts/compare-benchmarks.php base head --pairs=5 >> "$GITHUB_STEP_SUMMARY"

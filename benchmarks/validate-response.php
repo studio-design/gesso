@@ -21,6 +21,10 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 // not (issue #906): the baseline the 3.0 restructuring (RunState,
 // SpecRepository) is held to. Each row runs in a process of its own so its
 // peak memory is its own. See docs/benchmarks/validate-response.md.
+$asJson = in_array('--json', $argv, true);
+$argv = array_values(array_diff($argv, ['--json']));
+$asJson && ob_start();
+$metrics = [];
 $iterations = isset($argv[1]) ? max(1, (int) $argv[1]) : 1_000;
 $rounds = 5;
 $specs = dirname(__DIR__) . '/tests/fixtures/specs';
@@ -46,8 +50,15 @@ if (($argv[2] ?? null) === null) {
                     exit(1);
                 }
                 printf("| %s | %s | %s | %.1f | %.2f |\n", $boot, $validator, $kind, $us, $peak / 1_048_576);
+                $metrics["{$boot}, {$validator}, {$kind} (µs)"] = (float) $us;
+                $metrics["{$boot}, {$validator}, {$kind} peak (bytes)"] = (int) $peak;
             }
         }
+    }
+
+    if ($asJson) {
+        ob_end_clean();
+        echo json_encode($metrics, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), "\n";
     }
 
     exit(0);
