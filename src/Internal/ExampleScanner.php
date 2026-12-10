@@ -51,7 +51,9 @@ final class ExampleScanner
 
     /** Schema keywords holding a list of subschemas. */
     private const SUBSCHEMA_LISTS = ['allOf', 'anyOf', 'oneOf', 'prefixItems', 'items'];
-    private readonly SchemaValidatorRunner $runner;
+
+    /** Built on the first example: a runner loads opis. */
+    private ?SchemaValidatorRunner $runner = null;
 
     /** @var array<string, true> */
     private array $seen = [];
@@ -66,9 +68,7 @@ final class ExampleScanner
         private readonly OpenApiVersion $version,
         private readonly string $dialect,
         private readonly DiscriminatorContext $discriminator,
-    ) {
-        $this->runner = new SchemaValidatorRunner(ValidationPolicyDefaults::maxErrors());
-    }
+    ) {}
 
     /**
      * Every drifting example, keyed by its JSON pointer in the spec, with the
@@ -320,6 +320,7 @@ final class ExampleScanner
         );
 
         try {
+            $this->runner ??= new SchemaValidatorRunner(ValidationPolicyDefaults::maxErrors());
             $violations = $this->runner->validateStructured(ObjectConverter::convert($converted), ObjectConverter::convert($value));
         } catch (SchemaException $exception) {
             // Doctor reports a schema opis cannot parse as a structure error;
