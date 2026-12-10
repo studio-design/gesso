@@ -92,20 +92,20 @@ final class InProcessCliLoaderResetTest extends TestCase
             'coverage:gate' => $today,
             'fuzz:export' => $today,
         ], [
-            'doctor' => $this->observe(static fn(): int => (new DoctorCommand($sink, $sink))->run([
+            'doctor' => $this->loaderStateAfter(static fn(): int => (new DoctorCommand($sink, $sink))->run([
                 'specs' => [self::YAML_SPEC],
                 'format' => 'json',
             ])),
-            'stubs' => $this->observe(static fn(): int => (new StubsCommand($sink, $sink))->run(StubsCommand::parseArgv([
+            'stubs' => $this->loaderStateAfter(static fn(): int => (new StubsCommand($sink, $sink))->run(StubsCommand::parseArgv([
                 '--spec=' . self::YAML_SPEC,
                 '--dry-run',
             ]))),
-            'coverage:gate' => $this->observe(fn(): int => (new CoverageGateCommand($sink, $sink))->run(CoverageGateCommand::parseArgv([
+            'coverage:gate' => $this->loaderStateAfter(fn(): int => (new CoverageGateCommand($sink, $sink))->run(CoverageGateCommand::parseArgv([
                 '--base-spec=' . self::YAML_SPEC,
                 '--spec=' . self::YAML_SPEC,
                 '--coverage=' . $this->coverage,
             ]))),
-            'fuzz:export' => $this->observe(static fn(): int => (new FuzzExportCommand($sink, $sink))->run(FuzzExportCommand::parseArgv([
+            'fuzz:export' => $this->loaderStateAfter(static fn(): int => (new FuzzExportCommand($sink, $sink))->run(FuzzExportCommand::parseArgv([
                 '--spec=' . self::YAML_SPEC,
                 '--cases=1',
             ]))),
@@ -125,7 +125,7 @@ final class InProcessCliLoaderResetTest extends TestCase
                 'suite spec after' => 'cached',
                 'yaml override after' => 'kept',
             ],
-            $this->observe(static fn(): int => 0),
+            $this->loaderStateAfter(static fn(): int => 0),
         );
     }
 
@@ -134,7 +134,7 @@ final class InProcessCliLoaderResetTest extends TestCase
      *
      * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'strip prefixes after': list<string>, 'suite spec after': string, 'yaml override after': string}
      */
-    private function observe(Closure $command): array
+    private function loaderStateAfter(Closure $command): array
     {
         OpenApiSpecLoader::reset();
         $this->writeSuiteSpec('loaded');

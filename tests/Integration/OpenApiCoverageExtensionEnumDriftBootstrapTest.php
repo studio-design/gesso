@@ -9,6 +9,7 @@ use const ENT_XML1;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Runner\Version;
 use Studio\Gesso\Tests\Helpers\FlatExtensionSettings;
 
 use function escapeshellarg;
@@ -33,6 +34,7 @@ use function tempnam;
 use function uniqid;
 use function unlink;
 use function var_export;
+use function version_compare;
 
 /**
  * End-to-end coverage of the auto-discovery wiring: the unit tests prove
@@ -213,7 +215,9 @@ class OpenApiCoverageExtensionEnumDriftBootstrapTest extends TestCase
         $this->writeShadeSpec('Tone');
         [$exit, $output] = $this->runPhpunit($parameters, $this->workDir, 'shades', ['GITHUB_STEP_SUMMARY' => $summary]);
 
-        $this->assertSame(1, $exit, "Expected exit 1; output was:\n" . $output);
+        // The baseline check fails while extensions load; PHPUnit 13.5+
+        // reports that exit as a premature end with status 2 (issue #954).
+        $this->assertSame(version_compare(Version::id(), '13.5.0', '<') ? 1 : 2, $exit, "Expected the bootstrap failure status; output was:\n" . $output);
         $this->assertStringContainsString('[GSO408]', $output);
         $this->assertStringContainsString($enum . '  ->  #/components/schemas/Shade (the enum is unbound now', $output);
         $block = (string) file_get_contents($summary);

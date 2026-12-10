@@ -45,7 +45,7 @@ final class SchemaBranchObserverTest extends TestCase
 
         $this->assertSame(
             ['/properties/a/nullable' => ['kind' => 'nullable', 'outcomes' => ['non_null' => false, 'null' => true]]],
-            self::observe(['a' => null], $schema, OpenApiVersion::V3_0),
+            self::nullableRows(['a' => null], $schema, OpenApiVersion::V3_0),
         );
     }
 
@@ -59,7 +59,7 @@ final class SchemaBranchObserverTest extends TestCase
 
         $this->assertSame(
             ['/properties/a/type' => ['kind' => 'nullable', 'outcomes' => ['non_null' => true, 'null' => false]]],
-            self::observe(['a' => 'x', 'b' => 'y'], $schema, OpenApiVersion::V3_1),
+            self::nullableRows(['a' => 'x', 'b' => 'y'], $schema, OpenApiVersion::V3_1),
         );
     }
 
@@ -68,7 +68,7 @@ final class SchemaBranchObserverTest extends TestCase
     {
         $schema = ['type' => 'object', 'properties' => ['a' => self::NULLABLE_31]];
 
-        $this->assertSame([], self::observe(['b' => 1], $schema, OpenApiVersion::V3_1));
+        $this->assertSame([], self::nullableRows(['b' => 1], $schema, OpenApiVersion::V3_1));
     }
 
     #[Test]
@@ -78,7 +78,7 @@ final class SchemaBranchObserverTest extends TestCase
 
         $this->assertSame(
             ['/items/properties/a~1b~0c/type' => ['kind' => 'nullable', 'outcomes' => ['non_null' => true, 'null' => true]]],
-            self::observe([['a/b~c' => 'x'], ['a/b~c' => null]], $schema, OpenApiVersion::V3_1),
+            self::nullableRows([['a/b~c' => 'x'], ['a/b~c' => null]], $schema, OpenApiVersion::V3_1),
         );
     }
 
@@ -89,7 +89,7 @@ final class SchemaBranchObserverTest extends TestCase
     {
         $body = ($schema['type'] ?? null) === 'array' ? ['x', null] : ['a' => null];
 
-        $this->assertSame([], self::observe($body, $schema, OpenApiVersion::V3_1));
+        $this->assertSame([], self::nullableRows($body, $schema, OpenApiVersion::V3_1));
     }
 
     #[Test]
@@ -97,7 +97,7 @@ final class SchemaBranchObserverTest extends TestCase
     {
         $schema = ['type' => 'object', 'properties' => ['a' => ['nullable' => true]]];
 
-        $this->assertSame([], self::observe(['a' => null], $schema, OpenApiVersion::V3_0));
+        $this->assertSame([], self::nullableRows(['a' => null], $schema, OpenApiVersion::V3_0));
     }
 
     #[Test]
@@ -105,7 +105,7 @@ final class SchemaBranchObserverTest extends TestCase
     {
         $this->assertSame(
             ['/type' => ['kind' => 'nullable', 'outcomes' => ['non_null' => false, 'null' => true]]],
-            self::observe(null, ['type' => ['object', 'null']], OpenApiVersion::V3_2),
+            self::nullableRows(null, ['type' => ['object', 'null']], OpenApiVersion::V3_2),
         );
     }
 
@@ -207,7 +207,7 @@ final class SchemaBranchObserverTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private static function observe(mixed $body, array $schema, OpenApiVersion $version): array
+    private static function nullableRows(mixed $body, array $schema, OpenApiVersion $version): array
     {
         return array_filter(
             SchemaBranchObserver::observe(ObjectConverter::convert($body), $schema, $version),

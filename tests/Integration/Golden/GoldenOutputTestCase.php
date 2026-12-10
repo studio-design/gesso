@@ -8,6 +8,7 @@ use const PHP_BINARY;
 
 use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Runner\Version;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use Studio\Gesso\Tests\Integration\Fixture\Golden\EitherTest;
@@ -43,6 +44,7 @@ use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
 use function var_export;
+use function version_compare;
 
 /**
  * Golden-output harness (#880, design note §7.3): runs the fixture project
@@ -61,6 +63,7 @@ use function var_export;
 abstract class GoldenOutputTestCase extends TestCase
 {
     private const UPDATE_ENV = 'GESSO_UPDATE_GOLDEN';
+    private const PREMATURE_END = "PHPUnit <version> by Sebastian Bergmann and contributors.\n\nFatal error: Premature end of PHP process while extensions were loaded.\n";
     private string $repoRoot = '';
     private string $project = '';
     private string $transcript = '';
@@ -224,13 +227,23 @@ abstract class GoldenOutputTestCase extends TestCase
             $this->fail('Could not spawn ' . $command[0]);
         }
         $exit = proc_close($process);
+        $out = $this->normalise((string) file_get_contents($stdout));
+
+        // A Gesso FATAL while extensions load ends the run with status 1 and
+        // no stdout. PHPUnit 13.5+ reports that same exit as a premature end
+        // with status 2 (issue #954); record it in the < 13.5 shape so one
+        // golden file covers the CI matrix. Anything else stays as is.
+        if ($exit === 2 && $out === self::PREMATURE_END && version_compare(Version::id(), '13.5.0', '>=')) {
+            $exit = 1;
+            $out = '';
+        }
 
         $this->transcript .= sprintf(
             "=== run %s%s\n--- exit %d\n--- stdout\n%s\n--- stderr\n%s\n",
             $this->normalise(implode(' ', $command)),
             implode('', array_map(static fn(string $k, string $v): string => sprintf(' [%s=%s]', $k, $v), array_keys($env), array_values($env))),
             $exit,
-            $this->normalise((string) file_get_contents($stdout)),
+            $out,
             $this->normalise((string) file_get_contents($stderr)),
         );
     }
