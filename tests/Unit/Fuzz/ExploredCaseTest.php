@@ -270,6 +270,53 @@ class ExploredCaseTest extends TestCase
     }
 
     #[Test]
+    public function redacts_sensitive_keys_nested_in_form_field_values_in_the_curl_snippet(): void
+    {
+        // Issue #957: an object-valued field is JSON-encoded into the form,
+        // so its sensitive keys need redacting before serialization.
+        $body = (object) [
+            'profile' => (object) ['password' => 'SENTINEL', 'nickname' => 'snowy'],
+            'devices' => [(object) ['api_token' => 'SENTINEL-2', 'model' => 'x1']],
+            'grant_type' => 'client_credentials',
+        ];
+        $case = new ExploredCase($body, [], [], [], HttpMethod::POST, '/login', contentType: 'application/x-www-form-urlencoded');
+        $original = $case->bodyAsString();
+
+        $snippet = $case->curlSnippet();
+
+        $this->assertStringNotContainsString('SENTINEL', $snippet);
+        $this->assertStringContainsString(
+            "--data '" . http_build_query([
+                'profile' => '{"password":"<redacted>","nickname":"snowy"}',
+                'devices' => ['{"api_token":"<redacted>","model":"x1"}'],
+                'grant_type' => 'client_credentials',
+            ]) . "'",
+            $snippet,
+        );
+        $this->assertSame($original, $case->bodyAsString());
+        $this->assertSame('SENTINEL', $case->body->profile->password);
+        $this->assertStringContainsString('SENTINEL', $case->curlSnippet(redactSensitiveHeaders: false));
+    }
+
+    #[Test]
+    public function redacts_sensitive_keys_in_a_json_body_in_the_curl_snippet(): void
+    {
+        $case = $this->caseWithBody([
+            (object) ['user' => (object) ['password' => 'SENTINEL', 'name' => 'snowy'], 'tags' => ['a']],
+        ]);
+
+        $snippet = $case->curlSnippet();
+
+        $this->assertStringContainsString(
+            "--data '[{\"user\":{\"password\":\"<redacted>\",\"name\":\"snowy\"},\"tags\":[\"a\"]}]'",
+            $snippet,
+        );
+        $this->assertStringNotContainsString('SENTINEL', $snippet);
+        $this->assertStringContainsString('SENTINEL', $case->bodyAsJson());
+        $this->assertStringContainsString("--data '\"scalar\"'", $this->caseWithBody('scalar')->curlSnippet());
+    }
+
+    #[Test]
     public function rejects_a_scalar_form_body(): void
     {
         $case = new ExploredCase(['a', 'b'], [], [], [], HttpMethod::POST, '/things', contentType: 'application/x-www-form-urlencoded');
