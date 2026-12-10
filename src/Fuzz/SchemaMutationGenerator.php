@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Fuzz;
 
+use Closure;
 use Faker\Generator;
 use InvalidArgumentException;
 use stdClass;
@@ -44,10 +45,12 @@ final class SchemaMutationGenerator
      * @param bool $textOnWire the value is sent as text (a parameter, not a JSON body), so a
      *                         number in place of a string arrives as a valid string, and a
      *                         scalar in place of an array as a one-item list
+     * @param null|Closure(SchemaMutation): ?bool $judge whether the receiver reports the candidate, in place
+     *                                                   of checking it against `$schema`; `null` from it falls back to the check
      *
      * @return list<SchemaMutation>
      */
-    public static function generate(array $schema, int $count, ?Generator $faker, int $iteration = 0, bool $textOnWire = false): array
+    public static function generate(array $schema, int $count, ?Generator $faker, int $iteration = 0, bool $textOnWire = false, ?Closure $judge = null): array
     {
         if ($count < 1) {
             throw new InvalidArgumentException(sprintf('Invalid mutation count must be >= 1, got %d.', $count));
@@ -61,7 +64,8 @@ final class SchemaMutationGenerator
             // Judge a parameter as the validator reads it: text coerced to the
             // declared types, where a lone value can be a one-item list (#843).
             $received = $textOnWire ? TypeCoercer::coerce(self::asText($candidate->value), $schema) : $candidate->value;
-            if (SchemaValueValidator::isValid($received, $schema)) {
+            $reported = $judge === null ? null : $judge($candidate);
+            if ($reported === false || ($reported === null && SchemaValueValidator::isValid($received, $schema))) {
                 continue;
             }
             $relaxedSchema = self::schemaWithoutTargetConstraint($schema, $candidate);

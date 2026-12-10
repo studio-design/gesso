@@ -14,6 +14,7 @@ use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
 use Studio\Gesso\Fuzz\OpenApiResponseSpecExploration;
 use Studio\Gesso\Fuzz\OpenApiSpecExploration;
 use Studio\Gesso\Fuzz\OpenApiSpecExplorer;
+use Studio\Gesso\Fuzz\QuerySyntax;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 
 /**
@@ -25,6 +26,12 @@ use Studio\Gesso\PHPUnit\CleanTraceAssert;
  * Each HTTP call still goes through the existing {@see ValidatesOpenApiSchema}
  * auto-assert hook, so the response side and coverage tracking happen
  * automatically.
+ *
+ * Cases are written in {@see QuerySyntax::Php} by default: `$case->uri()` is
+ * what a Laravel test passes to `$this->call()`, which reads the query with
+ * PHP's parser (`tags[0]=a&tags[1]=b` for an exploded array). Pass
+ * `QuerySyntax::OpenApi` for a request sent to a server that reads the OAS
+ * Style Examples spelling.
  *
  * Spec-name resolution mirrors {@see ValidatesOpenApiSchema}:
  * `#[OpenApiSpec]` method/class attribute → `openApiSpec()` override →
@@ -49,15 +56,17 @@ trait ExploresOpenApiEndpoint
      * @param ?int $seed When supplied alongside `fakerphp/faker`, locks
      *                   generation to deterministic output. Without faker,
      *                   output is already deterministic regardless.
+     * @param QuerySyntax $querySyntax how `$case->uri()` spells the query
      */
     public function exploreEndpoint(
         string $method,
         string $path,
         int $cases = 30,
         ?int $seed = null,
+        QuerySyntax $querySyntax = QuerySyntax::Php,
     ): ExplorationCases {
         return $this->explore(
-            static fn(string $specName) => OpenApiEndpointExplorer::explore($specName, $method, $path, $cases, $seed),
+            static fn(string $specName) => OpenApiEndpointExplorer::explore($specName, $method, $path, $cases, $seed, $querySyntax),
         );
     }
 
@@ -68,6 +77,7 @@ trait ExploresOpenApiEndpoint
         array $expectedStatusClasses,
         int $cases = 30,
         ?int $seed = null,
+        QuerySyntax $querySyntax = QuerySyntax::Php,
     ): ExplorationCases {
         return $this->explore(static fn(string $specName) => OpenApiEndpointExplorer::exploreInvalid(
             $specName,
@@ -76,6 +86,7 @@ trait ExploresOpenApiEndpoint
             $expectedStatusClasses,
             $cases,
             $seed,
+            $querySyntax,
         ));
     }
 
@@ -115,10 +126,10 @@ trait ExploresOpenApiEndpoint
     /**
      * Build a deterministic whole-spec exploration plan.
      */
-    public function exploreSpec(int $casesPerOperation = 30, int $seed = 1): OpenApiSpecExploration
+    public function exploreSpec(int $casesPerOperation = 30, int $seed = 1, QuerySyntax $querySyntax = QuerySyntax::Php): OpenApiSpecExploration
     {
         return $this->explore(
-            static fn(string $specName) => OpenApiSpecExplorer::explore($specName, $casesPerOperation, $seed),
+            static fn(string $specName) => OpenApiSpecExplorer::explore($specName, $casesPerOperation, $seed)->querySyntax($querySyntax),
         );
     }
 

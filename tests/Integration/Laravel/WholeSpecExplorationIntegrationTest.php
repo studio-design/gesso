@@ -20,7 +20,9 @@ use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
+use function array_map;
 use function dirname;
+use function implode;
 
 class WholeSpecExplorationIntegrationTest extends TestCase
 {
@@ -107,6 +109,26 @@ class WholeSpecExplorationIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function the_trait_writes_queries_laravel_reads_in_full(): void
+    {
+        // #809: the trait's cases are in QuerySyntax::Php, so `call()` hands
+        // the route every element, and the declared style elsewhere.
+        config()->set('gesso.spec.default', 'parameter-styles');
+        config()->set('gesso.laravel.auto_assert', false);
+        config()->set('gesso.laravel.auto_validate_request', true);
+
+        foreach ($this->exploreEndpoint('GET', '/query/form/explode/array', cases: 3, seed: 7) as $case) {
+            $this->assertSame(array_map(strval(...), $case->query['color']), $this->get($case->uri())->json('color'));
+        }
+        foreach ($this->exploreEndpoint('GET', '/query/form/flat/array', cases: 3, seed: 7) as $case) {
+            $this->assertSame(implode(',', $case->query['color']), $this->get($case->uri())->json('color'));
+        }
+        foreach ($this->exploreEndpoint('GET', '/query/form/explode/object', cases: 3, seed: 7) as $case) {
+            $this->assertSame(array_map(strval(...), (array) $case->query['color']), $this->get($case->uri())->json());
+        }
+    }
+
+    #[Test]
     public function array_only_json_helper_cannot_send_an_empty_object(): void
     {
         config()->set('gesso.spec.default', 'body-boundaries');
@@ -125,6 +147,9 @@ class WholeSpecExplorationIntegrationTest extends TestCase
     {
         Route::get('/pets', static fn() => response()->noContent(200));
         Route::post('/pets', static fn() => response()->noContent(201));
+        foreach (['/query/form/explode/array', '/query/form/flat/array', '/query/form/explode/object'] as $path) {
+            Route::get($path, static fn(Request $request) => response()->json($request->query()));
+        }
         foreach (['/object', '/array', '/nested'] as $path) {
             Route::post($path, static fn(Request $request) => response($request->getContent(), 200, ['Content-Type' => 'application/json']));
         }

@@ -220,11 +220,7 @@ final class SchemaValidatorRunner
         ?string $jsonSchemaDialect = null,
         ?string $scope = null,
     ): array {
-        $violations = $this->validateAt(
-            $scope === null ? null : serialize([$scope, $prefix, $version, $context, $jsonSchemaDialect]),
-            static fn(): mixed => ObjectConverter::convert(OpenApiSchemaConverter::convert($schema, $version, $context, null, $jsonSchemaDialect)),
-            ObjectConverter::convert($value),
-        );
+        $violations = $this->validateAt(...self::named($prefix, $schema, $value, $version, $context, $jsonSchemaDialect, $scope));
 
         $errors = [];
         foreach ($violations as $violation) {
@@ -237,6 +233,68 @@ final class SchemaValidatorRunner
         }
 
         return $errors;
+    }
+
+    /**
+     * The keyword and RFC 6901 instance pointer of each violation
+     * {@see self::validateNamed()} reports, without rendering messages.
+     *
+     * @internal for the fuzz wire check, which only matches them
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return list<array{string, string}>
+     */
+    public function violatedNamed(
+        string $prefix,
+        array $schema,
+        mixed $value,
+        OpenApiVersion $version,
+        SchemaContext $context,
+        ?string $jsonSchemaDialect = null,
+        ?string $scope = null,
+    ): array {
+        $error = $this->run(...self::named($prefix, $schema, $value, $version, $context, $jsonSchemaDialect, $scope))->error();
+        if ($error === null) {
+            return [];
+        }
+
+        $violated = [];
+        foreach ($this->errorFormatter->format(
+            $error,
+            true,
+            static fn(ValidationError $entryError): string => $entryError->keyword(),
+            static fn(ValidationError $entryError): string => self::instancePointer($entryError->data()->fullPath()),
+        ) as $path => $keywords) {
+            foreach ($keywords as $keyword) {
+                $violated[] = [$keyword, (string) $path];
+            }
+        }
+
+        return $violated;
+    }
+
+    /**
+     * {@see self::validateNamed()}'s location, converted schema, and value.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return array{?string, Closure(): mixed, mixed}
+     */
+    private static function named(
+        string $prefix,
+        array $schema,
+        mixed $value,
+        OpenApiVersion $version,
+        SchemaContext $context,
+        ?string $jsonSchemaDialect,
+        ?string $scope,
+    ): array {
+        return [
+            $scope === null ? null : serialize([$scope, $prefix, $version, $context, $jsonSchemaDialect]),
+            static fn(): mixed => ObjectConverter::convert(OpenApiSchemaConverter::convert($schema, $version, $context, null, $jsonSchemaDialect)),
+            ObjectConverter::convert($value),
+        ];
     }
 
     /**

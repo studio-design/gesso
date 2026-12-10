@@ -20,6 +20,7 @@ use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\GroupsSchemaViolations;
+use Studio\Gesso\Validation\Support\NamedError;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\SchemaViolation;
@@ -459,6 +460,32 @@ class SchemaValidatorRunnerTest extends TestCase
         $this->assertCount(1, $errors);
         $this->assertSame('<redacted>', $errors[0]->violation?->actual);
         $this->assertTrue($errors[0]->violation->truncated);
+    }
+
+    #[Test]
+    public function violated_named_reports_the_keywords_and_pointers_validate_named_does(): void
+    {
+        $schema = [
+            'type' => 'object',
+            'required' => ['id', 'tags'],
+            'properties' => [
+                'id' => ['type' => 'integer'],
+                'name' => ['type' => 'string', 'maxLength' => 2, 'enum' => ['ab']],
+                'tags' => ['type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 1],
+            ],
+            'additionalProperties' => false,
+        ];
+        $value = ['name' => 'abcd', 'tags' => ['x', 2], 'extra' => true];
+        $runner = new SchemaValidatorRunner(20);
+
+        $named = array_map(
+            static fn(NamedError $error): array => [$error->keyword, $error->instancePath],
+            $runner->validateNamed('f', 'query.f', $schema, $value, OpenApiVersion::V3_1, SchemaContext::Request, scope: 'op'),
+        );
+
+        $this->assertGreaterThan(4, count($named));
+        $this->assertSame($named, $runner->violatedNamed('query.f', $schema, $value, OpenApiVersion::V3_1, SchemaContext::Request, scope: 'op'));
+        $this->assertSame([], $runner->violatedNamed('query.f', $schema, ['id' => 1, 'tags' => [1]], OpenApiVersion::V3_1, SchemaContext::Request, scope: 'op'));
     }
 
     #[Test]

@@ -23,6 +23,7 @@ use Studio\Gesso\Fuzz\ExploredOperation;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
 use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
 use Studio\Gesso\Fuzz\OpenApiSpecExplorer;
+use Studio\Gesso\Fuzz\QuerySyntax;
 use Studio\Gesso\Fuzz\ResponseSpecExplorationSkip;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
@@ -228,6 +229,9 @@ final class FuzzExportCommand
 
         if ($document['responses'] === [] && $document['requests'] === []) {
             $this->writeStderr("[Gesso] The spec yields no case to export.\n");
+            foreach ($document['skips'] as $skip) {
+                $this->writeStderr(sprintf("[Gesso] Skipped %s %s %s: %s\n", $skip['scope'], $skip['method'], $skip['path'], $skip['reason']));
+            }
 
             return self::EXIT_FAILURE;
         }
@@ -335,7 +339,9 @@ final class FuzzExportCommand
     /** @param array<string, mixed> $document */
     private function addRequests(array &$document, string $specName, int $cases, int $seed, ExplorationCaseKind $kind): void
     {
+        // `uri` is the OAS Style Examples spelling, for any HTTP client.
         $plan = OpenApiSpecExplorer::explore($specName, $cases, $seed)
+            ->querySyntax(QuerySyntax::OpenApi)
             ->dispatchUsing(static function (ExploredCase $case, ExploredOperation $operation) use (&$document, $specName): null {
                 $document['requests'][] = self::requestRecord(
                     $case,

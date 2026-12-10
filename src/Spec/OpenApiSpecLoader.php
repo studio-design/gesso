@@ -14,6 +14,7 @@ use stdClass;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Exception\SpecFileNotFoundException;
+use Studio\Gesso\Fuzz\ParameterWireCheck;
 use Studio\Gesso\Internal\HttpRefLoader;
 use Studio\Gesso\Internal\OpenApiDocumentShapeNormalizer;
 use Studio\Gesso\Internal\RemoteAuthorization;
@@ -342,6 +343,7 @@ final class OpenApiSpecLoader
         self::$pathMatchers = [];
         OpenApiPathMatcher::clearShared();
         SchemaValidatorRunner::clearShared();
+        ParameterWireCheck::clearShared();
     }
 
     /**

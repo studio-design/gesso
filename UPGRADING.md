@@ -23,6 +23,13 @@ vendor/bin/rector process tests --config vendor/studio-design/gesso/src/Rector/c
 See [`docs/migration/rector.md`](docs/migration/rector.md) for what it
 rewrites and what stays manual.
 
+If you send explored cases from `OpenApiEndpointExplorer`,
+`OpenApiSpecExplorer`, or `OpenApiContractChecks` into a PHP application
+(Symfony, Pest, plain PHPUnit, or contract checks in Laravel), read
+[Explored cases write parameters in their declared style](#explored-cases-write-parameters-in-their-declared-style)
+first: without `QuerySyntax::Php`, the application receives one element of each
+exploded array and nothing reports it.
+
 ### Configuration
 
 Gesso 3.0 reads its settings only from the root `gesso.php` (#501, #502).
@@ -447,6 +454,57 @@ and a call to a path that documents only `get` now fails as an undocumented
 method. The response side already validated them. The `?HttpMethod` hooks
 still receive `null` for these methods; other verbs outside `HttpMethod` stay
 unvalidated on the request side.
+
+### Explored cases write parameters in their declared style
+
+`ExploredCase::uri()` now writes path and query parameters in their declared
+`style` / `explode` ([#809](https://github.com/studio-design/gesso/issues/809)),
+and the new `wireHeaders()` writes headers in their `simple` style. v2 wrote
+every query value with PHP's bracket syntax and a path array as `Array`. Each
+case is written in a `QuerySyntax`
+([table](docs/fuzzing.md#how-parameters-are-written)):
+
+- **The core explorers default to `QuerySyntax::OpenApi`**, the OAS Style
+  Examples spelling: `OpenApiEndpointExplorer::explore()` / `exploreInvalid()`,
+  `OpenApiSpecExplorer::explore()`, `OpenApiContractChecks::run()`, and
+  `gesso fuzz:export`. An exploded array goes out as `ids=1&ids=2`, which PHP
+  reads as `"2"`, so a valid case with `minItems: 2` is answered 4xx, and an
+  invalid case can arrive valid. If you dispatch into a PHP application, pass
+  `querySyntax: QuerySyntax::Php` to `explore()` / `exploreInvalid()`, or call
+  `->querySyntax(QuerySyntax::Php)` on the whole-spec and contract-check plans.
+- **The Laravel `ExploresOpenApiEndpoint` trait defaults to `QuerySyntax::Php`**
+  (`exploreEndpoint()`, `exploreInvalidEndpoint()`, `exploreSpec()`). Exploded
+  arrays and `deepObject` keep v2's brackets. Non-exploded arrays and objects
+  now arrive as `ids=1,2` / `color=R,100,G,200`, an exploded object as
+  `R=100&G=200`, and path values in `simple` / `label` / `matrix`. An
+  application that read the bracket form of these declarations now receives
+  the declared one.
+
+In both:
+
+- Send headers with `...$case->wireHeaders()` instead of `...$case->headers`;
+  `headers`, `query`, and `pathParams` stay the generated values.
+- More operations are skipped (`explore()` throws `InvalidArgumentException`)
+  when a generated value cannot arrive as generated, for example an element
+  holding its style's delimiter, a nested value OAS gives no spelling, or, in
+  `Php`, a query name with `.` or a space. A `style` / `explode` the location
+  cannot use now fails loudly. An optional parameter whose value is `null`,
+  `[]`, or `{}` is left out of the case.
+- Negative cases keep a parameter mutation only if the receiver reports that
+  keyword at that location, so some operations get fewer or no invalid cases.
+  A required `Host` header is never removed or changed, and
+  `missing_required_header` skips it; in `Php`, so are `User-Agent`,
+  `Accept-Language`, and `Accept-Charset` removals.
+- `replayToken()` values change (they include the syntax), and replay
+  expressions add `querySyntax: QuerySyntax::Php` for a `Php` case.
+- `fuzz:export`'s `requests[].uri` is the OAS spelling. To replay a case into a
+  PHP application, regenerate it from `seed` and `case` with `QuerySyntax::Php`
+  rather than sending `uri`. `schema_version` stays 1.
+- `curlSnippet()` redacts sensitive names inside object and list values and in
+  path parameters too.
+- `ExploredCase::__construct()` takes two optional trailing arguments, the
+  operation's parameter declarations and the syntax. A case built without them
+  writes every name as v2 did.
 
 ### 405 responses need an `Allow` header
 

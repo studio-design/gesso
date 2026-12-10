@@ -1,0 +1,31 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Fuzz export with no sendable request",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/pipe-scalar": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "t",
+                        "in": "query",
+                        "required": true,
+                        "style": "pipeDelimited",
+                        "explode": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": ["a"]
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        }
+    }
+}
