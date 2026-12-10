@@ -1,6 +1,6 @@
 # ADR 0002: phase Arazzo workflow execution behind shared runtime expressions
 
-- Status: Accepted, amended 2026-10-26 (runner moves out of the core package) and 2026-12-10 (package seam and release window)
+- Status: Accepted, amended 2026-10-13 (embedded non-scalar values), 2026-10-26 (runner moves out of the core package) and 2026-12-10 (package seam and release window)
 - Date: 2026-07-30
 - Issue: [#409](https://github.com/studio-design/gesso/issues/409)
 - Related: [#400](https://github.com/studio-design/gesso/issues/400)
@@ -308,13 +308,17 @@ It settles the choice the previous amendment left open.
 - **Seam.** The package depends on public core API only; pinning the core is
   rejected because `@internal` code may change in any release. Of the 19
   non-public core symbols the archived runner imports, 8 are promoted to public
-  API (the runtime-expression classes, `ObservedResponse`, `OperationIndex`,
-  and the curl formatter's `format()`), 6 helpers move into the package, and 5
-  are replaced. `OpenApiSpecLoader::specNameFor()` replaces the source-mapping
-  methods removed in [#656](https://github.com/studio-design/gesso/pull/656)
-  and is written after `SpecRepository`
-  ([#896](https://github.com/studio-design/gesso/issues/896)). All of these
-  are additive, so none has to land before 3.0 GA.
+  API (the runtime-expression classes with their `RuntimeExpressionFailure`
+  enum, `ObservedResponse`, `OperationIndex`, and the curl formatter's
+  `format()`), 7 helpers move into the package, and 4 are replaced.
+  `OpenApiSpecLoader::specNameFor()` replaces the source-mapping methods
+  removed in [#656](https://github.com/studio-design/gesso/pull/656) and is
+  written after `SpecRepository`
+  ([#896](https://github.com/studio-design/gesso/issues/896)); the package
+  keeps its own source-path checks and failure reasons. All of these are
+  additive, so none has to land before 3.0 GA. The public names of the
+  promoted symbols are still open: ADR 0005 decides no PHP symbol name, so
+  they are chosen in the PRs that promote them.
 - **Reasons kept.** Of the reasons given for the separate package, only the
   compatibility promise holds on its own: a partial runner in core would be
   frozen for v3 while the specification still moves. Transport dependencies

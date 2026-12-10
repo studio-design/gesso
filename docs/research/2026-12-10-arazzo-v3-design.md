@@ -6,7 +6,7 @@ Basis: `origin/main` at `733dd654`, `origin/archive/arazzo` at `464400a1`, #874,
 
 1. **"Ship in v3" means `studio-design/gesso-arazzo` 0.1.0, released alongside core 3.1.0**, the first minor after GA. It does not go into 3.0 GA.
 2. **A separate Composer package in its own repository**, namespace `Studio\Gesso\Arazzo\`. Only one of #430's three reasons survives re-validation: the compatibility promise.
-3. **The seam is public core API only.** Of the 19 non-public symbols the runner imports: 8 are promoted, 6 move into the Arazzo package, 5 are replaced. One loader method is added.
+3. **The seam is public core API only.** Of the 19 non-public symbols the runner imports: 8 are promoted (9 baseline entries with the `RuntimeExpressionFailure` enum), 7 move into the Arazzo package, 4 are replaced. One loader method is added.
 4. **No core API has to land before 3.0 GA.** Every addition is additive, so it is a minor change.
 5. **MVP is the archive's subset plus acceptance of `arazzo: 1.0.x`**, with no framework adapters. Reuse the archive; do not rewrite.
 6. **Ten PRs**: one docs PR now, four core PRs for 3.1.0, five in the new repository.
@@ -29,7 +29,7 @@ What putting Arazzo into GA would require:
 - New sub-issues in beta.6, after #896.
 - If in-core: 18 Arazzo classes in the public-API baseline for all of v3, and Arazzo failure text inside the beta.7 output freeze.
 
-**Faster variant, if Arazzo must be installable on GA day:** add the four core seam PRs (K1 to K4 below) to beta.6. They are additive and gate nothing. The price is four more PRs before GA, and a public API frozen before its only consumer has been ported against a release. Not recommended, but it is the only change #874 would need.
+**Faster variant, if Arazzo must be installable on GA day:** add the core seam PRs K1, K2 and K4 below to beta.6. They are additive and gate nothing. K3 cannot join them without a cost: it depends on #896 (B7), and the consolidated design lets B7 slip to 3.1 because "nothing in beta.6 depends on either" (`docs/research/2026-12-07-v3-consolidated-design.md:523`). Putting K3 in beta.6 removes that escape. The price is three or four more PRs before GA, and a public API frozen before its only consumer has been ported against a release. Not recommended, but it is the only change #874 would need. In the default plan too, if B7 slips, K3 follows it within 3.1.
 
 ## 2. Package boundary
 
@@ -80,7 +80,7 @@ Effect of 3.0 on them:
 
 ### The 19 non-public symbols
 
-Rule: **promote** core policy that must not diverge between the runner and the validators or Links; **move** pure spec-defined helpers under about 100 lines; **replace** where a dependency's public API already does the job.
+Rule: **promote** core policy that must not diverge between the runner and the validators or Links; **move** pure spec-defined helpers, copying only the methods the runner calls; **replace** where a dependency's public API already does the job.
 
 | Symbol | Used for | Decision |
 | --- | --- | --- |
@@ -93,12 +93,12 @@ Rule: **promote** core policy that must not diverge between the runner and the v
 | `Internal\OperationIndex` | `operationId` and `operationPath` lookup | Promote |
 | `Internal\CurlCommandFormatter` | replayable curl with secret redaction | Promote `format()` only |
 | `Internal\RequestUriBuilder` | path and query serialisation | Move (take the archive's copy, which still has `openApiQuery`) |
-| `Internal\SpecDocumentDecoder` | JSON and YAML decoding | Move (`json_decode` plus optional `symfony/yaml`) |
+| `Internal\SpecDocumentDecoder` | JSON and YAML decoding | Move (`json_decode` plus optional `symfony/yaml`). The runner passes `['payload']` as verbatim keys (`origin/archive/arazzo:src/Arazzo/ArazzoDescription.php:90-91`), so `payload` values keep their decoded `stdClass`/list shape; the copy must keep that |
 | `Spec\OpenApiRefResolver` | `normaliseDotSegments`, `resolveRelativeUrl`, `unescapePointerSegment` | Move (RFC 3986 and RFC 6901 helpers) |
 | `Validation\Request\ParameterCollector` | merging path-item and operation parameters | Move |
 | `Validation\Support\HeaderNormalizer` | lower-casing header names | Move (inline) |
-| `Validation\Support\ContentTypeMatcher` | JSON media-type test | Move |
-| `Internal\SpecPath` | base-path containment | Replace with the new `specNameFor()` |
+| `Validation\Support\ContentTypeMatcher` | JSON media-type test | Move (only the methods used; the file is 222 lines) |
+| `Internal\SpecPath` | base-path containment | Move. The package keeps its own realpath, containment and extension checks, because its tests assert distinct reasons (`SourceOutsideBasePath`, `AmbiguousSourceFile`, `SourceNotConfigured`, …) that one `null` from `specNameFor()` cannot carry |
 | `Validation\Support\SchemaValidatorRunner` | validating workflow `inputs` | Replace with `opis/json-schema` directly |
 | `Validation\Support\ObjectConverter` | same call | Replace (same) |
 | `Validation\Support\ValidationPolicyDefaults` | `maxErrors()` for the same call | Replace (own constant) |
@@ -107,7 +107,7 @@ Rule: **promote** core policy that must not diverge between the runner and the v
 Why these choices hold up:
 
 - **The promoted classes are stable.** Between the archive and `origin/main` (156 commits), the evaluator, `OperationIndex` and `ObservedResponse` changed only in docblock lines that #656 reworded. `CurlCommandFormatter::format()` kept its signature.
-- **Promotion keeps one evaluator**, as ADR 0002 decided. Arazzo-only families (`$workflows`, `$components`, `$outputs`, `$message`) stay in the package: `RuntimeExpression::parse()` exposes the family, and the package handles those before delegating.
+- **Promotion keeps one evaluator**, as ADR 0002 decided. The core evaluator handles only `$url`, `$method`, `$statusCode`, `$request`, `$response`, `$inputs` and `$steps` (`src/Internal/RuntimeExpressionEvaluator.php:48-59`). The other families (`$workflows`, `$components`, `$outputs`, `$message`, `$sourceDescriptions`, `$self`) stay in the package: `RuntimeExpression::parse()` exposes the family, and the package handles those before delegating.
 - **The helpers that drifted most are the ones avoided.** `SchemaValidatorRunner` changed by +395/−248 lines and `RequestUriBuilder` was rewritten in #956. Neither is promoted.
 - **`ExploredCase` is not reused as the step request.** Its `HttpMethod` has six cases and no HEAD, OPTIONS or TRACE (`src/HttpMethod.php:12-17`), and widening it was rejected (`2026-12-07-v3-consolidated-design.md:123`).
 
@@ -115,7 +115,7 @@ Why these choices hold up:
 
 `OpenApiSpecLoader::specNameFor(string $pathOrUrl): ?string` returns the spec name that `load()` would use for a local file or a configured `remoteSpecs` URL, or `null`.
 
-- It replaces the three methods #656 removed (`resolvedSpecFile`, `remoteSpecNameForUrl`, `isRemoteSpecName`) and the `SpecPath` use in `origin/archive/arazzo:src/Arazzo/ArazzoSourceResolver.php:83-146`.
+- It replaces the three methods #656 removed (`resolvedSpecFile`, `remoteSpecNameForUrl`, `isRemoteSpecName`). The failure reasons of `origin/archive/arazzo:src/Arazzo/ArazzoSourceResolver.php:83-146` stay in the package (see `SpecPath` above); `specNameFor()` only maps an accepted source to the name `load()` uses.
 - It is the only seam item the 3.0 restructuring changes. It must be written after #896, against `SpecRepository`.
 
 ### Core API before GA
@@ -164,7 +164,7 @@ AsyncAPI has no plan until someone asks; it needs an AsyncAPI loader and message
   - PHP 8.3 to 8.6, lowest and latest core, PHPStan level 6 and the same CS config.
   - A nightly job against core `dev-main`, to catch drift before a core release.
   - The no-`@internal`-import test.
-  - A conformance lane over the official example documents (`examples/1.0.0`, `examples/1.1.0` in https://github.com/OAI/Arazzo-Specification, Apache-2.0; there is no official test suite), pinned by commit SHA like core's corpora (`docs/conformance.md`), with a committed per-document verdict baseline.
+  - A conformance lane over the official example documents (the six Arazzo documents in `examples/1.0.0` of https://github.com/OAI/Arazzo-Specification, Apache-2.0, all `arazzo: 1.0.0`; `examples/1.1.0` holds only an AsyncAPI document; there is no official test suite), pinned by commit SHA like core's corpora (`docs/conformance.md`), with a committed per-document verdict baseline.
 
 ## 6. Work breakdown
 
@@ -185,7 +185,7 @@ One PR each. None is a #874 sub-issue or a GA gate.
 | K3 | `OpenApiSpecLoader::specNameFor()` | #896 | Cases ported from the archive's `ArazzoSourceResolverTest` |
 | K4 | Public `format()` on the curl formatter | — | Existing formatter tests unmodified |
 
-Namespace and class names for K1 and K2 need a check against ADR 0005 (not done).
+Namespace and class names for K1, K2 and K4 are still open and are decided in those PRs: ADR 0005 "decides no PHP symbol name" (`docs/adr/0005-v3-configuration-and-cli-naming.md:299`). K1's baseline also gains the `RuntimeExpressionFailure` enum, so K1, K2 and K4 add 9 entries in all.
 
 **New repository `studio-design/gesso-arazzo`**
 
@@ -194,7 +194,7 @@ Namespace and class names for K1 and K2 need a check against ADR 0005 (not done)
 | Z1 | Bootstrap: `composer.json`, CI, release-please at 0.x, archive tree imported from `464400a1` | — | CI runs; tests may be red |
 | Z2 | Port to the public seam; helpers moved in; `inputs` validated through opis; no-internal-import test | K1–K4 on `dev-main` | The 103 archived tests pass; zero `@internal` imports |
 | Z3 | Accept `arazzo: 1.0.x` | Z2 | 1.0 fixtures; the version-2 rejection test unchanged |
-| Z4 | Conformance lane and baseline | Z2 | A verdict for all seven official documents |
+| Z4 | Conformance lane and baseline | Z3 | A verdict for all six official 1.0.0 documents |
 | Z5 | Guide plus Laravel, Symfony and PSR-18 dispatch examples run as tests | Z2 | Examples green |
 
 Release 0.1.0 after core 3.1.0 is tagged, then add the link from core's docs.
