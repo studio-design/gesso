@@ -17,6 +17,9 @@ use const PATHINFO_FILENAME;
 use GuzzleHttp\Client;
 use GuzzleHttp\Psr7\HttpFactory;
 use InvalidArgumentException;
+use Opis\JsonSchema\Exceptions\InvalidKeywordException;
+use Opis\JsonSchema\Exceptions\ParseException;
+use Opis\JsonSchema\Exceptions\SchemaException;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use RuntimeException;
@@ -52,7 +55,9 @@ use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
+use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\ParameterContent;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\Psr18Client;
@@ -78,6 +83,7 @@ use function is_array;
 use function is_callable;
 use function is_dir;
 use function is_file;
+use function is_object;
 use function is_readable;
 use function is_string;
 use function json_encode;
@@ -524,7 +530,7 @@ final class DoctorCommand
             $version = OpenApiVersion::fromSpec($spec);
             $dialect = OpenApiSchemaDialect::fromSpec($spec, $version);
             [$operations, $responses] = $this->inspectStructure($spec, $version, $label, $issues);
-            $this->walkForSchemas($spec, $version, $dialect, new DiscriminatorContext($spec, true), null);
+            $this->walkForSchemas($spec, $version, $dialect, new DiscriminatorContext($spec, true), null, '', $label, $issues);
             // The undecoded-`$ref` document tells a shared definition from a
             // copy; the loader already parsed the same file, so this cannot fail.
             $content = (string) file_get_contents($path);
@@ -949,17 +955,26 @@ final class DoctorCommand
         );
     }
 
-    /** @param array<mixed> $node */
+    /**
+     * Convert every schema as runtime validation does, and report one opis
+     * cannot parse: runtime fails every body that reaches it.
+     *
+     * @param array<mixed> $node
+     * @param list<DoctorIssue> $issues
+     */
     private function walkForSchemas(
         array $node,
         OpenApiVersion $version,
         string $dialect,
         DiscriminatorContext $discriminator,
         ?string $parentKey,
+        string $pointer,
+        string $label,
+        array &$issues,
     ): void {
         if ($parentKey === 'schema' || $parentKey === 'itemSchema') {
             /** @var array<string, mixed> $node */
-            OpenApiSchemaConverter::convert($node, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect);
+            $this->compileSchema($node, $version, $dialect, $discriminator, $pointer, $label, $issues);
 
             return;
         }
@@ -968,11 +983,12 @@ final class DoctorCommand
             if (!is_array($value)) {
                 continue;
             }
+            $child = $pointer . '/' . OpenApiRefResolver::escapePointerSegment((string) $key);
             if ($key === 'schemas') {
-                foreach ($value as $schema) {
+                foreach ($value as $name => $schema) {
                     if (is_array($schema)) {
                         /** @var array<string, mixed> $schema */
-                        OpenApiSchemaConverter::convert($schema, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect);
+                        $this->compileSchema($schema, $version, $dialect, $discriminator, $child . '/' . OpenApiRefResolver::escapePointerSegment((string) $name), $label, $issues);
                     }
                 }
 
@@ -983,7 +999,50 @@ final class DoctorCommand
             if ($key === 'example' || $key === 'examples') {
                 continue;
             }
-            $this->walkForSchemas($value, $version, $dialect, $discriminator, is_string($key) ? $key : null);
+            $this->walkForSchemas($value, $version, $dialect, $discriminator, is_string($key) ? $key : null, $child, $label, $issues);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     * @param list<DoctorIssue> $issues
+     */
+    private function compileSchema(
+        array $schema,
+        OpenApiVersion $version,
+        string $dialect,
+        DiscriminatorContext $discriminator,
+        string $pointer,
+        string $label,
+        array &$issues,
+    ): void {
+        $converted = OpenApiSchemaConverter::convert($schema, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect);
+        $object = ObjectConverter::convert($converted);
+        if (!is_object($object)) {
+            return;
+        }
+
+        try {
+            (new SchemaValidatorRunner(1))->compile($object);
+        } catch (SchemaException $e) {
+            $at = $e instanceof ParseException ? $e->schemaInfo()?->path() ?? [] : [];
+            $bound = $e instanceof InvalidKeywordException && in_array($e->keyword(), ['exclusiveMinimum', 'exclusiveMaximum'], true);
+            $issue = $this->issue(
+                'error',
+                'structure',
+                $label,
+                sprintf(
+                    'Schema `%s` is not valid JSON Schema%s: %s. Runtime validation fails every body that reaches it.',
+                    $pointer,
+                    $at === [] ? '' : sprintf(' at `/%s`', implode('/', array_map(static fn(int|string $segment): string => OpenApiRefResolver::escapePointerSegment((string) $segment), $at))),
+                    $e->getMessage(),
+                ),
+                $bound
+                    ? 'From OpenAPI 3.1, `exclusiveMinimum` / `exclusiveMaximum` hold the bound itself: write `exclusiveMinimum: 5` instead of `minimum: 5` with `exclusiveMinimum: true`.'
+                    : 'Fix the keyword so it holds the value JSON Schema defines for it.',
+            );
+            $issue['pointer'] = $pointer;
+            $issues[] = $issue;
         }
     }
 

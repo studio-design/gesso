@@ -6,6 +6,7 @@ namespace Studio\Gesso\Internal;
 
 use const ARRAY_FILTER_USE_KEY;
 
+use Opis\JsonSchema\Exceptions\SchemaException;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
@@ -307,7 +308,14 @@ final class ExampleScanner
             $this->discriminator,
             $this->dialect,
         );
-        $violations = $this->runner->validateStructured(ObjectConverter::convert($converted), ObjectConverter::convert($value));
+
+        try {
+            $violations = $this->runner->validateStructured(ObjectConverter::convert($converted), ObjectConverter::convert($value));
+        } catch (SchemaException) {
+            // A schema opis cannot parse: doctor reports it as a structure
+            // error whether or not an example reaches it.
+            return;
+        }
         if ($violations !== []) {
             $this->drift[] = ['pointer' => $pointer, 'violation' => $violations[0]];
         }

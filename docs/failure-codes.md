@@ -647,6 +647,7 @@ Common causes:
 
 - A hand edit broke a node.
 - A generator emitted an invalid node.
+- A schema keyword holds a value JSON Schema does not allow, such as a boolean `exclusiveMinimum` under OpenAPI 3.1.
 
 How to fix:
 

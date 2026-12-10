@@ -10,6 +10,7 @@ use const SORT_REGULAR;
 
 use GuzzleHttp\Psr7\HttpFactory;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -84,6 +85,17 @@ class DoctorCommandTest extends TestCase
         }
         @rmdir($this->workDir);
         parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>}>
+     */
+    public static function provideA_schema_opis_cannot_parse_is_a_structure_error_in_doctor_and_runtimeCases(): iterable
+    {
+        yield '3.1 boolean exclusiveMinimum' => ['3.1.0', ['type' => 'integer', 'minimum' => 5, 'exclusiveMinimum' => true]];
+        yield '3.2 nested boolean exclusiveMaximum' => ['3.2.0', ['type' => 'object', 'properties' => ['n' => ['type' => 'integer', 'exclusiveMaximum' => true]]]];
+        yield '3.1 $data in minimum' => ['3.1.0', ['type' => 'integer', 'minimum' => ['$data' => '/p']]];
+        yield '3.0 string minimum' => ['3.0.3', ['type' => 'integer', 'minimum' => 'x']];
     }
 
     #[Test]
@@ -2069,6 +2081,49 @@ class DoctorCommandTest extends TestCase
         $this->assertSame(DoctorCommand::EXIT_OK, $exit);
         $this->assertCount(1, $report['issues']);
         $this->assertSame('GSO314', $report['issues'][0]['code']);
+    }
+
+    /**
+     * Issue #938: a schema opis cannot parse fails every body that reaches it,
+     * so doctor reports it whether or not an example reaches it.
+     *
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideA_schema_opis_cannot_parse_is_a_structure_error_in_doctor_and_runtimeCases')]
+    public function a_schema_opis_cannot_parse_is_a_structure_error_in_doctor_and_runtime(string $openapi, array $schema): void
+    {
+        $body = isset($schema['properties']) ? ['n' => 1] : 6;
+        foreach ([null, $body] as $example) {
+            $media = ['schema' => $schema] + ($example === null ? [] : ['example' => $example]);
+            $spec = $this->operationSpec(['responses' => ['200' => ['description' => 'ok', 'content' => ['application/json' => $media]]]], $openapi);
+            $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+            $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit, (string) json_encode($report['issues']));
+            $this->assertSame([['error', 'structure']], array_map(static fn(array $issue): array => [$issue['severity'], $issue['category']], $report['issues']));
+            $this->assertStringContainsString('/paths/~1pets/get/responses/200/content/application~1json/schema', $report['issues'][0]['message']);
+        }
+
+        OpenApiSpecLoader::configure($this->workDir);
+        $result = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, $body, 'application/json');
+        $this->assertFalse($result->isValid());
+    }
+
+    #[Test]
+    public function an_openapi_3_0_boolean_exclusive_bound_is_clean_in_doctor_and_runtime(): void
+    {
+        $schema = ['type' => 'integer', 'minimum' => 5, 'exclusiveMinimum' => true];
+        foreach ([[], ['example' => 6]] as $example) {
+            $spec = $this->operationSpec(['responses' => ['200' => ['description' => 'ok', 'content' => ['application/json' => ['schema' => $schema] + $example]]]], '3.0.3');
+            $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+            $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+            $this->assertSame([], $report['issues']);
+        }
+
+        OpenApiSpecLoader::configure($this->workDir);
+        $this->assertTrue((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, 6, 'application/json')->isValid());
+        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, 5, 'application/json')->isValid());
     }
 
     #[Test]

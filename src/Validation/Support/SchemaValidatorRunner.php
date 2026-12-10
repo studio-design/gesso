@@ -14,11 +14,14 @@ use Closure;
 use InvalidArgumentException;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Errors\ValidationError;
+use Opis\JsonSchema\Exceptions\SchemaException;
 use Opis\JsonSchema\JsonPointer;
 use Opis\JsonSchema\Parsers\SchemaParser;
 use Opis\JsonSchema\Resolvers\SchemaResolver;
 use Opis\JsonSchema\Schema;
 use Opis\JsonSchema\SchemaLoader;
+use Opis\JsonSchema\Schemas\ExceptionSchema;
+use Opis\JsonSchema\ValidationContext;
 use Opis\JsonSchema\ValidationResult;
 use Opis\JsonSchema\Validator;
 use stdClass;
@@ -170,6 +173,21 @@ final class SchemaValidatorRunner
             'allowExclusiveMinMaxAsBool' => false,
             'keepAdditionalItemsKeyword' => false,
         ]);
+    }
+
+    /**
+     * Parse every subschema of a converted schema that some value could
+     * reach, as validation would. opis parses a subschema only when a value
+     * first reaches it, so a malformed keyword fails only the bodies that do;
+     * `gesso doctor` calls this to report it without one. `$defs` are not
+     * followed: the loader inlines every `$ref`, so nothing reaches them.
+     *
+     * @throws SchemaException the error validation throws for the same schema
+     */
+    public function compile(object $jsonSchema): void
+    {
+        $loader = $this->newValidator()->loader();
+        self::compileOne($loader, $jsonSchema);
     }
 
     /**
@@ -423,6 +441,34 @@ final class SchemaValidatorRunner
     private static function instancePointer(array $segments): string
     {
         return $segments === [] ? '' : JsonPointer::pathToString($segments);
+    }
+
+    private static function compileSubschemas(SchemaLoader $loader, object $schema): void
+    {
+        foreach ((array) $schema as $keyword => $value) {
+            $children = match ($keyword) {
+                'additionalProperties', 'additionalItems', 'not', 'if', 'then', 'else', 'contains', 'propertyNames', 'unevaluatedItems', 'unevaluatedProperties', 'contentSchema' => [$value],
+                'items' => is_array($value) ? $value : [$value],
+                'allOf', 'anyOf', 'oneOf', 'prefixItems' => is_array($value) ? $value : [],
+                'properties', 'patternProperties', 'dependentSchemas', 'dependencies' => is_object($value) ? (array) $value : [],
+                default => [],
+            };
+            foreach ($children as $child) {
+                if (is_object($child)) {
+                    self::compileOne($loader, $child);
+                }
+            }
+        }
+    }
+
+    /** opis keeps a parse error in an {@see ExceptionSchema}, thrown when validated. */
+    private static function compileOne(SchemaLoader $loader, object $schema): void
+    {
+        $parsed = $loader->loadObjectSchema($schema);
+        if ($parsed instanceof ExceptionSchema) {
+            $parsed->validate(new ValidationContext(null, $loader));
+        }
+        self::compileSubschemas($loader, $schema);
     }
 
     /**
