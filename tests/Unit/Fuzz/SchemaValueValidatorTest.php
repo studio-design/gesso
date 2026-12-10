@@ -60,6 +60,13 @@ class SchemaValueValidatorTest extends TestCase
     }
 
     #[Test]
+    public function an_opis_pragma_does_not_cast_the_value(): void
+    {
+        // Issue #938: the self-check reads opis extensions as the validators do.
+        $this->assertFalse(SchemaValueValidator::isValid('5', ['type' => 'integer', '$pragma' => ['cast' => 'integer']]));
+    }
+
+    #[Test]
     public function two_checks_against_the_same_schema_parse_it_once(): void
     {
         $schema = static fn(): array => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]];

@@ -133,15 +133,43 @@ final class SchemaValidatorRunner
     }
 
     /**
-     * The opis parser every Gesso validator is built on (issue #921). opis
-     * turns on `allowDefaults` by default, which drops each property that
-     * declares a `default` from `required` and writes the default into the
-     * validated data. JSON Schema reads `default` as an annotation that does
-     * neither (2020-12 Validation §9.2), as does opis' own `CompliantValidator`.
+     * The opis parser every Gesso validator is built on: runtime validation,
+     * `gesso doctor` and explored cases all read schemas through it.
+     *
+     * The options are opis' own `CompliantValidator` set (issues #921, #938).
+     * opis' defaults turn on extensions no other JSON Schema validator reads:
+     * `default` written into the data and dropped from `required`, `$filters`,
+     * `$slots`, `$pragma`, `$map`, `$globals`, `$vars` templates, `{"$data": …}`
+     * values, relative-JSON-pointer `$ref`, and boolean `exclusiveMinimum` /
+     * `exclusiveMaximum` in every draft. Off, they are unknown keywords or
+     * literal values, as JSON Schema reads them (2020-12 Core §4.3.1); a
+     * boolean bound under 2020-12 is a schema error (Validation §6.2.3/6.2.5).
+     * OAS 3.0's boolean bounds are rewritten by {@see OpenApiSchemaConverter}
+     * before they get here.
+     *
+     * One deliberate deviation: `keepDependenciesKeyword` stays on, so
+     * `dependencies` is still enforced under 2020-12. The converter converts its
+     * subschemas in every OAS version, explored cases validate fragments with no `$schema`
+     * under the 2020-12 default, and the 2019-09 release notes allow keeping it
+     * for compatibility, as the official suite's
+     * `optional/dependencies-compatibility.json` expects.
      */
     public static function newParser(): SchemaParser
     {
-        return new SchemaParser([], ['allowDefaults' => false]);
+        return new SchemaParser([], [
+            'allowFilters' => false,
+            'allowMappers' => false,
+            'allowTemplates' => false,
+            'allowGlobals' => false,
+            'allowDefaults' => false,
+            'allowSlots' => false,
+            'allowKeywordValidators' => false,
+            'allowPragmas' => false,
+            'allowDataKeyword' => false,
+            'allowRelativeJsonPointerInRef' => false,
+            'allowExclusiveMinMaxAsBool' => false,
+            'keepAdditionalItemsKeyword' => false,
+        ]);
     }
 
     /**

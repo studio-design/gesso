@@ -349,33 +349,6 @@
                 }
             }
         },
-        "/data-ref": {
-            "get": {
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "p": {
-                                            "type": "integer"
-                                        },
-                                        "q": {
-                                            "type": "integer",
-                                            "minimum": {
-                                                "$data": "/p"
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/defaulted-int": {
             "get": {
                 "responses": {

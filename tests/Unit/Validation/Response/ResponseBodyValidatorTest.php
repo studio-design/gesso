@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Validation\Response;
 
 use InvalidArgumentException;
 use LogicException;
+use Opis\JsonSchema\Exceptions\InvalidKeywordException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -17,6 +18,8 @@ use Studio\Gesso\Validation\Response\ResponseBodyValidator;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolution;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
+
+use function sprintf;
 
 /**
  * Body-vs-schema validation only: content negotiation, media-type guards,
@@ -372,6 +375,52 @@ class ResponseBodyValidatorTest extends TestCase
             $sent = $this->validator->validate('spec', 'GET', '/p', 200, $resolution, DecodedBody::fromJsonValue($body));
             $this->assertSame([], $sent->errors, $version->value);
             $this->assertSame(['a' => 'y'], (array) $body, 'a passing validation must not fill the optional `b` either');
+        }
+    }
+
+    #[Test]
+    public function validate_reads_opis_extension_keywords_as_unknown_keywords(): void
+    {
+        // Issue #938: no OAS version applies opis' own extensions.
+        $cases = [
+            [['type' => 'string', '$filters' => 'nope'], 'x', true],
+            [['type' => 'integer', '$slots' => ['s' => false]], 5, true],
+            [['type' => 'integer', '$pragma' => ['cast' => 'integer']], '5', false],
+            [['type' => 'object', 'properties' => ['a' => ['const' => ['$data' => '/b']]]], (object) ['a' => 1, 'b' => 1], false],
+            [['type' => 'object', 'properties' => ['a' => ['const' => ['$data' => '/b']]]], (object) ['a' => (object) ['$data' => '/b'], 'b' => 1], true],
+        ];
+
+        foreach ([OpenApiVersion::V3_0, OpenApiVersion::V3_1, OpenApiVersion::V3_2] as $version) {
+            foreach ($cases as $i => [$schema, $body, $valid]) {
+                $result = $this->validator->validate('spec', 'GET', '/p', 200, self::resolution($schema, version: $version), DecodedBody::fromJsonValue($body));
+                $this->assertSame($valid, $result->errors === [], sprintf('%s case %d', $version->value, $i));
+            }
+        }
+    }
+
+    #[Test]
+    public function validate_reads_a_boolean_exclusive_bound_only_under_openapi_3_0(): void
+    {
+        $schema = ['type' => 'integer', 'minimum' => 5, 'exclusiveMinimum' => true];
+        $validate = fn(OpenApiVersion $version, int $body): ResponseBodyValidationResult => $this->validator->validate(
+            'spec',
+            'GET',
+            '/p',
+            200,
+            self::resolution($schema, version: $version),
+            DecodedBody::fromJsonValue($body),
+        );
+
+        $this->assertNotSame([], $validate(OpenApiVersion::V3_0, 5)->errors);
+        $this->assertSame([], $validate(OpenApiVersion::V3_0, 6)->errors);
+        // 2020-12 Validation §6.2.5: `exclusiveMinimum` is a number. A schema
+        // error, which `OpenApiResponseValidator` reports as a failure.
+        foreach ([OpenApiVersion::V3_1, OpenApiVersion::V3_2] as $version) {
+            try {
+                $validate($version, 6);
+                $this->fail($version->value . ' must reject a boolean exclusiveMinimum');
+            } catch (InvalidKeywordException) {
+            }
         }
     }
 

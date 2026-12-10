@@ -2052,6 +2052,26 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
+    public function an_example_is_not_cast_by_an_opis_pragma(): void
+    {
+        // Issue #938: doctor reads opis extension keywords as runtime validation does.
+        $spec = $this->writeSpec('pragma-example.json', <<<'JSON'
+            {"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {"/p": {"get": {"responses": {"200": {
+              "description": "ok", "content": {"application/json": {
+                "schema": {"type": "integer", "$pragma": {"cast": "integer"}},
+                "example": "5"
+              }}
+            }}}}}}
+            JSON);
+
+        $report = $this->runJsonDoctor($spec, $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertCount(1, $report['issues']);
+        $this->assertSame('GSO314', $report['issues'][0]['code']);
+    }
+
+    #[Test]
     public function an_enum_component_no_operation_references_is_one_warning_in_json_and_text(): void
     {
         $spec = __DIR__ . '/../../fixtures/specs/unreferenced-enum.json';
