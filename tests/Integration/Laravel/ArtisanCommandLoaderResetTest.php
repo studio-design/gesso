@@ -73,7 +73,7 @@ final class ArtisanCommandLoaderResetTest extends TestCase
                 'suite spec after' => 'unavailable',
                 'yaml override after' => 'cleared',
             ],
-            $this->observe('gesso:stubs', ['--spec' => 'petstore-yaml', '--dry-run' => true]),
+            $this->loaderStateAfter('gesso:stubs', ['--spec' => 'petstore-yaml', '--dry-run' => true]),
         );
     }
 
@@ -82,7 +82,7 @@ final class ArtisanCommandLoaderResetTest extends TestCase
     {
         $command = ['basePath' => dirname(__DIR__, 2) . '/fixtures/specs', 'stripPrefixes' => ['/command']];
 
-        $yaml = $this->observe('gesso:routes', ['--spec' => ['petstore-yaml']]);
+        $yaml = $this->loaderStateAfter('gesso:routes', ['--spec' => ['petstore-yaml']]);
         // The failure is the override, not some other load error.
         $this->assertStringContainsString('Loading YAML documents requires symfony/yaml', Artisan::output());
 
@@ -107,7 +107,7 @@ final class ArtisanCommandLoaderResetTest extends TestCase
             ],
         ], [
             'yaml spec' => $yaml,
-            'json spec' => $this->observe('gesso:routes', ['--spec' => ['petstore-3.0']]),
+            'json spec' => $this->loaderStateAfter('gesso:routes', ['--spec' => ['petstore-3.0']]),
         ]);
     }
 
@@ -122,7 +122,7 @@ final class ArtisanCommandLoaderResetTest extends TestCase
                 'suite spec after' => 'cached',
                 'yaml override after' => 'kept',
             ],
-            $this->observe(null, []),
+            $this->loaderStateAfter(null, []),
         );
     }
 
@@ -136,7 +136,7 @@ final class ArtisanCommandLoaderResetTest extends TestCase
      *
      * @return array{exit: int, 'loader after': null|array{basePath: mixed, stripPrefixes: mixed}, 'strip prefixes after': list<string>, 'suite spec after': string, 'yaml override after': string}
      */
-    private function observe(?string $command, array $parameters): array
+    private function loaderStateAfter(?string $command, array $parameters): array
     {
         OpenApiSpecLoader::reset();
         $this->writeSuiteSpec('loaded');

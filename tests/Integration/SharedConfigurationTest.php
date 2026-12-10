@@ -10,6 +10,7 @@ use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Runner\Version;
 use Symfony\Component\Process\Process;
 
 use function dirname;
@@ -21,6 +22,7 @@ use function substr_count;
 use function sys_get_temp_dir;
 use function uniqid;
 use function var_export;
+use function version_compare;
 
 final class SharedConfigurationTest extends TestCase
 {
@@ -301,7 +303,7 @@ final class SharedConfigurationTest extends TestCase
         $this->replace('phpunit.xml', '</bootstrap>', '<parameter name="max_errors" value="3"/><parameter name="validation_output" value="text"/></bootstrap>');
         $process = $this->runPhpunit($this->directory);
         $output = $process->getOutput() . $process->getErrorOutput();
-        $this->assertSame(1, $process->getExitCode(), $output);
+        $this->assertSame(self::configurationErrorExit(), $process->getExitCode(), $output);
         $this->assertStringContainsString("'max_errors' -> validation.max_errors", $output);
         $this->assertStringContainsString("'validation_output' -> validation.format", $output);
     }
@@ -312,7 +314,7 @@ final class SharedConfigurationTest extends TestCase
     {
         file_put_contents($this->directory . '/gesso.php', $source);
         $process = $this->runPhpunit($this->directory);
-        $this->assertSame(1, $process->getExitCode(), $process->getOutput() . $process->getErrorOutput());
+        $this->assertSame(self::configurationErrorExit(), $process->getExitCode(), $process->getOutput() . $process->getErrorOutput());
         $this->assertStringContainsString('FATAL', $process->getErrorOutput());
         $this->assertStringContainsString($diagnostic, $process->getErrorOutput());
     }
@@ -322,8 +324,18 @@ final class SharedConfigurationTest extends TestCase
     {
         $this->replace('phpunit.xml', 'value="gesso.php"', 'value="missing.php"');
         $process = $this->runPhpunit($this->directory);
-        $this->assertSame(1, $process->getExitCode());
+        $this->assertSame(self::configurationErrorExit(), $process->getExitCode());
         $this->assertStringContainsString('missing.php', $process->getErrorOutput());
+    }
+
+    /**
+     * A configuration error ends the run while extensions load. PHPUnit 13.5+
+     * reports that exit as a premature end with status 2, and no extension
+     * API lets the run end there with another status (issue #954).
+     */
+    private static function configurationErrorExit(): int
+    {
+        return version_compare(Version::id(), '13.5.0', '<') ? 1 : 2;
     }
 
     private function writeConfig(): void
