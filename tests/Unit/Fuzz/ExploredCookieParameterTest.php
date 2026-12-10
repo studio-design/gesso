@@ -173,7 +173,7 @@ class ExploredCookieParameterTest extends TestCase
     public function a_cookie_style_the_explorer_cannot_write_fails_loudly(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('declares `style: simple`');
+        $this->expectExceptionMessage("declares 'style: simple', which OpenAPI 3.2 does not allow for an 'in: cookie' parameter");
         OpenApiEndpointExplorer::explore('fuzz-cookie-parameters-3.2', 'GET', '/bad-style', 1, seed: 7);
     }
 
