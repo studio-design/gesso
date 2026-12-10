@@ -182,8 +182,10 @@ final class SchemaValidatorRunner
      * Parse every subschema of a converted schema that some value could
      * reach, as validation would. opis parses a subschema only when a value
      * first reaches it, so a malformed keyword fails only the bodies that do;
-     * `gesso doctor` calls this to report it without one. `$defs` are not
-     * followed: the loader inlines every `$ref`, so nothing reaches them.
+     * `gesso doctor` calls this to report it without one. Only subschemas
+     * opis reads under the schema's draft are followed (see
+     * {@see self::readSubschemas()}); `$defs` are not, since the loader
+     * inlines every `$ref`.
      *
      * A subschema this runner already compiled is skipped, failed or not: the
      * loader copies a `$ref` target into every place that uses it, and one
@@ -193,10 +195,11 @@ final class SchemaValidatorRunner
      */
     public function compile(object $jsonSchema): void
     {
-        if (!$this->firstCompile($jsonSchema)) {
-            return;
+        $loader = $this->newValidator()->loader();
+        $draft = $this->draftOf($loader, $jsonSchema, $loader->parser()->defaultDraftVersion());
+        if ($this->firstCompile($jsonSchema, $draft)) {
+            $this->compileOne($loader, $jsonSchema, $draft);
         }
-        $this->compileOne($this->newValidator()->loader(), $jsonSchema);
     }
 
     /**
@@ -452,37 +455,75 @@ final class SchemaValidatorRunner
         return $segments === [] ? '' : JsonPointer::pathToString($segments);
     }
 
-    private function compileSubschemas(SchemaLoader $loader, object $schema): void
+    /**
+     * The subschemas of `$schema` opis' keyword parsers read under `$draft`
+     * (opis 2.6, with {@see self::newParser()}'s options).
+     *
+     * @return list<mixed>
+     */
+    private static function readSubschemas(object $schema, string $draft): array
     {
+        $legacy = $draft === '06' || $draft === '07';
+        // Before 2019-09 a `$ref` hides its siblings.
+        if ($legacy && property_exists($schema, '$ref')) {
+            return [];
+        }
+        $children = [];
         foreach ((array) $schema as $keyword => $value) {
-            $children = match ($keyword) {
-                'additionalProperties', 'additionalItems', 'not', 'if', 'then', 'else', 'contains', 'propertyNames', 'unevaluatedItems', 'unevaluatedProperties', 'contentSchema' => [$value],
-                'items' => is_array($value) ? $value : [$value],
-                'allOf', 'anyOf', 'oneOf', 'prefixItems' => is_array($value) ? $value : [],
-                'properties', 'patternProperties', 'dependentSchemas', 'dependencies' => is_object($value) ? (array) $value : [],
+            $read = match ($keyword) {
+                'additionalProperties', 'not', 'contains', 'propertyNames' => [$value],
+                'properties', 'patternProperties', 'dependencies' => is_object($value) ? (array) $value : [],
+                'allOf', 'anyOf', 'oneOf' => is_array($value) ? $value : [],
+                'items' => is_array($value) && $draft !== '2020-12' ? $value : [$value],
+                'prefixItems' => $draft === '2020-12' && is_array($value) ? $value : [],
+                // Read beside an array `items` only, and not at all under 2020-12.
+                'additionalItems' => $draft !== '2020-12' && is_array($schema->items ?? null) ? [$value] : [],
+                // `then` and `else` are read with `if` only, from Draft 07.
+                'if' => $draft !== '06' ? [$value, $schema->then ?? null, $schema->else ?? null] : [],
+                'dependentSchemas' => !$legacy && is_object($value) ? (array) $value : [],
+                'unevaluatedItems', 'unevaluatedProperties' => !$legacy ? [$value] : [],
+                // `contentSchema` is never read: its parser exists from
+                // 2019-09, content decoding only for Draft 06 and 07.
                 default => [],
             };
-            foreach ($children as $child) {
-                if (is_object($child) && $this->firstCompile($child)) {
-                    $this->compileOne($loader, $child);
-                }
+            foreach ($read as $child) {
+                $children[] = $child;
             }
         }
+
+        return $children;
     }
 
     /** opis keeps a parse error in an {@see ExceptionSchema}, thrown when validated. */
-    private function compileOne(SchemaLoader $loader, object $schema): void
+    private function compileOne(SchemaLoader $loader, object $schema, string $draft): void
     {
         $parsed = $loader->loadObjectSchema($schema);
         if ($parsed instanceof ExceptionSchema) {
             $parsed->validate(new ValidationContext(null, $loader));
         }
-        $this->compileSubschemas($loader, $schema);
+        foreach (self::readSubschemas($schema, $draft) as $child) {
+            if (!is_object($child)) {
+                continue;
+            }
+            $childDraft = $this->draftOf($loader, $child, $draft);
+            if ($this->firstCompile($child, $childDraft)) {
+                $this->compileOne($loader, $child, $childDraft);
+            }
+        }
     }
 
-    private function firstCompile(object $schema): bool
+    /** The draft opis parses `$schema` under: its own `$schema`, else `$inherited`. */
+    private function draftOf(SchemaLoader $loader, object $schema, string $inherited): string
     {
-        $key = hash('xxh128', (string) json_encode($schema));
+        $declared = $schema->{'$schema'} ?? null;
+
+        return (is_string($declared) ? $loader->parser()->parseDraftVersion($declared) : null) ?? $inherited;
+    }
+
+    /** serialize() tells `INF`, `NAN` and `-0.0` apart, where json_encode() fails. */
+    private function firstCompile(object $schema, string $draft): bool
+    {
+        $key = hash('xxh128', $draft . serialize($schema));
         if (isset($this->compiled[$key])) {
             return false;
         }

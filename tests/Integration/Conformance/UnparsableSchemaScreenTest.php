@@ -7,8 +7,13 @@ namespace Studio\Gesso\Tests\Integration\Conformance;
 use const E_USER_WARNING;
 use const GLOB_BRACE;
 use const INF;
+use const JSON_PARTIAL_OUTPUT_ON_ERROR;
+use const NAN;
 use const PATHINFO_FILENAME;
 
+use Opis\JsonSchema\Exceptions\UnresolvedContentEncodingException;
+use Opis\JsonSchema\Exceptions\UnresolvedContentMediaTypeException;
+use Opis\JsonSchema\Exceptions\UnresolvedReferenceException;
 use Opis\JsonSchema\Parsers\Drafts\Draft06;
 use Opis\JsonSchema\Parsers\Drafts\Draft07;
 use Opis\JsonSchema\Parsers\Drafts\Draft201909;
@@ -27,8 +32,10 @@ use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\UnparsableSchemaScreen;
 use Throwable;
+use ValueError;
 
 use function array_is_list;
+use function array_key_exists;
 use function array_slice;
 use function array_unique;
 use function basename;
@@ -44,15 +51,22 @@ use function pathinfo;
 use function restore_error_handler;
 use function set_error_handler;
 use function sprintf;
+use function str_contains;
 
 /**
- * Doctor compiles only the schemas {@see UnparsableSchemaScreen} marks, so a
- * schema the screen lets through must never make
- * {@see SchemaValidatorRunner::compile()} throw. This checks that against
- * compile() itself, on the JSON Schema Test Suite, on every schema of the
- * fixture specs, and on a grid of each keyword opis parses (read from opis'
- * drafts, so a keyword a new opis release parses is probed without editing
- * this test) holding values of every JSON shape.
+ * Doctor reports a schema as unparsable when {@see UnparsableSchemaScreen}
+ * marks it and {@see SchemaValidatorRunner::compile()} throws; runtime
+ * validation fails every body that reaches a subschema opis cannot parse.
+ * This checks the two agree, on the JSON Schema Test Suite, on every schema
+ * of the fixture specs, and on a grid of each keyword opis parses (read from
+ * opis' drafts, so a keyword a new opis release parses is probed without
+ * editing this test) holding values of every JSON shape, beside sibling
+ * keywords, two levels down, under every OpenAPI version and JSON Schema
+ * dialect Gesso converts to:
+ *
+ * - compile() throws ⇒ the screen marks the schema;
+ * - compile() passes ⇒ validating sample instances throws nothing opis
+ *   could have reported when parsing.
  */
 final class UnparsableSchemaScreenTest extends TestCase
 {
@@ -60,16 +74,32 @@ final class UnparsableSchemaScreenTest extends TestCase
     private const EXTRA_KEYWORDS = [
         'minContains', 'maxContains', 'then', 'else', '$id', '$schema', '$anchor', '$defs', 'definitions', '$comment',
         '$dynamicRef', '$dynamicAnchor', '$recursiveRef', '$recursiveAnchor', '$vocabulary', 'nullable', 'examples',
-        '$filters', '$slots', '$inject', '$pragma', '$map', '$globals', '$vars',
+        '$filters', '$slots', '$inject', '$pragma', '$map', '$globals', '$vars', 'x-ext',
     ];
+
+    /**
+     * Thrown only while validating, never while parsing, so doctor cannot see
+     * them: references (the spec loader inlines every `$ref` before this
+     * point), an unknown content encoding or media type, and opis' `ValueError`
+     * from `idn-hostname` on an empty string, which depends on the data.
+     */
+    private const VALIDATION_ONLY = [UnresolvedReferenceException::class, UnresolvedContentEncodingException::class, UnresolvedContentMediaTypeException::class, ValueError::class];
+
+    private const ID = 'https://example.test/s';
     private int $checked = 0;
     private int $throwing = 0;
 
     /** @var list<string> */
     private array $missed = [];
 
+    protected function tearDown(): void
+    {
+        SchemaValidatorRunner::clearShared();
+        parent::tearDown();
+    }
+
     #[Test]
-    public function the_screen_marks_every_schema_opis_cannot_parse(): void
+    public function doctor_reports_every_schema_runtime_validation_cannot_parse(): void
     {
         set_error_handler(static fn(): bool => true, E_USER_WARNING);
 
@@ -83,10 +113,10 @@ final class UnparsableSchemaScreenTest extends TestCase
             OpenApiSpecLoader::reset();
         }
 
-        $this->assertSame([], array_slice($this->missed, 0, 20), sprintf('%d of %d schemas opis cannot parse pass the screen.', count($this->missed), $this->throwing));
+        $this->assertSame([], array_slice($this->missed, 0, 20), sprintf('%d of %d checked schemas disagree with opis.', count($this->missed), $this->checked));
         // The corpus must keep exercising both sides of the screen.
-        $this->assertGreaterThan(30_000, $this->checked);
-        $this->assertGreaterThan(10_000, $this->throwing);
+        $this->assertGreaterThan(50_000, $this->checked);
+        $this->assertGreaterThan(20_000, $this->throwing);
     }
 
     /**
@@ -120,6 +150,42 @@ final class UnparsableSchemaScreenTest extends TestCase
         }
     }
 
+    /**
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, mixed>
+     */
+    private static function nestIn(array $schema, int $depth): array
+    {
+        return $depth === 0 ? $schema : ['type' => 'object', 'properties' => ['p' => self::nestIn($schema, $depth - 1)]];
+    }
+
+    /** @return list<mixed> */
+    private static function instances(): array
+    {
+        return [null, 1, 1.5, 's', '', [], [1, 'a'], new stdClass(), (object) ['a' => 1, 'p' => 1, 'x' => 'y'], true];
+    }
+
+    /**
+     * Each instance placed where a schema `$depth` levels under `p` reads it.
+     *
+     * @param list<mixed> $instances
+     *
+     * @return list<mixed>
+     */
+    private static function reaching(array $instances, int $depth): array
+    {
+        $placed = [];
+        foreach ($instances as $instance) {
+            for ($i = 0; $i < $depth; $i++) {
+                $instance = (object) ['p' => $instance];
+            }
+            $placed[] = $instance;
+        }
+
+        return $placed;
+    }
+
     /** @return list<string> */
     private static function keywords(): array
     {
@@ -138,8 +204,9 @@ final class UnparsableSchemaScreenTest extends TestCase
 
     /**
      * @param array<string, mixed> $schema
+     * @param list<mixed> $instances
      */
-    private function check(array $schema, OpenApiVersion $version, string $label, ?DiscriminatorContext $discriminator = null, ?string $dialect = null): void
+    private function check(array $schema, OpenApiVersion $version, string $label, array $instances, ?DiscriminatorContext $discriminator = null, ?string $dialect = null): void
     {
         try {
             $converted = OpenApiSchemaConverter::convert($schema, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect);
@@ -155,13 +222,31 @@ final class UnparsableSchemaScreenTest extends TestCase
         try {
             // A runner of its own: one remembers what it compiled.
             (new SchemaValidatorRunner(1))->compile($object);
-
-            return;
         } catch (Throwable) {
             $this->throwing++;
+            if (!UnparsableSchemaScreen::mayFail($converted)) {
+                $this->missed[] = 'screen let through ' . $label . ' ' . json_encode($converted, JSON_PARTIAL_OUTPUT_ON_ERROR);
+            }
+
+            return;
         }
-        if (!UnparsableSchemaScreen::mayFail($converted)) {
-            $this->missed[] = $label . ' ' . json_encode($converted);
+
+        // A loaded spec has its references inlined; a corpus schema that
+        // keeps one may recurse without bound once validated.
+        $encoded = (string) json_encode($converted, JSON_PARTIAL_OUTPUT_ON_ERROR);
+        if (str_contains($encoded, '"$ref"') || str_contains($encoded, '"$dynamicRef"') || str_contains($encoded, '"$recursiveRef"')) {
+            return;
+        }
+        foreach ($instances as $instance) {
+            try {
+                (new SchemaValidatorRunner(1))->validateStructured(ObjectConverter::convert($converted), ObjectConverter::convert($instance));
+            } catch (Throwable $exception) {
+                if (!in_array($exception::class, self::VALIDATION_ONLY, true)) {
+                    $this->missed[] = sprintf('compile() passed but validating %s threw %s for %s %s', json_encode($instance, JSON_PARTIAL_OUTPUT_ON_ERROR), $exception::class, $label, json_encode($converted, JSON_PARTIAL_OUTPUT_ON_ERROR));
+                }
+
+                return;
+            }
         }
     }
 
@@ -178,9 +263,15 @@ final class UnparsableSchemaScreenTest extends TestCase
                     if (!is_array($schema) || array_is_list($schema)) {
                         continue;
                     }
+                    $instances = [];
+                    foreach (is_array($group['tests'] ?? null) ? $group['tests'] : [] as $case) {
+                        if (is_array($case) && array_key_exists('data', $case)) {
+                            $instances[] = $case['data'];
+                        }
+                    }
                     foreach ([OpenApiVersion::V3_0, OpenApiVersion::V3_1] as $version) {
                         /** @var array<string, mixed> $schema */
-                        $this->check($schema, $version, $suite . '/' . basename($file));
+                        $this->check($schema, $version, $suite . '/' . basename($file), $instances);
                     }
                 }
             }
@@ -190,7 +281,6 @@ final class UnparsableSchemaScreenTest extends TestCase
     private function fixtureSpecs(): void
     {
         $dir = __DIR__ . '/../../fixtures/specs';
-        OpenApiSpecLoader::configure($dir);
         foreach (glob($dir . '/*.{json,yaml,yml}', GLOB_BRACE) ?: [] as $file) {
             OpenApiSpecLoader::reset();
             OpenApiSpecLoader::configure($dir);
@@ -204,23 +294,28 @@ final class UnparsableSchemaScreenTest extends TestCase
             }
             $discriminator = new DiscriminatorContext($spec, true);
             foreach (self::schemaNodes($spec, null) as $schema) {
-                $this->check($schema, $version, basename($file), $discriminator, $dialect);
+                $this->check($schema, $version, basename($file), self::instances(), $discriminator, $dialect);
             }
         }
     }
 
     /**
-     * Each keyword, holding each probe value, beside each sibling, at the
-     * root and one level down, under both conversion pipelines.
+     * Each keyword, holding each probe value: beside each sibling at the root
+     * under OpenAPI 3.0 and 3.1, and alone at the root and one and two levels
+     * down under every version and dialect.
      */
     private function grid(): void
     {
-        $object = static fn(array $members): stdClass => (object) $members;
+        $id = ['$id' => self::ID];
         $probes = [
-            null, true, false, 0, -1, 2, 1.5, 1.0, -0.5, INF, '', 'x', 'string', 'integer', '(', 'a\Z', '^a$',
+            null, true, false, 0, -1, 2, 1.5, 1.0, -0.5, INF, NAN, '', 'x', 'string', 'integer', '(', 'a\Z', '^a$',
             [], [1], ['a'], ['a', 'a'], ['string', 'bogus'], ['string', 'null'], [true], [false], [true, true], [['type' => 'string']], [[]], [[1]],
             new stdClass(), ['type' => 'string'], ['type' => 'bogus'], ['a' => 'b'], ['a' => ['b']], ['a' => ['type' => 'integer']], ['a' => 1], ['(' => ['type' => 'string']],
-            ['$data' => '/x'], ['a' => $object([])], ['a' => true],
+            ['$data' => '/x'], ['a' => (object) []], ['a' => true],
+            // Identifiers in data: opis registers them wherever they sit.
+            $id, ['$anchor' => 'a1'], [$id], ['a' => $id], ['$id' => 'relative'],
+            // A bound opis cannot read, one level down.
+            ['type' => 'number', 'maximum' => INF], ['a' => ['maximum' => INF]], [['maximum' => INF]],
         ];
         $siblings = [
             [],
@@ -232,16 +327,31 @@ final class UnparsableSchemaScreenTest extends TestCase
             ['items' => [['type' => 'integer']]],
             ['if' => ['type' => 'string']],
             ['minimum' => 1],
+            // The same identifiers elsewhere in the schema, so a probe repeats them.
+            ['x-ids' => [$id, ['$anchor' => 'a1'], ['$id' => 'relative']]],
         ];
+        $pipelines = [
+            [OpenApiVersion::V3_0, null],
+            [OpenApiVersion::V3_1, null],
+            [OpenApiVersion::V3_2, null],
+            [OpenApiVersion::V3_1, 'http://json-schema.org/draft-06/schema#'],
+            [OpenApiVersion::V3_1, OpenApiSchemaDialect::DRAFT_07],
+            [OpenApiVersion::V3_2, 'https://json-schema.org/draft/2019-09/schema'],
+        ];
+        $instances = self::instances();
         foreach (self::keywords() as $keyword) {
             foreach ($probes as $probe) {
                 foreach ($siblings as $sibling) {
-                    $schema = [$keyword => $probe] + $sibling;
                     foreach ([OpenApiVersion::V3_0, OpenApiVersion::V3_1] as $version) {
-                        $label = sprintf('%s %s=%s', $version->value, $keyword, json_encode($probe));
-                        $this->check($schema, $version, $label);
-                        $this->check(['type' => 'object', 'properties' => ['p' => $schema]], $version, 'nested ' . $label);
+                        $this->check([$keyword => $probe] + $sibling, $version, sprintf('%s %s=%s', $version->value, $keyword, json_encode($probe, JSON_PARTIAL_OUTPUT_ON_ERROR)), $instances);
                     }
+                }
+                foreach ($pipelines as [$version, $dialect]) {
+                    foreach ([1, 2] as $depth) {
+                        $label = sprintf('%s %s depth %d %s=%s', $version->value, $dialect ?? '', $depth, $keyword, json_encode($probe, JSON_PARTIAL_OUTPUT_ON_ERROR));
+                        $this->check(self::nestIn([$keyword => $probe] + $siblings[9], $depth), $version, $label, self::reaching($instances, $depth), dialect: $dialect);
+                    }
+                    $this->check([$keyword => $probe], $version, sprintf('%s %s %s=%s', $version->value, $dialect ?? '', $keyword, json_encode($probe, JSON_PARTIAL_OUTPUT_ON_ERROR)), $instances, dialect: $dialect);
                 }
             }
         }

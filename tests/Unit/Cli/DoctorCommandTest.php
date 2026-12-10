@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Cli;
 
+use const E_USER_WARNING;
 use const JSON_THROW_ON_ERROR;
 use const PHP_BINARY;
 use const SORT_REGULAR;
@@ -53,7 +54,10 @@ use function proc_close;
 use function proc_open;
 use function proc_terminate;
 use function realpath;
+use function restore_error_handler;
 use function rmdir;
+use function set_error_handler;
+use function sprintf;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
@@ -96,6 +100,38 @@ class DoctorCommandTest extends TestCase
         yield '3.2 nested boolean exclusiveMaximum' => ['3.2.0', ['type' => 'object', 'properties' => ['n' => ['type' => 'integer', 'exclusiveMaximum' => true]]]];
         yield '3.1 $data in minimum' => ['3.1.0', ['type' => 'integer', 'minimum' => ['$data' => '/p']]];
         yield '3.0 string minimum' => ['3.0.3', ['type' => 'integer', 'minimum' => 'x']];
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, mixed}>
+     */
+    public static function provideA_subschema_opis_never_reads_is_clean_in_doctor_and_runtimeCases(): iterable
+    {
+        $bogus = ['type' => 'bogus'];
+
+        yield '3.1 then without if' => ['3.1.0', ['type' => 'object', 'then' => $bogus], ['a' => 1]];
+        yield '3.1 else without if' => ['3.1.0', ['type' => 'object', 'else' => $bogus], ['a' => 1]];
+        yield '3.0 prefixItems' => ['3.0.3', ['type' => 'array', 'prefixItems' => [$bogus]], ['a']];
+        yield '3.1 additionalItems' => ['3.1.0', ['type' => 'array', 'additionalItems' => $bogus], [1]];
+        yield '3.0 additionalItems without array items' => ['3.0.3', ['type' => 'array', 'items' => ['type' => 'integer'], 'additionalItems' => $bogus], [1]];
+        yield '3.0 dependentSchemas' => ['3.0.3', ['type' => 'object', 'dependentSchemas' => ['a' => $bogus]], ['a' => 1]];
+        yield '3.0 unevaluatedProperties' => ['3.0.3', ['type' => 'object', 'unevaluatedProperties' => $bogus], ['a' => 1]];
+        yield '3.1 contentSchema' => ['3.1.0', ['type' => 'string', 'contentMediaType' => 'application/json', 'contentSchema' => $bogus], 's'];
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideA_schema_opis_rejects_while_loading_is_a_structure_error_in_doctor_and_runtimeCases(): iterable
+    {
+        $twice = '{"type":"object","properties":{"a":{"$ref":"#/components/schemas/Meta"},"b":{"$ref":"#/components/schemas/Meta"}}}';
+        $meta = '{"Meta":{"type":"object","default":{"$id":"https://example.com/meta"}}}';
+        $infinite = '{"type":"object","properties":{"price":{"type":"number","maximum":1e999}}}';
+
+        foreach (['3.0.3', '3.1.0'] as $openapi) {
+            yield "{$openapi} \$id in a default reached twice" => [$openapi, $twice, $meta];
+            yield "{$openapi} infinite maximum" => [$openapi, $infinite, '{}'];
+        }
     }
 
     #[Test]
@@ -2119,6 +2155,57 @@ class DoctorCommandTest extends TestCase
 
         $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
         $this->assertSame([['error', 'structure']], array_map(static fn(array $issue): array => [$issue['severity'], $issue['category']], $report['issues']));
+    }
+
+    /**
+     * Issue #938: doctor follows only the subschemas opis reads, so it never
+     * reports a schema error runtime validation does not hit.
+     *
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideA_subschema_opis_never_reads_is_clean_in_doctor_and_runtimeCases')]
+    public function a_subschema_opis_never_reads_is_clean_in_doctor_and_runtime(string $openapi, array $schema, mixed $body): void
+    {
+        $spec = $this->operationSpec(['responses' => ['200' => ['description' => 'ok', 'content' => ['application/json' => ['schema' => $schema]]]]], $openapi);
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit, (string) json_encode($report['issues']));
+        $this->assertNotContains('error', array_column($report['issues'], 'severity'));
+
+        OpenApiSpecLoader::configure($this->workDir);
+        // The converter warns once about a keyword the OAS version does not define.
+        set_error_handler(static fn(): bool => true, E_USER_WARNING);
+
+        try {
+            $result = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, $body, 'application/json');
+        } finally {
+            restore_error_handler();
+        }
+        $this->assertTrue($result->isValid(), $result->errorMessage());
+    }
+
+    /**
+     * Issue #938: opis also rejects a repeated `$id` anywhere in the schema,
+     * data included, and a bound JSON writes as `1e999`.
+     */
+    #[Test]
+    #[DataProvider('provideA_schema_opis_rejects_while_loading_is_a_structure_error_in_doctor_and_runtimeCases')]
+    public function a_schema_opis_rejects_while_loading_is_a_structure_error_in_doctor_and_runtime(string $openapi, string $schema, string $components): void
+    {
+        $spec = $this->writeSpec('parity.json', sprintf(
+            '{"openapi":"%s","info":{"title":"t","version":"1"},"paths":{"/pets":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":%s}}}}}}},"components":{"schemas":%s}}',
+            $openapi,
+            $schema,
+            $components,
+        ));
+        $report = $this->runJsonDoctor($spec, $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $this->assertSame([['error', 'structure']], array_map(static fn(array $issue): array => [$issue['severity'], $issue['category']], $report['issues']));
+
+        OpenApiSpecLoader::configure($this->workDir);
+        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, ['a' => ['k' => 1], 'price' => 1], 'application/json')->isValid());
     }
 
     #[Test]

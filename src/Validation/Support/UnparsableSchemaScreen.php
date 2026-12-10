@@ -75,10 +75,11 @@ final class UnparsableSchemaScreen
             $keyword = (string) $keyword;
             $kind = self::KIND[$keyword] ?? (str_starts_with($keyword, '$') ? 'suspect' : 'any');
             $ok = match ($kind) {
-                'any' => true,
+                // opis registers the `$id` / `$anchor` of every object in the schema, data included.
+                'any' => !is_array($value) && !$value instanceof stdClass || self::plainData($value),
                 'type' => is_string($value) ? isset(self::TYPES[$value]) : self::typeList($value),
-                'enum' => is_array($value) && $value !== [] && array_is_list($value) && self::finite($value),
-                'const' => !isset($schema['enum']) && self::finite($value) && self::constMatchesType($value, $schema['type'] ?? null),
+                'enum' => is_array($value) && $value !== [] && array_is_list($value) && self::plainData($value),
+                'const' => !isset($schema['enum']) && self::plainData($value) && self::constMatchesType($value, $schema['type'] ?? null),
                 'string' => is_string($value),
                 'count' => is_int($value) && $value >= 0,
                 'maxContains' => is_int($value) && $value >= 0 && !(is_int($schema['minContains'] ?? null) && $schema['minContains'] > $value),
@@ -220,19 +221,29 @@ final class UnparsableSchemaScreen
         };
     }
 
-    /** No float opis cannot type: `INF` and `NAN` (YAML `.inf`, `.nan`) anywhere in a value. */
-    private static function finite(mixed $value): bool
+    /**
+     * A value opis reads as plain data: no float it cannot type (`INF`,
+     * `NAN`: YAML `.inf`, `.nan`), and no object with a string `$id` or
+     * `$anchor`, which opis' loader registers as a schema identifier
+     * wherever it sits and rejects when repeated.
+     */
+    private static function plainData(mixed $value): bool
     {
         if (is_float($value)) {
             return is_finite($value);
         }
         if ($value instanceof stdClass) {
             $value = get_object_vars($value);
+            if (is_string($value['$id'] ?? null) || is_string($value['$anchor'] ?? null)) {
+                return false;
+            }
+        } elseif (is_array($value) && $value !== [] && !array_is_list($value) && (is_string($value['$id'] ?? null) || is_string($value['$anchor'] ?? null))) {
+            return false;
         }
 
         if (is_array($value)) {
             foreach ($value as $item) {
-                if (!self::finite($item)) {
+                if (!self::plainData($item)) {
                     return false;
                 }
             }
