@@ -41,12 +41,26 @@ use function str_starts_with;
  */
 final class UnparsableSchemaScreen
 {
-    private const TYPES = ['string', 'number', 'integer', 'boolean', 'object', 'array', 'null'];
-    private const SUBSCHEMA = ['items', 'additionalProperties', 'additionalItems', 'not', 'if', 'then', 'else', 'contains', 'propertyNames', 'unevaluatedItems', 'unevaluatedProperties'];
-    private const NON_NEGATIVE = ['minLength', 'maxLength', 'minItems', 'maxItems', 'minProperties', 'maxProperties', 'minContains'];
-    private const NUMBERS = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'];
-    private const STRINGS = ['format', 'contentEncoding', 'contentMediaType'];
+    private const TYPES = ['string' => true, 'number' => true, 'integer' => true, 'boolean' => true, 'object' => true, 'array' => true, 'null' => true];
     private const DRAFT = '~^https?://json-schema\.org/draft(?:/|-)(06|07|2019-09|2020-12)/schema#?\z~i';
+
+    /** What each keyword opis parses must hold; any other keyword is not read. */
+    private const KIND = [
+        'type' => 'type', 'enum' => 'enum', 'const' => 'const',
+        'format' => 'string', 'contentEncoding' => 'string', 'contentMediaType' => 'string',
+        'minLength' => 'count', 'maxLength' => 'count', 'minItems' => 'count', 'maxItems' => 'count',
+        'minProperties' => 'count', 'maxProperties' => 'count', 'minContains' => 'count', 'maxContains' => 'maxContains',
+        'pattern' => 'pattern',
+        'minimum' => 'number', 'maximum' => 'number', 'exclusiveMinimum' => 'number', 'exclusiveMaximum' => 'number',
+        'multipleOf' => 'multipleOf', 'uniqueItems' => 'bool', 'required' => 'strings',
+        'items' => 'schema', 'additionalProperties' => 'schema', 'additionalItems' => 'schema', 'not' => 'schema', 'if' => 'schema',
+        'then' => 'schema', 'else' => 'schema', 'contains' => 'schema', 'propertyNames' => 'schema',
+        'unevaluatedItems' => 'schema', 'unevaluatedProperties' => 'schema', 'contentSchema' => 'objectSchema',
+        'properties' => 'schemas', 'dependentSchemas' => 'schemas', 'patternProperties' => 'patternProperties',
+        'dependencies' => 'dependencies', 'dependentRequired' => 'dependentRequired', 'prefixItems' => 'prefixItems',
+        'allOf' => 'allOf', 'anyOf' => 'anyOf', 'oneOf' => 'oneOf',
+        '$schema' => 'draft', '$comment' => 'any', 'definitions' => 'suspect',
+    ];
 
     /** @param array<mixed> $converted a schema {@see OpenApiSchemaConverter::convert()} returned */
     public static function mayFail(array $converted): bool
@@ -59,30 +73,30 @@ final class UnparsableSchemaScreen
     {
         foreach ($schema as $keyword => $value) {
             $keyword = (string) $keyword;
-            $ok = match (true) {
-                $keyword === 'type' => is_string($value) ? in_array($value, self::TYPES, true) : (is_array($value) && $value !== [] && array_is_list($value) && self::all($value, static fn(mixed $type): bool => in_array($type, self::TYPES, true))),
-                $keyword === 'enum' => is_array($value) && $value !== [] && array_is_list($value) && self::all($value, self::finite(...)),
-                $keyword === 'const' => !isset($schema['enum']) && self::finite($value) && self::constMatchesType($value, $schema['type'] ?? null),
-                in_array($keyword, self::STRINGS, true) => is_string($value),
-                in_array($keyword, self::NON_NEGATIVE, true) => is_int($value) && $value >= 0,
-                $keyword === 'maxContains' => is_int($value) && $value >= 0 && !(is_int($schema['minContains'] ?? null) && $schema['minContains'] > $value),
-                $keyword === 'pattern' => is_string($value) && self::pattern($value),
-                in_array($keyword, self::NUMBERS, true) => self::number($value),
-                $keyword === 'multipleOf' => self::number($value) && $value > 0,
-                $keyword === 'uniqueItems' => is_bool($value),
-                $keyword === 'required' => self::strings($value),
-                in_array($keyword, self::SUBSCHEMA, true) => self::subschema($value),
-                $keyword === 'contentSchema' => !is_bool($value) && self::subschema($value),
-                $keyword === 'properties', $keyword === 'dependentSchemas' => self::map($value) && self::all(self::members($value), self::subschema(...)),
-                $keyword === 'patternProperties' => self::map($value) && self::patternProperties(self::members($value)),
-                $keyword === 'dependencies' => self::map($value) && self::all(self::members($value), self::dependency(...)),
-                $keyword === 'dependentRequired' => self::map($value) && self::all(self::members($value), self::strings(...)),
-                $keyword === 'prefixItems' => is_array($value) && array_is_list($value) && self::all($value, self::subschema(...)),
-                $keyword === 'allOf', $keyword === 'anyOf', $keyword === 'oneOf' => self::schemaList($keyword, $value),
-                $keyword === '$schema' => $root && is_string($value) && preg_match(self::DRAFT, $value) === 1,
-                $keyword === '$comment' => true,
-                str_starts_with($keyword, '$'), $keyword === 'definitions' => false,
-                default => true,
+            $kind = self::KIND[$keyword] ?? (str_starts_with($keyword, '$') ? 'suspect' : 'any');
+            $ok = match ($kind) {
+                'any' => true,
+                'type' => is_string($value) ? isset(self::TYPES[$value]) : self::typeList($value),
+                'enum' => is_array($value) && $value !== [] && array_is_list($value) && self::finite($value),
+                'const' => !isset($schema['enum']) && self::finite($value) && self::constMatchesType($value, $schema['type'] ?? null),
+                'string' => is_string($value),
+                'count' => is_int($value) && $value >= 0,
+                'maxContains' => is_int($value) && $value >= 0 && !(is_int($schema['minContains'] ?? null) && $schema['minContains'] > $value),
+                'pattern' => is_string($value) && self::pattern($value),
+                'number' => self::number($value),
+                'multipleOf' => self::number($value) && $value > 0,
+                'bool' => is_bool($value),
+                'strings' => self::strings($value),
+                'schema' => self::subschema($value),
+                'objectSchema' => !is_bool($value) && self::subschema($value),
+                'schemas' => self::map($value) && self::subschemas(self::members($value)),
+                'patternProperties' => self::map($value) && self::patternProperties(self::members($value)),
+                'dependencies' => self::map($value) && self::all(self::members($value), self::dependency(...)),
+                'dependentRequired' => self::map($value) && self::all(self::members($value), self::strings(...)),
+                'prefixItems' => is_array($value) && array_is_list($value) && self::subschemas($value),
+                'allOf', 'anyOf', 'oneOf' => self::schemaList($kind, $value),
+                'draft' => $root && is_string($value) && preg_match(self::DRAFT, $value) === 1,
+                default => false,
             };
             if (!$ok) {
                 return false;
@@ -100,6 +114,32 @@ final class UnparsableSchemaScreen
     {
         foreach ($values as $value) {
             if (!$check($value)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function typeList(mixed $value): bool
+    {
+        if (!is_array($value) || $value === [] || !array_is_list($value)) {
+            return false;
+        }
+        foreach ($value as $type) {
+            if (!is_string($type) || !isset(self::TYPES[$type])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @param array<mixed> $values */
+    private static function subschemas(array $values): bool
+    {
+        foreach ($values as $value) {
+            if (!self::subschema($value)) {
                 return false;
             }
         }
@@ -169,7 +209,7 @@ final class UnparsableSchemaScreen
 
     private static function schemaList(string $keyword, mixed $value): bool
     {
-        if (!is_array($value) || $value === [] || !array_is_list($value) || !self::all($value, self::subschema(...))) {
+        if (!is_array($value) || $value === [] || !array_is_list($value) || !self::subschemas($value)) {
             return false;
         }
 
@@ -190,7 +230,15 @@ final class UnparsableSchemaScreen
             $value = get_object_vars($value);
         }
 
-        return !is_array($value) || self::all($value, self::finite(...));
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                if (!self::finite($item)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /** Opis rejects a `const` the sibling `type` cannot hold. */

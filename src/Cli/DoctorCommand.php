@@ -442,17 +442,17 @@ final class DoctorCommand
     }
 
     /**
-     * Every Schema Object in `$node`, keyed by its JSON pointer.
+     * Every Schema Object in `$node`, with the keys that lead to it.
      *
      * @param array<mixed> $node
-     *
-     * @return iterable<string, array<string, mixed>>
+     * @param list<int|string> $path
+     * @param list<array{0: list<int|string>, 1: array<string, mixed>}> $found
      */
-    private static function schemaNodes(array $node, ?string $parentKey, string $pointer): iterable
+    private static function schemaNodes(array $node, ?string $parentKey, array $path, array &$found): void
     {
         if ($parentKey === 'schema' || $parentKey === 'itemSchema') {
             /** @var array<string, mixed> $node */
-            yield $pointer => $node;
+            $found[] = [$path, $node];
 
             return;
         }
@@ -461,12 +461,11 @@ final class DoctorCommand
             if (!is_array($value)) {
                 continue;
             }
-            $child = $pointer . '/' . OpenApiRefResolver::escapePointerSegment((string) $key);
             if ($key === 'schemas') {
                 foreach ($value as $name => $schema) {
                     if (is_array($schema)) {
                         /** @var array<string, mixed> $schema */
-                        yield $child . '/' . OpenApiRefResolver::escapePointerSegment((string) $name) => $schema;
+                        $found[] = [[...$path, $key, $name], $schema];
                     }
                 }
 
@@ -477,7 +476,7 @@ final class DoctorCommand
             if ($key === 'example' || $key === 'examples') {
                 continue;
             }
-            yield from self::schemaNodes($value, is_string($key) ? $key : null, $child);
+            self::schemaNodes($value, is_string($key) ? $key : null, [...$path, $key], $found);
         }
     }
 
@@ -1027,7 +1026,9 @@ final class DoctorCommand
         $compiler = null;
         $reported = [];
         $seen = [];
-        foreach (self::schemaNodes($spec, null, '') as $pointer => $schema) {
+        $nodes = [];
+        self::schemaNodes($spec, null, [], $nodes);
+        foreach ($nodes as [$path, $schema]) {
             $key = hash('xxh128', serialize($schema));
             if (isset($seen[$key])) {
                 continue;
@@ -1045,6 +1046,7 @@ final class DoctorCommand
             try {
                 ($compiler ??= new SchemaValidatorRunner(1))->compile($object);
             } catch (SchemaException $e) {
+                $pointer = implode('', array_map(static fn(int|string $key): string => '/' . OpenApiRefResolver::escapePointerSegment((string) $key), $path));
                 $issues[] = $this->unparsableSchemaIssue($label, $pointer, $e);
                 $reported[$e->getMessage()] = true;
             }
