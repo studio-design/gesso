@@ -53,8 +53,9 @@ The Benchmarks workflow runs every `benchmarks/*.php` on the base and the head
 of a pull request that touches `src/`, `benchmarks/` or `composer.json`: on one
 runner, interleaved, five runs per side, with smaller arguments than the
 defaults. The job summary gives the medians and the change per metric. Run
-against itself ten times, unchanged code moved peak memory by at most
-TODO(#945)% and time by at most TODO(#945)%. So only the peak memory of
+against itself ten times, unchanged code moved peak memory by 0.00% on every row and time by up
+to 6.99%
+([run](https://github.com/studio-design/gesso/actions/runs/48478632058)). So only the peak memory of
 this script's rows fails the job, above +1%; time is reported, not gated. The
 check is not required. To compare locally, check out the base and the head in
 two directories with paths of the same length, copy the head's

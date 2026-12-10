@@ -75,10 +75,12 @@ final class BenchmarkComparisonTest extends TestCase
         $this->benchmark('base', null);
         $this->benchmark('head', '{"row peak (bytes)": 1000}');
 
-        [$status, $stdout] = $this->compare();
+        [$status, $stdout, $stderr] = $this->compare();
 
         $this->assertSame(0, $status);
         $this->assertStringContainsString('n/a', $stdout);
+        // The gate could not run: annotated, not silent.
+        $this->assertStringContainsString('::warning::benchmarks/validate-response.php', $stderr);
     }
 
     #[Test]

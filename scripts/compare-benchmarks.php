@@ -22,7 +22,9 @@ const CI_ARGS = [
 // The one metric that fails the job: the peak memory of each validate-response
 // row, held to the ±1% of design note §7.7. Time is reported, never gated.
 // null turns the gate off.
-// Null spread (unchanged code against itself, 10 runs): TODO(#945) record here.
+// Null spread (unchanged code against itself, 10 runs of 5 pairs on
+// ubuntu-latest, https://github.com/studio-design/gesso/actions/runs/48478632058):
+// every memory row 0.00%, time up to 6.99%.
 const GATE_SCRIPT = 'validate-response';
 const GATE_SUFFIX = 'peak (bytes)';
 const GATE_PERCENT = 1.0;
@@ -88,7 +90,9 @@ for ($pair = 1; $pair <= $pairs; $pair++) {
                 exit(1);
             }
             if ($metrics === null) {
-                fwrite(STDERR, "benchmarks/{$script}.php failed on the base: {$error}\n");
+                // The gate cannot judge this PR: say so where it is seen.
+                $level = $script === GATE_SCRIPT ? '::warning::' : '';
+                fwrite(STDERR, "{$level}benchmarks/{$script}.php failed on the base, so it is not compared: {$error}\n");
                 $baseFailed[$script] = true;
                 unset($samples[$script]['base']);
 
@@ -133,7 +137,9 @@ $gateFailures = [];
 foreach ($scripts as $script) {
     printf("\n### %s\n\n", $script);
     if (isset($baseFailed[$script])) {
-        echo "n/a (failed on base)\n\n";
+        echo $script === GATE_SCRIPT
+            ? "n/a (failed on base): the peak-memory gate did not run for this pull request.\n\n"
+            : "n/a (failed on base)\n\n";
     }
     echo "| Metric | Base | Head | Δ |\n|---|---:|---:|---:|\n";
     $base = $samples[$script]['base'] ?? [];
@@ -156,7 +162,7 @@ foreach ($scripts as $script) {
         }
         printf(
             "| %s | %s | %s | %s |\n",
-            $name,
+            str_ends_with($name, '(bytes)') ? substr($name, 0, -7) . '(MiB)' : $name,
             $baseValue === null ? '—' : $format($baseValue, $name),
             $headValue === null ? '—' : $format($headValue, $name),
             $delta,
