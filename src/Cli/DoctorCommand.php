@@ -59,6 +59,7 @@ use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\ParameterContent;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
+use Studio\Gesso\Validation\Support\UnparsableSchemaScreen;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\Psr18Client;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -572,12 +573,12 @@ final class DoctorCommand
             $version = OpenApiVersion::fromSpec($spec);
             $dialect = OpenApiSchemaDialect::fromSpec($spec, $version);
             [$operations, $responses] = $this->inspectStructure($spec, $version, $label, $issues);
-            $this->inspectSchemas($spec, $version, $dialect, $label, $issues);
+            $reported = $this->inspectSchemas($spec, $version, $dialect, $label, $issues);
             // The undecoded-`$ref` document tells a shared definition from a
             // copy; the loader already parsed the same file, so this cannot fail.
             $content = (string) file_get_contents($path);
             $raw = $extension === 'json' ? SpecDocumentDecoder::decodeJson($content, $path) : SpecDocumentDecoder::decodeYaml($content, $path);
-            $this->inspectExamples($spec, $raw, $version, $dialect, $label, $issues);
+            $this->inspectExamples($spec, $raw, $version, $dialect, $label, $reported, $issues);
             $this->inspectUnreferencedEnums($spec, $raw, $path, $label, $issues);
             $this->inspectSkippedFeatures($spec, $label, $acknowledgedSchemes, $issues);
 
@@ -932,11 +933,20 @@ final class DoctorCommand
      *
      * @param array<string, mixed> $spec
      * @param array<mixed> $raw
+     * @param array<string, true> $reported opis errors {@see self::inspectSchemas()} reported
      * @param list<DoctorIssue> $issues
      */
-    private function inspectExamples(array $spec, array $raw, OpenApiVersion $version, string $dialect, string $label, array &$issues): void
+    private function inspectExamples(array $spec, array $raw, OpenApiVersion $version, string $dialect, string $label, array $reported, array &$issues): void
     {
-        foreach (ExampleScanner::scan($spec, $raw, $version, $dialect, new DiscriminatorContext($spec, true)) as ['pointer' => $pointer, 'violation' => $violation]) {
+        $drift = ExampleScanner::scan($spec, $raw, $version, $dialect, new DiscriminatorContext($spec, true), $unparsable);
+        foreach ($unparsable as ['pointer' => $pointer, 'exception' => $exception]) {
+            if (!isset($reported[$exception->getMessage()])) {
+                $issues[] = $this->unparsableSchemaIssue($label, $pointer, $exception);
+
+                break;
+            }
+        }
+        foreach ($drift as ['pointer' => $pointer, 'violation' => $violation]) {
             $issue = $this->issue(
                 'warning',
                 'example',
@@ -1002,14 +1012,20 @@ final class DoctorCommand
      * cannot parse: runtime fails every body that reaches it. The loader
      * copies a `$ref` target into each place that uses it, and a copy
      * converts and parses as its first instance did, so it is skipped.
+     * {@see UnparsableSchemaScreen} leaves out the schemas opis surely
+     * parses, so a spec with none loads no opis parser.
      *
      * @param array<string, mixed> $spec
      * @param list<DoctorIssue> $issues
+     *
+     * @return array<string, true> the opis errors reported, by message
      */
-    private function inspectSchemas(array $spec, OpenApiVersion $version, string $dialect, string $label, array &$issues): void
+    private function inspectSchemas(array $spec, OpenApiVersion $version, string $dialect, string $label, array &$issues): array
     {
         $discriminator = new DiscriminatorContext($spec, true);
-        $compiler = new SchemaValidatorRunner(1);
+        // Built on the first suspect only: a runner loads opis.
+        $compiler = null;
+        $reported = [];
         $seen = [];
         foreach (self::schemaNodes($spec, null, '') as $pointer => $schema) {
             $key = hash('xxh128', serialize($schema));
@@ -1017,17 +1033,24 @@ final class DoctorCommand
                 continue;
             }
             $seen[$key] = true;
-            $object = ObjectConverter::convert(OpenApiSchemaConverter::convert($schema, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect));
+            $converted = OpenApiSchemaConverter::convert($schema, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect);
+            if (!UnparsableSchemaScreen::mayFail($converted)) {
+                continue;
+            }
+            $object = ObjectConverter::convert($converted);
             if (!is_object($object)) {
                 continue;
             }
 
             try {
-                $compiler->compile($object);
+                ($compiler ??= new SchemaValidatorRunner(1))->compile($object);
             } catch (SchemaException $e) {
                 $issues[] = $this->unparsableSchemaIssue($label, $pointer, $e);
+                $reported[$e->getMessage()] = true;
             }
         }
+
+        return $reported;
     }
 
     /** @return DoctorIssue */

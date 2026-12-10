@@ -59,6 +59,9 @@ final class ExampleScanner
     /** @var list<array{pointer: string, violation: SchemaViolation}> */
     private array $drift = [];
 
+    /** @var list<array{pointer: string, exception: SchemaException}> */
+    private array $unparsable = [];
+
     private function __construct(
         private readonly OpenApiVersion $version,
         private readonly string $dialect,
@@ -76,18 +79,25 @@ final class ExampleScanner
      * Below an external-file `$ref` the raw shape is unknown, and an
      * identical (side, schema, value) is reported once.
      *
+     * A schema opis cannot parse is not drift: it goes to `$unparsable`,
+     * keyed by the schema's pointer.
+     *
      * @param array<string, mixed> $spec
      * @param array<string, mixed> $raw
+     * @param null|list<array{pointer: string, exception: SchemaException}> $unparsable
+     *
+     * @param-out list<array{pointer: string, exception: SchemaException}> $unparsable
      *
      * @return list<array{pointer: string, violation: SchemaViolation}>
      */
-    public static function scan(array $spec, array $raw, OpenApiVersion $version, string $dialect, DiscriminatorContext $discriminator): array
+    public static function scan(array $spec, array $raw, OpenApiVersion $version, string $dialect, DiscriminatorContext $discriminator, ?array &$unparsable = null): array
     {
         $scanner = new self($version, $dialect, $discriminator);
         // Definitions first, so a report lists components before their users.
         $scanner->walk(['components' => $spec['components'] ?? []], '', null, ['components' => $raw['components'] ?? []]);
         unset($spec['components'], $raw['components']);
         $scanner->walk($spec, '', null, $raw);
+        $unparsable = $scanner->unparsable;
 
         return $scanner->drift;
     }
@@ -243,12 +253,12 @@ final class ExampleScanner
         /** @var array<string, mixed> $schema */
         $context ??= SchemaContext::Response;
         if (array_key_exists('example', $node)) {
-            $this->check($schema, $node['example'], self::pointer($pointer, 'example'), $context, $raw === null);
+            $this->check($schema, $node['example'], self::pointer($pointer, 'example'), self::pointer($pointer, 'schema'), $context, $raw === null);
         }
         if (is_array($node['examples'] ?? null)) {
             foreach ($node['examples'] as $name => $example) {
                 if (is_array($example) && array_key_exists('value', $example)) {
-                    $this->check($schema, $example['value'], self::pointer(self::pointer(self::pointer($pointer, 'examples'), $name), 'value'), $context, $raw === null);
+                    $this->check($schema, $example['value'], self::pointer(self::pointer(self::pointer($pointer, 'examples'), $name), 'value'), self::pointer($pointer, 'schema'), $context, $raw === null);
                 }
             }
         }
@@ -265,12 +275,12 @@ final class ExampleScanner
         // own example; everything else belongs to the target.
         $ownsExamples = $raw === null || !self::isInternalRef($raw) || array_key_exists('example', $raw) || array_key_exists('examples', $raw);
         if ($ownsExamples && array_key_exists('example', $schema)) {
-            $this->check($schema, $schema['example'], self::pointer($pointer, 'example'), null, $raw === null);
+            $this->check($schema, $schema['example'], self::pointer($pointer, 'example'), $pointer, null, $raw === null);
         }
         // `examples` is a Schema keyword from OpenAPI 3.1 (JSON Schema 2020-12) only.
         if ($ownsExamples && $this->version !== OpenApiVersion::V3_0 && is_array($schema['examples'] ?? null) && array_is_list($schema['examples'])) {
             foreach ($schema['examples'] as $index => $example) {
-                $this->check($schema, $example, self::pointer(self::pointer($pointer, 'examples'), $index), null, $raw === null);
+                $this->check($schema, $example, self::pointer(self::pointer($pointer, 'examples'), $index), $pointer, null, $raw === null);
             }
         }
         if ($raw !== null && self::isInternalRef($raw)) {
@@ -291,7 +301,7 @@ final class ExampleScanner
      * @param array<string, mixed> $schema
      * @param bool $dedupe below an external-file `$ref`, where copies and shared definitions look alike
      */
-    private function check(array $schema, mixed $value, string $pointer, ?SchemaContext $context, bool $dedupe): void
+    private function check(array $schema, mixed $value, string $pointer, string $schemaPointer, ?SchemaContext $context, bool $dedupe): void
     {
         if ($dedupe) {
             $key = hash('xxh128', serialize([$context?->name, $schema, $value]));
@@ -311,9 +321,11 @@ final class ExampleScanner
 
         try {
             $violations = $this->runner->validateStructured(ObjectConverter::convert($converted), ObjectConverter::convert($value));
-        } catch (SchemaException) {
-            // A schema opis cannot parse: doctor reports it as a structure
-            // error whether or not an example reaches it.
+        } catch (SchemaException $exception) {
+            // Doctor reports a schema opis cannot parse as a structure error;
+            // this keeps one its pre-screen let through from passing silently.
+            $this->unparsable[] = ['pointer' => $schemaPointer, 'exception' => $exception];
+
             return;
         }
         if ($violations !== []) {
