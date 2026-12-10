@@ -109,6 +109,9 @@ final class SchemaValidatorRunner
     /** Stateless, and the costly part of building an opis validator, so every loader shares it. */
     private static ?SchemaParser $parser = null;
     private readonly int $maxErrors;
+
+    /** @var array<string, true> subschemas {@see self::compile()} has parsed */
+    private array $compiled = [];
     private readonly ErrorFormatter $errorFormatter;
 
     public function __construct(int $maxErrors)
@@ -182,12 +185,18 @@ final class SchemaValidatorRunner
      * `gesso doctor` calls this to report it without one. `$defs` are not
      * followed: the loader inlines every `$ref`, so nothing reaches them.
      *
+     * A subschema this runner already compiled is skipped, failed or not: the
+     * loader copies a `$ref` target into every place that uses it, and one
+     * error is reported once.
+     *
      * @throws SchemaException the error validation throws for the same schema
      */
     public function compile(object $jsonSchema): void
     {
-        $loader = $this->newValidator()->loader();
-        self::compileOne($loader, $jsonSchema);
+        if (!$this->firstCompile($jsonSchema)) {
+            return;
+        }
+        $this->compileOne($this->newValidator()->loader(), $jsonSchema);
     }
 
     /**
@@ -443,7 +452,7 @@ final class SchemaValidatorRunner
         return $segments === [] ? '' : JsonPointer::pathToString($segments);
     }
 
-    private static function compileSubschemas(SchemaLoader $loader, object $schema): void
+    private function compileSubschemas(SchemaLoader $loader, object $schema): void
     {
         foreach ((array) $schema as $keyword => $value) {
             $children = match ($keyword) {
@@ -454,21 +463,32 @@ final class SchemaValidatorRunner
                 default => [],
             };
             foreach ($children as $child) {
-                if (is_object($child)) {
-                    self::compileOne($loader, $child);
+                if (is_object($child) && $this->firstCompile($child)) {
+                    $this->compileOne($loader, $child);
                 }
             }
         }
     }
 
     /** opis keeps a parse error in an {@see ExceptionSchema}, thrown when validated. */
-    private static function compileOne(SchemaLoader $loader, object $schema): void
+    private function compileOne(SchemaLoader $loader, object $schema): void
     {
         $parsed = $loader->loadObjectSchema($schema);
         if ($parsed instanceof ExceptionSchema) {
             $parsed->validate(new ValidationContext(null, $loader));
         }
-        self::compileSubschemas($loader, $schema);
+        $this->compileSubschemas($loader, $schema);
+    }
+
+    private function firstCompile(object $schema): bool
+    {
+        $key = hash('xxh128', (string) json_encode($schema));
+        if (isset($this->compiled[$key])) {
+            return false;
+        }
+        $this->compiled[$key] = true;
+
+        return true;
     }
 
     /**

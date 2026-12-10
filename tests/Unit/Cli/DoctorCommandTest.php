@@ -2110,6 +2110,18 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_schema_opis_cannot_parse_is_reported_once_however_often_it_is_referenced(): void
+    {
+        $json = ['content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Bound']]]];
+        $spec = $this->operationSpec(['responses' => ['200' => ['description' => 'ok'] + $json, '201' => ['description' => 'ok'] + $json]]);
+        $spec['components'] = ['schemas' => ['Bound' => ['type' => 'integer', 'exclusiveMinimum' => true]]];
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $this->assertSame([['error', 'structure']], array_map(static fn(array $issue): array => [$issue['severity'], $issue['category']], $report['issues']));
+    }
+
+    #[Test]
     public function an_openapi_3_0_boolean_exclusive_bound_is_clean_in_doctor_and_runtime(): void
     {
         $schema = ['type' => 'integer', 'minimum' => 5, 'exclusiveMinimum' => true];
