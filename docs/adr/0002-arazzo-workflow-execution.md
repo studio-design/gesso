@@ -1,6 +1,6 @@
 # ADR 0002: phase Arazzo workflow execution behind shared runtime expressions
 
-- Status: Accepted, amended 2026-10-26 (runner moves out of the core package)
+- Status: Accepted, amended 2026-10-13 (embedded non-scalar values), 2026-10-26 (runner moves out of the core package) and 2026-12-10 (package seam and release window)
 - Date: 2026-07-30
 - Issue: [#409](https://github.com/studio-design/gesso/issues/409)
 - Related: [#400](https://github.com/studio-design/gesso/issues/400)
@@ -295,3 +295,34 @@ source-mapping methods). Before its first release it has to either depend on
 public core API added for it (named under ADR 0005 and covered by
 `docs/versioning.md`) or pin the core to one minor. That choice is made when the
 package is created, not here.
+
+### 2026-12-10 — the package ships against public core API in the v3.1 window
+
+Design note: [2026-12-10 Arazzo v3 design](https://github.com/studio-design/gesso/blob/main/docs/research/2026-12-10-arazzo-v3-design.md).
+It settles the choice the previous amendment left open.
+
+- **Release.** The runner ships as `studio-design/gesso-arazzo` 0.1.0, in its
+  own repository, after core 3.1.0 is tagged. It is not part of 3.0 GA and is
+  not a [#874](https://github.com/studio-design/gesso/issues/874) gate: ADR
+  0007's scope rule moves an additive item that misses the window to v3.1.
+- **Seam.** The package depends on public core API only; pinning the core is
+  rejected because `@internal` code may change in any release. Of the 19
+  non-public core symbols the archived runner imports, 8 are promoted to public
+  API (the runtime-expression classes with their `RuntimeExpressionFailure`
+  enum, `ObservedResponse`, `OperationIndex`, and the curl formatter's
+  `format()`), 7 helpers move into the package, and 4 are replaced.
+  `OpenApiSpecLoader::specNameFor()` replaces the source-mapping methods
+  removed in [#656](https://github.com/studio-design/gesso/pull/656) and is
+  written after `SpecRepository`
+  ([#896](https://github.com/studio-design/gesso/issues/896)); the package
+  keeps its own source-path checks and failure reasons. All of these are
+  additive, so none has to land before 3.0 GA. The public names of the
+  promoted symbols are still open: ADR 0005 decides no PHP symbol name, so
+  they are chosen in the PRs that promote them.
+- **Reasons kept.** Of the reasons given for the separate package, only the
+  compatibility promise holds on its own: a partial runner in core would be
+  frozen for v3 while the specification still moves. Transport dependencies
+  and thin demand are not reasons to separate.
+- **Scope of 0.1.0.** The archived subset plus acceptance of `arazzo: 1.0.x`,
+  with no framework adapters. [#430](https://github.com/studio-design/gesso/issues/430)
+  tracks the work in the new package.
