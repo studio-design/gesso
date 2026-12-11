@@ -117,6 +117,14 @@ class DoctorCommandTest extends TestCase
         yield '3.0 dependentSchemas' => ['3.0.3', ['type' => 'object', 'dependentSchemas' => ['a' => $bogus]], ['a' => 1]];
         yield '3.0 unevaluatedProperties' => ['3.0.3', ['type' => 'object', 'unevaluatedProperties' => $bogus], ['a' => 1]];
         yield '3.1 contentSchema' => ['3.1.0', ['type' => 'string', 'contentMediaType' => 'application/json', 'contentSchema' => $bogus], 's'];
+
+        // Issue #980: an encoding opis cannot decode is an annotation under Draft 06/07 too.
+        $base32 = ['type' => 'object', 'properties' => ['blob' => ['type' => 'string', 'contentEncoding' => 'base32']]];
+        $base32Json = ['type' => 'string', 'contentEncoding' => 'base32', 'contentMediaType' => 'application/json'];
+        yield '3.0 unknown contentEncoding' => ['3.0.3', $base32, ['blob' => 'MZXW6===']];
+        yield '3.0 unknown contentEncoding with contentMediaType' => ['3.0.3', $base32Json, 'PMRGCIR2GF6Q===='];
+        yield '3.1 unknown contentEncoding' => ['3.1.0', $base32, ['blob' => 'MZXW6===']];
+        yield '3.1 Draft 07 unknown contentEncoding' => ['3.1.0', ['$schema' => 'http://json-schema.org/draft-07/schema#'] + $base32, ['blob' => 'MZXW6===']];
     }
 
     /**

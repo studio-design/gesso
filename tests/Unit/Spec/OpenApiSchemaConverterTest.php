@@ -14,6 +14,7 @@ use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
+use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Tests\Helpers\GroupsSchemaViolations;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\ObjectConverter;
@@ -1014,6 +1015,31 @@ class OpenApiSchemaConverterTest extends TestCase
         }
 
         $this->assertNull($captured, 'contentMediaType / contentEncoding are supported — must not warn');
+    }
+
+    #[Test]
+    public function content_keywords_of_an_encoding_opis_cannot_decode_are_dropped(): void
+    {
+        // Issue #980: opis' Draft 06/07 keyword throws on an encoding it cannot
+        // decode; the encoding is an annotation then, as in 2019-09+.
+        $schema = ['type' => 'string', 'contentEncoding' => 'base32', 'contentMediaType' => 'application/json'];
+
+        foreach ([OpenApiVersion::V3_0, OpenApiVersion::V3_1] as $version) {
+            $converted = OpenApiSchemaConverter::convert($schema, $version);
+
+            $this->assertArrayNotHasKey('contentEncoding', $converted);
+            $this->assertArrayNotHasKey('contentMediaType', $converted);
+        }
+    }
+
+    #[Test]
+    public function content_keywords_of_an_encoding_opis_decodes_are_kept(): void
+    {
+        foreach (['base64', 'BASE64', 'binary', 'quoted-printable'] as $encoding) {
+            $schema = ['type' => 'string', 'contentEncoding' => $encoding, 'contentMediaType' => 'application/json'];
+
+            $this->assertSame($schema + ['$schema' => OpenApiSchemaDialect::DRAFT_07], OpenApiSchemaConverter::convert($schema));
+        }
     }
 
     #[Test]

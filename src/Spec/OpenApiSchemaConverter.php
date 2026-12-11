@@ -6,6 +6,7 @@ namespace Studio\Gesso\Spec;
 
 use const E_USER_WARNING;
 
+use Opis\JsonSchema\Resolvers\ContentEncodingResolver;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Exception\MalformedDiscriminatorException;
@@ -29,6 +30,7 @@ use function is_string;
 use function sort;
 use function sprintf;
 use function str_starts_with;
+use function strtolower;
 use function trigger_error;
 
 /**
@@ -131,6 +133,9 @@ final class OpenApiSchemaConverter
     /** @var array<string, true> */
     private static array $warnedKeywords = [];
 
+    /** opis' own list of the encodings its Draft 06/07 `contentEncoding` decodes. */
+    private static ?ContentEncodingResolver $contentEncodings = null;
+
     /**
      * Convert an OpenAPI Schema Object into the dialect used for validation.
      * OAS 3.0 is lowered to Draft 07; OAS 3.1/3.2 retain native JSON Schema
@@ -228,6 +233,9 @@ final class OpenApiSchemaConverter
         }
 
         self::warnIfUnknownFormat($schema);
+        if (isset($schema['contentEncoding'])) {
+            self::dropUndecodableContent($schema);
+        }
 
         // `discriminator` is OAS-only (not a JSON Schema keyword) and is
         // therefore no longer in OPENAPI_COMMON_KEYS — it is consumed by
@@ -1003,6 +1011,37 @@ final class OpenApiSchemaConverter
                 ),
                 E_USER_WARNING,
             );
+        }
+    }
+
+    /**
+     * Drop `contentEncoding` (and the `contentMediaType` it qualifies) when
+     * opis cannot decode the encoding (issue #980). opis' Draft 06/07 keyword
+     * throws on such an encoding whenever a value reaches it, failing valid
+     * bodies while the schema itself parses. Draft 07 lets an implementation
+     * treat the content keywords as annotations (Validation §8.2), as
+     * 2019-09 and 2020-12 always do, and a media type cannot be checked
+     * against content that cannot be decoded. Under those later dialects opis
+     * ignores the keywords anyway, so dropping them changes nothing there.
+     * A non-string value is left for opis to reject as a schema error.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private static function dropUndecodableContent(array &$schema): void
+    {
+        $encoding = $schema['contentEncoding'] ?? null;
+        if (!is_string($encoding)) {
+            return;
+        }
+
+        self::$contentEncodings ??= new ContentEncodingResolver();
+        if (self::$contentEncodings->resolve(strtolower($encoding)) !== null) {
+            return;
+        }
+
+        unset($schema['contentEncoding']);
+        if (is_string($schema['contentMediaType'] ?? null)) {
+            unset($schema['contentMediaType']);
         }
     }
 
