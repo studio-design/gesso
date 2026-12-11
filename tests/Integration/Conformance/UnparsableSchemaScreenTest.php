@@ -32,7 +32,6 @@ use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\UnparsableSchemaScreen;
 use Throwable;
-use ValueError;
 
 use function array_is_list;
 use function array_key_exists;
@@ -80,10 +79,9 @@ final class UnparsableSchemaScreenTest extends TestCase
     /**
      * Thrown only while validating, never while parsing, so doctor cannot see
      * them: references (the spec loader inlines every `$ref` before this
-     * point), an unknown content encoding or media type, and opis' `ValueError`
-     * from `idn-hostname` on an empty string, which depends on the data.
+     * point), and an unknown content encoding or media type.
      */
-    private const VALIDATION_ONLY = [UnresolvedReferenceException::class, UnresolvedContentEncodingException::class, UnresolvedContentMediaTypeException::class, ValueError::class];
+    private const VALIDATION_ONLY = [UnresolvedReferenceException::class, UnresolvedContentEncodingException::class, UnresolvedContentMediaTypeException::class];
 
     private const ID = 'https://example.test/s';
     private int $checked = 0;
