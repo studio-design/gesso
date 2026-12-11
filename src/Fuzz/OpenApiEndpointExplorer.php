@@ -252,7 +252,7 @@ final class OpenApiEndpointExplorer
         /** @var list<array<string, mixed>> $parameters */
         $parameters = self::generatableParameters(ParameterCollector::collect($methodEnum->value, $matchedPath, $pathSpec, $operation, $version), $specName);
         $pathParameters = array_values(array_filter($parameters, static fn(array $p): bool => ($p['in'] ?? null) === 'path'));
-        self::assertParametersGeneratable($pathParameters, $methodEnum->value, $matchedPath, $specName);
+        self::assertParametersGeneratable($pathParameters, $methodEnum->value, $matchedPath, $specName, $version);
         $wire = ParameterWireCheck::shared($specName, $parameters, $methodEnum->value, $matchedPath, $version, $jsonSchemaDialect, $querySyntax, pathOnly: true);
 
         $faker = SchemaDataGenerator::createFaker($seed);
@@ -439,7 +439,7 @@ final class OpenApiEndpointExplorer
         $formWireErrors = self::formWireCheck($bodyContentType, $specName, $operation, $version, $jsonSchemaDialect, $spec);
         /** @var list<array<string, mixed>> $parameters */
         $parameters = self::generatableParameters(ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version), $specName);
-        $sendsCookies = self::assertParametersGeneratable($parameters, $methodUpper, $matchedPath, $specName);
+        $sendsCookies = self::assertParametersGeneratable($parameters, $methodUpper, $matchedPath, $specName, $version);
         $wire = ParameterWireCheck::shared($specName, $parameters, $methodUpper, $matchedPath, $version, $jsonSchemaDialect, $querySyntax);
 
         $faker = SchemaDataGenerator::createFaker($seed);
@@ -907,19 +907,20 @@ final class OpenApiEndpointExplorer
     /**
      * A valid `style` / `explode` pair with no defined serialization (OAS 3.2
      * §4.12.6 Style Examples has none for an exploded `spaceDelimited` /
-     * `pipeDelimited` or a non-exploded `deepObject`), or null. The location
-     * and the value types were already checked by
+     * `pipeDelimited`; OAS 3.0/3.1 leave a non-exploded `deepObject`
+     * undefined, while in 3.2 `explode` "has no effect" on it), or null. The
+     * location and the value types were already checked by
      * {@see ParameterStyle::defect()}.
      *
      * @param array<string, mixed> $parameter
      */
-    private static function styleProblem(array $parameter): ?string
+    private static function styleProblem(array $parameter, OpenApiVersion $version): ?string
     {
         $style = $parameter['style'] ?? null;
         $explode = $parameter['explode'] ?? null;
         $ungeneratable = match ($style) {
             'spaceDelimited', 'pipeDelimited' => $explode === true,
-            'deepObject' => $explode === false,
+            'deepObject' => $explode === false && $version !== OpenApiVersion::V3_2,
             default => false,
         };
 
@@ -943,6 +944,7 @@ final class OpenApiEndpointExplorer
         string $method,
         string $matchedPath,
         string $specName,
+        OpenApiVersion $version,
     ): bool {
         $cookies = false;
         foreach ($parameters as $param) {
@@ -951,7 +953,7 @@ final class OpenApiEndpointExplorer
             $required = ($param['required'] ?? false) === true || $location === 'path';
             $hasSchema = isset($param['schema']) && is_array($param['schema']);
             $cookies = $cookies || ($hasSchema && $location === 'cookie');
-            $styleProblem = $hasSchema ? self::styleProblem($param) : null;
+            $styleProblem = $hasSchema ? self::styleProblem($param, $version) : null;
             if ($styleProblem !== null) {
                 throw new InvalidArgumentException(sprintf(
                     "%s parameter '%s' on %s '%s' in spec '%s' %s; the explorer cannot write it.",

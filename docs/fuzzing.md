@@ -155,7 +155,9 @@ for example:
 - a `null` or empty child, a required parameter whose value sends nothing, and
   a scalar for `spaceDelimited` / `pipeDelimited` / `deepObject`;
 - a `style` / `explode` with no defined serialization (`explode: true` with
-  `spaceDelimited` / `pipeDelimited`, `explode: false` with `deepObject`);
+  `spaceDelimited` / `pipeDelimited`, and before OpenAPI 3.2 `explode: false`
+  with `deepObject` — in 3.2 `explode` has no effect on `deepObject`, so it is
+  written as `color[R]=100` either way);
 - an invalid declaration that request validation and `gesso doctor` also
   reject: a `style` the location does not allow (`style: matrix` on a header),
   or a non-string `style` / non-boolean `explode`;

@@ -1,0 +1,34 @@
+{
+  "openapi": "3.2.0",
+  "info": {
+    "title": "deepObject with explode false (OAS 3.2: explode has no effect)",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/deep-flat": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "query",
+            "required": true,
+            "style": "deepObject",
+            "explode": false,
+            "schema": {
+              "type": "object",
+              "required": ["R", "G"],
+              "properties": {
+                "R": { "type": "integer", "minimum": 0, "maximum": 255 },
+                "G": { "type": "integer", "minimum": 0, "maximum": 255 }
+              },
+              "additionalProperties": false
+            }
+          }
+        ],
+        "responses": {
+          "200": { "description": "OK" }
+        }
+      }
+    }
+  }
+}
