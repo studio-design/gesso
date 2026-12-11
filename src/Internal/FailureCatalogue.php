@@ -394,7 +394,7 @@ final class FailureCatalogue
         'GSO306' => [
             'title' => 'Spec structure is invalid',
             'summary' => 'A node has the wrong shape for OpenAPI (for example `paths` is not an object, or a discriminator is inconsistent). Runtime validation fails on the same node.',
-            'causes' => ['A hand edit broke a node.', 'A generator emitted an invalid node.'],
+            'causes' => ['A hand edit broke a node.', 'A generator emitted an invalid node.', 'A schema keyword holds a value JSON Schema does not allow, such as a boolean `exclusiveMinimum` under OpenAPI 3.1.'],
             'fix' => ['Fix the node the message names.'],
             'do_not' => 'Do not disable discriminator enforcement only to make doctor pass.',
         ],

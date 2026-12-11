@@ -96,7 +96,7 @@ deliberate. Every one is listed with a reason.
 validated twice:
 
 1. **bare** — the schema exactly as the suite wrote it, through
-   [opis/json-schema][opis] alone;
+   [opis/json-schema][opis] with the parser options Gesso's validators use;
 2. **converted** — the same schema after
    `Studio\Gesso\Spec\OpenApiSchemaConverter::convert()`, through the same
    validator.
@@ -136,6 +136,12 @@ Required and `optional/` cases are both included, `optional/format/` among
 them. The suite's `remotes/` directory is served at `http://localhost:1234/` as
 the suite expects, so remote `$ref` cases genuinely resolve instead of failing
 identically on both sides.
+
+The parser options are opis' compliant set, with one exception: `dependencies`
+is still enforced under 2020-12, as the suite's
+`optional/dependencies-compatibility.json` expects (14 of its 36 cases need
+it). Both runs read it the same way, so the delta cannot show that choice;
+`SchemaValidatorRunnerTest` pins it.
 
 OAS 3.2 shares the 3.1 conversion pipeline, so running it would reproduce the
 3.1 numbers exactly and it is not run twice.

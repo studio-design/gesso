@@ -295,9 +295,9 @@ by a one-element list, with a candidate value: the first `const`, `enum[0]`,
 tried only when the schema has no keyword that could reject it (`format`,
 `pattern`, `minimum`, `minLength`, `required`, `writeOnly`, …), because a
 proof that fails is retried on every response. So a property that `not: {}`,
-`writeOnly`, `dependentRequired`, `minProperties` or a `$data` reference keeps
-present or absent is never reported as a gap. A location whose other outcome
-was never shown or proven is counted as "not judged" instead. Only the first
+`writeOnly`, `dependentRequired` or `minProperties` keeps present or absent is
+never reported as a gap. A location whose other outcome was never shown or
+proven is counted as "not judged" instead. Only the first
 instance of a location in a body is tried, and a proof that throws proves
 nothing.
 

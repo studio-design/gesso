@@ -449,6 +449,28 @@ response body that left such a property out passed. It now fails with a
 `required` issue, for OpenAPI 3.0, 3.1, and 3.2. `gesso doctor` checks examples
 the same way.
 
+### opis extension keywords are no longer applied
+
+Schemas are read as JSON Schema reads them, without opis' own extensions
+([#938](https://github.com/studio-design/gesso/issues/938)). v2 applied
+`$filters`, `$slots` / `$inject`, `$pragma`, `$map`, `$globals`, `$vars` URI
+templates in `$ref`, relative-JSON-pointer `$ref` and `{"$data": …}` values.
+The `$` keywords are now unknown keywords, ignored as JSON Schema ignores them,
+and a `$ref` is an ordinary reference, so a body that passed or failed only
+because of one can change verdict. A
+`{"$data": …}` object is now the keyword's own value: `const` compares the data
+with that object, and annotations such as `default` keep it, but a keyword
+whose value must be something else (`type`, `enum`, `required`, `format`,
+`minimum`, `maxLength`, `pattern`, …) makes the schema invalid. Runtime
+validation then fails every body that reaches it, and `gesso doctor` reports
+it as a structure error.
+
+Under OpenAPI 3.1 and 3.2, a boolean `exclusiveMinimum` / `exclusiveMaximum` is
+now a schema error, reported the same way; write the numeric form
+(`exclusiveMinimum: 5`). OpenAPI 3.0 is unchanged. `dependencies` is still
+enforced under 3.1 and 3.2. `gesso doctor` and explored cases read schemas the
+same way.
+
 ### A reused validator follows the loader's configuration
 
 A request or response validator kept across a change of loader configuration

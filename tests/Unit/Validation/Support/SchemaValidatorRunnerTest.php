@@ -8,6 +8,9 @@ use const JSON_THROW_ON_ERROR;
 
 use InvalidArgumentException;
 use Opis\JsonSchema\Exceptions\DuplicateSchemaIdException;
+use Opis\JsonSchema\Exceptions\InvalidKeywordException;
+use Opis\JsonSchema\Exceptions\SchemaException;
+use Opis\JsonSchema\Exceptions\UnresolvedReferenceException;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -55,6 +58,50 @@ class SchemaValidatorRunnerTest extends TestCase
     {
         SchemaValidatorRunner::clearShared();
         parent::tearDown();
+    }
+
+    /**
+     * Issue #938: opis-only extension keywords are unknown keywords or literal
+     * values, as any JSON Schema validator reads them.
+     *
+     * @return iterable<string, array{array<string, mixed>, mixed, string}>
+     */
+    public static function provideOpis_extension_keywords_are_read_as_json_schema_reads_themCases(): iterable
+    {
+        $ref = static fn(string $keyword): array => [
+            'properties' => ['a' => ['$ref' => '#/$defs/i', $keyword => 'x']],
+            '$defs' => ['i' => ['type' => 'integer']],
+        ];
+
+        yield 'allowFilters: $filters is ignored' => [['type' => 'string', '$filters' => 'nope'], 'x', 'valid'];
+        yield 'allowSlots: $slots is ignored' => [['type' => 'integer', '$slots' => ['s' => false]], 5, 'valid'];
+        yield 'allowSlots: a malformed $slots is ignored' => [['type' => 'integer', '$slots' => 'x'], 5, 'valid'];
+        yield 'allowSlots: $inject beside $ref is ignored' => [$ref('$inject'), ['a' => 1], 'valid'];
+        yield 'allowPragmas: a malformed $pragma is ignored' => [['type' => 'integer', '$pragma' => 'x'], 5, 'valid'];
+        yield 'allowKeywordValidators: $pragma cast does not coerce' => [['type' => 'integer', '$pragma' => ['cast' => 'integer']], '5', 'invalid'];
+        yield 'allowMappers: $map beside $ref is ignored' => [$ref('$map'), ['a' => 1], 'valid'];
+        yield 'allowGlobals: $globals beside $ref is ignored' => [$ref('$globals'), ['a' => 1], 'valid'];
+        yield 'allowTemplates: $ref is not a URI template' => [
+            ['$ref' => '#/$defs/{x}', '$vars' => ['x' => 'a'], '$defs' => ['a' => ['type' => 'integer']]],
+            's',
+            UnresolvedReferenceException::class,
+        ];
+        yield 'allowRelativeJsonPointerInRef: $ref is not a relative pointer' => [
+            ['properties' => ['a' => ['type' => 'integer'], 'b' => ['$ref' => '1/a']]],
+            ['a' => 1, 'b' => 's'],
+            UnresolvedReferenceException::class,
+        ];
+        $data = ['properties' => ['a' => ['const' => ['$data' => '/b']]]];
+        yield 'allowDataKeyword: $data is not read from the instance' => [$data, ['a' => 1, 'b' => 1], 'invalid'];
+        yield 'allowDataKeyword: $data is a literal value' => [$data, ['a' => ['$data' => '/b'], 'b' => 1], 'valid'];
+        yield 'allowDataKeyword: a numeric keyword holding $data is a schema error' => [
+            ['properties' => ['a' => ['minimum' => ['$data' => '/p']]]],
+            ['a' => 1, 'p' => 0],
+            InvalidKeywordException::class,
+        ];
+        yield 'allowExclusiveMinMaxAsBool: a boolean bound is a schema error' => [['minimum' => 5, 'exclusiveMinimum' => true], 6, InvalidKeywordException::class];
+        // Kept on deliberately: the converter rewrites `dependencies` in every OAS version.
+        yield 'keepDependenciesKeyword: dependencies is still enforced' => [['dependencies' => ['a' => ['b']]], ['a' => 1], 'invalid'];
     }
 
     /**
@@ -123,6 +170,39 @@ class SchemaValidatorRunnerTest extends TestCase
         yield 'properties, additionalProperties false' => [
             [...$declared, 'additionalProperties' => false], ['R' => 'abc'], '/R', '/properties/R/type',
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideOpis_extension_keywords_are_read_as_json_schema_reads_themCases')]
+    public function opis_extension_keywords_are_read_as_json_schema_reads_them(array $schema, mixed $data, string $expected): void
+    {
+        $schema['$schema'] = 'https://json-schema.org/draft/2020-12/schema';
+        $runner = new SchemaValidatorRunner(1);
+
+        try {
+            $verdict = $runner->validateStructured(ObjectConverter::convert($schema), ObjectConverter::convert($data)) === [] ? 'valid' : 'invalid';
+        } catch (SchemaException $exception) {
+            $verdict = $exception::class;
+        }
+
+        $this->assertSame($expected, $verdict);
+    }
+
+    #[Test]
+    public function additional_items_is_still_enforced_under_draft_07(): void
+    {
+        // `keepAdditionalItemsKeyword` only matters under 2020-12, where an
+        // array `items` (the only form `additionalItems` reads) is itself an error.
+        $violations = (new SchemaValidatorRunner(1))->validateStructured(
+            ObjectConverter::convert(['items' => [['type' => 'integer']], 'additionalItems' => false]),
+            [1, 'x'],
+        );
+
+        $this->assertCount(1, $violations);
+        $this->assertSame('additionalItems', $violations[0]->keyword);
     }
 
     #[Test]

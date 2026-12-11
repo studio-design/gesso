@@ -14,11 +14,14 @@ use Closure;
 use InvalidArgumentException;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Errors\ValidationError;
+use Opis\JsonSchema\Exceptions\SchemaException;
 use Opis\JsonSchema\JsonPointer;
 use Opis\JsonSchema\Parsers\SchemaParser;
 use Opis\JsonSchema\Resolvers\SchemaResolver;
 use Opis\JsonSchema\Schema;
 use Opis\JsonSchema\SchemaLoader;
+use Opis\JsonSchema\Schemas\ExceptionSchema;
+use Opis\JsonSchema\ValidationContext;
 use Opis\JsonSchema\ValidationResult;
 use Opis\JsonSchema\Validator;
 use stdClass;
@@ -106,6 +109,9 @@ final class SchemaValidatorRunner
     /** Stateless, and the costly part of building an opis validator, so every loader shares it. */
     private static ?SchemaParser $parser = null;
     private readonly int $maxErrors;
+
+    /** @var array<string, true> subschemas {@see self::compile()} has parsed */
+    private array $compiled = [];
     private readonly ErrorFormatter $errorFormatter;
 
     public function __construct(int $maxErrors)
@@ -133,15 +139,67 @@ final class SchemaValidatorRunner
     }
 
     /**
-     * The opis parser every Gesso validator is built on (issue #921). opis
-     * turns on `allowDefaults` by default, which drops each property that
-     * declares a `default` from `required` and writes the default into the
-     * validated data. JSON Schema reads `default` as an annotation that does
-     * neither (2020-12 Validation §9.2), as does opis' own `CompliantValidator`.
+     * The opis parser every Gesso validator is built on: runtime validation,
+     * `gesso doctor` and explored cases all read schemas through it.
+     *
+     * The options are opis' own `CompliantValidator` set (issues #921, #938).
+     * opis' defaults turn on extensions no other JSON Schema validator reads:
+     * `default` written into the data and dropped from `required`, `$filters`,
+     * `$slots`, `$pragma`, `$map`, `$globals`, `$vars` templates, `{"$data": …}`
+     * values, relative-JSON-pointer `$ref`, and boolean `exclusiveMinimum` /
+     * `exclusiveMaximum` in every draft. Off, they are unknown keywords or
+     * literal values, as JSON Schema reads them (2020-12 Core §4.3.1); a
+     * boolean bound under 2020-12 is a schema error (Validation §6.2.3/6.2.5).
+     * OAS 3.0's boolean bounds are rewritten by {@see OpenApiSchemaConverter}
+     * before they get here.
+     *
+     * One deliberate deviation: `keepDependenciesKeyword` stays on, so
+     * `dependencies` is still enforced under 2020-12. The converter converts its
+     * subschemas in every OAS version, explored cases validate fragments with no `$schema`
+     * under the 2020-12 default, and the 2019-09 release notes allow keeping it
+     * for compatibility, as the official suite's
+     * `optional/dependencies-compatibility.json` expects.
      */
     public static function newParser(): SchemaParser
     {
-        return new SchemaParser([], ['allowDefaults' => false]);
+        return new SchemaParser([], [
+            'allowFilters' => false,
+            'allowMappers' => false,
+            'allowTemplates' => false,
+            'allowGlobals' => false,
+            'allowDefaults' => false,
+            'allowSlots' => false,
+            'allowKeywordValidators' => false,
+            'allowPragmas' => false,
+            'allowDataKeyword' => false,
+            'allowRelativeJsonPointerInRef' => false,
+            'allowExclusiveMinMaxAsBool' => false,
+            'keepAdditionalItemsKeyword' => false,
+        ]);
+    }
+
+    /**
+     * Parse every subschema of a converted schema that some value could
+     * reach, as validation would. opis parses a subschema only when a value
+     * first reaches it, so a malformed keyword fails only the bodies that do;
+     * `gesso doctor` calls this to report it without one. Only subschemas
+     * opis reads under the schema's draft are followed (see
+     * {@see self::readSubschemas()}); `$defs` are not, since the loader
+     * inlines every `$ref`.
+     *
+     * A subschema this runner already compiled is skipped, failed or not: the
+     * loader copies a `$ref` target into every place that uses it, and one
+     * error is reported once.
+     *
+     * @throws SchemaException the error validation throws for the same schema
+     */
+    public function compile(object $jsonSchema): void
+    {
+        $loader = $this->newValidator()->loader();
+        $draft = $this->draftOf($loader, $jsonSchema, $loader->parser()->defaultDraftVersion());
+        if ($this->firstCompile($jsonSchema, $draft)) {
+            $this->compileOne($loader, $jsonSchema, $draft);
+        }
     }
 
     /**
@@ -395,6 +453,83 @@ final class SchemaValidatorRunner
     private static function instancePointer(array $segments): string
     {
         return $segments === [] ? '' : JsonPointer::pathToString($segments);
+    }
+
+    /**
+     * The subschemas of `$schema` opis' keyword parsers read under `$draft`
+     * (opis 2.6, with {@see self::newParser()}'s options).
+     *
+     * @return list<mixed>
+     */
+    private static function readSubschemas(object $schema, string $draft): array
+    {
+        $legacy = $draft === '06' || $draft === '07';
+        // Before 2019-09 a `$ref` hides its siblings.
+        if ($legacy && property_exists($schema, '$ref')) {
+            return [];
+        }
+        $children = [];
+        foreach ((array) $schema as $keyword => $value) {
+            $read = match ($keyword) {
+                'additionalProperties', 'not', 'contains', 'propertyNames' => [$value],
+                'properties', 'patternProperties', 'dependencies' => is_object($value) ? (array) $value : [],
+                'allOf', 'anyOf', 'oneOf' => is_array($value) ? $value : [],
+                'items' => is_array($value) && $draft !== '2020-12' ? $value : [$value],
+                'prefixItems' => $draft === '2020-12' && is_array($value) ? $value : [],
+                // Read beside an array `items` only, and not at all under 2020-12.
+                'additionalItems' => $draft !== '2020-12' && is_array($schema->items ?? null) ? [$value] : [],
+                // `then` and `else` are read with `if` only, from Draft 07.
+                'if' => $draft !== '06' ? [$value, $schema->then ?? null, $schema->else ?? null] : [],
+                'dependentSchemas' => !$legacy && is_object($value) ? (array) $value : [],
+                'unevaluatedItems', 'unevaluatedProperties' => !$legacy ? [$value] : [],
+                // `contentSchema` is never read: its parser exists from
+                // 2019-09, content decoding only for Draft 06 and 07.
+                default => [],
+            };
+            foreach ($read as $child) {
+                $children[] = $child;
+            }
+        }
+
+        return $children;
+    }
+
+    /** opis keeps a parse error in an {@see ExceptionSchema}, thrown when validated. */
+    private function compileOne(SchemaLoader $loader, object $schema, string $draft): void
+    {
+        $parsed = $loader->loadObjectSchema($schema);
+        if ($parsed instanceof ExceptionSchema) {
+            $parsed->validate(new ValidationContext(null, $loader));
+        }
+        foreach (self::readSubschemas($schema, $draft) as $child) {
+            if (!is_object($child)) {
+                continue;
+            }
+            $childDraft = $this->draftOf($loader, $child, $draft);
+            if ($this->firstCompile($child, $childDraft)) {
+                $this->compileOne($loader, $child, $childDraft);
+            }
+        }
+    }
+
+    /** The draft opis parses `$schema` under: its own `$schema`, else `$inherited`. */
+    private function draftOf(SchemaLoader $loader, object $schema, string $inherited): string
+    {
+        $declared = $schema->{'$schema'} ?? null;
+
+        return (is_string($declared) ? $loader->parser()->parseDraftVersion($declared) : null) ?? $inherited;
+    }
+
+    /** serialize() tells `INF`, `NAN` and `-0.0` apart, where json_encode() fails. */
+    private function firstCompile(object $schema, string $draft): bool
+    {
+        $key = hash('xxh128', $draft . serialize($schema));
+        if (isset($this->compiled[$key])) {
+            return false;
+        }
+        $this->compiled[$key] = true;
+
+        return true;
     }
 
     /**

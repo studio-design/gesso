@@ -49,7 +49,7 @@ and about 4.7 µs per list item, against about 11 µs and 3.3 µs on main.
 
 Each outcome a body did not show costs one validation of a changed copy of
 the whole body until it is proven, because a change in one place can fail
-anywhere (`uniqueItems` on an ancestor, `$data`, `dependentRequired`). The
+anywhere (`uniqueItems` on an ancestor, `dependentRequired`). The
 first `Pet` response pays six of them: about 0.1 ms for the single object
 and 9 ms for the list, once per response of each endpoint.
 
@@ -65,8 +65,8 @@ the schema has no keyword that could reject it (`format`, `pattern`,
 walk (rows "skipped"). What still pays on every response is a declared
 `const` / `enum` / `default` / `example` the schema does not accept there,
 (`gesso doctor` reports an `example` its schema rejects), and a property or array that
-another keyword keeps on one side (`dependentRequired`, `minProperties`, a
-`$data` reference): one whole-body validation each.
+another keyword keeps on one side (`dependentRequired`, `minProperties`): one
+whole-body validation each.
 
 Reproduce with:
 

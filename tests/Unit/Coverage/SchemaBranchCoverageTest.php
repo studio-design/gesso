@@ -453,15 +453,6 @@ final class SchemaBranchCoverageTest extends TestCase
     }
 
     #[Test]
-    public function a_property_another_one_reads_through_data_is_not_judged(): void
-    {
-        $spec = 'schema-branches-3.2';
-        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/data-ref', 'json' => '{"p":1,"q":2}']], self::block(1, 1, [
-            self::row('/data-ref', '/properties/q', 'property', ['present'], ['absent']),
-        ], unproven: 1));
-    }
-
-    #[Test]
     public function a_property_with_a_default_is_listed_as_never_present_until_one_arrives(): void
     {
         $spec = 'schema-branches-3.2';

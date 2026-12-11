@@ -17,6 +17,9 @@ use const PATHINFO_FILENAME;
 use GuzzleHttp\Client;
 use GuzzleHttp\Psr7\HttpFactory;
 use InvalidArgumentException;
+use Opis\JsonSchema\Exceptions\InvalidKeywordException;
+use Opis\JsonSchema\Exceptions\ParseException;
+use Opis\JsonSchema\Exceptions\SchemaException;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use RuntimeException;
@@ -52,8 +55,11 @@ use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
+use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\ParameterContent;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
+use Studio\Gesso\Validation\Support\UnparsableSchemaScreen;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\Psr18Client;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -72,12 +78,14 @@ use function filesize;
 use function filter_var;
 use function get_debug_type;
 use function getcwd;
+use function hash;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_callable;
 use function is_dir;
 use function is_file;
+use function is_object;
 use function is_readable;
 use function is_string;
 use function json_encode;
@@ -85,6 +93,7 @@ use function pathinfo;
 use function realpath;
 use function restore_error_handler;
 use function rtrim;
+use function serialize;
 use function set_error_handler;
 use function sprintf;
 use function str_contains;
@@ -433,6 +442,45 @@ final class DoctorCommand
     }
 
     /**
+     * Every Schema Object in `$node`, with the keys that lead to it.
+     *
+     * @param array<mixed> $node
+     * @param list<int|string> $path
+     * @param list<array{0: list<int|string>, 1: array<string, mixed>}> $found
+     */
+    private static function schemaNodes(array $node, ?string $parentKey, array $path, array &$found): void
+    {
+        if ($parentKey === 'schema' || $parentKey === 'itemSchema') {
+            /** @var array<string, mixed> $node */
+            $found[] = [$path, $node];
+
+            return;
+        }
+
+        foreach ($node as $key => $value) {
+            if (!is_array($value)) {
+                continue;
+            }
+            if ($key === 'schemas') {
+                foreach ($value as $name => $schema) {
+                    if (is_array($schema)) {
+                        /** @var array<string, mixed> $schema */
+                        $found[] = [[...$path, $key, $name], $schema];
+                    }
+                }
+
+                continue;
+            }
+            // Example values are data: a key named `schema` or `itemSchema`
+            // inside them is not a Schema Object.
+            if ($key === 'example' || $key === 'examples') {
+                continue;
+            }
+            self::schemaNodes($value, is_string($key) ? $key : null, [...$path, $key], $found);
+        }
+    }
+
+    /**
      * @param list<string> $stripPrefixes
      * @param list<string> $remoteRefHosts
      * @param positive-int $maxRemoteRefBytes
@@ -524,12 +572,12 @@ final class DoctorCommand
             $version = OpenApiVersion::fromSpec($spec);
             $dialect = OpenApiSchemaDialect::fromSpec($spec, $version);
             [$operations, $responses] = $this->inspectStructure($spec, $version, $label, $issues);
-            $this->walkForSchemas($spec, $version, $dialect, new DiscriminatorContext($spec, true), null);
+            $reported = $this->inspectSchemas($spec, $version, $dialect, $label, $issues);
             // The undecoded-`$ref` document tells a shared definition from a
             // copy; the loader already parsed the same file, so this cannot fail.
             $content = (string) file_get_contents($path);
             $raw = $extension === 'json' ? SpecDocumentDecoder::decodeJson($content, $path) : SpecDocumentDecoder::decodeYaml($content, $path);
-            $this->inspectExamples($spec, $raw, $version, $dialect, $label, $issues);
+            $this->inspectExamples($spec, $raw, $version, $dialect, $label, $reported, $issues);
             $this->inspectUnreferencedEnums($spec, $raw, $path, $label, $issues);
             $this->inspectSkippedFeatures($spec, $label, $acknowledgedSchemes, $issues);
 
@@ -884,11 +932,20 @@ final class DoctorCommand
      *
      * @param array<string, mixed> $spec
      * @param array<mixed> $raw
+     * @param array<string, true> $reported opis errors {@see self::inspectSchemas()} reported
      * @param list<DoctorIssue> $issues
      */
-    private function inspectExamples(array $spec, array $raw, OpenApiVersion $version, string $dialect, string $label, array &$issues): void
+    private function inspectExamples(array $spec, array $raw, OpenApiVersion $version, string $dialect, string $label, array $reported, array &$issues): void
     {
-        foreach (ExampleScanner::scan($spec, $raw, $version, $dialect, new DiscriminatorContext($spec, true)) as ['pointer' => $pointer, 'violation' => $violation]) {
+        $drift = ExampleScanner::scan($spec, $raw, $version, $dialect, new DiscriminatorContext($spec, true), $unparsable);
+        foreach ($unparsable as ['pointer' => $pointer, 'exception' => $exception]) {
+            if (!isset($reported[$exception->getMessage()])) {
+                $issues[] = $this->unparsableSchemaIssue($label, $pointer, $exception);
+
+                break;
+            }
+        }
+        foreach ($drift as ['pointer' => $pointer, 'violation' => $violation]) {
             $issue = $this->issue(
                 'warning',
                 'example',
@@ -949,42 +1006,77 @@ final class DoctorCommand
         );
     }
 
-    /** @param array<mixed> $node */
-    private function walkForSchemas(
-        array $node,
-        OpenApiVersion $version,
-        string $dialect,
-        DiscriminatorContext $discriminator,
-        ?string $parentKey,
-    ): void {
-        if ($parentKey === 'schema' || $parentKey === 'itemSchema') {
-            /** @var array<string, mixed> $node */
-            OpenApiSchemaConverter::convert($node, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect);
+    /**
+     * Convert every schema as runtime validation does, and report one opis
+     * cannot parse: runtime fails every body that reaches it. The loader
+     * copies a `$ref` target into each place that uses it, and a copy
+     * converts and parses as its first instance did, so it is skipped.
+     * {@see UnparsableSchemaScreen} leaves out the schemas opis surely
+     * parses, so a spec with none loads no opis parser.
+     *
+     * @param array<string, mixed> $spec
+     * @param list<DoctorIssue> $issues
+     *
+     * @return array<string, true> the opis errors reported, by message
+     */
+    private function inspectSchemas(array $spec, OpenApiVersion $version, string $dialect, string $label, array &$issues): array
+    {
+        $discriminator = new DiscriminatorContext($spec, true);
+        // Built on the first suspect only: a runner loads opis.
+        $compiler = null;
+        $reported = [];
+        $seen = [];
+        $nodes = [];
+        self::schemaNodes($spec, null, [], $nodes);
+        foreach ($nodes as [$path, $schema]) {
+            $key = hash('xxh128', serialize($schema));
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $converted = OpenApiSchemaConverter::convert($schema, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect);
+            if (!UnparsableSchemaScreen::mayFail($converted)) {
+                continue;
+            }
+            $object = ObjectConverter::convert($converted);
+            if (!is_object($object)) {
+                continue;
+            }
 
-            return;
+            try {
+                ($compiler ??= new SchemaValidatorRunner(1))->compile($object);
+            } catch (SchemaException $e) {
+                $pointer = implode('', array_map(static fn(int|string $key): string => '/' . OpenApiRefResolver::escapePointerSegment((string) $key), $path));
+                $issues[] = $this->unparsableSchemaIssue($label, $pointer, $e);
+                $reported[$e->getMessage()] = true;
+            }
         }
 
-        foreach ($node as $key => $value) {
-            if (!is_array($value)) {
-                continue;
-            }
-            if ($key === 'schemas') {
-                foreach ($value as $schema) {
-                    if (is_array($schema)) {
-                        /** @var array<string, mixed> $schema */
-                        OpenApiSchemaConverter::convert($schema, $version, discriminator: $discriminator, jsonSchemaDialect: $dialect);
-                    }
-                }
+        return $reported;
+    }
 
-                continue;
-            }
-            // Example values are data: a key named `schema` or `itemSchema`
-            // inside them is not a Schema Object.
-            if ($key === 'example' || $key === 'examples') {
-                continue;
-            }
-            $this->walkForSchemas($value, $version, $dialect, $discriminator, is_string($key) ? $key : null);
-        }
+    /** @return DoctorIssue */
+    private function unparsableSchemaIssue(string $label, string $pointer, SchemaException $e): array
+    {
+        $at = $e instanceof ParseException ? $e->schemaInfo()?->path() ?? [] : [];
+        $bound = $e instanceof InvalidKeywordException && in_array($e->keyword(), ['exclusiveMinimum', 'exclusiveMaximum'], true);
+        $issue = $this->issue(
+            'error',
+            'structure',
+            $label,
+            sprintf(
+                'Schema `%s` is not valid JSON Schema%s: %s. Runtime validation fails every body that reaches it.',
+                $pointer,
+                $at === [] ? '' : sprintf(' at `/%s`', implode('/', array_map(static fn(int|string $segment): string => OpenApiRefResolver::escapePointerSegment((string) $segment), $at))),
+                $e->getMessage(),
+            ),
+            $bound
+                ? 'From OpenAPI 3.1, `exclusiveMinimum` / `exclusiveMaximum` hold the bound itself: write `exclusiveMinimum: 5` instead of `minimum: 5` with `exclusiveMinimum: true`.'
+                : 'Fix the keyword so it holds the value JSON Schema defines for it.',
+        );
+        $issue['pointer'] = $pointer;
+
+        return $issue;
     }
 
     /** @return null|array{0: ClientInterface, 1: RequestFactoryInterface} */

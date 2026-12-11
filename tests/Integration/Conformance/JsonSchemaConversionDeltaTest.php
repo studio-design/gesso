@@ -7,12 +7,15 @@ namespace Studio\Gesso\Tests\Integration\Conformance;
 use const E_USER_WARNING;
 use const JSON_THROW_ON_ERROR;
 
+use Opis\JsonSchema\Resolvers\SchemaResolver;
+use Opis\JsonSchema\SchemaLoader;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Validation\Support\ObjectConverter;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Throwable;
 
 use function array_keys;
@@ -36,7 +39,7 @@ use function sprintf;
  * (issue #283).
  *
  * Cases from the official JSON Schema Test Suite are validated twice: once
- * against the bare schema with opis alone, and once after
+ * against the bare schema with opis (under Gesso's parser options), and once after
  * {@see OpenApiSchemaConverter::convert()} has rewritten it. Only the cases
  * where the two verdicts differ are recorded, and that recorded set is pinned
  * by a committed baseline.
@@ -253,11 +256,9 @@ final class JsonSchemaConversionDeltaTest extends TestCase
                             continue;
                         }
 
-                        // A separate instance per run. opis writes `default`
-                        // values into the instance it validates, so sharing
-                        // one would let the bare run's mutation reach the
-                        // converted run and register as a delta conversion
-                        // never caused.
+                        // A separate instance per run, so nothing one run
+                        // leaves on the instance can reach the other and
+                        // register as a delta conversion never caused.
                         $bare = $this->verdict($validator, $group->schema, $this->instance($case->data));
                         $converted = $this->convertedVerdict(
                             $validator,
@@ -338,6 +339,9 @@ final class JsonSchemaConversionDeltaTest extends TestCase
     }
 
     /**
+     * Built on Gesso's own parser, so "bare" means the schema as written
+     * under the options runtime validation uses, not opis' defaults.
+     *
      * The suite expects `remotes/` to be served at `http://localhost:1234/`;
      * without that mapping every remote `$ref` raises the same unresolved-
      * reference error on both sides and 54 cases across `refRemote.json`
@@ -345,7 +349,7 @@ final class JsonSchemaConversionDeltaTest extends TestCase
      */
     private function validatorFor(string $draft): Validator
     {
-        $validator = new Validator();
+        $validator = new Validator(new SchemaLoader(SchemaValidatorRunner::newParser(), new SchemaResolver(), true));
         $validator->parser()->setDefaultDraftVersion($draft);
         $validator->resolver()?->registerPrefix('http://localhost:1234/', $this->corpusPath() . '/remotes');
 
@@ -354,9 +358,7 @@ final class JsonSchemaConversionDeltaTest extends TestCase
 
     /**
      * A private copy of the case data, decoded from the faithful object form
-     * so `{}` and `[]` stay distinct. opis mutates the instance it validates
-     * (it writes `default` values into it), so each verdict has to own its
-     * own.
+     * so `{}` and `[]` stay distinct, and owned by one verdict alone.
      */
     private function instance(mixed $data): mixed
     {
