@@ -399,6 +399,19 @@ class ResponseBodyValidatorTest extends TestCase
     }
 
     #[Test]
+    public function validate_reports_an_empty_idn_hostname_as_a_format_failure(): void
+    {
+        // Issue #981: opis passed '' to idn_to_ascii(), which throws a ValueError.
+        $schema = ['type' => 'string', 'format' => 'idn-hostname'];
+
+        foreach ([OpenApiVersion::V3_0, OpenApiVersion::V3_1, OpenApiVersion::V3_2] as $version) {
+            $result = $this->validator->validate('spec', 'GET', '/p', 200, self::resolution($schema, version: $version), DecodedBody::fromJsonValue(''));
+            $this->assertNotSame([], $result->errors, $version->value);
+            $this->assertStringContainsString('idn-hostname', $result->errors[0], $version->value);
+        }
+    }
+
+    #[Test]
     public function validate_reads_a_boolean_exclusive_bound_only_under_openapi_3_0(): void
     {
         $schema = ['type' => 'integer', 'minimum' => 5, 'exclusiveMinimum' => true];

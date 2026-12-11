@@ -15,8 +15,10 @@ use InvalidArgumentException;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Errors\ValidationError;
 use Opis\JsonSchema\Exceptions\SchemaException;
+use Opis\JsonSchema\Formats\IriFormats;
 use Opis\JsonSchema\JsonPointer;
 use Opis\JsonSchema\Parsers\SchemaParser;
+use Opis\JsonSchema\Resolvers\FormatResolver;
 use Opis\JsonSchema\Resolvers\SchemaResolver;
 use Opis\JsonSchema\Schema;
 use Opis\JsonSchema\SchemaLoader;
@@ -159,10 +161,22 @@ final class SchemaValidatorRunner
      * under the 2020-12 default, and the 2019-09 release notes allow keeping it
      * for compatibility, as the official suite's
      * `optional/dependencies-compatibility.json` expects.
+     *
+     * `idn-hostname` rejects `""` before opis hands it to `idn_to_ascii()`,
+     * which throws a `ValueError` on an empty string (issue #981). A hostname
+     * is one or more labels of at least one character (RFC 1034 §3.5, as
+     * RFC 1123 §2.1 amends it), so `""` is not one, as `hostname` already
+     * answers and the JSON Schema Test Suite's `idn-hostname.json` expects.
      */
     public static function newParser(): SchemaParser
     {
-        return new SchemaParser([], [
+        $formats = (new FormatResolver())->registerCallable(
+            'string',
+            'idn-hostname',
+            static fn(string $value): bool => $value !== '' && IriFormats::idnHostname($value),
+        );
+
+        return new SchemaParser(['format' => $formats], [
             'allowFilters' => false,
             'allowMappers' => false,
             'allowTemplates' => false,
