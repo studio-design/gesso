@@ -1,0 +1,53 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Map-valued objects for fuzz generation",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/additional-properties": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "A map whose values carry an OpenAPI 3.0 boolean exclusive bound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "exclusiveMinimum": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pattern-properties": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "A map whose pattern-matched values carry an OpenAPI 3.0 boolean exclusive bound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "patternProperties": {
+                    "^prop": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "exclusiveMinimum": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

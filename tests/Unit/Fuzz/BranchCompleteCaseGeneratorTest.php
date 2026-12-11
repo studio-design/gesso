@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Studio\Gesso\Tests\Unit\Fuzz;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Fuzz\BranchCompleteCaseGenerator;
 use Studio\Gesso\Fuzz\FuzzGenerationException;
 use Studio\Gesso\Fuzz\PlannedSchemaCase;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
+use Studio\Gesso\OpenApiVersion;
+use Studio\Gesso\Spec\OpenApiSchemaConverter;
 
 use function array_key_exists;
 use function array_map;
@@ -43,6 +46,31 @@ class BranchCompleteCaseGeneratorTest extends TestCase
             ],
         ],
     ];
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideKeeps_an_otherwise_empty_object_valid_under_its_name_and_value_constraintsCases(): iterable
+    {
+        $bounded = ['type' => 'integer', 'exclusiveMinimum' => 5];
+
+        yield 'additionalProperties' => [['type' => 'object', 'additionalProperties' => $bounded]];
+        yield 'additionalProperties string' => [['type' => 'object', 'additionalProperties' => ['type' => 'string', 'maxLength' => 3]]];
+        yield 'additionalProperties with an omittable property' => [[
+            'type' => 'object',
+            'properties' => ['a' => ['type' => 'string']],
+            'additionalProperties' => $bounded,
+        ]];
+        yield 'additionalProperties with maxProperties' => [['type' => 'object', 'maxProperties' => 3, 'additionalProperties' => $bounded]];
+        yield 'nested additionalProperties' => [[
+            'type' => 'object',
+            'required' => ['m'],
+            'properties' => ['m' => ['type' => 'object', 'additionalProperties' => $bounded]],
+        ]];
+        yield 'patternProperties' => [['type' => 'object', 'patternProperties' => ['^prop' => $bounded]]];
+        yield 'propertyNames' => [['type' => 'object', 'propertyNames' => ['pattern' => '^x']]];
+        yield 'unevaluatedProperties' => [['type' => 'object', 'unevaluatedProperties' => false]];
+    }
 
     #[Test]
     public function covers_every_branch_of_an_optional_primitive_only_one_of(): void
@@ -1192,6 +1220,23 @@ class BranchCompleteCaseGeneratorTest extends TestCase
             if ($case->plan->targetPointer === '/properties/b' && $case->plan->targetBranch === 0) {
                 $this->assertArrayHasKey('b', $case->value, 'a present-targeted case lost its property to the trim');
             }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideKeeps_an_otherwise_empty_object_valid_under_its_name_and_value_constraintsCases')]
+    public function keeps_an_otherwise_empty_object_valid_under_its_name_and_value_constraints(array $schema): void
+    {
+        $converted = OpenApiSchemaConverter::convert($schema, OpenApiVersion::V3_1);
+
+        $cases = BranchCompleteCaseGenerator::generate($converted, seed: 1, extraCases: 3);
+
+        $this->assertNotSame([], $cases);
+        foreach ($cases as $index => $case) {
+            SchemaValueValidator::assertValid($case->value, $converted, $index);
         }
     }
 }

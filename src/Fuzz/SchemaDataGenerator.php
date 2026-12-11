@@ -1169,6 +1169,20 @@ final class SchemaDataGenerator
             if ($maxProperties === 0 || ($schema['additionalProperties'] ?? true) === false) {
                 return new stdClass();
             }
+            // The filler member is checked by every keyword that evaluates
+            // undeclared members: its value comes from an
+            // `additionalProperties` schema, and where `patternProperties`,
+            // `propertyNames`, or `unevaluatedProperties` could reject the
+            // synthesized name or its value, the empty object (valid here)
+            // stands instead.
+            if (isset($schema['patternProperties']) ||
+                ($schema['propertyNames'] ?? true) !== true ||
+                ($schema['unevaluatedProperties'] ?? true) !== true) {
+                return new stdClass();
+            }
+            if (is_array($schema['additionalProperties'] ?? null)) {
+                return self::fillAdditionalProperties($result, $schema, 1, $faker, $iteration, $plan, $pointer);
+            }
             $result['property0'] = 'value';
         }
 
