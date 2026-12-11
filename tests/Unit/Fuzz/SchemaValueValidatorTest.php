@@ -67,6 +67,14 @@ class SchemaValueValidatorTest extends TestCase
     }
 
     #[Test]
+    public function an_empty_idn_hostname_is_invalid(): void
+    {
+        // Issue #981: opis passed '' to idn_to_ascii(), which throws a ValueError.
+        $this->assertFalse(SchemaValueValidator::isValid('', ['type' => 'string', 'format' => 'idn-hostname']));
+        $this->assertTrue(SchemaValueValidator::isValid('例え.テスト', ['type' => 'string', 'format' => 'idn-hostname']));
+    }
+
+    #[Test]
     public function two_checks_against_the_same_schema_parse_it_once(): void
     {
         $schema = static fn(): array => ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]];

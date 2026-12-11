@@ -49,6 +49,20 @@ class QueryParameterValidatorTest extends TestCase
     }
 
     #[Test]
+    public function validate_reports_an_empty_idn_hostname_as_a_format_failure(): void
+    {
+        // Issue #981: opis passed '' to idn_to_ascii(), which throws a ValueError.
+        $parameters = [
+            ['name' => 'host', 'in' => 'query', 'schema' => ['type' => 'string', 'format' => 'idn-hostname']],
+        ];
+
+        $errors = $this->validator->validate('GET', '/pets', $parameters, ['host' => ''], OpenApiVersion::V3_1);
+
+        $this->assertCount(1, $errors);
+        $this->assertStringContainsString('idn-hostname', $errors[0]->message);
+    }
+
+    #[Test]
     public function validate_flags_missing_required_parameter(): void
     {
         $parameters = [
