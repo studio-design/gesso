@@ -1,0 +1,399 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cookie parameters for the explorer (#929)",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/c": {
+      "get": {
+        "parameters": [
+          {
+            "name": "n",
+            "in": "cookie",
+            "schema": {
+              "type": "integer",
+              "maximum": 5
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/required": {
+      "get": {
+        "parameters": [
+          {
+            "name": "n",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 5
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/object": {
+      "get": {
+        "parameters": [
+          {
+            "name": "color",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "R": {
+                  "type": "integer",
+                  "maximum": 255
+                },
+                "G": {
+                  "type": "integer",
+                  "maximum": 255
+                }
+              },
+              "required": [
+                "R",
+                "G"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/flat-array": {
+      "get": {
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "cookie",
+            "required": true,
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "type": "integer",
+                "maximum": 99
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/exploded-array": {
+      "get": {
+        "parameters": [
+          {
+            "name": "tags",
+            "in": "cookie",
+            "schema": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z]+$"
+              }
+            }
+          },
+          {
+            "name": "n",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 5
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/sensitive": {
+      "get": {
+        "parameters": [
+          {
+            "name": "session_token",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8
+            }
+          },
+          {
+            "name": "n",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 5
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/mixed/{id}": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 5
+            }
+          },
+          {
+            "name": "X-Mode",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "a",
+                "b"
+              ]
+            }
+          },
+          {
+            "name": "n",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 5
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 10
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/mixed-without-cookie/{id}": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 5
+            }
+          },
+          {
+            "name": "X-Mode",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "a",
+                "b"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 10
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/php-session": {
+      "get": {
+        "parameters": [
+          {
+            "name": "PHPSESSID",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 8,
+              "pattern": "^[a-z]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/flat-credentials": {
+      "get": {
+        "parameters": [
+          {
+            "name": "creds",
+            "in": "cookie",
+            "required": true,
+            "explode": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "password": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 8,
+                  "pattern": "^[a-z]+$"
+                },
+                "user": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 8,
+                  "pattern": "^[a-z]+$"
+                }
+              },
+              "required": [
+                "password",
+                "user"
+              ],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/cookie-auth": {
+      "get": {
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session",
+            "in": "cookie",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 4,
+              "maxLength": 8,
+              "pattern": "^[a-z]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
+      }
+    }
+  }
+}

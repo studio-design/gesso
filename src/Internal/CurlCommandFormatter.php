@@ -59,6 +59,7 @@ final class CurlCommandFormatter
     /**
      * @param array<string, mixed> $headers header name → scalar value or list of values
      * @param ?string $body raw request body; rendered only for JSON and urlencoded content types
+     * @param ?string $cookies a `Cookie` header value sent with `-b`, already redacted by the caller
      */
     public static function format(
         string $method,
@@ -67,6 +68,7 @@ final class CurlCommandFormatter
         ?string $body,
         ?string $contentType,
         bool $redact = true,
+        ?string $cookies = null,
     ): string {
         if ($redact) {
             $uri = self::redactQueryValues(self::redactUserInfo($uri));
@@ -84,6 +86,9 @@ final class CurlCommandFormatter
                     : (is_scalar($single) ? (string) $single : '');
                 $command .= ' -H ' . escapeshellarg($name . ': ' . $rendered);
             }
+        }
+        if ($cookies !== null) {
+            $command .= ' -b ' . escapeshellarg($cookies);
         }
 
         if ($body !== null && $body !== '' && $contentType !== null) {

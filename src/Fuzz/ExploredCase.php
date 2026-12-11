@@ -55,7 +55,9 @@ use function str_replace;
  * Symfony test clients take cookies as a separate `SymfonyRequest::create()`
  * argument, so a `Cookie:` request header alone never reaches
  * `$request->cookie(...)`. A dispatcher that drops them would make a
- * cookie-credential `ignored_auth` probe pass for the wrong reason.
+ * cookie-credential `ignored_auth` probe pass for the wrong reason. The
+ * explorer fills `cookies` with what is sent, name → decoded value as a cookie
+ * bag holds it; a client that takes a header sends {@see self::cookieHeader()}.
  */
 final readonly class ExploredCase
 {
@@ -327,15 +329,6 @@ final readonly class ExploredCase
             // A form body percent-encodes the placeholder as the URI does.
             $body = str_replace('%3Credacted%3E', CurlCommandFormatter::REDACTED_PLACEHOLDER, $case->bodyAsString());
         }
-        if ($this->cookies !== []) {
-            // Rendered as the wire form so the pasted command reproduces the
-            // request; the formatter redacts `Cookie` values by default.
-            $pairs = [];
-            foreach ($this->cookies as $name => $value) {
-                $pairs[] = $name . '=' . (string) RequestUriBuilder::serialise($value);
-            }
-            $headers['Cookie'] = implode('; ', $pairs);
-        }
 
         // The placeholder's own `<` `>` are percent-encoded in a URI.
         $uri = str_replace('%3Credacted%3E', CurlCommandFormatter::REDACTED_PLACEHOLDER, $case->uri($baseUrl));
@@ -347,7 +340,35 @@ final readonly class ExploredCase
             $body,
             $body !== null ? $this->contentType : null,
             $redactSensitiveHeaders,
+            $this->cookies === [] ? null : CookieWireCheck::curl($this, $this->parameters, $redactSensitiveHeaders),
         );
+    }
+
+    /**
+     * The `Cookie` header that sends {@see self::$cookies}: each value
+     * percent-encoded, as PHP decodes `$_COOKIE`. For a client that takes a
+     * header rather than a cookie map (PSR-7). `null` without cookies.
+     */
+    public function cookieHeader(): ?string
+    {
+        return CookieWireCheck::header($this->cookies);
+    }
+
+    /**
+     * This case with `$cookies` as the cookies the explorer generated for
+     * it: {@see self::curlSnippet()} shows a cookie only while it still has
+     * its generated value, so one a hook adds or changes stays redacted.
+     *
+     * @internal for the explorer
+     *
+     * @param array<string, mixed> $cookies
+     */
+    public function withGeneratedCookies(array $cookies): self
+    {
+        $copy = $this->withCookies($cookies);
+        CookieWireCheck::generated($copy, $cookies);
+
+        return $copy;
     }
 
     /** One form field value: objects (and nested lists) as JSON, scalars as text. */
@@ -372,7 +393,7 @@ final readonly class ExploredCase
         ?array $cookies = null,
         ?HttpMethod $method = null,
     ): self {
-        return new self(
+        $copy = new self(
             $body,
             $query,
             $headers,
@@ -390,5 +411,10 @@ final readonly class ExploredCase
             $this->parameters,
             $this->querySyntax,
         );
+        if ($this->cookies !== []) {
+            CookieWireCheck::carryGenerated($this, $copy);
+        }
+
+        return $copy;
     }
 }

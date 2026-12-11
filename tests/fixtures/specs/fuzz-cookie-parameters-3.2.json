@@ -1,0 +1,79 @@
+{
+  "openapi": "3.2.0",
+  "info": {
+    "title": "style: cookie values the explorer cannot send (#929)",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/reserved-required": {
+      "get": {
+        "parameters": [
+          {
+            "name": "k",
+            "in": "cookie",
+            "required": true,
+            "style": "cookie",
+            "schema": {
+              "type": "string",
+              "const": "a b"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/reserved-optional": {
+      "get": {
+        "parameters": [
+          {
+            "name": "k",
+            "in": "cookie",
+            "style": "cookie",
+            "schema": {
+              "type": "string",
+              "const": "a b"
+            }
+          },
+          {
+            "name": "n",
+            "in": "cookie",
+            "required": true,
+            "style": "cookie",
+            "schema": {
+              "type": "integer",
+              "maximum": 5
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/bad-style": {
+      "get": {
+        "parameters": [
+          {
+            "name": "k",
+            "in": "cookie",
+            "style": "simple",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  }
+}

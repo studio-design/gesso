@@ -110,6 +110,9 @@ final class ParameterWireCheck
     private readonly QueryParameterValidator $queryValidator;
     private readonly HeaderParameterValidator $headerValidator;
     private readonly PathParameterValidator $pathValidator;
+
+    /** {@see self::cookies()} */
+    private ?CookieWireCheck $cookies = null;
     private readonly OpenApiPathMatcher $matcher;
     private readonly SchemaValidatorRunner $runner;
 
@@ -127,7 +130,7 @@ final class ParameterWireCheck
      * without reading it back: schema-form, plain names, no `querystring`,
      * and header names unique once lower-cased.
      *
-     * @var array{path: bool, query: bool, header: bool}
+     * @var array{path: bool, query: bool, header: bool, cookie: bool}
      */
     private readonly array $plain;
 
@@ -175,7 +178,7 @@ final class ParameterWireCheck
             $schema = $parameter['schema'] ?? null;
             if (is_array($schema)) {
                 /** @var array<string, mixed> $schema */
-                $style = $parameter['style'] ?? ($in === 'query' ? 'form' : 'simple');
+                $style = $parameter['style'] ?? ($in === 'query' || $in === 'cookie' ? 'form' : 'simple');
                 $types = TypeCoercer::typeCandidates($schema);
                 $shapes[$in][$key] = [
                     $style,
@@ -188,11 +191,11 @@ final class ParameterWireCheck
         $this->declarations = $declarations;
         $this->shapes = $shapes;
         // parse_str() splits on `arg_separator.input`; the shortcuts assume `&`.
-        $plain = ['path' => true, 'query' => !isset($declarations['querystring']) && ($syntax === QuerySyntax::OpenApi || ini_get('arg_separator.input') === '&'), 'header' => true];
+        $plain = ['path' => true, 'query' => !isset($declarations['querystring']) && ($syntax === QuerySyntax::OpenApi || ini_get('arg_separator.input') === '&'), 'header' => true, 'cookie' => true];
         $headers = 0;
         foreach ($parameters as $parameter) {
             $in = $parameter['in'] ?? null;
-            if ($in !== 'path' && $in !== 'query' && $in !== 'header') {
+            if ($in !== 'path' && $in !== 'query' && $in !== 'header' && $in !== 'cookie') {
                 continue;
             }
             $headers += $in === 'header' ? 1 : 0;
@@ -303,6 +306,82 @@ final class ParameterWireCheck
     }
 
     /**
+     * The keyword and instance pointer of each error on the parameter.
+     *
+     * @param list<NamedError> $errors
+     *
+     * @return list<array{string, string}>
+     */
+    public static function violated(array $errors, string $name): array
+    {
+        $violated = [];
+        foreach ($errors as $error) {
+            if ($error->name === $name && $error->keyword !== null && $error->instancePath !== null) {
+                $violated[] = [$error->keyword, $error->instancePath];
+            }
+        }
+
+        return $violated;
+    }
+
+    /**
+     * Whether one of the parameter's violations is the value mutation's
+     * keyword at the mutation's pointer (or, for `required` /
+     * `additionalProperties` / `unevaluatedProperties`, at its parent).
+     *
+     * @param list<array{string, string}> $violated keyword and instance pointer
+     */
+    public static function reported(array $violated, SchemaMutation $mutation): bool
+    {
+        foreach ($violated as [$keyword, $pointer]) {
+            if ($keyword === $mutation->keyword && (
+                $pointer === $mutation->pointer ||
+                (in_array($mutation->keyword, self::PARENT_KEYWORDS, true) && $pointer === self::parent($mutation->pointer))
+            )) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Why the value restored for a parameter ({@see self::restored()}) is
+     * not the one generated; `null` when it is.
+     *
+     * @param array<string, mixed> $parameter
+     */
+    public static function comparison(array $parameter, mixed $value, mixed $restored): ?string
+    {
+        $expected = self::normalized(ParameterStyleSerializer::text($value));
+        $restored = self::normalized($restored);
+        // A lone value is a one-item list only where the validator coerces it into one.
+        if (is_array($expected) && array_is_list($expected) && is_scalar($restored)) {
+            /** @var array<string, mixed> $schema */
+            $schema = $parameter['schema'];
+            $coerced = TypeCoercer::coerce($restored, $schema);
+            if (is_array($coerced) && array_is_list($coerced)) {
+                $restored = [$restored];
+            }
+        }
+        /** @var string $name */
+        $name = $parameter['name'];
+
+        if ($restored !== null && $restored === $expected) {
+            return null;
+        }
+        // Read back in another shape, a redacted part can no longer be told
+        // apart: a value with any is not shown at all.
+        $hidden = CurlCommandFormatter::redactValues([$name => $expected]) !== [$name => $expected];
+
+        return sprintf(
+            'does not arrive as generated: %s is read back as %s',
+            self::shown($name, $expected),
+            $hidden ? json_encode(CurlCommandFormatter::REDACTED_PLACEHOLDER) : self::shown($name, $restored),
+        );
+    }
+
+    /**
      * Why the generated values would not reach the server as generated:
      * a value the transport cannot send, a value of a kind the style cannot
      * carry, or a read-back value that differs. `[]` when they all arrive.
@@ -359,8 +438,7 @@ final class ParameterWireCheck
     public function rejects(ExploredCase $valid, string $in, string $name, SchemaMutation $mutation, bool $remove = false): bool
     {
         if (!in_array($in, ['path', 'query', 'header'], true)) {
-            // ponytail: cookie candidates stay unchecked, as before; #929 sends and checks them.
-            return true;
+            return $in === 'cookie' && $this->cookies()->rejects($valid, $name, $mutation, $remove);
         }
         if ($in === 'header' && (in_array(strtolower($name), self::TRANSPORT_HEADERS, true) || ($remove && self::suppliesHeader($name, $this->syntax)))) {
             return false;
@@ -434,10 +512,40 @@ final class ParameterWireCheck
         $plain = match ($in) {
             'query' => $this->plainQueryMutation($valid, $name, $mutation->value),
             'header' => $this->plainHeaders($valid->headers) && $this->plainCount('header', $name, $mutation->value, false) !== null && $this->hasHeader($valid, $name),
+            // A scalar cookie is read from its own name alone, which no other one claims.
+            'cookie' => $this->plainCount('cookie', $name, $mutation->value, false) !== null,
             default => $this->routesAsText(self::replaced($valid->pathParams, $name, $mutation->value, false, false)),
         };
 
         return $plain ? $this->violates($in, $declaration, $mutation) : null;
+    }
+
+    /**
+     * The cookie half of this check, made on first use: most operations
+     * declare no cookie.
+     */
+    public function cookies(): CookieWireCheck
+    {
+        return $this->cookies ??= new CookieWireCheck($this, $this->parameters, $this->declarations['cookie'] ?? [], $this->method, $this->matchedPath, $this->version, $this->dialect, $this->scope, $this->runner);
+    }
+
+    /**
+     * The validator's view of the operation for one target: the target's
+     * full declaration and every other one reduced to its location and
+     * name, which still claims its query keys from an exploded object.
+     * Path parameters stay whole: the matcher captures them all.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function targeting(string $name, string $in): array
+    {
+        $parameters = [];
+        foreach ($this->parameters as $parameter) {
+            $other = ($parameter['in'] ?? null) !== $in || ($parameter['name'] ?? null) !== $name;
+            $parameters[] = $other && $in !== 'path' ? ['in' => $parameter['in'] ?? null, 'name' => $parameter['name'] ?? null] : $parameter;
+        }
+
+        return $parameters;
     }
 
     /** RFC 6901 parent of a non-empty pointer; `null` for the root. */
@@ -491,46 +599,6 @@ final class ParameterWireCheck
     private static function shown(string $name, mixed $value): string
     {
         return (string) json_encode(CurlCommandFormatter::redactValues([$name => $value])[$name], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    }
-
-    /**
-     * The keyword and instance pointer of each error on the parameter.
-     *
-     * @param list<NamedError> $errors
-     *
-     * @return list<array{string, string}>
-     */
-    private static function violated(array $errors, string $name): array
-    {
-        $violated = [];
-        foreach ($errors as $error) {
-            if ($error->name === $name && $error->keyword !== null && $error->instancePath !== null) {
-                $violated[] = [$error->keyword, $error->instancePath];
-            }
-        }
-
-        return $violated;
-    }
-
-    /**
-     * Whether one of the parameter's violations is the value mutation's
-     * keyword at the mutation's pointer (or, for `required` /
-     * `additionalProperties` / `unevaluatedProperties`, at its parent).
-     *
-     * @param list<array{string, string}> $violated keyword and instance pointer
-     */
-    private static function reported(array $violated, SchemaMutation $mutation): bool
-    {
-        foreach ($violated as [$keyword, $pointer]) {
-            if ($keyword === $mutation->keyword && (
-                $pointer === $mutation->pointer ||
-                (in_array($mutation->keyword, self::PARENT_KEYWORDS, true) && $pointer === self::parent($mutation->pointer))
-            )) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -796,7 +864,8 @@ final class ParameterWireCheck
      *   a primitive schema or `explode: true`; as an invalid value (not
      *   `$valid`) also in `deepObject`. In a header, one with no
      *   surrounding blanks or control characters; in a path, a non-empty
-     *   `simple` value, without `/` for PHP's router.
+     *   `simple` value, without `/` for PHP's router; in a cookie, a
+     *   `form` / `cookie` one that can be sent ({@see CookieWireCheck::sendable()}).
      * - A non-empty list of strings, ints, and bools: exploded `form` with
      *   an array schema.
      * - A non-empty map of plain names to strings, ints, and bools:
@@ -814,6 +883,7 @@ final class ParameterWireCheck
             $plain = match ($in) {
                 'query' => ($style === 'form' && ($kind === null || $explode === true)) || (!$valid && $style === 'deepObject' && !is_float($value)),
                 'header' => $style === 'simple' && $kind === null && $text !== '' && trim($text, " \t") === $text && preg_match('/[\x00-\x1F\x7F]/', $text) !== 1,
+                'cookie' => $kind === null && CookieWireCheck::sendable($name, $text, $style),
                 default => $style === 'simple' && $kind === null && $text !== '' && !($this->syntax === QuerySyntax::Php && str_contains($text, '/')),
             };
 
@@ -861,7 +931,7 @@ final class ParameterWireCheck
             }
             $problem = $this->transportProblem($in, $name, $value[1])
                 ?? $this->kindProblem($parameter, $value[1])
-                ?? $this->comparison($parameter, $value[1], $read);
+                ?? self::comparison($parameter, $value[1], $this->restored($parameter, $read));
             if ($problem !== null) {
                 $problems[] = sprintf('%s parameter \'%s\' %s', $in, $name, $problem);
             }
@@ -889,25 +959,6 @@ final class ParameterWireCheck
         }
 
         return $declared;
-    }
-
-    /**
-     * The validator's view of the operation for one target: the target's
-     * full declaration and every other one reduced to its location and
-     * name, which still claims its query keys from an exploded object.
-     * Path parameters stay whole: the matcher captures them all.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function targeting(string $name, string $in): array
-    {
-        $parameters = [];
-        foreach ($this->parameters as $parameter) {
-            $other = ($parameter['in'] ?? null) !== $in || ($parameter['name'] ?? null) !== $name;
-            $parameters[] = $other && $in !== 'path' ? ['in' => $parameter['in'] ?? null, 'name' => $parameter['name'] ?? null] : $parameter;
-        }
-
-        return $parameters;
     }
 
     /**
@@ -1015,40 +1066,6 @@ final class ParameterWireCheck
                 default => ParameterStyleDeserializer::deserialize($read['path'][$name], $parameter, $schema),
             },
         };
-    }
-
-    /**
-     * @param array<string, mixed> $parameter
-     * @param array{query: array<array-key, mixed>, raw: ?string, rawValues: array<string, list<string>>, headers: array<string, mixed>, path: null|array<string, string>} $read
-     */
-    private function comparison(array $parameter, mixed $value, array $read): ?string
-    {
-        $expected = self::normalized(ParameterStyleSerializer::text($value));
-        $restored = self::normalized($this->restored($parameter, $read));
-        // A lone value is a one-item list only where the validator coerces it into one.
-        if (is_array($expected) && array_is_list($expected) && is_scalar($restored)) {
-            /** @var array<string, mixed> $schema */
-            $schema = $parameter['schema'];
-            $coerced = TypeCoercer::coerce($restored, $schema);
-            if (is_array($coerced) && array_is_list($coerced)) {
-                $restored = [$restored];
-            }
-        }
-        /** @var string $name */
-        $name = $parameter['name'];
-
-        if ($restored !== null && $restored === $expected) {
-            return null;
-        }
-        // Read back in another shape, a redacted part can no longer be told
-        // apart: a value with any is not shown at all.
-        $hidden = CurlCommandFormatter::redactValues([$name => $expected]) !== [$name => $expected];
-
-        return sprintf(
-            'does not arrive as generated: %s is read back as %s',
-            self::shown($name, $expected),
-            $hidden ? json_encode(CurlCommandFormatter::REDACTED_PLACEHOLDER) : self::shown($name, $restored),
-        );
     }
 
     /**

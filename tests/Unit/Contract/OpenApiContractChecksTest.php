@@ -590,7 +590,30 @@ class OpenApiContractChecksTest extends TestCase
         // probe indistinguishable from the no-credential one.
         $this->assertSame('gesso-invalid-credential', $dispatched[1]->cookies['session']);
         $this->assertArrayNotHasKey('Cookie', $dispatched[1]->headers);
-        $this->assertStringContainsString("-H 'Cookie: <redacted>'", $dispatched[1]->curlSnippet());
+        $this->assertStringContainsString("-b 'session=<redacted>'", $dispatched[1]->curlSnippet());
+    }
+
+    #[Test]
+    public function ignored_auth_strips_a_cookie_credential_the_operation_also_declares_as_a_parameter(): void
+    {
+        // #929: generated cases carry the declared `session` cookie, so the
+        // probes must still strip it and garble it, and curl must not show
+        // the value a probe set.
+        $dispatched = [];
+        OpenApiContractChecks::run('fuzz-cookie-parameters', seed: 7)
+            ->checks([ContractCheck::IgnoredAuth])
+            ->includePaths(['/cookie-auth'])
+            ->dispatchUsing(static function (ExploredCase $case) use (&$dispatched): int {
+                $dispatched[] = $case;
+
+                return 401;
+            })
+            ->report();
+
+        $this->assertCount(2, $dispatched);
+        $this->assertArrayNotHasKey('session', $dispatched[0]->cookies);
+        $this->assertSame('gesso-invalid-credential', $dispatched[1]->cookies['session']);
+        $this->assertStringEndsWith("-b 'session=<redacted>'", $dispatched[1]->curlSnippet());
     }
 
     #[Test]
