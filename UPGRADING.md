@@ -341,6 +341,16 @@ query — `form`, `spaceDelimited`, `pipeDelimited`, `deepObject`; cookie —
 the location's default. The explorer refuses such an operation with the same
 message.
 
+### Response header styles must be `simple`
+
+A response Header Object with `schema` whose `style` is not `simple` (for
+example `style: form`), or whose `style` / `explode` has the wrong type, now
+fails response header validation with [GSO204](docs/failure-codes.md#gso204),
+and `gesso doctor` reports it as a `structure` error instead of `COMPATIBLE`
+([#964](https://github.com/studio-design/gesso/issues/964)). Earlier versions
+read the value as `simple` anyway. A Header Object's `style`, if used, must be
+`simple` in OpenAPI 3.0, 3.1 and 3.2. Remove the `style` or set it to `simple`.
+
 ### Parameters declared with `content` are validated
 
 A path, query, header, or cookie parameter declared with `content` and a JSON

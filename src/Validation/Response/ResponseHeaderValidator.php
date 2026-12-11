@@ -6,9 +6,11 @@ namespace Studio\Gesso\Validation\Response;
 
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\HeaderNormalizer;
 use Studio\Gesso\Validation\Support\HeaderValueValidator;
 use Studio\Gesso\Validation\Support\NamedError;
+use Studio\Gesso\Validation\Support\ParameterStyle;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 use function get_debug_type;
@@ -49,11 +51,23 @@ final class ResponseHeaderValidator
      * Lower-cased so the lookup is case-insensitive.
      */
     private const IGNORED_HEADER_NAMES = ['content-type'];
+
+    /** @var array<string, array<array-key, string>> {@see self::styleDefects()} by scope */
+    private static array $styleDefects = [];
     private readonly HeaderValueValidator $values;
 
     public function __construct(SchemaValidatorRunner $runner)
     {
         $this->values = new HeaderValueValidator($runner, 'response-header', SchemaContext::Response);
+    }
+
+    /**
+     * Forget every cached {@see self::styleDefects()} result;
+     * {@see OpenApiSpecLoader::clearCache()} calls it with the spec they came from.
+     */
+    public static function clearShared(): void
+    {
+        self::$styleDefects = [];
     }
 
     /**
@@ -76,6 +90,9 @@ final class ResponseHeaderValidator
 
         $errors = [];
         $normalizedHeaders = HeaderNormalizer::normalize($actualHeaders);
+        // Checked once per response of the loader's cached spec, as the
+        // request side does for parameters (ParameterCollector::shared()).
+        $styleDefects = $scope === null ? self::styleDefects($headersSpec) : (self::$styleDefects[$scope] ??= self::styleDefects($headersSpec));
 
         foreach ($headersSpec as $name => $headerObject) {
             // Malformed entry (e.g. `Location: "string"` from a YAML
@@ -98,6 +115,14 @@ final class ResponseHeaderValidator
             $lowerName = strtolower(trim($name));
 
             if (in_array($lowerName, self::IGNORED_HEADER_NAMES, true)) {
+                continue;
+            }
+
+            // A `style` other than `simple` or a non-boolean `explode` is a
+            // malformed Header Object; doctor reports the same declaration.
+            if (isset($styleDefects[$name])) {
+                $errors[] = new NamedError((string) $name, sprintf('[response-header.%s] Malformed header definition: %s.', $name, $styleDefects[$name]));
+
                 continue;
             }
 
@@ -126,5 +151,24 @@ final class ResponseHeaderValidator
         }
 
         return $errors;
+    }
+
+    /**
+     * {@see ParameterStyle::headerDefect()} of each Header Object in the map, by header name.
+     *
+     * @param HeadersSpec $headersSpec
+     *
+     * @return array<array-key, string>
+     */
+    private static function styleDefects(array $headersSpec): array
+    {
+        $defects = [];
+        foreach ($headersSpec as $name => $headerObject) {
+            if (is_array($headerObject) && ($defect = ParameterStyle::headerDefect($headerObject)) !== null) {
+                $defects[$name] = $defect;
+            }
+        }
+
+        return $defects;
     }
 }

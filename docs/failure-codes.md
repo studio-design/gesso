@@ -398,11 +398,12 @@ Common causes:
 
 - The application does not set the header on this path.
 - The value has the wrong format.
+- The header definition is malformed: not an object, or a `style` other than `simple` or a non-boolean `explode`.
 
 How to fix:
 
 - Implementation wrong: set the header.
-- Spec wrong: fix `required` or the schema.
+- Spec wrong: fix `required`, the schema, or the header definition.
 
 Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`, or regenerate the violation baseline to make this pass.
 
