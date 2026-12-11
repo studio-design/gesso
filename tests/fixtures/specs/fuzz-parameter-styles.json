@@ -585,6 +585,26 @@
                 }
             }
         },
+        "/bad/deep-flat": {
+            "get": {
+                "parameters": [
+                    {
+                        "name": "f",
+                        "in": "query",
+                        "schema": {
+                            "type": "object"
+                        },
+                        "style": "deepObject",
+                        "explode": false
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
         "/bad/deep-null": {
             "get": {
                 "parameters": [

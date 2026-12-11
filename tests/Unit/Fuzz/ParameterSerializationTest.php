@@ -140,6 +140,39 @@ final class ParameterSerializationTest extends TestCase
         yield 'header explode null' => ['/bad/header-explode-null', "'explode' must be a boolean. {$invalid}"];
         // A valid declaration the explorer cannot serialize.
         yield 'spaceDelimited explode true' => ['/bad/space-explode', '`style: spaceDelimited` with `explode: true`, which has no defined serialization; the explorer cannot write it'];
+        // OAS 3.1.1 §4.8.12.2.2: "the combination of `false` with `deepObject` is undefined".
+        yield 'deepObject explode false (3.1)' => ['/bad/deep-flat', '`style: deepObject` with `explode: false`, which has no defined serialization; the explorer cannot write it'];
+    }
+
+    /**
+     * OAS 3.2 §4.12.2.2: `explode` "has no effect" when `style` is
+     * `deepObject`, so `explode: false` is written as `color[R]=100` too.
+     */
+    #[Test]
+    public function c7_a_3_2_deep_object_ignores_explode_false(): void
+    {
+        $spec = 'fuzz-deep-object-3.2';
+        $validator = new OpenApiPsr7Validator($spec);
+
+        $valid = OpenApiEndpointExplorer::explore($spec, 'GET', '/deep-flat', 5, seed: 7);
+        $this->assertNotEmpty($valid->cases);
+        foreach ($valid as $case) {
+            $this->assertStringContainsString('color%5BR%5D=', $case->uri());
+            $result = $validator->validateRequest(new Request('GET', $case->uri()));
+            $this->assertTrue($result->isValid(), $case->uri() . "\n" . $result->errorMessage());
+        }
+
+        $invalid = OpenApiEndpointExplorer::exploreInvalid($spec, 'GET', '/deep-flat', [4], 12, seed: 7);
+        $this->assertNotEmpty($invalid->cases);
+        foreach ($invalid as $case) {
+            $result = $validator->validateRequest(new Request('GET', $case->uri()));
+            $this->assertFalse($result->isValid(), "{$case->uri()} {$case->targetPointer} {$case->targetKeyword}");
+            $this->assertContains(
+                $case->targetKeyword,
+                array_map(static fn(ValidationIssue $issue): ?string => $issue->keyword, $result->issues()),
+                "{$case->uri()} {$case->targetPointer}: " . $result->errorMessage(),
+            );
+        }
     }
 
     #[DataProvider('provideStyleRowCases')]
