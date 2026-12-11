@@ -1640,6 +1640,48 @@ class DoctorCommandTest extends TestCase
         }
     }
 
+    /**
+     * A Header Object's `style`, "if used, MUST be limited to `simple`" (OAS
+     * 3.0.4 §4.7.21, 3.1.1 §4.8.21, 3.2.0 §4.21), and its `explode` is a
+     * boolean. Doctor reports each disallowed declaration on a response header
+     * and response header validation rejects it (#964). A `content` header has
+     * no style, and a `Content-Type` entry is ignored.
+     */
+    #[Test]
+    public function doctor_and_runtime_agree_on_response_header_styles(): void
+    {
+        $fixture = json_decode((string) file_get_contents(__DIR__ . '/../../fixtures/specs/response-header-styles.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($fixture);
+        $this->assertIsArray($fixture['paths']);
+        $this->assertCount(14, $fixture['paths']);
+        $valid = ['/style/simple', '/no-style', '/content', '/content-type'];
+
+        foreach (['3.0.3', '3.1.0', '3.2.0'] as $openapi) {
+            $report = $this->runJsonDoctor($this->writeSpec('headers.json', (string) json_encode(['openapi' => $openapi] + $fixture, JSON_THROW_ON_ERROR)), $exit);
+            OpenApiSpecLoader::configure($this->workDir);
+            $expected = [];
+            foreach ($fixture['paths'] as $path => $_) {
+                $path = (string) $path;
+                $invalid = !in_array($path, $valid, true);
+                if ($invalid) {
+                    $expected[] = ['error', 'structure', $path];
+                }
+
+                $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording('headers', 'GET', $path, 200, null, null, ['X-V' => 'a', 'Content-Type' => 'text/plain']);
+                $this->assertSame(!$invalid, $result->isValid(), "{$openapi} {$path}: {$result->errorMessage()}");
+                if ($invalid) {
+                    $this->assertSame(['response.header'], array_map(static fn(ValidationIssue $issue): string => $issue->category, $result->issues()), "{$openapi} {$path}");
+                    $this->assertStringContainsString('[response-header.X-V] Malformed header definition: ', $result->errorMessage(), "{$openapi} {$path}");
+                }
+            }
+            OpenApiSpecLoader::reset();
+
+            $actual = array_map(static fn(array $issue): array => [$issue['severity'], $issue['category'], (string) preg_replace('/^.* for GET (\S+) response .*$/s', '$1', $issue['message'])], $report['issues']);
+            $this->assertSame($expected, $actual, $openapi);
+            $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit, $openapi);
+        }
+    }
+
     /** A 3.2 sequential key the runtime decodes is enforced, so doctor stays quiet (#774). */
     #[Test]
     public function an_item_schema_stream_the_runtime_decodes_is_not_reported(): void

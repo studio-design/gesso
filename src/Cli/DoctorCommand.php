@@ -57,6 +57,7 @@ use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\ParameterContent;
+use Studio\Gesso\Validation\Support\ParameterStyle;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 use Studio\Gesso\Validation\Support\UnparsableSchemaScreen;
@@ -736,6 +737,9 @@ final class DoctorCommand
                     /** @var array<string, mixed> $response */
                     $this->inspectUnenforcedContent($response['content'] ?? null, true, sprintf('%s %s response %s', $declared['method'], $path, (string) $status), $version, $label, $issues);
                 }
+                if (is_array($response)) {
+                    $this->inspectResponseHeaders($response, $declared['method'], $path, (string) $status, $label, $issues);
+                }
             }
         }
     }
@@ -780,6 +784,31 @@ final class DoctorCommand
         }
 
         return $valid;
+    }
+
+    /**
+     * Report each response header whose `style` / `explode` response header
+     * validation rejects ({@see ParameterStyle::headerDefect()}). Entries the
+     * runtime does not read as a Header Object (a non-object entry, an
+     * ignored `Content-Type`) are left to it.
+     *
+     * @param array<array-key, mixed> $response
+     * @param list<DoctorIssue> $issues
+     */
+    private function inspectResponseHeaders(array $response, string $method, string $path, string $status, string $label, array &$issues): void
+    {
+        if (!is_array($response['headers'] ?? null)) {
+            return;
+        }
+        foreach ($response['headers'] as $name => $header) {
+            if (!is_array($header) || strtolower(trim((string) $name)) === 'content-type') {
+                continue;
+            }
+            $defect = ParameterStyle::headerDefect($header);
+            if ($defect !== null) {
+                $issues[] = $this->issue('error', 'structure', $label, sprintf("Malformed response header '%s' for %s %s response %s: %s.", (string) $name, $method, $path, $status, $defect), null);
+            }
+        }
     }
 
     /**

@@ -83,28 +83,28 @@ final readonly class ParameterStyle
         if (!array_key_exists('schema', $parameter) || !is_string($in) || !isset(self::ALLOWED[$in])) {
             return null;
         }
-        if (array_key_exists('style', $parameter) && !is_string($parameter['style'])) {
-            return "'style' must be a string";
-        }
-        if (array_key_exists('explode', $parameter) && !is_bool($parameter['explode'])) {
-            return "'explode' must be a boolean";
-        }
-        if (!array_key_exists('style', $parameter)) {
-            return null;
-        }
-
         $allowed = self::ALLOWED[$in];
         if ($in === 'cookie' && $version === OpenApiVersion::V3_2) {
             $allowed[] = 'cookie';
         }
 
-        return in_array($parameter['style'], $allowed, true) ? null : sprintf(
-            "declares 'style: %s', which OpenAPI %s does not allow for an 'in: %s' parameter (allowed: %s)",
-            $parameter['style'],
-            $version->value,
-            $in,
-            implode(', ', $allowed),
-        );
+        return self::declarationDefect($parameter, $allowed, sprintf("which OpenAPI %s does not allow for an 'in: %s' parameter", $version->value, $in));
+    }
+
+    /**
+     * Why a schema-form Header Object's `style` / `explode` is invalid, or
+     * null when it is valid. A header's `style`, "if used, MUST be limited
+     * to `simple`" in OAS 3.0, 3.1 and 3.2 (§Header Object); the official
+     * meta-schemas apply it only alongside `schema`, so a `content` header
+     * is out of scope.
+     *
+     * @param array<array-key, mixed> $header
+     */
+    public static function headerDefect(array $header): ?string
+    {
+        return array_key_exists('schema', $header)
+            ? self::declarationDefect($header, self::ALLOWED['header'], 'which a Header Object does not allow')
+            : null;
     }
 
     /**
@@ -161,5 +161,24 @@ final readonly class ParameterStyle
         }
 
         return self::DELIMITERS[$this->style];
+    }
+
+    /**
+     * @param array<array-key, mixed> $declaration
+     * @param list<string> $allowed
+     */
+    private static function declarationDefect(array $declaration, array $allowed, string $reason): ?string
+    {
+        if (array_key_exists('style', $declaration) && !is_string($declaration['style'])) {
+            return "'style' must be a string";
+        }
+        if (array_key_exists('explode', $declaration) && !is_bool($declaration['explode'])) {
+            return "'explode' must be a boolean";
+        }
+        if (!array_key_exists('style', $declaration) || in_array($declaration['style'], $allowed, true)) {
+            return null;
+        }
+
+        return sprintf("declares 'style: %s', %s (allowed: %s)", $declaration['style'], $reason, implode(', ', $allowed));
     }
 }

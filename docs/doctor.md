@@ -37,6 +37,11 @@ non-boolean `explode`, or in an OpenAPI 3.2 document an array or object
 `in: cookie` parameter with `explode: false`) is also a doctor `structure`
 error.
 
+A response header declared with `schema` whose `style` is not `simple` (the only
+style a Header Object allows), whose `style` is not a string, or whose `explode`
+is not a boolean is a `structure` error too, as response header validation
+rejects it.
+
 ## Features runtime validation does not enforce
 
 Doctor reports each part of the contract that runtime validation accepts
