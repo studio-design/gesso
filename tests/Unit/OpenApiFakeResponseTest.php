@@ -356,6 +356,9 @@ final class OpenApiFakeResponseTest extends TestCase
     {
         foreach (['/additional-properties', '/pattern-properties'] as $path) {
             $body = OpenApiFakeResponse::for('fuzz-map-values', 'GET', $path)->body();
+            if ($path === '/additional-properties') {
+                $this->assertNotSame([], (array) $body, $path);
+            }
 
             foreach ((array) $body as $value) {
                 $this->assertIsInt($value, $path);

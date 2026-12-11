@@ -466,6 +466,9 @@ class OpenApiResponseExplorerTest extends TestCase
 
         $this->assertCount(4, $cases);
         foreach ($cases as $case) {
+            if ($path === '/additional-properties') {
+                $this->assertNotSame([], (array) $case->body);
+            }
             foreach ((array) $case->body as $value) {
                 $this->assertIsInt($value);
                 $this->assertGreaterThan(5, $value);
