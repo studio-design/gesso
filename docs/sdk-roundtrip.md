@@ -322,7 +322,7 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
             "method": "GET", "path": "/prices", "operation_id": "listPrices",
             "status": 200, "declared_status": "200", "content_type": "application/json",
             "seed": 1666033708, "case": 0, "pinned_branch": null,
-            "body": { "meta": {}, "labels": { "property0": "a" } }
+            "body": { "meta": {}, "labels": { "property0": "value" } }
         }
     ],
     "requests": [

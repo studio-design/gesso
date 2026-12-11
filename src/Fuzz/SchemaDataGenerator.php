@@ -1169,21 +1169,28 @@ final class SchemaDataGenerator
             if ($maxProperties === 0 || ($schema['additionalProperties'] ?? true) === false) {
                 return new stdClass();
             }
-            // The filler member is checked by every keyword that evaluates
-            // undeclared members: its value comes from an
-            // `additionalProperties` schema, and where `patternProperties`,
-            // `propertyNames`, or `unevaluatedProperties` could reject the
-            // synthesized name or its value, the empty object (valid here)
-            // stands instead.
-            if (isset($schema['patternProperties']) ||
+            $result['property0'] = 'value';
+            // Keywords that evaluate undeclared members can reject the
+            // filler's name or value. Keep the filler where the object still
+            // accepts it, so output is unchanged; else try a value built from
+            // the `additionalProperties` schema, and fall back to the empty
+            // object, which no such keyword rejects. Only these keywords pay
+            // for the check.
+            $additionalSchema = $schema['additionalProperties'] ?? null;
+            if ((is_array($additionalSchema) ||
+                isset($schema['patternProperties']) ||
                 ($schema['propertyNames'] ?? true) !== true ||
-                ($schema['unevaluatedProperties'] ?? true) !== true) {
+                ($schema['unevaluatedProperties'] ?? true) !== true) &&
+                !SchemaValueValidator::isValid($result, $schema)) {
+                if (is_array($additionalSchema)) {
+                    $filled = self::fillAdditionalProperties([], $schema, 1, $faker, $iteration, $plan, $pointer);
+                    if (SchemaValueValidator::isValid($filled, $schema)) {
+                        return $filled;
+                    }
+                }
+
                 return new stdClass();
             }
-            if (is_array($schema['additionalProperties'] ?? null)) {
-                return self::fillAdditionalProperties($result, $schema, 1, $faker, $iteration, $plan, $pointer);
-            }
-            $result['property0'] = 'value';
         }
 
         return $result;

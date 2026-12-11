@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Fuzz\BranchCompleteCaseGenerator;
 use Studio\Gesso\Fuzz\FuzzGenerationException;
 use Studio\Gesso\Fuzz\PlannedSchemaCase;
+use Studio\Gesso\Fuzz\SchemaDataGenerator;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
@@ -1238,5 +1239,14 @@ class BranchCompleteCaseGeneratorTest extends TestCase
         foreach ($cases as $index => $case) {
             SchemaValueValidator::assertValid($case->value, $converted, $index);
         }
+    }
+
+    #[Test]
+    public function keeps_the_plan_less_filler_member_an_additional_properties_schema_accepts(): void
+    {
+        $this->assertSame(
+            [['property0' => 'value'], ['property0' => 'value'], ['property0' => 'value']],
+            SchemaDataGenerator::generate(['type' => 'object', 'additionalProperties' => ['type' => 'string']], 3, seed: 1),
+        );
     }
 }
