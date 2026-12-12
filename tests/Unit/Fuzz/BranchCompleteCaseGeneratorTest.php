@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Fuzz;
 
+use const JSON_THROW_ON_ERROR;
+
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -17,12 +19,15 @@ use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 
 use function array_key_exists;
+use function array_keys;
 use function array_map;
+use function count;
 use function is_array;
 use function is_int;
 use function is_string;
 use function json_encode;
 use function range;
+use function set_time_limit;
 
 class BranchCompleteCaseGeneratorTest extends TestCase
 {
@@ -1248,5 +1253,86 @@ class BranchCompleteCaseGeneratorTest extends TestCase
             [['property0' => 'value'], ['property0' => 'value'], ['property0' => 'value']],
             SchemaDataGenerator::generate(['type' => 'object', 'additionalProperties' => ['type' => 'string']], 3, seed: 1),
         );
+    }
+
+    /**
+     * Name-aware filling is a retry after the historical generation failed,
+     * so values that generated before keep their seeded output (#988).
+     */
+    #[Test]
+    public function keeps_the_seeded_output_of_objects_that_generated_before_name_aware_filling(): void
+    {
+        $optional = ['a' => ['type' => 'string'], 'b' => ['type' => 'integer'], 'c' => ['type' => 'boolean']];
+        $enumNames = OpenApiSchemaConverter::convert(
+            ['type' => 'object', 'properties' => $optional, 'minProperties' => 2, 'propertyNames' => ['enum' => ['a', 'b', 'c']]],
+            OpenApiVersion::V3_1,
+        );
+        $closed = OpenApiSchemaConverter::convert(
+            ['type' => 'object', 'properties' => $optional, 'minProperties' => 2, 'additionalProperties' => false, 'patternProperties' => ['_id$' => ['type' => 'integer']]],
+            OpenApiVersion::V3_1,
+        );
+        $nested = OpenApiSchemaConverter::convert(
+            ['type' => 'object', 'additionalProperties' => ['type' => 'object', 'minProperties' => 1, 'propertyNames' => ['pattern' => '^k']]],
+            OpenApiVersion::V3_1,
+        );
+        $bounded = OpenApiSchemaConverter::convert(
+            ['type' => 'object', 'properties' => ['a' => ['type' => 'string'], 'b' => ['type' => 'integer']], 'maxProperties' => 3, 'propertyNames' => ['pattern' => '^[a-z]$']],
+            OpenApiVersion::V3_1,
+        );
+        $values = static fn(array $schema): string => json_encode(array_map(
+            static fn(PlannedSchemaCase $case): mixed => $case->value,
+            BranchCompleteCaseGenerator::generate($schema, seed: 7),
+        ), JSON_THROW_ON_ERROR);
+
+        $this->assertSame(
+            '[{"a":"zoqnlcxtqgcneuss","b":1000,"c":true},{"b":1000,"c":true},{"a":"i","b":1,"c":true},{"a":"h","c":true},{"a":"nlbwpsvi","b":572,"c":true},{"a":"rppdbvhq","b":420}]',
+            $values($enumNames),
+        );
+        $this->assertSame(
+            '[{"a":"redfpfyjkfsdkuyy","b":1000,"c":true},{"b":1000,"c":true},{"a":"g","b":1,"c":true},{"a":"q","c":true},{"a":"ztsqzbgi","b":452,"c":true},{"a":"kqfzoqnl","b":361}]',
+            $values($closed),
+        );
+        $this->assertSame('[{}]', $values($nested));
+        $this->assertSame('[{"a":"t"},{},{"b":519},{"a":"g"}]', $values($bounded));
+        $this->assertSame('[{},{},{},{}]', json_encode(SchemaDataGenerator::generate($nested, 4, seed: 7), JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Case 0 rotates every optional property out; the name-aware retry
+     * brings declared ones back to meet minProperties instead of failing.
+     */
+    #[Test]
+    public function meets_min_properties_with_declared_names_when_the_rotation_left_them_out(): void
+    {
+        $schema = OpenApiSchemaConverter::convert(
+            ['type' => 'object', 'properties' => ['a' => ['type' => 'string'], 'b' => ['type' => 'integer'], 'c' => ['type' => 'boolean']], 'minProperties' => 2, 'propertyNames' => ['enum' => ['a', 'b', 'c']]],
+            OpenApiVersion::V3_1,
+        );
+
+        foreach (SchemaDataGenerator::generate($schema, 4, seed: 7) as $index => $value) {
+            $this->assertIsArray($value);
+            $this->assertGreaterThanOrEqual(2, count($value), (string) $index);
+        }
+    }
+
+    #[Test]
+    public function fills_past_a_declared_property_that_takes_a_filler_name(): void
+    {
+        // On a collision the filler loop never grew the object; a regression
+        // would hang, so cap the run instead of waiting on the suite.
+        set_time_limit(10);
+
+        try {
+            $values = SchemaDataGenerator::generate(
+                ['type' => 'object', 'properties' => ['property1' => ['type' => 'string']], 'maxProperties' => 4],
+                3,
+                seed: 1,
+            );
+        } finally {
+            set_time_limit(0);
+        }
+
+        $this->assertIsArray($values[1]);
+        $this->assertSame(['property1', 'property2', 'property3', 'property4'], array_keys($values[1]));
     }
 }
