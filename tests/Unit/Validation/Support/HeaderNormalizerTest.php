@@ -22,11 +22,11 @@ class HeaderNormalizerTest extends TestCase
     }
 
     #[Test]
-    public function normalize_drops_non_string_keys(): void
+    public function normalize_keeps_all_digit_names_php_stores_as_int_keys(): void
     {
-        $result = HeaderNormalizer::normalize([0 => 'numeric', 'X-Foo' => 'bar']);
+        $result = HeaderNormalizer::normalize(['123' => 'numeric', 'X-Foo' => 'bar']);
 
-        $this->assertSame(['x-foo' => 'bar'], $result);
+        $this->assertSame([123 => 'numeric', 'x-foo' => 'bar'], $result);
     }
 
     #[Test]

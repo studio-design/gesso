@@ -289,7 +289,7 @@ final class FailureCatalogue
         'GSO204' => [
             'title' => 'Response header is missing or does not match its schema',
             'summary' => 'A required response header is absent, or its value does not satisfy its schema. `keyword` is `required` when the header is missing.',
-            'causes' => ['The application does not set the header on this path.', 'The value has the wrong format.', 'The header definition is malformed: not an object, or a `style` other than `simple` or a non-boolean `explode`.'],
+            'causes' => ['The application does not set the header on this path.', 'The value has the wrong format.', 'The header definition is malformed: `headers` or the definition is not an object, a `style` other than `simple` or a non-boolean `explode`, or a required header without a `schema` (a header declared with `content` is not validated).'],
             'fix' => ['Implementation wrong: set the header.', 'Spec wrong: fix `required`, the schema, or the header definition.'],
             'do_not' => self::NO_SKIP,
         ],

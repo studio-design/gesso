@@ -787,26 +787,47 @@ final class DoctorCommand
     }
 
     /**
-     * Report each response header whose `style` / `explode` response header
-     * validation rejects ({@see ParameterStyle::headerDefect()}). Entries the
-     * runtime does not read as a Header Object (a non-object entry, an
-     * ignored `Content-Type`) are left to it.
+     * Report each response header definition response header validation
+     * (`ResponseHeaderValidator`) rejects, in its order: a `headers` value or
+     * an entry that is not an object, then, past the ignored `Content-Type`,
+     * a disallowed `style` / `explode` ({@see ParameterStyle::headerDefect()})
+     * and a required header without a `schema`.
      *
      * @param array<array-key, mixed> $response
      * @param list<DoctorIssue> $issues
      */
     private function inspectResponseHeaders(array $response, string $method, string $path, string $status, string $label, array &$issues): void
     {
-        if (!is_array($response['headers'] ?? null)) {
+        if (!isset($response['headers'])) {
+            return;
+        }
+        $where = sprintf('for %s %s response %s', $method, $path, $status);
+        if (!is_array($response['headers'])) {
+            $issues[] = $this->issue('error', 'structure', $label, sprintf('Malformed `headers` %s: expected object, got %s.', $where, get_debug_type($response['headers'])), null);
+
             return;
         }
         foreach ($response['headers'] as $name => $header) {
-            if (!is_array($header) || strtolower(trim((string) $name)) === 'content-type') {
+            $name = (string) $name;
+            if (!is_array($header)) {
+                $issues[] = $this->issue('error', 'structure', $label, sprintf("Malformed response header '%s' %s: header definition must be an object, got %s.", $name, $where, get_debug_type($header)), null);
+
+                continue;
+            }
+            if (strtolower(trim($name)) === 'content-type') {
                 continue;
             }
             $defect = ParameterStyle::headerDefect($header);
             if ($defect !== null) {
-                $issues[] = $this->issue('error', 'structure', $label, sprintf("Malformed response header '%s' for %s %s response %s: %s.", (string) $name, $method, $path, $status, $defect), null);
+                $issues[] = $this->issue('error', 'structure', $label, sprintf("Malformed response header '%s' %s: %s.", $name, $where, $defect), null);
+            } elseif (($header['required'] ?? false) === true && !is_array($header['schema'] ?? null)) {
+                $issues[] = $this->issue(
+                    'error',
+                    'structure',
+                    $label,
+                    sprintf("Required response header '%s' %s has no `schema`, so response header validation fails every response.", $name, $where),
+                    'Declare the header with `schema`; a header declared with `content` is not validated.',
+                );
             }
         }
     }

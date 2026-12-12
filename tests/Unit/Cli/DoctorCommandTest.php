@@ -1682,6 +1682,51 @@ class DoctorCommandTest extends TestCase
         }
     }
 
+    /**
+     * Response header validation rejects a `headers` value or header entry
+     * that is not an object and a required header without a `schema`, so
+     * doctor reports each of them (#985). An all-digit header name decodes to
+     * an integer key and still validates.
+     */
+    #[Test]
+    public function doctor_and_runtime_agree_on_response_header_definitions(): void
+    {
+        $fixture = json_decode((string) file_get_contents(__DIR__ . '/../../fixtures/specs/response-header-definitions.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($fixture);
+        $this->assertIsArray($fixture['paths']);
+        $this->assertCount(10, $fixture['paths']);
+        $valid = ['/optional/no-schema', '/optional/content', '/required/schema', '/headers/null', '/numeric-name'];
+        $headers = ['X-V' => 'a', '123' => 'a'];
+
+        foreach (['3.0.3', '3.1.0', '3.2.0'] as $openapi) {
+            $report = $this->runJsonDoctor($this->writeSpec('headers.json', (string) json_encode(['openapi' => $openapi] + $fixture, JSON_THROW_ON_ERROR)), $exit);
+            OpenApiSpecLoader::configure($this->workDir);
+            $validator = new OpenApiResponseValidator(new StrictRequiredTracker());
+            $expected = [];
+            foreach ($fixture['paths'] as $path => $_) {
+                $path = (string) $path;
+                $invalid = !in_array($path, $valid, true);
+                if ($invalid) {
+                    $expected[] = ['error', 'structure', $path];
+                }
+
+                $result = $validator->validateWithoutRecording('headers', 'GET', $path, 200, null, null, $headers);
+                $this->assertSame(!$invalid, $result->isValid(), "{$openapi} {$path}: {$result->errorMessage()}");
+                if ($invalid) {
+                    $this->assertSame(['response.header'], array_map(static fn(ValidationIssue $issue): string => $issue->category, $result->issues()), "{$openapi} {$path}");
+                }
+            }
+
+            $missing = $validator->validateWithoutRecording('headers', 'GET', '/numeric-name', 200, null, null, ['123' => 'b']);
+            $this->assertStringContainsString('[response-header.123]', $missing->errorMessage(), $openapi);
+            OpenApiSpecLoader::reset();
+
+            $actual = array_map(static fn(array $issue): array => [$issue['severity'], $issue['category'], (string) preg_replace('/^.* for GET (\S+) response .*$/s', '$1', $issue['message'])], $report['issues']);
+            $this->assertSame($expected, $actual, $openapi);
+            $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit, $openapi);
+        }
+    }
+
     /** A 3.2 sequential key the runtime decodes is enforced, so doctor stays quiet (#774). */
     #[Test]
     public function an_item_schema_stream_the_runtime_decodes_is_not_reported(): void

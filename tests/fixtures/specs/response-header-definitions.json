@@ -1,0 +1,159 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Response header definitions runtime validation rejects",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/entry/non-object": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/entry/content-type-non-object": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "Content-Type": 5
+                        }
+                    }
+                }
+            }
+        },
+        "/required/no-schema": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "required": true
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/required/content": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "required": true,
+                                "content": {
+                                    "text/plain": {
+                                        "schema": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/headers/non-object": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": "X-V"
+                    }
+                }
+            }
+        },
+        "/optional/no-schema": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "description": "unconstrained"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/optional/content": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "content": {
+                                    "text/plain": {
+                                        "schema": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/required/schema": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/headers/null": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": null
+                    }
+                }
+            }
+        },
+        "/numeric-name": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "123": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "a"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
