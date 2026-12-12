@@ -56,8 +56,7 @@ final class SchemaMutationGenerator
             throw new InvalidArgumentException(sprintf('Invalid mutation count must be >= 1, got %d.', $count));
         }
 
-        $valid = SchemaDataGenerator::generateOne($schema, $faker, $iteration);
-        SchemaValueValidator::assertValid($valid, $schema, $iteration);
+        $valid = SchemaDataGenerator::generateValid($schema, $faker, $iteration);
         $candidates = self::candidates($schema, $valid, '', $textOnWire);
         $invalid = [];
         foreach ($candidates as $candidate) {
