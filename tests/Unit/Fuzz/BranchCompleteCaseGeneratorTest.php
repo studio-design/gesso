@@ -1279,21 +1279,17 @@ class BranchCompleteCaseGeneratorTest extends TestCase
             ['type' => 'object', 'properties' => ['a' => ['type' => 'string'], 'b' => ['type' => 'integer']], 'maxProperties' => 3, 'propertyNames' => ['pattern' => '^[a-z]$']],
             OpenApiVersion::V3_1,
         );
-        $values = static fn(array $schema): string => json_encode(array_map(
-            static fn(PlannedSchemaCase $case): mixed => $case->value,
+        // Member names, not faker-produced values: the names show which
+        // historical round was adopted and do not vary across faker versions.
+        $names = static fn(array $schema): array => array_map(
+            static fn(PlannedSchemaCase $case): array => array_keys((array) $case->value),
             BranchCompleteCaseGenerator::generate($schema, seed: 7),
-        ), JSON_THROW_ON_ERROR);
+        );
 
-        $this->assertSame(
-            '[{"a":"zoqnlcxtqgcneuss","b":1000,"c":true},{"b":1000,"c":true},{"a":"i","b":1,"c":true},{"a":"h","c":true},{"a":"nlbwpsvi","b":572,"c":true},{"a":"rppdbvhq","b":420}]',
-            $values($enumNames),
-        );
-        $this->assertSame(
-            '[{"a":"redfpfyjkfsdkuyy","b":1000,"c":true},{"b":1000,"c":true},{"a":"g","b":1,"c":true},{"a":"q","c":true},{"a":"ztsqzbgi","b":452,"c":true},{"a":"kqfzoqnl","b":361}]',
-            $values($closed),
-        );
-        $this->assertSame('[{}]', $values($nested));
-        $this->assertSame('[{"a":"t"},{},{"b":519},{"a":"g"}]', $values($bounded));
+        $this->assertSame([['a', 'b', 'c'], ['b', 'c'], ['a', 'b', 'c'], ['a', 'c'], ['a', 'b', 'c'], ['a', 'b']], $names($enumNames));
+        $this->assertSame([['a', 'b', 'c'], ['b', 'c'], ['a', 'b', 'c'], ['a', 'c'], ['a', 'b', 'c'], ['a', 'b']], $names($closed));
+        $this->assertSame([[]], $names($nested));
+        $this->assertSame([['a'], [], ['b'], ['a']], $names($bounded));
         $this->assertSame('[{},{},{},{}]', json_encode(SchemaDataGenerator::generate($nested, 4, seed: 7), JSON_THROW_ON_ERROR));
     }
 
