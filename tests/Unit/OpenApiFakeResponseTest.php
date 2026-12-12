@@ -367,6 +367,33 @@ final class OpenApiFakeResponseTest extends TestCase
         }
     }
 
+    #[Test]
+    public function fakes_objects_filled_with_names_their_name_keywords_accept(): void
+    {
+        $expected = [
+            '/property-names-pattern' => ['x'],
+            '/pattern-properties-closed' => ['x'],
+            '/property-names-max-length' => ['p0', 'p1'],
+            '/property-names-enum' => ['a'],
+        ];
+        foreach (['fuzz-fill-names-3.0', 'fuzz-fill-names-3.1'] as $spec) {
+            foreach ($expected as $path => $names) {
+                $body = OpenApiFakeResponse::for($spec, 'GET', $path)->body();
+                $this->assertIsArray($body, "{$spec} {$path}");
+                $this->assertSame($names, array_keys($body), "{$spec} {$path}");
+            }
+        }
+    }
+
+    #[Test]
+    public function refuses_to_fake_an_object_no_fill_name_can_satisfy(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("Object schema at '#' cannot be generated: minProperties is 1");
+
+        OpenApiFakeResponse::for('fuzz-fill-names-3.1', 'GET', '/unevaluated-properties');
+    }
+
     private function assertResponseIsValid(string $method, string $path, OpenApiFakeResponse $fake): void
     {
         $result = (new OpenApiResponseValidator(StrictRequiredTracker::current()))->validate(

@@ -446,10 +446,7 @@ final class OpenApiEndpointExplorer
         $built = [];
         $converted = [];
         for ($i = 0; $i < $cases; $i++) {
-            $body = $bodySchema !== null ? SchemaDataGenerator::generateOne($bodySchema, $faker, $i) : null;
-            if ($bodySchema !== null) {
-                SchemaValueValidator::assertValid($body, $bodySchema, $i);
-            }
+            $body = $bodySchema !== null ? SchemaDataGenerator::generateValid($bodySchema, $faker, $i) : null;
             $query = self::withoutOptionalEmptyValues(self::generateParameterValues($parameters, 'query', $version, $jsonSchemaDialect, $faker, $i, $converted), $parameters, 'query');
             $headers = self::withoutOptionalEmptyValues(self::generateParameterValues($parameters, 'header', $version, $jsonSchemaDialect, $faker, $i, $converted), $parameters, 'header');
             $pathParams = self::generateParameterValues($parameters, 'path', $version, $jsonSchemaDialect, $faker, $i, $converted);
@@ -847,9 +844,7 @@ final class OpenApiEndpointExplorer
                 continue;
             }
             $converted[$index] ??= OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Request, null, $jsonSchemaDialect);
-            $value = SchemaDataGenerator::generateOne($converted[$index], $faker, $iteration);
-            SchemaValueValidator::assertValid($value, $converted[$index], $iteration);
-            $values[$name] = $value;
+            $values[$name] = SchemaDataGenerator::generateValid($converted[$index], $faker, $iteration);
         }
 
         return $values;

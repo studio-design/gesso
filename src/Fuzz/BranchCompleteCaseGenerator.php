@@ -104,9 +104,7 @@ final class BranchCompleteCaseGenerator
         $cases = [];
         foreach ($plans as $index => $plan) {
             if ($plan->targetPointer === null) {
-                $value = SchemaDataGenerator::generateOne($schema, $faker, $index, $plan);
-                SchemaValueValidator::assertValid($value, $schema, $index);
-                $cases[] = new PlannedSchemaCase($value, $plan);
+                $cases[] = new PlannedSchemaCase(SchemaDataGenerator::generateValid($schema, $faker, $index, $plan), $plan);
 
                 continue;
             }
@@ -122,9 +120,8 @@ final class BranchCompleteCaseGenerator
         // fails loudly on an unsatisfiable schema.
         if ($cases === []) {
             $index = count($plans);
-            $value = SchemaDataGenerator::generateOne($schema, $faker, $index, new CaseSelectionPlan([]));
-            SchemaValueValidator::assertValid($value, $schema, $index);
-            $cases[] = new PlannedSchemaCase($value, new CaseSelectionPlan([]));
+            $plan = new CaseSelectionPlan([]);
+            $cases[] = new PlannedSchemaCase(SchemaDataGenerator::generateValid($schema, $faker, $index, $plan), $plan);
         }
 
         return $cases;
@@ -145,6 +142,48 @@ final class BranchCompleteCaseGenerator
         int $rounds,
     ): ?PlannedSchemaCase {
         $attempts = 0;
+        $case = self::searchRounds($schema, $faker, $index, $plan, $rounds, $attempts);
+        if ($case === false) {
+            // Only once the historical search failed: name-aware filling
+            // could otherwise change a value that generated before.
+            $retried = 0;
+            $case = SchemaDataGenerator::withNameAwareFill(
+                static fn(): null|false|PlannedSchemaCase => self::searchRounds($schema, $faker, $index, $plan, $rounds, $retried),
+            );
+        }
+        if ($case !== false) {
+            return $case;
+        }
+
+        SchemaDataGenerator::throwNameShortfall();
+
+        // No proof and no success: generator determinism or a too-narrow
+        // synthesis repertoire is not evidence that no other value exists
+        // on the schema, so silent dropping here would under-cover. Fail
+        // loudly instead.
+        throw new FuzzGenerationException(sprintf(
+            "Branch %d of choice point '%s' was not realized after %d attempts and could not be "
+            . 'proven unreachable; this schema is outside the branch-complete generation subset.',
+            $plan->targetBranch ?? -1,
+            $plan->targetPointer ?? '',
+            $attempts,
+        ), $index);
+    }
+
+    /**
+     * The search rounds of {@see self::searchTarget()}: the realized case,
+     * null for a proven dead end, or false when every round failed.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private static function searchRounds(
+        array $schema,
+        ?Generator $faker,
+        int $index,
+        CaseSelectionPlan $plan,
+        int $rounds,
+        int &$attempts,
+    ): null|false|PlannedSchemaCase {
         for ($round = 0; $round < $rounds; $round++) {
             foreach ([false, true] as $refine) {
                 $attempt = new CaseSelectionPlan(
@@ -167,16 +206,6 @@ final class BranchCompleteCaseGenerator
             }
         }
 
-        // No proof and no success: generator determinism or a too-narrow
-        // synthesis repertoire is not evidence that no other value exists
-        // on the schema, so silent dropping here would under-cover. Fail
-        // loudly instead.
-        throw new FuzzGenerationException(sprintf(
-            "Branch %d of choice point '%s' was not realized after %d attempts and could not be "
-            . 'proven unreachable; this schema is outside the branch-complete generation subset.',
-            $plan->targetBranch ?? -1,
-            $plan->targetPointer ?? '',
-            $attempts,
-        ), $index);
+        return false;
     }
 }

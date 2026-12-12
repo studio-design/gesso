@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Fuzz;
 
+use const ARRAY_FILTER_USE_KEY;
 use const E_USER_WARNING;
 use const PHP_FLOAT_EPSILON;
 
@@ -111,6 +112,16 @@ final class SchemaDataGenerator
     private static ?Generator $faker = null;
 
     /**
+     * Set while {@see self::withNameAwareFill()} runs: objects filled to
+     * their property-count bounds then pick names their name keywords
+     * accept. Off by default so seeded output stays what it was.
+     */
+    private static bool $nameAwareFill = false;
+
+    /** Why the last name-aware attempt left an object short of minProperties. */
+    private static ?string $nameShortfall = null;
+
+    /**
      * @param array<string, mixed> $schema
      *
      * @return list<mixed>
@@ -126,12 +137,72 @@ final class SchemaDataGenerator
         $faker = self::createFaker($seed);
         $results = [];
         for ($i = 0; $i < $count; $i++) {
-            $value = self::generateOne($schema, $faker, $i);
-            SchemaValueValidator::assertValid($value, $schema, $i);
-            $results[] = $value;
+            $results[] = self::generateValid($schema, $faker, $i);
         }
 
         return $results;
+    }
+
+    /**
+     * Generate one value that satisfies `$schema`, or throw. The historical
+     * generation runs first and is kept whenever it is valid; only a value
+     * it gets wrong is generated again with {@see self::withNameAwareFill()}.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @throws InvalidArgumentException when no fill name satisfies the schema's name keywords
+     * @throws FuzzGenerationException when the value is invalid for any other reason
+     */
+    public static function generateValid(
+        array $schema,
+        ?Generator $faker,
+        int $iteration,
+        ?CaseSelectionPlan $plan = null,
+    ): mixed {
+        $value = self::generateOne($schema, $faker, $iteration, $plan);
+        if (SchemaValueValidator::isValid($value, $schema)) {
+            return $value;
+        }
+
+        $value = self::withNameAwareFill(static fn(): mixed => self::generateOne($schema, $faker, $iteration, $plan));
+        if (!SchemaValueValidator::isValid($value, $schema)) {
+            self::throwNameShortfall();
+        }
+        SchemaValueValidator::assertValid($value, $schema, $iteration);
+
+        return $value;
+    }
+
+    /**
+     * Run `$attempt` with name-aware object filling. Callers use it only
+     * after the historical generation failed, so it never changes a value
+     * that generated before.
+     *
+     * @template T
+     *
+     * @param callable(): T $attempt
+     *
+     * @return T
+     */
+    public static function withNameAwareFill(callable $attempt): mixed
+    {
+        $previous = self::$nameAwareFill;
+        self::$nameAwareFill = true;
+        self::$nameShortfall = null;
+
+        try {
+            return $attempt();
+        } finally {
+            self::$nameAwareFill = $previous;
+        }
+    }
+
+    /** Throw the "cannot be generated" error the last name-aware attempt recorded, if any. */
+    public static function throwNameShortfall(): void
+    {
+        if (self::$nameShortfall !== null) {
+            throw new InvalidArgumentException(self::$nameShortfall);
+        }
     }
 
     /**
@@ -1049,7 +1120,7 @@ final class SchemaDataGenerator
             ? $schema['minProperties']
             : 0;
         if (count($result) < $minProperties && ($schema['additionalProperties'] ?? true) !== false) {
-            $result = self::fillAdditionalProperties($result, $schema, $minProperties, $faker, $iteration, $plan, $pointer);
+            $result = self::fillToCount($result, $schema, $minProperties, true, $faker, $iteration, $plan, $pointer);
         }
         if ($plan !== null && count($result) < $minProperties && ($schema['additionalProperties'] ?? true) === false) {
             // `additionalProperties: false` only forbids names that neither
@@ -1084,11 +1155,15 @@ final class SchemaDataGenerator
                 }
             }
         }
+        if (self::$nameAwareFill && count($result) < $minProperties &&
+            ($schema['additionalProperties'] ?? true) === false && isset($schema['patternProperties'])) {
+            $result = self::fillNamedProperties($result, $schema, $minProperties, true, $faker, $iteration, $plan, $pointer);
+        }
         $maxProperties = isset($schema['maxProperties']) && is_int($schema['maxProperties'])
             ? $schema['maxProperties']
             : null;
         if ($maxProperties !== null && ($iteration % 3) === 1 && ($schema['additionalProperties'] ?? true) !== false) {
-            $result = self::fillAdditionalProperties($result, $schema, $maxProperties, $faker, $iteration, $plan, $pointer);
+            $result = self::fillToCount($result, $schema, $maxProperties, false, $faker, $iteration, $plan, $pointer);
         }
         if ($maxProperties !== null && count($result) > $maxProperties) {
             // Trim unpinned optional properties first so a plan that forces
@@ -1218,7 +1293,13 @@ final class SchemaDataGenerator
             ? $schema['additionalProperties']
             : ['type' => 'string'];
         while (count($result) < $target) {
-            $result['property' . count($result)] = self::generateOne(
+            // Skip a name a declared property already took, or the count
+            // never grows.
+            $name = 'property' . count($result);
+            for ($suffix = count($result) + 1; array_key_exists($name, $result); $suffix++) {
+                $name = 'property' . $suffix;
+            }
+            $result[$name] = self::generateOne(
                 $additionalSchema,
                 $faker,
                 $iteration + count($result),
@@ -1226,6 +1307,169 @@ final class SchemaDataGenerator
                 $pointer . '/additionalProperties',
                 false,
             );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Fill to `$target` members: with the historical `property{N}` filler,
+     * or with names the object's name keywords accept under
+     * {@see self::withNameAwareFill()}.
+     *
+     * @param array<string, mixed> $result
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, mixed>
+     */
+    private static function fillToCount(
+        array $result,
+        array $schema,
+        int $target,
+        bool $mustReach,
+        ?Generator $faker,
+        int $iteration,
+        ?CaseSelectionPlan $plan,
+        string $pointer,
+    ): array {
+        return self::$nameAwareFill
+            ? self::fillNamedProperties($result, $schema, $target, $mustReach, $faker, $iteration, $plan, $pointer)
+            : self::fillAdditionalProperties($result, $schema, $target, $faker, $iteration, $plan, $pointer);
+    }
+
+    /**
+     * Fill to `$target` members whose names `propertyNames` accepts and, when
+     * `additionalProperties` or `unevaluatedProperties` is false, that a
+     * `patternProperties` key matches. Values come from the subschema that
+     * governs each name. Name candidates, first accepted wins: `property{N}`,
+     * the `propertyNames` const/enum values, names synthesized from its
+     * pattern and the `patternProperties` keys (bare and suffixed with N),
+     * `p{N}`, then declared properties left out of the object. When none is accepted the fill stops short; a missed
+     * minProperties is recorded for {@see self::throwNameShortfall()}.
+     *
+     * @param array<string, mixed> $result
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, mixed>
+     */
+    private static function fillNamedProperties(
+        array $result,
+        array $schema,
+        int $target,
+        bool $mustReach,
+        ?Generator $faker,
+        int $iteration,
+        ?CaseSelectionPlan $plan,
+        string $pointer,
+    ): array {
+        $propertyNames = $schema['propertyNames'] ?? true;
+        $patterns = [];
+        foreach (is_array($schema['patternProperties'] ?? null) ? $schema['patternProperties'] : [] as $key => $patternSchema) {
+            if (is_string($key) && ($patternSchema === true || is_array($patternSchema))) {
+                $patterns[$key] = $patternSchema === true ? [] : $patternSchema;
+            }
+        }
+        $additional = $schema['additionalProperties'] ?? null;
+        $unevaluated = $schema['unevaluatedProperties'] ?? null;
+        // Without `additionalProperties`, `unevaluatedProperties` governs the
+        // names nothing else evaluates (JSON Schema 2020-12 §11.3).
+        [$otherSchema, $otherPointer] = match (true) {
+            is_array($additional) => [$additional, '/additionalProperties'],
+            $additional === null && is_array($unevaluated) => [$unevaluated, '/unevaluatedProperties'],
+            default => [['type' => 'string'], '/additionalProperties'],
+        };
+        $closed = $additional === false || ($additional === null && $unevaluated === false);
+        $declared = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+
+        $fixed = [];
+        $bases = [];
+        if (is_array($propertyNames)) {
+            $fixed = array_key_exists('const', $propertyNames) ? [$propertyNames['const']] : (array) ($propertyNames['enum'] ?? []);
+            if (is_string($propertyNames['pattern'] ?? null)) {
+                $bases[] = self::synthesizePropertyName($propertyNames['pattern'], $faker, $iteration);
+            }
+        }
+        foreach (array_keys($patterns) as $key) {
+            $bases[] = self::synthesizePropertyName((string) $key, $faker, $iteration);
+        }
+        $bases = array_filter($bases, is_string(...));
+
+        while (count($result) < $target) {
+            $index = count($result);
+            $candidates = ['property' . $index, ...$fixed];
+            foreach ($bases as $base) {
+                $candidates[] = $base;
+                $candidates[] = $base . $index;
+            }
+            $candidates[] = 'p' . $index;
+            // Last, a declared property the rotation left out, unless the
+            // plan pins it absent.
+            foreach ($declared as $declaredName => $declaredSchema) {
+                if (is_string($declaredName) && $declaredSchema !== false && $plan?->branchFor(
+                    $pointer . '/properties/' . OpenApiRefResolver::escapePointerSegment($declaredName),
+                ) !== SchemaChoicePoint::OMITTED) {
+                    $candidates[] = $declaredName;
+                }
+            }
+
+            $name = null;
+            $matching = [];
+            foreach ($candidates as $candidate) {
+                // A numeric-string key turns into a PHP int key, and a list
+                // encodes as a JSON array, not an object.
+                if (!is_string($candidate) || (string) (int) $candidate === $candidate ||
+                    array_key_exists($candidate, $result)) {
+                    continue;
+                }
+                if ($propertyNames !== true &&
+                    (!is_array($propertyNames) || !SchemaValueValidator::isValid($candidate, $propertyNames))) {
+                    continue;
+                }
+                $matching = array_filter(
+                    $patterns,
+                    static fn(int|string $key): bool => self::matchesPattern((string) $key, $candidate),
+                    ARRAY_FILTER_USE_KEY,
+                );
+                if (!$closed || $matching !== [] || isset($declared[$candidate])) {
+                    $name = $candidate;
+
+                    break;
+                }
+            }
+            if ($name === null) {
+                // Recorded, not thrown: a later attempt may still include the
+                // optional properties that make the count.
+                if ($mustReach) {
+                    self::$nameShortfall ??= sprintf(
+                        "Object schema at '%s' cannot be generated: minProperties is %d, but the fuzz generator "
+                    . 'synthesized no further property name that its propertyNames, patternProperties, '
+                    . 'additionalProperties and unevaluatedProperties accept.',
+                        $pointer === '' ? '#' : $pointer,
+                        $target,
+                    );
+                }
+
+                break;
+            }
+
+            // A value answers to its declared schema or, failing that, to
+            // additionalProperties — and to every pattern its name matches.
+            [$valueSchema, $valuePointer] = match (true) {
+                isset($declared[$name]) => [
+                    is_array($declared[$name]) ? $declared[$name] : [],
+                    '/properties/' . OpenApiRefResolver::escapePointerSegment($name),
+                ],
+                $matching !== [] => [
+                    [],
+                    '/patternProperties/' . OpenApiRefResolver::escapePointerSegment((string) array_key_first($matching)),
+                ],
+                default => [$otherSchema, $otherPointer],
+            };
+            foreach ($matching as $patternSchema) {
+                $valueSchema = self::mergeSchemas($valueSchema, $patternSchema);
+            }
+            $valuePointer = $pointer . $valuePointer;
+            $result[$name] = self::generateOne($valueSchema, $faker, $iteration + $index, $plan, $valuePointer, false);
         }
 
         return $result;
@@ -1926,6 +2170,10 @@ final class SchemaDataGenerator
         }
 
         $name = self::generateCommonPattern($pattern, [], $faker, $iteration);
+        if ($name === null && self::$nameAwareFill && preg_match('/^\^([\w-]+)/', $pattern, $matches) === 1) {
+            // A literal prefix such as `^x-` names itself.
+            $name = $matches[1];
+        }
 
         return $name !== null && self::matchesPattern($pattern, $name) ? $name : null;
     }
