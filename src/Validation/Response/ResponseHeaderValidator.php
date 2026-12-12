@@ -94,12 +94,14 @@ final class ResponseHeaderValidator
         // request side does for parameters (ParameterCollector::shared()).
         $styleDefects = $scope === null ? self::styleDefects($headersSpec) : (self::$styleDefects[$scope] ??= self::styleDefects($headersSpec));
 
-        foreach ($headersSpec as $name => $headerObject) {
+        foreach ($headersSpec as $key => $headerObject) {
+            // JSON decoding turns an all-digit header name (`"123"`) into an int key.
+            $name = (string) $key;
             // Malformed entry (e.g. `Location: "string"` from a YAML
             // authoring slip) must surface — silent skip would hide
             // every header from validation.
             if (!is_array($headerObject)) {
-                $errors[] = new NamedError((string) $name, sprintf(
+                $errors[] = new NamedError($name, sprintf(
                     '[response-header.%s] header definition must be an object; got %s.',
                     $name,
                     get_debug_type($headerObject),
@@ -120,8 +122,8 @@ final class ResponseHeaderValidator
 
             // A `style` other than `simple` or a non-boolean `explode` is a
             // malformed Header Object; doctor reports the same declaration.
-            if (isset($styleDefects[$name])) {
-                $errors[] = new NamedError((string) $name, sprintf('[response-header.%s] Malformed header definition: %s.', $name, $styleDefects[$name]));
+            if (isset($styleDefects[$key])) {
+                $errors[] = new NamedError($name, sprintf('[response-header.%s] Malformed header definition: %s.', $name, $styleDefects[$key]));
 
                 continue;
             }
@@ -135,7 +137,7 @@ final class ResponseHeaderValidator
             // unconstrained even if a value is present.
             if (!isset($headerObject['schema']) || !is_array($headerObject['schema'])) {
                 if ($required) {
-                    $errors[] = new NamedError((string) $name, sprintf(
+                    $errors[] = new NamedError($name, sprintf(
                         '[response-header.%s] required header has no schema — cannot validate.',
                         $name,
                     ));
@@ -147,7 +149,7 @@ final class ResponseHeaderValidator
             /** @var array<string, mixed> $schema */
             $schema = $headerObject['schema'];
 
-            $errors = [...$errors, ...$this->values->validate((string) $name, $normalizedHeaders[$lowerName] ?? null, $required, $schema, $headerObject, $version, $jsonSchemaDialect, $scope)];
+            $errors = [...$errors, ...$this->values->validate($name, $normalizedHeaders[$lowerName] ?? null, $required, $schema, $headerObject, $version, $jsonSchemaDialect, $scope)];
         }
 
         return $errors;
