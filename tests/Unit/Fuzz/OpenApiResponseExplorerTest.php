@@ -523,4 +523,21 @@ class OpenApiResponseExplorerTest extends TestCase
 
         $this->assertSame($coversBoth ? ['cat', 'dog'] : ['cat'], array_keys($kinds));
     }
+
+    #[Test]
+    public function keeps_the_seeded_output_of_a_discriminated_any_of_that_generates_without_the_fallback(): void
+    {
+        // The historical pass generates this schema, so the dead-route
+        // fallback (#989) must not move a single case.
+        $bodies = array_map(
+            static fn(GeneratedResponseCase $case): mixed => $case->body,
+            OpenApiResponseExplorer::explore('nested-discriminator-3.1', 'GET', '/optional-any-of', 200, seed: 1)->cases,
+        );
+
+        $this->assertSame(
+            '[{"p":{"kind":"cat"}},{"q":1000},{"p":{"kind":"cat"}},{"p":{"kind":"dog"},"q":846},'
+            . '{"p":{"kind":"cat"}},{"p":{"kind":"dog"}},{"q":369},{"property0":"value"}]',
+            json_encode($bodies),
+        );
+    }
 }

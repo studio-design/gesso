@@ -81,6 +81,29 @@ final class BranchCompleteCaseGenerator
             );
         }
 
+        try {
+            return self::generateCases($schema, $seed, $extraCases, false);
+        } catch (FuzzGenerationException $failure) {
+            // The historical pass runs first and alone decides every schema
+            // it generates, so their seeded output never moves. Only a
+            // failed run is redone from the seed with dead discriminator
+            // routes skipped (#989); if that fails too, the historical
+            // failure is the one reported.
+            try {
+                return self::generateCases($schema, $seed, $extraCases, true);
+            } catch (FuzzGenerationException) {
+                throw $failure;
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     *
+     * @return list<PlannedSchemaCase>
+     */
+    private static function generateCases(array $schema, ?int $seed, int $extraCases, bool $skipDeadRoutes): array
+    {
         $plans = [];
         $widestChoice = 0;
         foreach (SchemaChoicePointEnumerator::enumerate($schema) as $point) {
@@ -90,14 +113,15 @@ final class BranchCompleteCaseGenerator
                     [...$point->ancestors, $point->pointer => $branch],
                     $point->pointer,
                     $branch,
+                    skipDeadRoutes: $skipDeadRoutes,
                 );
             }
         }
         if ($plans === []) {
-            $plans[] = new CaseSelectionPlan([]);
+            $plans[] = new CaseSelectionPlan([], skipDeadRoutes: $skipDeadRoutes);
         }
         for ($extra = 0; $extra < $extraCases; $extra++) {
-            $plans[] = new CaseSelectionPlan([]);
+            $plans[] = new CaseSelectionPlan([], skipDeadRoutes: $skipDeadRoutes);
         }
 
         $faker = SchemaDataGenerator::createFaker($seed);
@@ -122,9 +146,10 @@ final class BranchCompleteCaseGenerator
         // fails loudly on an unsatisfiable schema.
         if ($cases === []) {
             $index = count($plans);
-            $value = SchemaDataGenerator::generateOne($schema, $faker, $index, new CaseSelectionPlan([]));
+            $plan = new CaseSelectionPlan([], skipDeadRoutes: $skipDeadRoutes);
+            $value = SchemaDataGenerator::generateOne($schema, $faker, $index, $plan);
             SchemaValueValidator::assertValid($value, $schema, $index);
-            $cases[] = new PlannedSchemaCase($value, new CaseSelectionPlan([]));
+            $cases[] = new PlannedSchemaCase($value, new CaseSelectionPlan([], skipDeadRoutes: $skipDeadRoutes));
         }
 
         return $cases;
@@ -152,6 +177,7 @@ final class BranchCompleteCaseGenerator
                     $plan->targetPointer,
                     $plan->targetBranch,
                     $refine,
+                    $plan->skipDeadRoutes,
                 );
                 $value = SchemaDataGenerator::generateOne($schema, $faker, $index + $round, $attempt);
                 if ($attempt->observation->targetSatisfied && SchemaValueValidator::isValid($value, $schema)) {
