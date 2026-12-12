@@ -10,6 +10,48 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [3.0.0-beta.4](https://github.com/studio-design/gesso/compare/v3.0.0-beta.3...v3.0.0-beta.4) (2026-12-12)
+
+
+### Features
+
+* **fuzz:** serialize generated parameters by their declared style and explode ([#956](https://github.com/studio-design/gesso/issues/956)) ([733dd65](https://github.com/studio-design/gesso/commit/733dd6544aa491553ac7172bb407b6921bc7f448))
+* **phpunit:** keep stdout a single json document under phpunit --json ([#930](https://github.com/studio-design/gesso/issues/930)) ([c8d86d6](https://github.com/studio-design/gesso/commit/c8d86d6a5c9ee8b0a0d485247ba0b8ee2f69c770))
+* **validation:** add the parameter style serializer ([#933](https://github.com/studio-design/gesso/issues/933)) ([8fba398](https://github.com/studio-design/gesso/commit/8fba3985022594b107bd2c1c8e73119f3bc82508))
+* **validation:** apply the OAS 3.2.1 cookie parameter rules ([#927](https://github.com/studio-design/gesso/issues/927)) ([ebdc467](https://github.com/studio-design/gesso/commit/ebdc467557c5c7e197a8f2a5e7518574cd56fc28))
+* **validation:** make OpenApiResponseValidator's tracker argument optional ([#914](https://github.com/studio-design/gesso/issues/914)) ([33098d9](https://github.com/studio-design/gesso/commit/33098d96d0743f3c2ae82adbf08e0229a21ebf2d))
+
+
+### Bug Fixes
+
+* **baseline:** refuse merged baseline generation when a worker ran process-isolated tests ([#919](https://github.com/studio-design/gesso/issues/919)) ([bca85db](https://github.com/studio-design/gesso/commit/bca85db55e3f5c8aa39ad3071a92e195b9925285))
+* **coverage:** cast numeric spec names back to strings in renderers, baseline and strict trackers ([#941](https://github.com/studio-design/gesso/issues/941)) ([44fca86](https://github.com/studio-design/gesso/commit/44fca8627afddda550bc9a7c7412434b246b64cd))
+* **coverage:** count a response schema of only default, readOnly or writeOnly as unconstrained ([#947](https://github.com/studio-design/gesso/issues/947)) ([1c7dea2](https://github.com/studio-design/gesso/commit/1c7dea2c56db3b0a318c9bb6280c00673a77f5f6))
+* **coverage:** encode coverage json specs as an object when spec names are "0", "1", … ([#915](https://github.com/studio-design/gesso/issues/915)) ([e35e00f](https://github.com/studio-design/gesso/commit/e35e00f6282f46495c8bdb1f80c01004c5b26032))
+* **coverage:** merge sidecars whose spec names are numeric ([#939](https://github.com/studio-design/gesso/issues/939)) ([c3e8a8c](https://github.com/studio-design/gesso/commit/c3e8a8cd21819c34ead932e9c7313f36248fceca))
+* **coverage:** print the strict-required unwalkable note in coverage:merge ([#948](https://github.com/studio-design/gesso/issues/948)) ([72e097f](https://github.com/studio-design/gesso/commit/72e097fa97bbc6d7ad48b7c769b16586d09cb4f7))
+* **doctor:** report parameter styles not allowed for their location ([#966](https://github.com/studio-design/gesso/issues/966)) ([a75be7f](https://github.com/studio-design/gesso/commit/a75be7f0e19aa30d915c171c684dc0d9907684f7))
+* **doctor:** report response header styles other than simple ([#987](https://github.com/studio-design/gesso/issues/987)) ([b2c2177](https://github.com/studio-design/gesso/commit/b2c21774dfe9297fc03032edab6bcd4d91f87ae9))
+* **fuzz:** build the empty-object filler from the schema it fills ([#990](https://github.com/studio-design/gesso/issues/990)) ([58fcc8b](https://github.com/studio-design/gesso/commit/58fcc8b3a0c7cd360a4fab46cfe825467d957767))
+* **fuzz:** explore a 3.2 deepObject parameter declared with explode false ([#984](https://github.com/studio-design/gesso/issues/984)) ([dab1fcd](https://github.com/studio-design/gesso/commit/dab1fcde9585ec7ce975948bc0bde1f5c269d27b))
+* **fuzz:** keep faker-generated numbers within fractional bounds ([#911](https://github.com/studio-design/gesso/issues/911)) ([7969dcc](https://github.com/studio-design/gesso/commit/7969dccc61a981ccdb69639afa3306ceceb4f83a))
+* **fuzz:** redact sensitive keys inside form and json bodies in curl snippets ([#961](https://github.com/studio-design/gesso/issues/961)) ([e3ed518](https://github.com/studio-design/gesso/commit/e3ed518f60744756d74e37f16e1cd813c549a078))
+* **fuzz:** send cookie parameters and their mutations in explored cases ([#979](https://github.com/studio-design/gesso/issues/979)) ([dec92dc](https://github.com/studio-design/gesso/commit/dec92dcf6b354de18496942a36a931ae4cc7a0a1))
+* **fuzz:** skip wrong-type parameter mutations that stay valid on the wire ([#922](https://github.com/studio-design/gesso/issues/922)) ([ba1f14b](https://github.com/studio-design/gesso/commit/ba1f14be554dfb4267836854fa59e4a63a2f4259))
+* **laravel:** emit numeric spec names as strings in route parity json ([#907](https://github.com/studio-design/gesso/issues/907)) ([f326617](https://github.com/studio-design/gesso/commit/f3266176daa85e7af4e4ee189884105adf8fc301))
+* **laravel:** validate HEAD, OPTIONS and TRACE requests instead of passing them silently ([#950](https://github.com/studio-design/gesso/issues/950)) ([7ae3c95](https://github.com/studio-design/gesso/commit/7ae3c95a133e06c716d250898cf70c255e20a039))
+* **phpunit:** defer a failing gate's exit to shutdown so phpunit 13.5 exits 1 ([#951](https://github.com/studio-design/gesso/issues/951)) ([b38d90b](https://github.com/studio-design/gesso/commit/b38d90be9f6d0c4599767530cd2ac196201a6a33))
+* **phpunit:** keep bootstrap remote-ref loader settings when gesso.php declares spec.base_path ([#917](https://github.com/studio-design/gesso/issues/917)) ([aaf70c5](https://github.com/studio-design/gesso/commit/aaf70c5664b2e76d204f612747fdf8c23de49c68))
+* **psr7:** honour validation.max_errors in OpenApiPsr7Validator and the laravel http fake ([#920](https://github.com/studio-design/gesso/issues/920)) ([a6f6e08](https://github.com/studio-design/gesso/commit/a6f6e0896eda9c8e7d5a891957cfe3b089dcff98))
+* **spec:** keep {} in declared schema values an object through spec loading ([#912](https://github.com/studio-design/gesso/issues/912)) ([e9a4c59](https://github.com/studio-design/gesso/commit/e9a4c59592d2c0ae79c613396c9ca9b681a31fd1))
+* **symfony:** report a malformed JSON body in the HTTP fake as GSO116 ([#908](https://github.com/studio-design/gesso/issues/908)) ([2faa2be](https://github.com/studio-design/gesso/commit/2faa2be79badbb744368a7da1d0fc789da594f1e))
+* **validation:** do not let a property's default satisfy required ([#935](https://github.com/studio-design/gesso/issues/935)) ([bc204d0](https://github.com/studio-design/gesso/commit/bc204d091ca3751d73c76f03db2316def409a958))
+* **validation:** keep schema defaults out of the caller's decoded body ([#918](https://github.com/studio-design/gesso/issues/918)) ([14dce00](https://github.com/studio-design/gesso/commit/14dce00cef5c34e4494bc7ec7c9b57c1206b2e80))
+* **validation:** match paths with the current loader configuration in a reused validator ([#949](https://github.com/studio-design/gesso/issues/949)) ([536f342](https://github.com/studio-design/gesso/commit/536f342798e393b36a3f80ab7be82aebf774d3d8))
+* **validation:** report an empty idn-hostname value as a format failure ([#983](https://github.com/studio-design/gesso/issues/983)) ([0c0795b](https://github.com/studio-design/gesso/commit/0c0795b8e54da4b4c0d941ef90501a8b3626a89b))
+* **validation:** treat an encoding opis cannot decode as an annotation ([#986](https://github.com/studio-design/gesso/issues/986)) ([6380400](https://github.com/studio-design/gesso/commit/6380400de50cde066800372ae805c4ab8fe3631f))
+* **validation:** turn off opis extension keywords in the shared schema parser ([#982](https://github.com/studio-design/gesso/issues/982)) ([bed52f6](https://github.com/studio-design/gesso/commit/bed52f634f00e3ff7b7192a505dd99dc62c2b8f5))
+
 ## [3.0.0-beta.3](https://github.com/studio-design/gesso/compare/v3.0.0-beta.2...v3.0.0-beta.3) (2026-12-07)
 
 
