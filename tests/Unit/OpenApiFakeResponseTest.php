@@ -351,6 +351,22 @@ final class OpenApiFakeResponseTest extends TestCase
         $this->assertSame([], SdkExerciseCoverageTracker::current()->observationsForSpecOn('consumer-fake'));
     }
 
+    #[Test]
+    public function fakes_map_values_that_satisfy_an_openapi_30_exclusive_bound(): void
+    {
+        foreach (['/additional-properties', '/pattern-properties'] as $path) {
+            $body = OpenApiFakeResponse::for('fuzz-map-values', 'GET', $path)->body();
+            if ($path === '/additional-properties') {
+                $this->assertNotSame([], (array) $body, $path);
+            }
+
+            foreach ((array) $body as $value) {
+                $this->assertIsInt($value, $path);
+                $this->assertGreaterThan(5, $value, $path);
+            }
+        }
+    }
+
     private function assertResponseIsValid(string $method, string $path, OpenApiFakeResponse $fake): void
     {
         $result = (new OpenApiResponseValidator(StrictRequiredTracker::current()))->validate(

@@ -69,6 +69,21 @@ class OpenApiEndpointExplorerTest extends TestCase
         yield 'exclusive bounds' => ['/discounts', 4];
     }
 
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideKeeps_the_sendable_filler_member_of_an_otherwise_empty_mapCases(): iterable
+    {
+        foreach (['names', 'ap-string'] as $schema) {
+            yield "{$schema} query form" => ['GET', "/{$schema}/query-form", "/{$schema}/query-form?property0=value"];
+            yield "{$schema} query deepObject" => ['GET', "/{$schema}/query-deep", "/{$schema}/query-deep?f%5Bproperty0%5D=value"];
+            yield "{$schema} header" => ['GET', "/{$schema}/header", "/{$schema}/header H=" . '{"f":"property0,value"}'];
+            yield "{$schema} path" => ['GET', "/{$schema}/path/{f}", "/{$schema}/path/property0,value"];
+            yield "{$schema} cookie" => ['GET', "/{$schema}/cookie", "/{$schema}/cookie C=property0=value"];
+            yield "{$schema} form body" => ['POST', "/{$schema}/form-body", "/{$schema}/form-body body=property0=value"];
+        }
+    }
+
     #[Test]
     public function rejects_zero_cases(): void
     {
@@ -712,6 +727,32 @@ class OpenApiEndpointExplorerTest extends TestCase
         }
 
         $this->assertCount(1, OpenApiEndpointExplorer::explore('parameter-style-locations', 'GET', '/header/simple', 1, seed: 1));
+    }
+
+    /**
+     * The filler member of a map that generates no members is what makes a
+     * required parameter or form body sendable at all; `{}` has no wire form.
+     */
+    #[Test]
+    #[DataProvider('provideKeeps_the_sendable_filler_member_of_an_otherwise_empty_mapCases')]
+    public function keeps_the_sendable_filler_member_of_an_otherwise_empty_map(string $method, string $path, string $expected): void
+    {
+        $cases = OpenApiEndpointExplorer::explore('fuzz-map-parameters', $method, $path, cases: 3, seed: 1);
+
+        $this->assertCount(3, $cases);
+        foreach ($cases as $case) {
+            $wire = $case->uri();
+            if ($case->headers !== []) {
+                $wire .= ' H=' . json_encode($case->wireHeaders());
+            }
+            if ($case->cookieHeader() !== null) {
+                $wire .= ' C=' . $case->cookieHeader();
+            }
+            if ($method === 'POST') {
+                $wire .= ' body=' . $case->bodyAsString();
+            }
+            $this->assertSame($expected, $wire);
+        }
     }
 
     /**

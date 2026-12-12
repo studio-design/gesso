@@ -1,0 +1,283 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Map parameters and form bodies whose filler member must stay sendable",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/names/query-form": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[a-z0-9]+$"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/names/query-deep": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "query",
+            "required": true,
+            "style": "deepObject",
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[a-z0-9]+$"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/names/header": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "header",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[a-z0-9]+$"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/names/path/{f}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[a-z0-9]+$"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/names/cookie": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "cookie",
+            "required": true,
+            "style": "form",
+            "schema": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[a-z0-9]+$"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/names/form-body": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[a-z0-9]+$"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/ap-string/query-form": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/ap-string/query-deep": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "query",
+            "required": true,
+            "style": "deepObject",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/ap-string/header": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "header",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/ap-string/path/{f}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "path",
+            "required": true,
+            "style": "simple",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/ap-string/cookie": {
+      "get": {
+        "parameters": [
+          {
+            "name": "f",
+            "in": "cookie",
+            "required": true,
+            "style": "form",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    },
+    "/ap-string/form-body": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1170,6 +1170,27 @@ final class SchemaDataGenerator
                 return new stdClass();
             }
             $result['property0'] = 'value';
+            // Keywords that evaluate undeclared members can reject the
+            // filler's name or value. Keep the filler where the object still
+            // accepts it, so output is unchanged; else try a value built from
+            // the `additionalProperties` schema, and fall back to the empty
+            // object, which no such keyword rejects. Only these keywords pay
+            // for the check.
+            $additionalSchema = $schema['additionalProperties'] ?? null;
+            if ((is_array($additionalSchema) ||
+                isset($schema['patternProperties']) ||
+                ($schema['propertyNames'] ?? true) !== true ||
+                ($schema['unevaluatedProperties'] ?? true) !== true) &&
+                !SchemaValueValidator::isValid($result, $schema)) {
+                if (is_array($additionalSchema)) {
+                    $filled = self::fillAdditionalProperties([], $schema, 1, $faker, $iteration, $plan, $pointer);
+                    if (SchemaValueValidator::isValid($filled, $schema)) {
+                        return $filled;
+                    }
+                }
+
+                return new stdClass();
+            }
         }
 
         return $result;

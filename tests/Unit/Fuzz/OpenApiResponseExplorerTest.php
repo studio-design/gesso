@@ -89,6 +89,15 @@ class OpenApiResponseExplorerTest extends TestCase
         ];
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideGenerates_map_values_that_satisfy_an_openapi_30_exclusive_boundCases(): iterable
+    {
+        yield 'additionalProperties' => ['/additional-properties'];
+        yield 'patternProperties' => ['/pattern-properties'];
+    }
+
     #[Test]
     public function explores_a_named_component_with_branch_complete_cases_and_no_operation_metadata(): void
     {
@@ -447,5 +456,23 @@ class OpenApiResponseExplorerTest extends TestCase
         $this->expectExceptionMessage('outcome=' . $outcome);
 
         OpenApiResponseExplorer::explore('sdk-roundtrip', $method, $path, $status);
+    }
+
+    #[Test]
+    #[DataProvider('provideGenerates_map_values_that_satisfy_an_openapi_30_exclusive_boundCases')]
+    public function generates_map_values_that_satisfy_an_openapi_30_exclusive_bound(string $path): void
+    {
+        $cases = OpenApiResponseExplorer::explore('fuzz-map-values', 'GET', $path, 200, extraCases: 3);
+
+        $this->assertCount(4, $cases);
+        foreach ($cases as $case) {
+            if ($path === '/additional-properties') {
+                $this->assertNotSame([], (array) $case->body);
+            }
+            foreach ((array) $case->body as $value) {
+                $this->assertIsInt($value);
+                $this->assertGreaterThan(5, $value);
+            }
+        }
     }
 }
