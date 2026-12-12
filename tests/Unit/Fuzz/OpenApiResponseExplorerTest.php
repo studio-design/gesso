@@ -22,6 +22,7 @@ use function array_map;
 use function array_values;
 use function count;
 use function json_encode;
+use function max;
 
 class OpenApiResponseExplorerTest extends TestCase
 {
@@ -96,6 +97,20 @@ class OpenApiResponseExplorerTest extends TestCase
     {
         yield 'additionalProperties' => ['/additional-properties'];
         yield 'patternProperties' => ['/pattern-properties'];
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function provideFills_objects_with_names_their_name_keywords_acceptCases(): iterable
+    {
+        foreach (['3.0', '3.1'] as $version) {
+            yield "{$version} propertyNames pattern" => ["fuzz-fill-names-{$version}", '/property-names-pattern', 1];
+            yield "{$version} closed patternProperties" => ["fuzz-fill-names-{$version}", '/pattern-properties-closed', 1];
+            yield "{$version} propertyNames maxLength" => ["fuzz-fill-names-{$version}", '/property-names-max-length', 2];
+            yield "{$version} propertyNames enum" => ["fuzz-fill-names-{$version}", '/property-names-enum', 1];
+            yield "{$version} maxProperties fill" => ["fuzz-fill-names-{$version}", '/property-names-max-properties', 3];
+        }
     }
 
     #[Test]
@@ -474,5 +489,28 @@ class OpenApiResponseExplorerTest extends TestCase
                 $this->assertGreaterThan(5, $value);
             }
         }
+    }
+
+    /**
+     * Every case is checked against its converted schema while generated;
+     * the largest body shows the minProperties or maxProperties fill ran.
+     */
+    #[Test]
+    #[DataProvider('provideFills_objects_with_names_their_name_keywords_acceptCases')]
+    public function fills_objects_with_names_their_name_keywords_accept(string $spec, string $path, int $filled): void
+    {
+        $cases = OpenApiResponseExplorer::explore($spec, 'GET', $path, 200, seed: 1, extraCases: 5);
+
+        $this->assertCount(6, $cases);
+        $this->assertSame($filled, max(array_map(static fn(GeneratedResponseCase $case): int => count((array) $case->body), $cases->cases)));
+    }
+
+    #[Test]
+    public function refuses_an_object_no_fill_name_can_satisfy(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("Object schema at '#' cannot be generated: minProperties is 1");
+
+        OpenApiResponseExplorer::explore('fuzz-fill-names-3.1', 'GET', '/unevaluated-properties', 200);
     }
 }
