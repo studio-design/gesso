@@ -112,7 +112,9 @@ there is no stable mapping key to guess.
 Every operation receives a crc32-derived seed based on the spec name, method,
 path, and global seed. Mapping registration and spec traversal order therefore
 do not change an existing operation's generated cases. `extraCases` appends
-the requested deterministic cases to every explored schema.
+the requested deterministic cases to every explored schema (with one exception
+for schemas that only a rerun can generate; see
+[the API reference](api-reference.md)).
 
 When all mapped callbacks succeed, `assertRoundTrips()` returns a
 `ResponseSpecExplorationSummary` with executed operation, response-schema, and
