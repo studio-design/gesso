@@ -23,6 +23,8 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
+use function is_array;
+use function is_object;
 use function json_encode;
 use function str_contains;
 
@@ -529,15 +531,21 @@ class OpenApiResponseExplorerTest extends TestCase
     {
         // The historical pass generates this schema, so the dead-route
         // fallback (#989) must not move a single case.
-        $bodies = array_map(
-            static fn(GeneratedResponseCase $case): mixed => $case->body,
+        // Member names and the discriminator, not faker-produced values: they
+        // show which historical round was adopted and do not vary across
+        // faker versions.
+        $shapes = array_map(
+            static fn(GeneratedResponseCase $case): array => array_map(
+                static fn(mixed $value): mixed => is_array($value) || is_object($value) ? ((array) $value)['kind'] ?? null : null,
+                (array) $case->body,
+            ),
             OpenApiResponseExplorer::explore('nested-discriminator-3.1', 'GET', '/optional-any-of', 200, seed: 1)->cases,
         );
 
         $this->assertSame(
-            '[{"p":{"kind":"cat"}},{"q":1000},{"p":{"kind":"cat"}},{"p":{"kind":"dog"},"q":846},'
-            . '{"p":{"kind":"cat"}},{"p":{"kind":"dog"}},{"q":369},{"property0":"value"}]',
-            json_encode($bodies),
+            [['p' => 'cat'], ['q' => null], ['p' => 'cat'], ['p' => 'dog', 'q' => null],
+                ['p' => 'cat'], ['p' => 'dog'], ['q' => null], ['property0' => null]],
+            $shapes,
         );
     }
 }
