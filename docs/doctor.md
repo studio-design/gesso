@@ -40,7 +40,9 @@ error.
 A response header declared with `schema` whose `style` is not `simple` (the only
 style a Header Object allows), whose `style` is not a string, or whose `explode`
 is not a boolean is a `structure` error too, as response header validation
-rejects it.
+rejects it. So are a response `headers` value or header definition that is not
+an object, and a required header without a `schema` (response header validation
+does not read a header declared with `content`, so it fails every response).
 
 ## Features runtime validation does not enforce
 
