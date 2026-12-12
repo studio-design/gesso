@@ -347,6 +347,44 @@
                     }
                 }
             }
+        },
+        "/optional-any-of": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/Cat"
+                                                },
+                                                {
+                                                    "$ref": "#/components/schemas/Dog"
+                                                }
+                                            ],
+                                            "discriminator": {
+                                                "propertyName": "kind",
+                                                "mapping": {
+                                                    "cat": "#/components/schemas/Cat",
+                                                    "dog": "#/components/schemas/Dog"
+                                                }
+                                            }
+                                        },
+                                        "q": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {

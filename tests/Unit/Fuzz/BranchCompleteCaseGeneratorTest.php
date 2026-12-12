@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Unit\Fuzz;
 use const JSON_THROW_ON_ERROR;
 
 use InvalidArgumentException;
+use Opis\JsonSchema\Exceptions\InvalidKeywordException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -1330,5 +1331,15 @@ class BranchCompleteCaseGeneratorTest extends TestCase
 
         $this->assertIsArray($values[1]);
         $this->assertSame(['property1', 'property2', 'property3', 'property4'], array_keys($values[1]));
+    }
+
+    #[Test]
+    public function still_refuses_an_empty_enum_the_spec_wrote(): void
+    {
+        // Only the generator's own conflict marker reads as `false` (#989);
+        // an `enum: []` from the spec stays the schema error opis reports.
+        $this->expectException(InvalidKeywordException::class);
+
+        BranchCompleteCaseGenerator::generate(['anyOf' => [['enum' => []], ['type' => 'integer']]], seed: 1);
     }
 }
