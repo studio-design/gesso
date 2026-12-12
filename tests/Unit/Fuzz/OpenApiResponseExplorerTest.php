@@ -15,13 +15,18 @@ use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Fuzz\GeneratedResponseCase;
 use Studio\Gesso\Fuzz\GeneratedResponseCases;
 use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
+use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_filter;
+use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
+use function is_array;
+use function is_object;
 use function json_encode;
+use function str_contains;
 
 class OpenApiResponseExplorerTest extends TestCase
 {
@@ -96,6 +101,25 @@ class OpenApiResponseExplorerTest extends TestCase
     {
         yield 'additionalProperties' => ['/additional-properties'];
         yield 'patternProperties' => ['/pattern-properties'];
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int, bool}>
+     */
+    public static function provideGenerates_a_discriminated_one_of_below_the_root_schemaCases(): iterable
+    {
+        foreach (['nested-discriminator-3.1', 'nested-discriminator-3.0'] as $spec) {
+            foreach (['/root', '/property', '/items', '/map-min', '/map'] as $path) {
+                foreach ([0, 4] as $extraCases) {
+                    // The plain map has no choice point: its single
+                    // rotation case carries one value, so only extra cases
+                    // are meant to reach both subtypes.
+                    $coversBoth = $path !== '/map' || $extraCases > 0;
+
+                    yield $spec . ' ' . $path . ' +' . $extraCases => [$spec, $path, $extraCases, $coversBoth];
+                }
+            }
+        }
     }
 
     #[Test]
@@ -474,5 +498,54 @@ class OpenApiResponseExplorerTest extends TestCase
                 $this->assertGreaterThan(5, $value);
             }
         }
+    }
+
+    #[Test]
+    #[DataProvider('provideGenerates_a_discriminated_one_of_below_the_root_schemaCases')]
+    public function generates_a_discriminated_one_of_below_the_root_schema(
+        string $spec,
+        string $path,
+        int $extraCases,
+        bool $coversBoth,
+    ): void {
+        $cases = OpenApiResponseExplorer::explore($spec, 'GET', $path, 200, seed: 1, extraCases: $extraCases);
+
+        $validator = new OpenApiResponseValidator();
+        $kinds = [];
+        foreach ($cases as $case) {
+            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, $case->body, 'application/json');
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+            $encoded = (string) json_encode($case->body);
+            foreach (['cat', 'dog'] as $kind) {
+                if (str_contains($encoded, '"kind":"' . $kind . '"')) {
+                    $kinds[$kind] = true;
+                }
+            }
+        }
+
+        $this->assertSame($coversBoth ? ['cat', 'dog'] : ['cat'], array_keys($kinds));
+    }
+
+    #[Test]
+    public function keeps_the_seeded_output_of_a_discriminated_any_of_that_generates_without_the_fallback(): void
+    {
+        // The historical pass generates this schema, so the dead-route
+        // fallback (#989) must not move a single case.
+        // Member names and the discriminator, not faker-produced values: they
+        // show which historical round was adopted and do not vary across
+        // faker versions.
+        $shapes = array_map(
+            static fn(GeneratedResponseCase $case): array => array_map(
+                static fn(mixed $value): mixed => is_array($value) || is_object($value) ? ((array) $value)['kind'] ?? null : null,
+                (array) $case->body,
+            ),
+            OpenApiResponseExplorer::explore('nested-discriminator-3.1', 'GET', '/optional-any-of', 200, seed: 1)->cases,
+        );
+
+        $this->assertSame(
+            [['p' => 'cat'], ['q' => null], ['p' => 'cat'], ['p' => 'dog', 'q' => null],
+                ['p' => 'cat'], ['p' => 'dog'], ['q' => null], ['property0' => null]],
+            $shapes,
+        );
     }
 }

@@ -78,6 +78,13 @@ use function trigger_error;
 final class SchemaDataGenerator
 {
     /**
+     * Key {@see self::mergeSchemas()} sets beside the empty `enum` it writes
+     * for a conflict, so {@see SchemaValueValidator} can tell its own marker
+     * from an `enum: []` the spec wrote.
+     */
+    public const CONFLICT_MARKER = '$gessoConflict';
+
+    /**
      * Upper bound for generated date and time values (2020-01-01T00:00:00Z).
      * Faker's default bound is the current time, which changes seeded output.
      */
@@ -320,6 +327,9 @@ final class SchemaDataGenerator
                     $right['enum'],
                     static fn(mixed $value): bool => SchemaValueValidator::isValid($value, $leftEnum),
                 ));
+                if ($merged['enum'] === []) {
+                    $merged[self::CONFLICT_MARKER] = true;
+                }
             }
         }
         // A `const` conflicting with the other side's `const` or `enum` is a
@@ -329,15 +339,14 @@ final class SchemaDataGenerator
         // and an empty `enum` is never consulted.
         $leftConst = array_key_exists('const', $left);
         $rightConst = array_key_exists('const', $right);
-        if ($leftConst && $rightConst &&
-            !SchemaValueValidator::isValid($left['const'], ['const' => $right['const']])) {
+        if (($leftConst && $rightConst &&
+            !SchemaValueValidator::isValid($left['const'], ['const' => $right['const']])) ||
+            ($leftConst && is_array($right['enum'] ?? null) && $right['enum'] !== [] &&
+            !SchemaValueValidator::isValid($left['const'], ['enum' => $right['enum']])) ||
+            ($rightConst && is_array($left['enum'] ?? null) && $left['enum'] !== [] &&
+            !SchemaValueValidator::isValid($right['const'], ['enum' => $left['enum']]))) {
             $merged['enum'] = [];
-        } elseif ($leftConst && is_array($right['enum'] ?? null) && $right['enum'] !== [] &&
-            !SchemaValueValidator::isValid($left['const'], ['enum' => $right['enum']])) {
-            $merged['enum'] = [];
-        } elseif ($rightConst && is_array($left['enum'] ?? null) && $left['enum'] !== [] &&
-            !SchemaValueValidator::isValid($right['const'], ['enum' => $left['enum']])) {
-            $merged['enum'] = [];
+            $merged[self::CONFLICT_MARKER] = true;
         }
         $leftType = $left['type'] ?? null;
         $rightType = $right['type'] ?? null;
@@ -841,7 +850,7 @@ final class SchemaDataGenerator
 
         return match ($type) {
             'object' => self::generateObject($schema, $faker, $iteration, $plan, $pointer, $forced),
-            'array' => self::generateArray($schema, $faker, $iteration, $plan, $pointer),
+            'array' => self::generateArray($schema, $faker, $iteration, $plan, $pointer, $forced),
             'string' => self::generateString($schema, $faker, $iteration),
             'integer' => self::generateInteger($schema, $faker, $iteration),
             'number' => self::generateNumber($schema, $faker, $iteration),
@@ -1242,10 +1251,11 @@ final class SchemaDataGenerator
         int $iteration,
         ?CaseSelectionPlan $plan = null,
         string $pointer = '',
+        bool $forced = false,
     ): array {
-        // Item subtrees never prove dead ends (the caller's forced flag is
-        // deliberately not taken here): element count and content interact
-        // with minItems/maxItems/uniqueItems in ways the proof sites do not
+        // Item subtrees prove no dead ends unless the fallback pass forces an
+        // item (below): element count and content interact with
+        // minItems/maxItems/uniqueItems in ways the proof sites do not
         // model, so stay conservative and loud.
         // A pinned plan entry at `<pointer>/items` is a forced minimum size:
         // it makes items reachable in the pinned case (mirroring how optional
@@ -1324,9 +1334,15 @@ final class SchemaDataGenerator
             $size = min($size, $maximum);
         }
         $itemPointer = $pointer . '/items';
+        // On the fallback pass, a forced array with a forced item has every
+        // item under the same pins, so an item node whose pinned view admits
+        // no value proves the target unreachable — a discriminator route its
+        // branch excludes (#989). Per-node proofs only; the count
+        // interactions above stay unproven.
+        $forcedItem = $forced && $plan?->skipDeadRoutes === true && $forcedMinimum !== null && $forcedMinimum > 0;
         $result = [];
         for ($i = 0; $i < $size; $i++) {
-            $item = self::generateOne($items, $faker, $iteration + $i, $plan, $itemPointer, false);
+            $item = self::generateOne($items, $faker, $iteration + $i, $plan, $itemPointer, $forcedItem);
             if (($schema['uniqueItems'] ?? false) === true) {
                 $attempt = 0;
                 while (ObjectConverter::jsonContains($result, $item) && $attempt < 100) {
@@ -1689,11 +1705,27 @@ final class SchemaDataGenerator
                 // pinned conditional branches never reach this point — they
                 // are resolved by generateConditionalNode() before the
                 // composition phases run.
-                $selected = $conditionals[$iteration % count($conditionals)];
-                $schema = self::mergeSchemas($schema, $selected['if']);
-                if (isset($selected['then']) && is_array($selected['then'])) {
-                    $schema = self::mergeSchemas($schema, $selected['then']);
+                // On the fallback pass, a pick that statically empties a
+                // required property — a discriminator route whose value the
+                // node's own const or enum excludes (#989) — admits no
+                // value, and the next one in rotation order is taken. When
+                // every pick is dead, the first stays and the self-check
+                // fails loudly.
+                $count = count($conditionals);
+                $tries = $plan?->skipDeadRoutes === true ? $count : 1;
+                $first = null;
+                for ($offset = 0; $offset < $tries; $offset++) {
+                    $selected = $conditionals[($iteration + $offset) % $count];
+                    $view = self::mergeSchemas($schema, $selected['if']);
+                    if (isset($selected['then']) && is_array($selected['then'])) {
+                        $view = self::mergeSchemas($view, $selected['then']);
+                    }
+                    $first ??= $view;
+                    if ($tries === 1 || !self::emptiesRequiredProperty($view)) {
+                        break;
+                    }
                 }
+                $schema = $offset < $tries ? $view : $first;
                 // An unpinned conditional state is a choice: another
                 // rotation may satisfy a different conditional (or none),
                 // so nothing merged here can prove a dead end.
@@ -1747,6 +1779,26 @@ final class SchemaDataGenerator
         }
 
         return $schema;
+    }
+
+    /**
+     * Whether a required property carries the empty-`enum` conflict marker
+     * {@see self::mergeSchemas()} writes, so no value satisfies the view.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private static function emptiesRequiredProperty(array $schema): bool
+    {
+        if (!is_array($schema['required'] ?? null) || !is_array($schema['properties'] ?? null)) {
+            return false;
+        }
+        foreach ($schema['required'] as $name) {
+            if ((is_string($name) || is_int($name)) && ($schema['properties'][$name]['enum'] ?? null) === []) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
