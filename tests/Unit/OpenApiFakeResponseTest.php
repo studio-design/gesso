@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Unit;
 use const ARRAY_FILTER_USE_KEY;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -42,6 +43,18 @@ final class OpenApiFakeResponseTest extends TestCase
         OpenApiCoverageTracker::reset();
         SdkExerciseCoverageTracker::resetCurrent();
         parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideFakes_a_discriminated_one_of_below_the_root_schemaCases(): iterable
+    {
+        foreach (['nested-discriminator-3.1', 'nested-discriminator-3.0'] as $spec) {
+            foreach (['/root', '/property', '/items', '/map-min', '/map'] as $path) {
+                yield $spec . ' ' . $path => [$spec, $path];
+            }
+        }
     }
 
     #[Test]
@@ -365,6 +378,24 @@ final class OpenApiFakeResponseTest extends TestCase
                 $this->assertGreaterThan(5, $value, $path);
             }
         }
+    }
+
+    #[Test]
+    #[DataProvider('provideFakes_a_discriminated_one_of_below_the_root_schemaCases')]
+    public function fakes_a_discriminated_one_of_below_the_root_schema(string $spec, string $path): void
+    {
+        $fake = OpenApiFakeResponse::for($spec, 'GET', $path, 200);
+
+        $result = (new OpenApiResponseValidator(StrictRequiredTracker::current()))->validate(
+            $spec,
+            'GET',
+            $path,
+            $fake->status(),
+            DecodedBody::decodeJson($fake->content()),
+            $fake->contentType(),
+        );
+
+        $this->assertTrue($result->isValid(), $result->errorMessage());
     }
 
     private function assertResponseIsValid(string $method, string $path, OpenApiFakeResponse $fake): void

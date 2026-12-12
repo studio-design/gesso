@@ -75,6 +75,23 @@ class OpenApiRequestValidatorTest extends TestCase
         yield 'path-level Authorization declaration' => ['/header-reserved-path-level', []];
     }
 
+    /**
+     * @return iterable<string, array{string, string, mixed, bool}>
+     */
+    public static function provideEnforces_a_discriminated_one_of_below_the_root_schemaCases(): iterable
+    {
+        foreach (['nested-discriminator-3.1', 'nested-discriminator-3.0'] as $spec) {
+            foreach (['cat' => true, 'dog' => true, 'cow' => false] as $kind => $valid) {
+                $value = ['kind' => $kind];
+                yield $spec . ' root ' . $kind => [$spec, '/root', $value, $valid];
+                yield $spec . ' property ' . $kind => [$spec, '/property', ['p' => $value], $valid];
+                yield $spec . ' items ' . $kind => [$spec, '/items', [$value, $value, $value], $valid];
+                yield $spec . ' map-min ' . $kind => [$spec, '/map-min', ['a' => $value, 'b' => $value, 'c' => $value], $valid];
+                yield $spec . ' map ' . $kind => [$spec, '/map', ['a' => $value], $valid];
+            }
+        }
+    }
+
     // ========================================
     // Acceptance criteria: valid / invalid / spec 未定義
     // ========================================
@@ -3859,6 +3876,27 @@ class OpenApiRequestValidatorTest extends TestCase
 
         $this->assertFalse($result->isValid());
         $this->assertStringContainsString('Request body is empty', $result->errorMessage());
+    }
+
+    #[Test]
+    #[DataProvider('provideEnforces_a_discriminated_one_of_below_the_root_schemaCases')]
+    public function enforces_a_discriminated_one_of_below_the_root_schema(
+        string $spec,
+        string $path,
+        mixed $body,
+        bool $valid,
+    ): void {
+        $result = $this->validator->validate(
+            $spec,
+            'POST',
+            $path,
+            [],
+            ['Content-Type' => 'application/json'],
+            $body,
+            'application/json',
+        );
+
+        $this->assertSame($valid, $result->isValid(), $result->errorMessage());
     }
 
     /**
