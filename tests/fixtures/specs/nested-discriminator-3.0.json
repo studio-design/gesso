@@ -1,0 +1,384 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "nested discriminator",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/property": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "p"
+                                    ],
+                                    "properties": {
+                                        "p": {
+                                            "oneOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/Cat"
+                                                },
+                                                {
+                                                    "$ref": "#/components/schemas/Dog"
+                                                }
+                                            ],
+                                            "discriminator": {
+                                                "propertyName": "kind",
+                                                "mapping": {
+                                                    "cat": "#/components/schemas/Cat",
+                                                    "dog": "#/components/schemas/Dog"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "p"
+                                ],
+                                "properties": {
+                                    "p": {
+                                        "oneOf": [
+                                            {
+                                                "$ref": "#/components/schemas/Cat"
+                                            },
+                                            {
+                                                "$ref": "#/components/schemas/Dog"
+                                            }
+                                        ],
+                                        "discriminator": {
+                                            "propertyName": "kind",
+                                            "mapping": {
+                                                "cat": "#/components/schemas/Cat",
+                                                "dog": "#/components/schemas/Dog"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "ok"
+                    }
+                }
+            }
+        },
+        "/items": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "minItems": 3,
+                                    "items": {
+                                        "oneOf": [
+                                            {
+                                                "$ref": "#/components/schemas/Cat"
+                                            },
+                                            {
+                                                "$ref": "#/components/schemas/Dog"
+                                            }
+                                        ],
+                                        "discriminator": {
+                                            "propertyName": "kind",
+                                            "mapping": {
+                                                "cat": "#/components/schemas/Cat",
+                                                "dog": "#/components/schemas/Dog"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "array",
+                                "minItems": 3,
+                                "items": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Cat"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Dog"
+                                        }
+                                    ],
+                                    "discriminator": {
+                                        "propertyName": "kind",
+                                        "mapping": {
+                                            "cat": "#/components/schemas/Cat",
+                                            "dog": "#/components/schemas/Dog"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "ok"
+                    }
+                }
+            }
+        },
+        "/map-min": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "minProperties": 3,
+                                    "additionalProperties": {
+                                        "oneOf": [
+                                            {
+                                                "$ref": "#/components/schemas/Cat"
+                                            },
+                                            {
+                                                "$ref": "#/components/schemas/Dog"
+                                            }
+                                        ],
+                                        "discriminator": {
+                                            "propertyName": "kind",
+                                            "mapping": {
+                                                "cat": "#/components/schemas/Cat",
+                                                "dog": "#/components/schemas/Dog"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "minProperties": 3,
+                                "additionalProperties": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Cat"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Dog"
+                                        }
+                                    ],
+                                    "discriminator": {
+                                        "propertyName": "kind",
+                                        "mapping": {
+                                            "cat": "#/components/schemas/Cat",
+                                            "dog": "#/components/schemas/Dog"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "ok"
+                    }
+                }
+            }
+        },
+        "/map": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "oneOf": [
+                                            {
+                                                "$ref": "#/components/schemas/Cat"
+                                            },
+                                            {
+                                                "$ref": "#/components/schemas/Dog"
+                                            }
+                                        ],
+                                        "discriminator": {
+                                            "propertyName": "kind",
+                                            "mapping": {
+                                                "cat": "#/components/schemas/Cat",
+                                                "dog": "#/components/schemas/Dog"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Cat"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Dog"
+                                        }
+                                    ],
+                                    "discriminator": {
+                                        "propertyName": "kind",
+                                        "mapping": {
+                                            "cat": "#/components/schemas/Cat",
+                                            "dog": "#/components/schemas/Dog"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "ok"
+                    }
+                }
+            }
+        },
+        "/root": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Cat"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Dog"
+                                        }
+                                    ],
+                                    "discriminator": {
+                                        "propertyName": "kind",
+                                        "mapping": {
+                                            "cat": "#/components/schemas/Cat",
+                                            "dog": "#/components/schemas/Dog"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/Cat"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/Dog"
+                                    }
+                                ],
+                                "discriminator": {
+                                    "propertyName": "kind",
+                                    "mapping": {
+                                        "cat": "#/components/schemas/Cat",
+                                        "dog": "#/components/schemas/Dog"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "ok"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "Cat": {
+                "type": "object",
+                "required": [
+                    "kind"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "cat"
+                        ]
+                    }
+                }
+            },
+            "Dog": {
+                "type": "object",
+                "required": [
+                    "kind"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "dog"
+                        ]
+                    }
+                }
+            }
+        }
+    }
+}

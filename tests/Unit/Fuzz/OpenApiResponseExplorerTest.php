@@ -15,14 +15,17 @@ use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Fuzz\GeneratedResponseCase;
 use Studio\Gesso\Fuzz\GeneratedResponseCases;
 use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
+use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_filter;
+use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
 use function json_encode;
 use function max;
+use function str_contains;
 
 class OpenApiResponseExplorerTest extends TestCase
 {
@@ -110,6 +113,25 @@ class OpenApiResponseExplorerTest extends TestCase
             yield "{$version} propertyNames maxLength" => ["fuzz-fill-names-{$version}", '/property-names-max-length', 2];
             yield "{$version} propertyNames enum" => ["fuzz-fill-names-{$version}", '/property-names-enum', 1];
             yield "{$version} maxProperties fill" => ["fuzz-fill-names-{$version}", '/property-names-max-properties', 3];
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int, bool}>
+     */
+    public static function provideGenerates_a_discriminated_one_of_below_the_root_schemaCases(): iterable
+    {
+        foreach (['nested-discriminator-3.1', 'nested-discriminator-3.0'] as $spec) {
+            foreach (['/root', '/property', '/items', '/map-min', '/map'] as $path) {
+                foreach ([0, 4] as $extraCases) {
+                    // The plain map has no choice point: its single
+                    // rotation case carries one value, so only extra cases
+                    // are meant to reach both subtypes.
+                    $coversBoth = $path !== '/map' || $extraCases > 0;
+
+                    yield $spec . ' ' . $path . ' +' . $extraCases => [$spec, $path, $extraCases, $coversBoth];
+                }
+            }
         }
     }
 
@@ -512,5 +534,31 @@ class OpenApiResponseExplorerTest extends TestCase
         $this->expectExceptionMessage("Object schema at '#' cannot be generated: minProperties is 1");
 
         OpenApiResponseExplorer::explore('fuzz-fill-names-3.1', 'GET', '/unevaluated-properties', 200);
+    }
+
+    #[Test]
+    #[DataProvider('provideGenerates_a_discriminated_one_of_below_the_root_schemaCases')]
+    public function generates_a_discriminated_one_of_below_the_root_schema(
+        string $spec,
+        string $path,
+        int $extraCases,
+        bool $coversBoth,
+    ): void {
+        $cases = OpenApiResponseExplorer::explore($spec, 'GET', $path, 200, seed: 1, extraCases: $extraCases);
+
+        $validator = new OpenApiResponseValidator();
+        $kinds = [];
+        foreach ($cases as $case) {
+            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, $case->body, 'application/json');
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+            $encoded = (string) json_encode($case->body);
+            foreach (['cat', 'dog'] as $kind) {
+                if (str_contains($encoded, '"kind":"' . $kind . '"')) {
+                    $kinds[$kind] = true;
+                }
+            }
+        }
+
+        $this->assertSame($coversBoth ? ['cat', 'dog'] : ['cat'], array_keys($kinds));
     }
 }
