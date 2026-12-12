@@ -1,0 +1,115 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Object fill names under name constraints",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/property-names-pattern": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Object filled to its property-count bounds under name constraints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "pattern": "^x"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pattern-properties-closed": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Object filled to its property-count bounds under name constraints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "patternProperties": {
+                    "^x": {
+                      "type": "integer"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/property-names-max-length": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Object filled to its property-count bounds under name constraints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "minProperties": 2,
+                  "propertyNames": {
+                    "maxLength": 3
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/property-names-enum": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Object filled to its property-count bounds under name constraints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "enum": [
+                      "a",
+                      "b"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/property-names-max-properties": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Object filled to its property-count bounds under name constraints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "maxProperties": 3,
+                  "propertyNames": {
+                    "pattern": "^x"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
