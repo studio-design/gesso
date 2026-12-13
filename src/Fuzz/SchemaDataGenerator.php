@@ -126,6 +126,14 @@ final class SchemaDataGenerator
      */
     private static bool $nameAwareFill = false;
 
+    /**
+     * Set while {@see self::withLastResort()} runs: the last pass of
+     * {@see BranchCompleteCaseGenerator::generate()}, after the historical
+     * and dead-route passes failed (#993, #994). Off by default so seeded
+     * output stays what it was.
+     */
+    private static bool $lastResort = false;
+
     /** Why the last name-aware attempt left an object short of minProperties. */
     private static ?string $nameShortfall = null;
 
@@ -179,6 +187,29 @@ final class SchemaDataGenerator
         SchemaValueValidator::assertValid($value, $schema, $iteration);
 
         return $value;
+    }
+
+    /**
+     * Run `$attempt` as the last generation pass. Callers use it only after
+     * every earlier pass failed, so it never changes a value that generated
+     * before.
+     *
+     * @template T
+     *
+     * @param callable(): T $attempt
+     *
+     * @return T
+     */
+    public static function withLastResort(callable $attempt): mixed
+    {
+        $previous = self::$lastResort;
+        self::$lastResort = true;
+
+        try {
+            return $attempt();
+        } finally {
+            self::$lastResort = $previous;
+        }
     }
 
     /**
