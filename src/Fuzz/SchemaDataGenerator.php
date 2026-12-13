@@ -411,6 +411,54 @@ final class SchemaDataGenerator
     }
 
     /**
+     * On the last pass only, lift the composition an `allOf` member carries
+     * onto the node, so a discriminated `oneOf` met through `allOf` is
+     * resolved instead of rejected (#994): a member's own `allOf` is spliced
+     * in place, and its `oneOf`/`anyOf` moves onto the node when the node
+     * has none. A second composition keyword stays in its member and is
+     * still rejected loudly; conditional members are left untouched. Public
+     * within the internal fuzz family so {@see SchemaChoicePointEnumerator}
+     * walks the same lifted node.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, mixed>
+     */
+    public static function liftNestedComposition(array $schema): array
+    {
+        if (!self::$lastResort || !is_array($schema['allOf'] ?? null)) {
+            return $schema;
+        }
+
+        $allOf = [];
+        foreach ($schema['allOf'] as $member) {
+            if (!is_array($member) || is_array($member['if'] ?? null)) {
+                $allOf[] = $member;
+
+                continue;
+            }
+            $member = self::liftNestedComposition($member);
+            if (is_array($member['allOf'] ?? null)) {
+                // Not array_push(...): string keys would spread as named arguments.
+                foreach ($member['allOf'] as $inner) {
+                    $allOf[] = $inner;
+                }
+                unset($member['allOf']);
+            }
+            foreach (['oneOf', 'anyOf'] as $keyword) {
+                if (isset($member[$keyword]) && !isset($schema['oneOf']) && !isset($schema['anyOf'])) {
+                    $schema[$keyword] = $member[$keyword];
+                    unset($member[$keyword]);
+                }
+            }
+            $allOf[] = $member;
+        }
+        $schema['allOf'] = $allOf;
+
+        return $schema;
+    }
+
+    /**
      * Merge the assertion keywords needed for deterministic allOf generation.
      *
      * Public within the internal fuzz family so
@@ -855,6 +903,9 @@ final class SchemaDataGenerator
         string $pointer,
         bool $forced,
     ): mixed {
+        if ($plan !== null) {
+            $schema = self::liftNestedComposition($schema);
+        }
         if ($plan !== null && ($pinnedConditional = $plan->branchFor($pointer . '/allOf')) !== null) {
             $resolved = self::resolveBranchChoice($schema, $iteration, $plan, $pointer, $forced);
             [$base, $conditionals] = self::splitConditionals($resolved);
@@ -1615,7 +1666,11 @@ final class SchemaDataGenerator
                     ? $pointer . '/prefixItems/' . $index
                     : $pointer . '/items';
                 if (is_array($item)) {
-                    $result[] = self::generateOne($item, $faker, $iteration + $index, $plan, $itemPointer, false);
+                    // The last pass forces prefix entries the way the dead-route
+                    // pass forces items (#994): an entry the forced size makes
+                    // present is under the same pins in every array.
+                    $forcedEntry = $forced && self::$lastResort && $forcedMinimum !== null && $index < $forcedMinimum;
+                    $result[] = self::generateOne($item, $faker, $iteration + $index, $plan, $itemPointer, $forcedEntry);
                 } else {
                     $result[] = 'item-' . $index;
                 }
@@ -1658,6 +1713,7 @@ final class SchemaDataGenerator
         $forcedItem = $forced && $plan?->skipDeadRoutes === true && $forcedMinimum !== null && $forcedMinimum > 0;
         $result = [];
         for ($i = 0; $i < $size; $i++) {
+            $kept = $plan?->observation->targetSatisfied ?? false;
             $item = self::generateOne($items, $faker, $iteration + $i, $plan, $itemPointer, $forcedItem);
             if (($schema['uniqueItems'] ?? false) === true) {
                 $attempt = 0;
@@ -1665,11 +1721,53 @@ final class SchemaDataGenerator
                     $attempt++;
                     $item = self::generateOne($items, $faker, $iteration + $i + $attempt, $plan, $itemPointer, false);
                 }
+                if (self::$lastResort && $plan !== null && ObjectConverter::jsonContains($result, $item)) {
+                    $item = self::generateUniqueUnpinnedItem($items, $faker, $iteration + $i, $plan, $itemPointer, $result, $item, $kept);
+                }
             }
             $result[] = $item;
         }
 
         return $result;
+    }
+
+    /**
+     * Last pass only (#994): when every item the plan pins duplicates one
+     * already kept — a pinned branch with a single value, such as a
+     * discriminated `oneOf` branch — draw later items with the plan's pins
+     * below the items released, so a unique array still gets its minimum
+     * size. The first item is always generated under the pins and kept.
+     *
+     * @param array<string, mixed> $items
+     * @param list<mixed> $result items kept so far
+     * @param bool $kept target verdict after the kept items, restored because the discarded pinned candidate evaluated last
+     */
+    private static function generateUniqueUnpinnedItem(
+        array $items,
+        ?Generator $faker,
+        int $iteration,
+        CaseSelectionPlan $plan,
+        string $itemPointer,
+        array $result,
+        mixed $item,
+        bool $kept,
+    ): mixed {
+        $selections = array_filter(
+            $plan->selections,
+            static fn(string $key): bool => !str_starts_with($key, $itemPointer . '/'),
+            ARRAY_FILTER_USE_KEY,
+        );
+        if ($selections === $plan->selections) {
+            return $item;
+        }
+
+        $free = new CaseSelectionPlan($selections, skipDeadRoutes: true);
+        for ($attempt = 1; $attempt <= 100 && ObjectConverter::jsonContains($result, $item); $attempt++) {
+            $item = self::generateOne($items, $faker, $iteration + $attempt, $free, $itemPointer, false);
+        }
+        $plan->observation->report($kept);
+
+        return $item;
     }
 
     /**

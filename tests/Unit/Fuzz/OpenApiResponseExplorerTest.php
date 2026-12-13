@@ -22,6 +22,7 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use function array_filter;
 use function array_keys;
 use function array_map;
+use function array_unique;
 use function array_values;
 use function count;
 use function in_array;
@@ -157,6 +158,24 @@ class OpenApiResponseExplorerTest extends TestCase
                     $coversBoth = $path !== '/map' || $extraCases > 0;
 
                     yield $spec . ' ' . $path . ' +' . $extraCases => [$spec, $path, $extraCases, $coversBoth];
+                }
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function provideGenerates_a_discriminated_one_of_under_unique_items_prefix_items_or_all_ofCases(): iterable
+    {
+        foreach (['discriminator-placements-3.1', 'discriminator-placements-3.0'] as $spec) {
+            // prefixItems is a 2020-12 keyword: OpenAPI 3.0 has no such path.
+            $paths = $spec === 'discriminator-placements-3.1'
+                ? ['/unique', '/prefix', '/all-of', '/all-of-property']
+                : ['/unique', '/all-of', '/all-of-property'];
+            foreach ($paths as $path) {
+                foreach ([0, 4] as $extraCases) {
+                    yield $spec . ' ' . $path . ' +' . $extraCases => [$spec, $path, $extraCases];
                 }
             }
         }
@@ -718,6 +737,60 @@ class OpenApiResponseExplorerTest extends TestCase
             [['p' => 'cat'], ['q' => null], ['p' => 'cat'], ['p' => 'dog', 'q' => null],
                 ['p' => 'cat'], ['p' => 'dog'], ['q' => null], ['property0' => null]],
             $shapes,
+        );
+    }
+
+    #[Test]
+    #[DataProvider('provideGenerates_a_discriminated_one_of_under_unique_items_prefix_items_or_all_ofCases')]
+    public function generates_a_discriminated_one_of_under_unique_items_prefix_items_or_all_of(
+        string $spec,
+        string $path,
+        int $extraCases,
+    ): void {
+        $cases = OpenApiResponseExplorer::explore($spec, 'GET', $path, 200, seed: 1, extraCases: $extraCases);
+
+        $validator = new OpenApiResponseValidator();
+        $kinds = [];
+        foreach ($cases as $case) {
+            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, $case->body, 'application/json');
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+            $encoded = (string) json_encode($case->body);
+            if ($path === '/unique') {
+                $this->assertIsArray($case->body);
+                $this->assertGreaterThanOrEqual(2, count($case->body));
+                $this->assertSame(
+                    count($case->body),
+                    count(array_unique(array_map(static fn(mixed $item): string => (string) json_encode($item), $case->body))),
+                    $encoded,
+                );
+            }
+            foreach (['cat', 'dog'] as $kind) {
+                if (str_contains($encoded, '"kind":"' . $kind . '"')) {
+                    $kinds[$kind] = true;
+                }
+            }
+        }
+
+        $this->assertSame(['cat', 'dog'], array_keys($kinds));
+    }
+
+    #[Test]
+    public function keeps_the_seeded_output_of_discriminated_items_that_generate_on_the_dead_route_pass(): void
+    {
+        // The dead-route pass (#989) generates this schema, so the last
+        // pass (#994) must not move a single case. Discriminator values, not
+        // faker-produced ones, measured at e1a3ef7e.
+        $kinds = [];
+        foreach (OpenApiResponseExplorer::explore('nested-discriminator-3.1', 'GET', '/items', 200, seed: 1)->cases as $case) {
+            $this->assertIsArray($case->body);
+            foreach ($case->body as $item) {
+                $kinds[] = ((array) $item)['kind'] ?? null;
+            }
+        }
+
+        $this->assertSame(
+            ['cat', 'cat', 'cat', 'dog', 'dog', 'dog', 'cat', 'cat', 'cat', 'dog', 'dog', 'dog'],
+            $kinds,
         );
     }
 }
