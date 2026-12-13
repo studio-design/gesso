@@ -40,7 +40,9 @@ use function trim;
  * skips it explicitly so a misplaced spec definition cannot fail tests.
  *
  * Value handling (HeaderBag unwrap, multi-value refusal, scalar guard,
- * coercion) is shared with the request side via {@see HeaderValueValidator}.
+ * coercion) is shared with the request side via {@see HeaderValueValidator};
+ * a `content` header with no JSON schema to decode for is checked for
+ * presence only, so repeated lines count as present.
  *
  * @phpstan-type HeaderObject array{required?: bool, schema?: array<string, mixed>, content?: array<string, mixed>}
  * @phpstan-type HeadersSpec array<string, HeaderObject|mixed>
