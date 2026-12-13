@@ -1492,6 +1492,27 @@ class BranchCompleteCaseGeneratorTest extends TestCase
     }
 
     #[Test]
+    public function fills_an_unpinned_unique_array_beside_a_discriminated_one_of_met_through_all_of(): void
+    {
+        // The last pass resolves the allOf-wrapped pet; the unique week days
+        // carry no pins to release, so they keep the full retry budget.
+        $schema = [
+            'type' => 'object',
+            'required' => ['pet', 'days'],
+            'properties' => [
+                'pet' => ['allOf' => [self::discriminatedPet(), ['type' => 'object']]],
+                'days' => ['type' => 'array', 'minItems' => 7, 'uniqueItems' => true, 'items' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 6]],
+                'note' => ['type' => 'string'],
+            ],
+        ];
+
+        foreach (BranchCompleteCaseGenerator::generate($schema, seed: 1) as $case) {
+            $this->assertIsArray($case->value);
+            $this->assertCount(7, $case->value['days']);
+        }
+    }
+
+    #[Test]
     public function drops_dead_discriminator_routes_of_a_prefix_item(): void
     {
         $cases = BranchCompleteCaseGenerator::generate(

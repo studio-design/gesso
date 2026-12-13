@@ -1711,15 +1711,17 @@ final class SchemaDataGenerator
         // branch excludes (#989). Per-node proofs only; the count
         // interactions above stay unproven.
         $forcedItem = $forced && $plan?->skipDeadRoutes === true && $forcedMinimum !== null && $forcedMinimum > 0;
+        // The last pass releases the item pins below instead, so when the
+        // plan pins the items it spends few draws on a pinned branch that
+        // may have one value.
+        $pinnedDraws = self::$lastResort && $plan !== null && self::pinsBelow($plan, $itemPointer) ? 3 : 100;
         $result = [];
         for ($i = 0; $i < $size; $i++) {
             $kept = $plan?->observation->targetSatisfied ?? false;
             $item = self::generateOne($items, $faker, $iteration + $i, $plan, $itemPointer, $forcedItem);
             if (($schema['uniqueItems'] ?? false) === true) {
                 $attempt = 0;
-                // The last pass releases the item pins below instead, so it
-                // spends few draws on a pinned branch that may have one value.
-                while (ObjectConverter::jsonContains($result, $item) && $attempt < (self::$lastResort ? 3 : 100)) {
+                while (ObjectConverter::jsonContains($result, $item) && $attempt < $pinnedDraws) {
                     $attempt++;
                     $item = self::generateOne($items, $faker, $iteration + $i + $attempt, $plan, $itemPointer, false);
                 }
@@ -1731,6 +1733,18 @@ final class SchemaDataGenerator
         }
 
         return $result;
+    }
+
+    /** Whether the plan selects a branch below `$pointer`. */
+    private static function pinsBelow(CaseSelectionPlan $plan, string $pointer): bool
+    {
+        foreach (array_keys($plan->selections) as $key) {
+            if (str_starts_with($key, $pointer . '/')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
