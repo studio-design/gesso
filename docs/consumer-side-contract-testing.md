@@ -159,7 +159,8 @@ The path may be the spec template or a concrete path. See the
   needs an example.
 - **Headers**: every declared response header, from its example or its schema
   (for a header declared with `content`, its media type's example, or the
-  schema of a JSON media type, sent as JSON), plus `Content-Type` when there is a body. `Content-Type` entries in the
+  schema of a JSON media type, sent as JSON), plus `Content-Type` when there
+  is a body. `Content-Type` entries in the
   `headers` map are ignored, as OpenAPI requires; a declared `Content-Length`
   is left to the client, which derives it from the body. An optional header the
   generator cannot satisfy (a `pattern`, say) is left out; a required one throws

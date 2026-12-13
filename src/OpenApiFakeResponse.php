@@ -291,7 +291,8 @@ final readonly class OpenApiFakeResponse
      * Every declared response header (not only the required ones, so client
      * code reading e.g. `X-RateLimit-Remaining` sees a value), from its
      * example or its schema; a `content` header from its own or its media
-     * type's example, or the schema of a JSON media type, rendered as JSON. `Content-Type` entries are ignored, as OpenAPI
+     * type's example, or the schema of a JSON media type, rendered as JSON.
+     * `Content-Type` entries are ignored, as OpenAPI
      * requires, and `Content-Length` is left to the client, which derives it
      * from the body. A header with neither example nor usable schema is left
      * out. Malformed nodes throw, as the response validator rejects them.

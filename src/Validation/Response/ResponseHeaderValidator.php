@@ -12,8 +12,10 @@ use Studio\Gesso\Validation\Support\HeaderValueValidator;
 use Studio\Gesso\Validation\Support\NamedError;
 use Studio\Gesso\Validation\Support\ParameterContent;
 use Studio\Gesso\Validation\Support\ParameterStyle;
+use Studio\Gesso\Validation\Support\ParameterStyleDeserializer;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
+use function array_filter;
 use function get_debug_type;
 use function in_array;
 use function is_array;
@@ -135,9 +137,19 @@ final class ResponseHeaderValidator
             $content = ParameterContent::of($headerObject);
             if ($content !== null) {
                 [$mediaType, $schema] = $content;
-                // Without a JSON schema to decode for, only presence is checked.
-                $json = $schema !== null && ParameterContent::isJson($mediaType);
-                $errors = [...$errors, ...$this->values->validate($name, $normalizedHeaders[$lowerName] ?? null, $required, $json ? $schema : [], $headerObject, $version, $jsonSchemaDialect, $scope, $json ? $mediaType : null)];
+                if ($schema !== null && ParameterContent::isJson($mediaType)) {
+                    $errors = [...$errors, ...$this->values->validate($name, $normalizedHeaders[$lowerName] ?? null, $required, $schema, $headerObject, $version, $jsonSchemaDialect, $scope, $mediaType)];
+
+                    continue;
+                }
+
+                // Without a JSON schema to decode for, only presence is
+                // checked, so a header sent more than once (two Set-Cookie
+                // lines) is present rather than an ambiguous single value.
+                $occurrences = ParameterStyleDeserializer::headerOccurrences($normalizedHeaders[$lowerName] ?? null, []);
+                if ($required && array_filter($occurrences, static fn(mixed $value): bool => $value !== null) === []) {
+                    $errors[] = new NamedError($name, sprintf('[response-header.%s] required header is missing.', $name), keyword: 'required');
+                }
 
                 continue;
             }

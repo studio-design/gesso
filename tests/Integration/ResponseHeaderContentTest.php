@@ -124,6 +124,16 @@ final class ResponseHeaderContentTest extends TestCase
 
     #[Test]
     #[DataProvider('provideSpecCases')]
+    public function a_presence_only_header_sent_twice_is_present(string $spec): void
+    {
+        // Two Set-Cookie-style lines are one present header, not a value to pick.
+        $this->assertTrue(self::validate($spec, '/text/required', ['X-Point' => ['a', 'b']])->isValid());
+        $this->assertTrue(self::validate($spec, '/json/no-schema', ['X-Point' => ['a', 'b']])->isValid());
+        $this->assertSame([['required', 'X-Point']], self::keywords(self::validate($spec, '/text/required', ['X-Point' => [null]])));
+    }
+
+    #[Test]
+    #[DataProvider('provideSpecCases')]
     public function a_header_bag_shaped_value_is_unwrapped(string $spec): void
     {
         $this->assertTrue(self::validate($spec, '/json/required', ['x-point' => [self::VALID]])->isValid());
