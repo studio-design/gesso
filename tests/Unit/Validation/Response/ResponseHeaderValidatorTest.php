@@ -265,6 +265,34 @@ class ResponseHeaderValidatorTest extends TestCase
     }
 
     #[Test]
+    public function reports_a_content_map_without_exactly_one_media_type_as_spec_error(): void
+    {
+        // OAS 3.0-3.2 §Header Object follows the Parameter Object: the
+        // `content` map "MUST only contain one entry". Optional headers too.
+        foreach ([[], ['application/json' => [], 'text/plain' => []]] as $content) {
+            $errors = $this->validator()->validate(
+                ['X-Point' => ['content' => $content]],
+                ['X-Point' => '{}'],
+                OpenApiVersion::V3_1,
+            );
+
+            $this->assertSame(["[response-header.X-Point] Malformed header definition: 'content' must contain exactly one media type."], self::messages($errors));
+        }
+    }
+
+    #[Test]
+    public function reports_schema_and_content_together_as_spec_error(): void
+    {
+        $errors = $this->validator()->validate(
+            ['X-Point' => ['schema' => ['type' => 'string'], 'content' => ['application/json' => ['schema' => ['type' => 'string']]]]],
+            ['X-Point' => '"a"'],
+            OpenApiVersion::V3_1,
+        );
+
+        $this->assertSame(["[response-header.X-Point] Malformed header definition: declares both 'schema' and 'content'."], self::messages($errors));
+    }
+
+    #[Test]
     public function reports_non_array_header_definition_as_spec_error(): void
     {
         // YAML/JSON authoring slips that produce e.g. `Location: "string"`

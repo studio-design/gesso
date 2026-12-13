@@ -19,6 +19,7 @@ use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolutionOutcome;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolver;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
+use Studio\Gesso\Validation\Support\ParameterContent;
 
 use function array_is_list;
 use function array_key_exists;
@@ -289,7 +290,8 @@ final readonly class OpenApiFakeResponse
     /**
      * Every declared response header (not only the required ones, so client
      * code reading e.g. `X-RateLimit-Remaining` sees a value), from its
-     * example or its schema. `Content-Type` entries are ignored, as OpenAPI
+     * example or its schema; a `content` header from its own or its media
+     * type's example, or the schema of a JSON media type, rendered as JSON. `Content-Type` entries are ignored, as OpenAPI
      * requires, and `Content-Length` is left to the client, which derives it
      * from the body. A header with neither example nor usable schema is left
      * out. Malformed nodes throw, as the response validator rejects them.
@@ -329,8 +331,14 @@ final readonly class OpenApiFakeResponse
                 continue;
             }
 
+            $defect = ParameterContent::headerDefect($header);
+            if ($defect !== null) {
+                throw new RuntimeException(sprintf('[response-header.%s] Malformed header definition: %s.', $name, $defect));
+            }
+
             $hasSchema = is_array($header['schema'] ?? null);
-            if (!$hasSchema && ($header['required'] ?? false) === true) {
+            $content = ParameterContent::of($header);
+            if (!$hasSchema && $content === null && ($header['required'] ?? false) === true) {
                 throw new RuntimeException(sprintf(
                     '[response-header.%s] required header has no schema — cannot validate.',
                     $name,
@@ -338,10 +346,17 @@ final readonly class OpenApiFakeResponse
             }
 
             [$value, $found] = self::example($header);
-            if (!$found && $hasSchema) {
+            if (!$found && $content !== null) {
+                $mediaTypeObject = $header['content'][$content[0]];
+                [$value, $found] = is_array($mediaTypeObject) ? self::example($mediaTypeObject) : [null, false];
+            }
+            // A `content` header's schema is only generated from for a JSON
+            // media type, the only one response validation decodes.
+            $json = $content !== null && ParameterContent::isJson($content[0]);
+            $schema = $content === null ? ($hasSchema ? $header['schema'] : null) : ($json ? $content[1] : null);
+            if (!$found && $schema !== null) {
                 try {
                     /** @var array<string, mixed> $schema */
-                    $schema = $header['schema'];
                     $value = SchemaDataGenerator::generate(
                         OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Response, null, $dialect),
                         1,
@@ -354,7 +369,10 @@ final readonly class OpenApiFakeResponse
                 }
             }
 
-            $rendered = $found ? self::headerValue($value) : null;
+            // ponytail: a string example on a JSON media type is encoded as a
+            // JSON string (`"abc"`), as the validator decodes it; a spec that
+            // means the raw text should declare a non-JSON media type.
+            $rendered = !$found ? null : ($json ? json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) : self::headerValue($value));
             if ($rendered === null && ($header['required'] ?? false) === true) {
                 throw new InvalidArgumentException(sprintf(
                     '[response-header.%s] required header cannot be generated from its schema; add an `example` to the header.',

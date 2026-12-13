@@ -10,6 +10,7 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\HeaderNormalizer;
 use Studio\Gesso\Validation\Support\HeaderValueValidator;
 use Studio\Gesso\Validation\Support\NamedError;
+use Studio\Gesso\Validation\Support\ParameterContent;
 use Studio\Gesso\Validation\Support\ParameterStyle;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
@@ -39,7 +40,7 @@ use function trim;
  * Value handling (HeaderBag unwrap, multi-value refusal, scalar guard,
  * coercion) is shared with the request side via {@see HeaderValueValidator}.
  *
- * @phpstan-type HeaderObject array{required?: bool, schema?: array<string, mixed>}
+ * @phpstan-type HeaderObject array{required?: bool, schema?: array<string, mixed>, content?: array<string, mixed>}
  * @phpstan-type HeadersSpec array<string, HeaderObject|mixed>
  *
  * @internal Not part of the package's public API. Do not use from user code.
@@ -52,8 +53,8 @@ final class ResponseHeaderValidator
      */
     private const IGNORED_HEADER_NAMES = ['content-type'];
 
-    /** @var array<string, array<array-key, string>> {@see self::styleDefects()} by scope */
-    private static array $styleDefects = [];
+    /** @var array<string, array<array-key, string>> {@see self::definitionDefects()} by scope */
+    private static array $definitionDefects = [];
     private readonly HeaderValueValidator $values;
 
     public function __construct(SchemaValidatorRunner $runner)
@@ -62,12 +63,12 @@ final class ResponseHeaderValidator
     }
 
     /**
-     * Forget every cached {@see self::styleDefects()} result;
+     * Forget every cached {@see self::definitionDefects()} result;
      * {@see OpenApiSpecLoader::clearCache()} calls it with the spec they came from.
      */
     public static function clearShared(): void
     {
-        self::$styleDefects = [];
+        self::$definitionDefects = [];
     }
 
     /**
@@ -92,7 +93,7 @@ final class ResponseHeaderValidator
         $normalizedHeaders = HeaderNormalizer::normalize($actualHeaders);
         // Checked once per response of the loader's cached spec, as the
         // request side does for parameters (ParameterCollector::shared()).
-        $styleDefects = $scope === null ? self::styleDefects($headersSpec) : (self::$styleDefects[$scope] ??= self::styleDefects($headersSpec));
+        $definitionDefects = $scope === null ? self::definitionDefects($headersSpec) : (self::$definitionDefects[$scope] ??= self::definitionDefects($headersSpec));
 
         foreach ($headersSpec as $key => $headerObject) {
             // JSON decoding turns an all-digit header name (`"123"`) into an int key.
@@ -120,21 +121,32 @@ final class ResponseHeaderValidator
                 continue;
             }
 
-            // A `style` other than `simple` or a non-boolean `explode` is a
+            // A `style` other than `simple`, a non-boolean `explode`, or a
+            // `content` map that breaks the schema-or-content rule is a
             // malformed Header Object; doctor reports the same declaration.
-            if (isset($styleDefects[$key])) {
-                $errors[] = new NamedError($name, sprintf('[response-header.%s] Malformed header definition: %s.', $name, $styleDefects[$key]));
+            if (isset($definitionDefects[$key])) {
+                $errors[] = new NamedError($name, sprintf('[response-header.%s] Malformed header definition: %s.', $name, $definitionDefects[$key]));
 
                 continue;
             }
 
             $required = ($headerObject['required'] ?? false) === true;
 
-            // Required headers without a schema would silently pass every
-            // response, so surface as a hard spec error. Optional entries
-            // without a schema have nothing to validate against — there is
-            // no contract to check, so the header is effectively
-            // unconstrained even if a value is present.
+            $content = ParameterContent::of($headerObject);
+            if ($content !== null) {
+                [$mediaType, $schema] = $content;
+                // Without a JSON schema to decode for, only presence is checked.
+                $json = $schema !== null && ParameterContent::isJson($mediaType);
+                $errors = [...$errors, ...$this->values->validate($name, $normalizedHeaders[$lowerName] ?? null, $required, $json ? $schema : [], $headerObject, $version, $jsonSchemaDialect, $scope, $json ? $mediaType : null)];
+
+                continue;
+            }
+
+            // Required headers with neither `schema` nor `content` would
+            // silently pass every response, so surface as a hard spec error.
+            // Optional entries without either have nothing to validate
+            // against — there is no contract to check, so the header is
+            // effectively unconstrained even if a value is present.
             if (!isset($headerObject['schema']) || !is_array($headerObject['schema'])) {
                 if ($required) {
                     $errors[] = new NamedError($name, sprintf(
@@ -156,17 +168,18 @@ final class ResponseHeaderValidator
     }
 
     /**
-     * {@see ParameterStyle::headerDefect()} of each Header Object in the map, by header name.
+     * {@see ParameterStyle::headerDefect()} or {@see ParameterContent::headerDefect()}
+     * of each Header Object in the map, by header name.
      *
      * @param HeadersSpec $headersSpec
      *
      * @return array<array-key, string>
      */
-    private static function styleDefects(array $headersSpec): array
+    private static function definitionDefects(array $headersSpec): array
     {
         $defects = [];
         foreach ($headersSpec as $name => $headerObject) {
-            if (is_array($headerObject) && ($defect = ParameterStyle::headerDefect($headerObject)) !== null) {
+            if (is_array($headerObject) && ($defect = ParameterStyle::headerDefect($headerObject) ?? ParameterContent::headerDefect($headerObject)) !== null) {
                 $defects[$name] = $defect;
             }
         }
