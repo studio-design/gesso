@@ -1516,6 +1516,9 @@ final class SchemaDataGenerator
                 1 => $maximum ?? $prefixCount,
                 default => $prefixCount,
             };
+            // A size below minItems was an invalid case that threw, so the
+            // clamp moves no output that generated before (#998).
+            $size = max($size, $minimum);
             if ($forcedMinimum !== null) {
                 $size = max($size, $forcedMinimum);
             }

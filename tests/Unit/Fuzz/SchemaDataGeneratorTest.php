@@ -12,7 +12,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
+use Studio\Gesso\Fuzz\BranchCompleteCaseGenerator;
 use Studio\Gesso\Fuzz\CaseSelectionPlan;
+use Studio\Gesso\Fuzz\PlannedSchemaCase;
 use Studio\Gesso\Fuzz\SchemaChoicePoint;
 use Studio\Gesso\Fuzz\SchemaDataGenerator;
 use Studio\Gesso\Fuzz\SchemaMutation;
@@ -1288,6 +1290,26 @@ class SchemaDataGeneratorTest extends TestCase
         foreach ($values as $value) {
             $this->assertLessThanOrEqual(1, count($value));
         }
+    }
+
+    #[Test]
+    public function prefix_items_respect_a_min_items_above_the_prefix_length(): void
+    {
+        $schema = [
+            'type' => 'array',
+            'minItems' => 3,
+            'prefixItems' => [
+                ['type' => 'string'],
+                ['type' => 'integer'],
+            ],
+            'items' => ['type' => 'boolean'],
+        ];
+
+        $sizes = array_map(count(...), SchemaDataGenerator::generate($schema, 6, seed: 1));
+        $this->assertSame([3, 3, 3, 3, 3, 3], $sizes);
+
+        $cases = BranchCompleteCaseGenerator::generate($schema, seed: 1, extraCases: 4);
+        $this->assertSame([3, 3, 3, 3, 3], array_map(static fn(PlannedSchemaCase $case): int => count($case->value), $cases));
     }
 
     #[Test]
