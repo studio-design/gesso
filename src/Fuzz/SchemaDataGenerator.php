@@ -1717,7 +1717,9 @@ final class SchemaDataGenerator
             $item = self::generateOne($items, $faker, $iteration + $i, $plan, $itemPointer, $forcedItem);
             if (($schema['uniqueItems'] ?? false) === true) {
                 $attempt = 0;
-                while (ObjectConverter::jsonContains($result, $item) && $attempt < 100) {
+                // The last pass releases the item pins below instead, so it
+                // spends few draws on a pinned branch that may have one value.
+                while (ObjectConverter::jsonContains($result, $item) && $attempt < (self::$lastResort ? 3 : 100)) {
                     $attempt++;
                     $item = self::generateOne($items, $faker, $iteration + $i + $attempt, $plan, $itemPointer, false);
                 }
