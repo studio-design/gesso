@@ -1295,7 +1295,7 @@ class SchemaDataGeneratorTest extends TestCase
     #[Test]
     public function prefix_items_respect_a_min_items_above_the_prefix_length(): void
     {
-        $schema = [
+        $schema = OpenApiSchemaConverter::convert([
             'type' => 'array',
             'minItems' => 3,
             'prefixItems' => [
@@ -1303,13 +1303,15 @@ class SchemaDataGeneratorTest extends TestCase
                 ['type' => 'integer'],
             ],
             'items' => ['type' => 'boolean'],
-        ];
+        ], OpenApiVersion::V3_1);
+        $sizes = static fn(int $extraCases): array => array_map(
+            static fn(PlannedSchemaCase $case): int => count($case->value),
+            BranchCompleteCaseGenerator::generate($schema, seed: 1, extraCases: $extraCases),
+        );
 
-        $sizes = array_map(count(...), SchemaDataGenerator::generate($schema, 6, seed: 1));
-        $this->assertSame([3, 3, 3, 3, 3, 3], $sizes);
-
-        $cases = BranchCompleteCaseGenerator::generate($schema, seed: 1, extraCases: 4);
-        $this->assertSame([3, 3, 3, 3, 3], array_map(static fn(PlannedSchemaCase $case): int => count($case->value), $cases));
+        $this->assertSame([3, 3, 3, 3, 3, 3], array_map(count(...), SchemaDataGenerator::generate($schema, 6, seed: 1)));
+        $this->assertSame([3], $sizes(0));
+        $this->assertSame([3, 3, 3, 3, 3], $sizes(4));
     }
 
     #[Test]
