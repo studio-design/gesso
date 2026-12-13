@@ -91,12 +91,12 @@ final class BranchCompleteCaseGenerator
         // is redone from the seed: with dead discriminator routes skipped
         // (#989), then as the last resort (#993, #994). If every pass fails,
         // the historical failure is the one reported.
-        $passes = [
-            static fn(): array => self::generateCases($schema, $seed, $extraCases, true),
-            static fn(): array => SchemaDataGenerator::withLastResort(
+        $passes = [static fn(): array => self::generateCases($schema, $seed, $extraCases, true)];
+        if (SchemaDataGenerator::lastResortApplies($schema)) {
+            $passes[] = static fn(): array => SchemaDataGenerator::withLastResort(
                 static fn(): array => self::generateCases($schema, $seed, $extraCases, true),
-            ),
-        ];
+            );
+        }
         foreach ($passes as $pass) {
             try {
                 return $pass();

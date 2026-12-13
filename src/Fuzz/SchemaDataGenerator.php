@@ -213,6 +213,35 @@ final class SchemaDataGenerator
     }
 
     /**
+     * Whether the last pass can act on `$schema`: it holds a conditional
+     * `allOf` member (discriminator routes, #993), `uniqueItems`,
+     * `prefixItems`, or an `allOf` member carrying its own composition
+     * (#994). Without one the last pass would only repeat the dead-route
+     * pass, so a schema that fails both is not run a third time.
+     */
+    public static function lastResortApplies(mixed $schema): bool
+    {
+        if (!is_array($schema)) {
+            return false;
+        }
+        if (($schema['uniqueItems'] ?? false) === true || is_array($schema['prefixItems'] ?? null)) {
+            return true;
+        }
+        foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $member) {
+            if (is_array($member) && (isset($member['if']) || isset($member['oneOf']) || isset($member['anyOf']) || isset($member['allOf']))) {
+                return true;
+            }
+        }
+        foreach ($schema as $value) {
+            if (self::lastResortApplies($value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Run `$attempt` with name-aware object filling. Callers use it only
      * after the historical generation failed, so it never changes a value
      * that generated before.
