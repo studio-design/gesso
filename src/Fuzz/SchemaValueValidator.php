@@ -165,10 +165,20 @@ final class SchemaValueValidator
      * objects at schema-valued keyword positions before handing the converted
      * schema to opis; opaque values and list-valued keywords remain untouched.
      *
+     * The empty `enum` {@see SchemaDataGenerator::mergeSchemas()} writes for
+     * a conflict (a const against a discriminator route's value, #989)
+     * admits no value, so its node is the `false` schema; opis refuses to
+     * load the empty `enum` itself. An `enum: []` the spec wrote is passed
+     * on and refused as before.
+     *
      * @param array<string, mixed> $schema
      */
-    private static function schemaObject(array $schema): stdClass
+    private static function schemaObject(array $schema): false|stdClass
     {
+        if (($schema[SchemaDataGenerator::CONFLICT_MARKER] ?? false) === true && ($schema['enum'] ?? null) === []) {
+            return false;
+        }
+
         $object = new stdClass();
 
         foreach ($schema as $key => $value) {

@@ -18,7 +18,11 @@ namespace Studio\Gesso\Fuzz;
  * target-search retry attempt: the composition site re-merges the target
  * branch's own content after all other merges, so non-conjunctive keywords
  * (`pattern`, `format`) displaced by a later `allOf` merge aim back at the
- * branch itself.
+ * branch itself. `skipDeadRoutes` marks the fallback pass
+ * {@see BranchCompleteCaseGenerator::generate()} runs only after the
+ * historical pass failed: rotation then passes over conditionals that
+ * statically empty a required property, and a forced item may prove a dead
+ * end.
  *
  * @internal Not part of the package's public API. Do not use from user code.
  */
@@ -32,6 +36,7 @@ final readonly class CaseSelectionPlan
         public ?string $targetPointer = null,
         public ?int $targetBranch = null,
         public bool $refineTarget = false,
+        public bool $skipDeadRoutes = false,
     ) {
         $this->observation = new PinnedBranchObservation();
     }

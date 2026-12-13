@@ -305,7 +305,10 @@ keys and values to survive recursively; JSON lists compare exactly.
 
 The case count is derived from reachable schema choice points, not supplied by
 the caller. An omitted `seed` uses `0`, and `extraCases` appends deterministic
-rotation-only cases. No-content,
+rotation-only cases. One exception: when the default pass cannot generate the
+schema (for example, a discriminated `oneOf` whose branches pin the
+discriminator) and only a rerun that drops unreachable discriminator routes
+can, adding `extraCases` can also change the earlier cases. No-content,
 non-JSON-only, schema-less, and OpenAPI 3.2 `itemSchema` responses throw a loud
 `InvalidArgumentException` carrying the structured resolver outcome. Laravel's
 `ExploresOpenApiEndpoint::exploreResponseSchema()` resolves the configured spec
