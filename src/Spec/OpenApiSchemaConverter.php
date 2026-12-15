@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Spec;
 
 use const E_USER_WARNING;
+use const PHP_INT_MAX;
 
 use Opis\JsonSchema\Resolvers\ContentEncodingResolver;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
@@ -19,6 +20,7 @@ use Studio\Gesso\Validation\Support\ObjectConverter;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
+use function floor;
 use function get_debug_type;
 use function implode;
 use function in_array;
@@ -215,6 +217,17 @@ final class OpenApiSchemaConverter
                 );
             }
             $schema['$schema'] = OpenApiSchemaDialect::validatorDialect($schema['$schema']);
+        }
+
+        // JSON Schema counts are mathematical integers. JSON decodes 2.0
+        // and 2e0 as floats, but opis requires native ints. The exclusive
+        // bound is exact on 32- and 64-bit PHP, even when casting PHP_INT_MAX
+        // to float rounds it up to 2^63. Leave every invalid value for opis.
+        foreach (['minLength', 'maxLength', 'minItems', 'maxItems', 'minProperties', 'maxProperties'] as $keyword) {
+            $count = $schema[$keyword] ?? null;
+            if (is_float($count) && $count >= 0 && $count < (float) PHP_INT_MAX + 1.0 && floor($count) === $count) {
+                $schema[$keyword] = (int) $count;
+            }
         }
 
         $implicitDiscriminatorValues = self::implicitDiscriminatorValues($schema);

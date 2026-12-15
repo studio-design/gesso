@@ -458,6 +458,15 @@ a response that returns such a write-only one, now fails where it passed
 before. A `oneOf` / `anyOf` property is enforced only when every branch carries
 the marker. `gesso doctor` checks examples the same way.
 
+### Whole numbers in schema count keywords
+
+`minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties` and
+`maxProperties` now accept non-negative whole numbers decoded as floats
+when they fit in a PHP integer. For example, `2`, `2.0` and `2e0` enforce
+the same limit. Doctor, request and response validation, and generated
+cases all use that limit. Numeric strings, negative numbers, fractions
+and values outside the PHP integer range remain schema errors.
+
 ### A `default` does not satisfy `required`
 
 A required property that declares a `default` must now be present
