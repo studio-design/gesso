@@ -501,6 +501,25 @@ final class OpenApiRefResolver
     }
 
     /**
+     * @param array<mixed> $child
+     *
+     * @return array{bool, bool} whether the child itself or its entries are schemas
+     */
+    public static function subschemaPosition(int|string $key, array $child): array
+    {
+        if (in_array($key, self::SUBSCHEMA_MAP_KEYS, true) || in_array($key, self::SUBSCHEMA_LIST_KEYS, true)) {
+            return [false, true];
+        }
+
+        if (in_array($key, self::SUBSCHEMA_KEYS, true)) {
+            // Draft 07 tuple form: `items` may hold a list of subschemas.
+            return array_is_list($child) ? [false, true] : [true, false];
+        }
+
+        return [false, false];
+    }
+
+    /**
      * The document's *effective* JSON Schema dialect, which is what decides
      * whether `$ref` siblings apply — not the OAS version: an OAS 3.1/3.2
      * document may declare `jsonSchemaDialect: draft-07`, and Draft 06/07
@@ -1347,16 +1366,7 @@ final class OpenApiRefResolver
         }
 
         if ($isSchema) {
-            if (in_array($key, self::SUBSCHEMA_MAP_KEYS, true) || in_array($key, self::SUBSCHEMA_LIST_KEYS, true)) {
-                return [false, true];
-            }
-
-            if (in_array($key, self::SUBSCHEMA_KEYS, true)) {
-                // Draft 07 tuple form: `items` may hold a list of subschemas.
-                return array_is_list($child) ? [false, true] : [true, false];
-            }
-
-            return [false, false];
+            return self::subschemaPosition($key, $child);
         }
 
         // Schema Objects reached from a non-schema OAS object: the `schema`

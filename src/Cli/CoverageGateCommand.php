@@ -23,6 +23,7 @@ use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
+use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Stubs\StubGenerator;
@@ -305,20 +306,11 @@ final class CoverageGateCommand
                 $endpoint = $method . ' ' . (string) $path;
                 $ownShape = $operation;
                 unset($ownShape['responses'], $ownShape['parameters'], $ownShape['servers']);
-                if (is_array($ownShape['requestBody'] ?? null)) {
-                    $ownShape['requestBody'] = $this->withDialects($ownShape['requestBody'], $dialect);
-                }
-                $parameters = $this->effectiveParameters($pathItem, $operation);
-                foreach ($parameters as $key => $parameter) {
-                    if (is_array($parameter)) {
-                        $parameters[$key] = $this->withDialects($parameter, $dialect);
-                    }
-                }
                 $shape = [
                     $version->value,
-                    $ownShape,
+                    $this->withDialects($ownShape, $dialect),
                     $inherited,
-                    $parameters,
+                    $this->withDialects($this->effectiveParameters($pathItem, $operation), $dialect, 1),
                     $this->effectiveServers($operation, $pathItem, $rootServers),
                     $this->effectiveSecurity($operation, $rootSecurity, $securitySchemes),
                 ];
@@ -377,42 +369,73 @@ final class CoverageGateCommand
     }
 
     /**
-     * Include the effective dialect at each Schema Object root in a copy of
-     * a request body, response, parameter, header or media type. Keep this
-     * walk positional so fields named "schema" in examples stay literal.
-     * Doing this before splitting responses by media type keeps an override
-     * on one representation independent of its neighbours.
+     * Only visit schema-bearing OpenAPI fields. The keys in a map are
+     * user-chosen names, including the two levels of a callback (name
+     * and expression). Examples, extensions and other data stay literal.
      *
      * @param array<mixed> $node
      *
      * @return array<mixed>
      */
-    private function withDialects(array $node, string $default): array
+    private function withDialects(array $node, string $default, int $mapDepth = 0): array
     {
-        foreach (['schema', 'itemSchema'] as $field) {
-            $schema = $node[$field] ?? null;
-            if (!is_array($schema) || ($schema !== [] && array_is_list($schema))) {
+        foreach ($node as $key => $child) {
+            if (!is_array($child)) {
                 continue;
             }
 
-            if (!array_key_exists('$schema', $schema)) {
-                $node[$field]['$schema'] = $default;
-            } elseif (is_string($schema['$schema']) && OpenApiSchemaDialect::isSupported($schema['$schema'])) {
-                $node[$field]['$schema'] = OpenApiSchemaDialect::canonicalDialect($schema['$schema']);
-            }
-        }
-        foreach (['headers', 'content', 'encoding'] as $field) {
-            if (!is_array($node[$field] ?? null)) {
-                continue;
-            }
-            foreach ($node[$field] as $key => $child) {
-                if (is_array($child)) {
-                    $node[$field][$key] = $this->withDialects($child, $default);
+            if ($mapDepth > 0) {
+                $node[$key] = $this->withDialects($child, $default, $mapDepth - 1);
+            } elseif ($key === 'schema' || $key === 'itemSchema') {
+                if ($child === [] || !array_is_list($child)) {
+                    $node[$key] = $this->schemaDialects($child, $default);
                 }
+            } elseif ($key === 'callbacks') {
+                $node[$key] = $this->withDialects($child, $default, 2);
+            } elseif (in_array($key, ['headers', 'content', 'encoding', 'parameters', 'responses', 'additionalOperations'], true)) {
+                $node[$key] = $this->withDialects($child, $default, 1);
+            } elseif ($key === 'requestBody' || in_array($key, OpenApiOperationResolver::FIXED_OPERATION_FIELDS, true)) {
+                $node[$key] = $this->withDialects($child, $default);
             }
         }
 
         return $node;
+    }
+
+    /**
+     * Use the document default at the schema root only. Nested resources
+     * inherit from there and can declare a different dialect of their own.
+     *
+     * @param array<mixed> $schema
+     *
+     * @return array<mixed>
+     */
+    private function schemaDialects(array $schema, ?string $default = null): array
+    {
+        if ($default !== null && !array_key_exists('$schema', $schema)) {
+            $schema['$schema'] = $default;
+        } elseif (is_string($schema['$schema'] ?? null) && OpenApiSchemaDialect::isSupported($schema['$schema'])) {
+            $schema['$schema'] = OpenApiSchemaDialect::canonicalDialect($schema['$schema']);
+        }
+
+        foreach ($schema as $keyword => $child) {
+            if (!is_array($child)) {
+                continue;
+            }
+
+            [$single, $collection] = OpenApiRefResolver::subschemaPosition($keyword, $child);
+            if ($single) {
+                $schema[$keyword] = $this->schemaDialects($child);
+            } elseif ($collection) {
+                foreach ($child as $key => $entry) {
+                    if (is_array($entry)) {
+                        $schema[$keyword][$key] = $this->schemaDialects($entry);
+                    }
+                }
+            }
+        }
+
+        return $schema;
     }
 
     /**

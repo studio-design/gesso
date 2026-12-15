@@ -256,9 +256,48 @@ class CoverageGateCommandTest extends TestCase
         $spec['paths']['/pets/{id}']['put']['parameters'][0]['schema']['$schema'] = 'https://spec.openapis.org/oas/3.1/dialect/base';
         $this->writeSpec('base.json', $spec);
         $spec['openapi'] = '3.1.1';
+        $this->writeSpec('openapi.json', $spec);
+        $this->writeCoverage([]);
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
+
         $spec['info']['version'] = '2';
         $spec['jsonSchemaDialect'] = 'https://json-schema.org/draft/07/schema';
         $spec['paths']['/pets/{id}']['put']['parameters'][0]['schema']['$schema'] = 'https://json-schema.org/draft/2020-12/schema';
+        $this->writeSpec('openapi.json', $spec);
+        $this->writeCoverage([]);
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
+    }
+
+    #[Test]
+    public function nested_dialect_aliases_do_not_change_coverage_but_example_data_does(): void
+    {
+        $spec = $this->baseSpec();
+        $spec['openapi'] = '3.1.0';
+        $child = ['$id' => 'https://example.test/sub', '$schema' => 'http://json-schema.org/draft-07/schema#', 'type' => 'string'];
+        $media = ['schema' => ['properties' => ['child' => $child]], 'example' => ['child' => $child]];
+        $spec['paths']['/legacy']['get']['responses']['200']['content']['application/json'] = $media;
+        $this->writeSpec('base.json', $spec);
+        $media['schema']['properties']['child']['$schema'] = 'https://json-schema.org/draft/07/schema';
+        $spec['paths']['/legacy']['get']['responses']['200']['content']['application/json'] = $media;
+        $this->writeSpec('openapi.json', $spec);
+        $this->writeCoverage([]);
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
+
+        $media['example']['child']['$schema'] = 'https://json-schema.org/draft/07/schema';
+        $spec['paths']['/legacy']['get']['responses']['200']['content']['application/json'] = $media;
+        $this->writeSpec('openapi.json', $spec);
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+    }
+
+    #[Test]
+    public function a_callback_dialect_alias_does_not_put_the_parent_in_scope(): void
+    {
+        $spec = $this->callbackSpec();
+        $spec['paths']['/subscribe']['post']['callbacks']['onData']['{$request.query.url}']['post']['responses']['200']['content']['application/json']['schema'] = [
+            '$schema' => 'http://json-schema.org/draft-07/schema#', 'type' => 'string',
+        ];
+        $this->writeSpec('base.json', $spec);
+        $spec['paths']['/subscribe']['post']['callbacks']['onData']['{$request.query.url}']['post']['responses']['200']['content']['application/json']['schema']['$schema'] = 'https://json-schema.org/draft/07/schema';
         $this->writeSpec('openapi.json', $spec);
         $this->writeCoverage([]);
         $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
