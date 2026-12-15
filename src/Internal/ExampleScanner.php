@@ -289,6 +289,11 @@ final class ExampleScanner
         foreach (self::subschemas($schema) as [$keyword, $name, $child]) {
             $rawContainer = $name === null ? $raw : self::rawChild($raw, $keyword);
             $rawChild = is_array($rawContainer) ? self::rawChild($rawContainer, $name === null ? $keyword : (string) $name, true) : null;
+            // A child example is validated on its own. Carry the resource
+            // dialect that the child would inherit during whole-body validation.
+            if ($this->version !== OpenApiVersion::V3_0 && isset($schema['$schema']) && !array_key_exists('$schema', $child)) {
+                $child['$schema'] = $schema['$schema'];
+            }
             $this->walkSchema($child, $name === null ? self::pointer($pointer, $keyword) : self::pointer(self::pointer($pointer, $keyword), $name), $rawChild === false ? null : $rawChild);
         }
     }

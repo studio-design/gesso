@@ -2349,7 +2349,10 @@ class DoctorCommandTest extends TestCase
         if ($resource !== null) {
             $schema['$schema'] = $resource;
         }
-        $content = ['application/json' => ['schema' => $schema]];
+        $content = ['application/json' => ['schema' => $schema, 'examples' => [
+            'good' => ['value' => [5]],
+            'bad' => ['value' => ['x']],
+        ]]];
         $spec = $this->operationSpec([
             'requestBody' => ['required' => true, 'content' => $content],
             'responses' => ['200' => ['description' => 'ok', 'content' => $content]],
@@ -2359,6 +2362,10 @@ class DoctorCommandTest extends TestCase
         }
         $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
         $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
+        $this->assertSame([
+            '/paths/~1pets/post/requestBody/content/application~1json/examples/bad/value',
+            '/paths/~1pets/post/responses/200/content/application~1json/examples/bad/value',
+        ], array_column($report['issues'], 'pointer'));
         OpenApiSpecLoader::configure($this->workDir);
         foreach ([[[5], true], [['x'], false]] as [$body, $valid]) {
             $request = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], $body, 'application/json');
@@ -2369,14 +2376,41 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
+    public function child_examples_inherit_a_resource_dialect_until_their_own_override(): void
+    {
+        $tuple = ['type' => 'array', 'prefixItems' => [['type' => 'integer']], 'examples' => [[5], ['x']]];
+        $draft = 'http://json-schema.org/draft-07/schema#';
+        $spec = $this->responseSpec(['application/json' => ['schema' => [
+            '$schema' => 'https://spec.openapis.org/oas/3.2/dialect/2026-02-26',
+            'properties' => ['child' => $tuple, 'override' => ['$schema' => $draft] + $tuple],
+        ]]], '3.2.1');
+        $spec['jsonSchemaDialect'] = $draft;
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([
+            '/paths/~1pets/get/responses/200/content/application~1json/schema/properties/child/examples/1',
+        ], array_column($report['issues'], 'pointer'));
+
+        OpenApiSpecLoader::configure($this->workDir);
+        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, ['child' => ['x']], 'application/json')->isValid());
+    }
+
+    #[Test]
     public function published_external_dialects_retain_ref_siblings_and_reject_unknown_dates(): void
     {
         $this->writeSpec('tuple.json', '{"$schema":"https://spec.openapis.org/oas/3.2/dialect/2025-09-17","type":"array","prefixItems":[{"type":"integer"}]}');
-        $spec = $this->responseSpec(['application/json' => ['schema' => ['$ref' => './tuple.json', 'minItems' => 1]]], '3.2.1');
+        $spec = $this->responseSpec(['application/json' => [
+            'schema' => ['$ref' => './tuple.json', 'minItems' => 1],
+            'examples' => ['good' => ['value' => [5]], 'bad' => ['value' => ['x']], 'empty' => ['value' => []]],
+        ]], '3.2.1');
         $spec['jsonSchemaDialect'] = 'https://spec.openapis.org/oas/3.2/dialect/2026-02-26';
         $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
         $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
 
+        $this->assertSame([
+            '/paths/~1pets/get/responses/200/content/application~1json/examples/bad/value',
+            '/paths/~1pets/get/responses/200/content/application~1json/examples/empty/value',
+        ], array_column($report['issues'], 'pointer'));
         OpenApiSpecLoader::configure($this->workDir);
         $validator = new OpenApiResponseValidator();
         foreach ([[[5], true], [['x'], false], [[], false]] as [$body, $valid]) {
