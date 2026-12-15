@@ -83,15 +83,21 @@ final class BranchCompleteCaseGenerator
 
         try {
             return self::generateCases($schema, $seed, $extraCases, false);
-        } catch (FuzzGenerationException $failure) {
+        } catch (FuzzGenerationException|InvalidArgumentException $failure) {
         }
 
         // The historical pass runs first and alone decides every schema it
-        // generates, so their seeded output never moves. Only a failed run
-        // is redone from the seed: with dead discriminator routes skipped
-        // (#989), then as the last resort (#993, #994). If every pass fails,
-        // the historical failure is the one reported.
-        $passes = [static fn(): array => self::generateCases($schema, $seed, $extraCases, true)];
+        // generates, so their seeded output never moves. Only a failed run,
+        // or a shape the enumeration rejected, is redone from the seed: with
+        // dead discriminator routes skipped (#989), then as the last resort
+        // (#993, #994), which resolves some shapes the earlier passes
+        // reject. If every pass fails, the historical failure is the one
+        // reported.
+        // The dead-route pass enumerates like the historical one, so a shape
+        // the enumeration rejected goes straight to the last resort.
+        $passes = $failure instanceof FuzzGenerationException
+            ? [static fn(): array => self::generateCases($schema, $seed, $extraCases, true)]
+            : [];
         if (SchemaDataGenerator::lastResortApplies($schema)) {
             $passes[] = static fn(): array => SchemaDataGenerator::withLastResort(
                 static fn(): array => self::generateCases($schema, $seed, $extraCases, true),
@@ -100,7 +106,7 @@ final class BranchCompleteCaseGenerator
         foreach ($passes as $pass) {
             try {
                 return $pass();
-            } catch (FuzzGenerationException) {
+            } catch (FuzzGenerationException|InvalidArgumentException) {
             }
         }
 

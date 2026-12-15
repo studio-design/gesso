@@ -71,6 +71,19 @@ final class OpenApiFakeResponseTest extends TestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideFakes_a_discriminated_one_of_under_unique_items_prefix_items_or_all_ofCases(): iterable
+    {
+        yield 'discriminator-placements-3.1 /prefix' => ['discriminator-placements-3.1', '/prefix'];
+        foreach (['discriminator-placements-3.1', 'discriminator-placements-3.0'] as $spec) {
+            foreach (['/unique', '/all-of', '/all-of-property'] as $path) {
+                yield $spec . ' ' . $path => [$spec, $path];
+            }
+        }
+    }
+
     #[Test]
     public function a_target_fakes_the_callback_operation_and_generates_its_body(): void
     {
@@ -489,6 +502,24 @@ final class OpenApiFakeResponseTest extends TestCase
     #[Test]
     #[DataProvider('provideFakes_a_discriminated_one_of_below_the_root_schemaCases')]
     public function fakes_a_discriminated_one_of_below_the_root_schema(string $spec, string $path): void
+    {
+        $fake = OpenApiFakeResponse::for($spec, 'GET', $path, 200);
+
+        $result = (new OpenApiResponseValidator(StrictRequiredTracker::current()))->validate(
+            $spec,
+            'GET',
+            $path,
+            $fake->status(),
+            DecodedBody::decodeJson($fake->content()),
+            $fake->contentType(),
+        );
+
+        $this->assertTrue($result->isValid(), $result->errorMessage());
+    }
+
+    #[Test]
+    #[DataProvider('provideFakes_a_discriminated_one_of_under_unique_items_prefix_items_or_all_ofCases')]
+    public function fakes_a_discriminated_one_of_under_unique_items_prefix_items_or_all_of(string $spec, string $path): void
     {
         $fake = OpenApiFakeResponse::for($spec, 'GET', $path, 200);
 
