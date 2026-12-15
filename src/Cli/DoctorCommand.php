@@ -790,8 +790,12 @@ final class DoctorCommand
      * Report each response header definition response header validation
      * (`ResponseHeaderValidator`) rejects, in its order: a `headers` value or
      * an entry that is not an object, then, past the ignored `Content-Type`,
-     * a disallowed `style` / `explode` ({@see ParameterStyle::headerDefect()})
-     * and a required header without a `schema`.
+     * a disallowed `style` / `explode` ({@see ParameterStyle::headerDefect()}),
+     * a `content` map that breaks the schema-or-content rule
+     * ({@see ParameterContent::headerDefect()}), and a required header with
+     * neither `schema` nor `content`. A `content` header whose non-JSON media
+     * type declares a schema is reported as skipped: runtime checks only its
+     * presence.
      *
      * @param array<array-key, mixed> $response
      * @param list<DoctorIssue> $issues
@@ -817,16 +821,26 @@ final class DoctorCommand
             if (strtolower(trim($name)) === 'content-type') {
                 continue;
             }
-            $defect = ParameterStyle::headerDefect($header);
+            $defect = ParameterStyle::headerDefect($header) ?? ParameterContent::headerDefect($header);
             if ($defect !== null) {
                 $issues[] = $this->issue('error', 'structure', $label, sprintf("Malformed response header '%s' %s: %s.", $name, $where, $defect), null);
+            } elseif (($content = ParameterContent::of($header)) !== null) {
+                if ($content[1] !== null && !ParameterContent::isJson($content[0])) {
+                    $issues[] = $this->issue(
+                        'skipped',
+                        'feature',
+                        $label,
+                        sprintf('Response header `%s` %s declares a schema for non-JSON media type `%s`, which is not validated.', $name, $where, $content[0]),
+                        'Declare the header with `schema` or a JSON media type, or keep a separate test for it.',
+                    );
+                }
             } elseif (($header['required'] ?? false) === true && !is_array($header['schema'] ?? null)) {
                 $issues[] = $this->issue(
                     'error',
                     'structure',
                     $label,
                     sprintf("Required response header '%s' %s has no `schema`, so response header validation fails every response.", $name, $where),
-                    'Declare the header with `schema`; a header declared with `content` is not validated.',
+                    'Declare the header with `schema` or `content`.',
                 );
             }
         }

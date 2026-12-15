@@ -1645,7 +1645,9 @@ class DoctorCommandTest extends TestCase
      * 3.0.4 §4.7.21, 3.1.1 §4.8.21, 3.2.0 §4.21), and its `explode` is a
      * boolean. Doctor reports each disallowed declaration on a response header
      * and response header validation rejects it (#964). A `content` header has
-     * no style, and a `Content-Type` entry is ignored.
+     * no style, and a `Content-Type` entry is ignored; the `text/plain` schema
+     * of the `content` header is not validated, so doctor reports it skipped
+     * (#991).
      */
     #[Test]
     public function doctor_and_runtime_agree_on_response_header_styles(): void
@@ -1665,6 +1667,8 @@ class DoctorCommandTest extends TestCase
                 $invalid = !in_array($path, $valid, true);
                 if ($invalid) {
                     $expected[] = ['error', 'structure', $path];
+                } elseif ($path === '/content') {
+                    $expected[] = ['skipped', 'feature', $path];
                 }
 
                 $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording('headers', 'GET', $path, 200, null, null, ['X-V' => 'a', 'Content-Type' => 'text/plain']);
@@ -1684,9 +1688,12 @@ class DoctorCommandTest extends TestCase
 
     /**
      * Response header validation rejects a `headers` value or header entry
-     * that is not an object and a required header without a `schema`, so
-     * doctor reports each of them (#985). An all-digit header name decodes to
-     * an integer key and still validates.
+     * that is not an object, a required header with neither `schema` nor
+     * `content`, and a `content` map without exactly one media type or
+     * alongside `schema`, so doctor reports each of them (#985, #991). A
+     * `text/plain` `content` header is checked for presence only, which doctor
+     * reports as skipped. An all-digit header name decodes to an integer key
+     * and still validates.
      */
     #[Test]
     public function doctor_and_runtime_agree_on_response_header_definitions(): void
@@ -1694,8 +1701,9 @@ class DoctorCommandTest extends TestCase
         $fixture = json_decode((string) file_get_contents(__DIR__ . '/../../fixtures/specs/response-header-definitions.json'), true, flags: JSON_THROW_ON_ERROR);
         $this->assertIsArray($fixture);
         $this->assertIsArray($fixture['paths']);
-        $this->assertCount(10, $fixture['paths']);
-        $valid = ['/optional/no-schema', '/optional/content', '/required/schema', '/headers/null', '/numeric-name'];
+        $this->assertCount(16, $fixture['paths']);
+        $valid = ['/required/content', '/optional/no-schema', '/optional/content', '/required/schema', '/headers/null', '/numeric-name'];
+        $skipped = ['/required/content', '/optional/content'];
         $headers = ['X-V' => 'a', '123' => 'a'];
 
         foreach (['3.0.3', '3.1.0', '3.2.0'] as $openapi) {
@@ -1708,6 +1716,8 @@ class DoctorCommandTest extends TestCase
                 $invalid = !in_array($path, $valid, true);
                 if ($invalid) {
                     $expected[] = ['error', 'structure', $path];
+                } elseif (in_array($path, $skipped, true)) {
+                    $expected[] = ['skipped', 'feature', $path];
                 }
 
                 $result = $validator->validateWithoutRecording('headers', 'GET', $path, 200, null, null, $headers);
@@ -1724,6 +1734,23 @@ class DoctorCommandTest extends TestCase
             $actual = array_map(static fn(array $issue): array => [$issue['severity'], $issue['category'], (string) preg_replace('/^.* for GET (\S+) response .*$/s', '$1', $issue['message'])], $report['issues']);
             $this->assertSame($expected, $actual, $openapi);
             $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit, $openapi);
+        }
+    }
+
+    /**
+     * Response headers declared with a JSON `content` media type, or with one
+     * that declares no schema, are enforced as runtime validates them; only the
+     * `text/plain` schema it cannot evaluate is reported (#991).
+     */
+    #[Test]
+    public function doctor_reports_nothing_for_json_content_response_headers(): void
+    {
+        foreach (['3.0', '3.1'] as $version) {
+            $spec = json_decode((string) file_get_contents(__DIR__ . "/../../fixtures/specs/response-header-content-{$version}.json"), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertIsArray($spec);
+
+            $messages = $this->assertSkippedFeature($spec, ['/text/required', '`text/plain`']);
+            $this->assertCount(1, $messages, $version);
         }
     }
 

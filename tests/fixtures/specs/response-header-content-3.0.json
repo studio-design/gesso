@@ -1,0 +1,240 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "Response headers declared with content",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/json/required": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-Point": {
+                                "required": true,
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "type": "object",
+                                            "required": [
+                                                "lat",
+                                                "long"
+                                            ],
+                                            "properties": {
+                                                "lat": {
+                                                    "type": "number"
+                                                },
+                                                "long": {
+                                                    "type": "number"
+                                                },
+                                                "nickname": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/json/optional": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-Point": {
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "type": "object",
+                                            "required": [
+                                                "lat",
+                                                "long"
+                                            ],
+                                            "properties": {
+                                                "lat": {
+                                                    "type": "number"
+                                                },
+                                                "long": {
+                                                    "type": "number"
+                                                },
+                                                "nickname": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/json/suffix": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-Point": {
+                                "required": true,
+                                "content": {
+                                    "application/vnd.point+json": {
+                                        "schema": {
+                                            "type": "object",
+                                            "required": [
+                                                "lat",
+                                                "long"
+                                            ],
+                                            "properties": {
+                                                "lat": {
+                                                    "type": "number"
+                                                },
+                                                "long": {
+                                                    "type": "number"
+                                                },
+                                                "nickname": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/json/no-schema": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-Point": {
+                                "required": true,
+                                "content": {
+                                    "application/json": {}
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/text/required": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-Point": {
+                                "required": true,
+                                "content": {
+                                    "text/plain": {
+                                        "schema": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/example": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-Point": {
+                                "required": true,
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "type": "object",
+                                            "required": [
+                                                "lat",
+                                                "long"
+                                            ],
+                                            "properties": {
+                                                "lat": {
+                                                    "type": "number"
+                                                },
+                                                "long": {
+                                                    "type": "number"
+                                                },
+                                                "nickname": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                }
+                                            }
+                                        },
+                                        "example": {
+                                            "lat": 1,
+                                            "long": 2
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

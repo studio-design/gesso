@@ -24,7 +24,7 @@ use function sprintf;
 use function strtolower;
 
 /**
- * A Parameter Object declared with `content` instead of `schema`. OpenAPI
+ * A Parameter or Header Object declared with `content` instead of `schema`. OpenAPI
  * 3.0-3.2 §Parameter Object: it "MUST include either a `content` field or a
  * `schema` field, but not both", and the `content` map "MUST only contain one
  * entry".
@@ -60,6 +60,17 @@ final class ParameterContent
         }
 
         return null;
+    }
+
+    /**
+     * {@see defect()} of a Header Object that declares `content`; a header with
+     * neither field stays unconstrained.
+     *
+     * @param array<array-key, mixed> $header
+     */
+    public static function headerDefect(array $header): ?string
+    {
+        return array_key_exists('content', $header) ? self::defect($header) : null;
     }
 
     /**

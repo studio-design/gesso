@@ -154,6 +154,117 @@
                     }
                 }
             }
+        },
+        "/content/empty": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "required": true,
+                                "content": {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/content/two": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "required": true,
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "text/plain": {
+                                        "schema": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/content/non-object": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "required": true,
+                                "content": "application/json"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/content/entry-non-object": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "required": true,
+                                "content": {
+                                    "application/json": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/content/and-schema": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/content/optional-empty": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-V": {
+                                "content": {}
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -41,8 +41,9 @@ A response header declared with `schema` whose `style` is not `simple` (the only
 style a Header Object allows), whose `style` is not a string, or whose `explode`
 is not a boolean is a `structure` error too, as response header validation
 rejects it. So are a response `headers` value or header definition that is not
-an object, and a required header without a `schema` (response header validation
-does not read a header declared with `content`, so it fails every response).
+an object, a required header with neither `schema` nor `content`, and a header
+whose `content` map does not hold exactly one media type or sits alongside
+`schema`.
 
 ## Features runtime validation does not enforce
 
@@ -51,7 +52,8 @@ without checking as a `skipped` issue in the `feature` category, so a clean
 report means what the test suite will actually enforce:
 
 - parameters declared with `content` whose media type is not JSON but declares a
-  `schema`, except the OpenAPI 3.2 `in: querystring` parameter;
+  `schema`, except the OpenAPI 3.2 `in: querystring` parameter, and response
+  headers declared the same way, whose presence alone is checked;
 - request or response media types using `itemSchema` whose items are not
   decoded: anything but an exact OpenAPI 3.2 `application/jsonl`,
   `application/x-ndjson`, `*json-seq`, or `text/event-stream` key, unless a

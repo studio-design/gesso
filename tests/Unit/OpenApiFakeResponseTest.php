@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Tests\Unit;
 
 use const ARRAY_FILTER_USE_KEY;
+use const JSON_THROW_ON_ERROR;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -330,6 +331,53 @@ final class OpenApiFakeResponseTest extends TestCase
         $this->expectExceptionMessage('[response-header.X-Need] required header has no schema');
 
         OpenApiFakeResponse::for('consumer-fake', 'GET', '/v1/headless');
+    }
+
+    #[Test]
+    public function a_required_json_content_header_is_generated_as_json(): void
+    {
+        foreach (['response-header-content-3.0', 'response-header-content-3.1'] as $spec) {
+            $fake = OpenApiFakeResponse::for($spec, 'GET', '/json/required');
+            $value = json_decode($fake->headers()['X-Point'] ?? '', true, flags: JSON_THROW_ON_ERROR);
+            $this->assertIsArray($value, $spec);
+            $this->assertArrayHasKey('lat', $value, $spec);
+            $this->assertArrayHasKey('long', $value, $spec);
+
+            $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording(
+                $spec,
+                'GET',
+                '/json/required',
+                $fake->status(),
+                DecodedBody::decodeJson($fake->content()),
+                $fake->contentType(),
+                $fake->headers(),
+            );
+            $this->assertTrue($result->isValid(), "{$spec}: {$result->errorMessage()}");
+        }
+    }
+
+    #[Test]
+    public function a_content_header_uses_its_media_type_example(): void
+    {
+        $this->assertSame('{"lat":1,"long":2}', OpenApiFakeResponse::for('response-header-content-3.1', 'GET', '/example')->headers()['X-Point'] ?? null);
+    }
+
+    #[Test]
+    public function a_required_non_json_content_header_without_example_throws(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('[response-header.X-Point] required header cannot be generated from its schema; add an `example`');
+
+        OpenApiFakeResponse::for('response-header-content-3.1', 'GET', '/text/required');
+    }
+
+    #[Test]
+    public function a_malformed_content_header_throws(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage("[response-header.X-V] Malformed header definition: 'content' must contain exactly one media type.");
+
+        OpenApiFakeResponse::for('response-header-definitions', 'GET', '/content/empty');
     }
 
     #[Test]

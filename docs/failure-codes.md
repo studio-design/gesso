@@ -398,7 +398,8 @@ Common causes:
 
 - The application does not set the header on this path.
 - The value has the wrong format.
-- The header definition is malformed: `headers` or the definition is not an object, a `style` other than `simple` or a non-boolean `explode`, or a required header without a `schema` (a header declared with `content` is not validated).
+- The header definition is malformed: `headers` or the definition is not an object, a `style` other than `simple` or a non-boolean `explode`, a required header with neither `schema` nor `content`, or a `content` map without exactly one media type (or alongside `schema`).
+- A header declared with a JSON `content` media type carries a value that is not valid JSON.
 
 How to fix:
 
