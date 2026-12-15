@@ -10,6 +10,7 @@ use Studio\Gesso\OpenApiVersion;
 
 use function array_key_exists;
 use function get_debug_type;
+use function in_array;
 use function is_string;
 use function preg_match;
 use function preg_replace;
@@ -28,6 +29,14 @@ final class OpenApiSchemaDialect
     public const DRAFT_07 = 'http://json-schema.org/draft-07/schema#';
     public const DRAFT_2020_12 = 'https://json-schema.org/draft/2020-12/schema';
     public const OAS_3_1 = 'https://spec.openapis.org/oas/3.1/dialect/base';
+    public const OAS_3_2 = 'https://spec.openapis.org/oas/3.2/dialect/2026-02-26';
+
+    // Only published dialects whose optional vocabulary we handle locally.
+    private const OPENAPI_DIALECTS = [
+        self::OAS_3_1,
+        'https://spec.openapis.org/oas/3.2/dialect/2025-09-17',
+        self::OAS_3_2,
+    ];
 
     /**
      * @param array<string, mixed> $spec
@@ -39,7 +48,7 @@ final class OpenApiSchemaDialect
         }
 
         if (!array_key_exists('jsonSchemaDialect', $spec)) {
-            return self::OAS_3_1;
+            return $version === OpenApiVersion::V3_2 ? self::OAS_3_2 : self::OAS_3_1;
         }
 
         $dialect = $spec['jsonSchemaDialect'];
@@ -58,10 +67,15 @@ final class OpenApiSchemaDialect
         return $dialect;
     }
 
+    public static function isOpenApiDialect(string $dialect): bool
+    {
+        return in_array($dialect, self::OPENAPI_DIALECTS, true);
+    }
+
     /** True when this package can read the dialect at all. */
     public static function isSupported(string $dialect): bool
     {
-        return $dialect === self::OAS_3_1 || preg_match(
+        return self::isOpenApiDialect($dialect) || preg_match(
             '~^https?://json-schema\.org/draft(?:/|-)(?:06|07|2019-09|2020-12)/schema#?$~i',
             $dialect,
         ) === 1;
@@ -76,7 +90,7 @@ final class OpenApiSchemaDialect
         throw new InvalidOpenApiSpecException(
             InvalidOpenApiSpecReason::UnsupportedJsonSchemaDialect,
             sprintf(
-                "Unsupported JSON Schema dialect in `%s`: '%s'. Supported dialects are the OpenAPI 3.1 base dialect and JSON Schema Draft 06, Draft 07, 2019-09, or 2020-12.",
+                "Unsupported JSON Schema dialect in `%s`: '%s'. Supported dialects are the OpenAPI 3.1 base and published 3.2 dialects and JSON Schema Draft 06, Draft 07, 2019-09, or 2020-12.",
                 $location,
                 $dialect,
             ),
@@ -99,7 +113,7 @@ final class OpenApiSchemaDialect
      */
     public static function appliesRefSiblings(string $dialect): bool
     {
-        if ($dialect === self::OAS_3_1) {
+        if (self::isOpenApiDialect($dialect)) {
             return true;
         }
 
@@ -118,8 +132,8 @@ final class OpenApiSchemaDialect
      * them as one dialect lets keywords be read under the wrong one. The
      * comparison is canonical rather than literal: the published URIs differ
      * in scheme, in the trailing `#`, and in `draft-07` vs `draft/07` spelling
-     * without differing in meaning, and the OAS 3.1 base dialect is validated
-     * as 2020-12 (see {@see validatorDialect()}), so those two agree too.
+     * without differing in meaning, and the OpenAPI dialects are validated
+     * as 2020-12 (see {@see validatorDialect()}), so those agree too.
      */
     public static function sameDialect(string $first, string $second): bool
     {
@@ -133,17 +147,18 @@ final class OpenApiSchemaDialect
         // Opis does not register the OAS vocabulary URI, but OAS declares its
         // base vocabulary optional and builds the dialect on JSON Schema
         // 2020-12. OpenAPI-only semantics are handled by the converter.
-        return $dialect === self::OAS_3_1 ? self::DRAFT_2020_12 : $dialect;
+        return self::isOpenApiDialect($dialect) ? self::DRAFT_2020_12 : $dialect;
     }
 
-    private static function canonicalDialect(string $dialect): string
+    /** Stable comparison key, never passed to the validator as a URI. */
+    public static function canonicalDialect(string $dialect): string
     {
+        if (self::isOpenApiDialect($dialect)) {
+            $dialect = self::DRAFT_2020_12;
+        }
         $canonical = strtolower(rtrim($dialect, '#'));
         $canonical = preg_replace('~^https?://~', '', $canonical) ?? $canonical;
-        $canonical = str_replace('/draft-', '/draft/', $canonical);
 
-        return $canonical === 'spec.openapis.org/oas/3.1/dialect/base'
-            ? 'json-schema.org/draft/2020-12/schema'
-            : $canonical;
+        return str_replace('/draft-', '/draft/', $canonical);
     }
 }

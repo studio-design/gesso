@@ -134,6 +134,14 @@ A merge with several sink or threshold flags folds into one grouped flag:
 `--min-endpoint-coverage=80 --min-coverage-strict` becomes
 `--min-coverage="endpoint=80,strict"`. See [`docs/cli.md`](docs/cli.md#removed-flags).
 
+### Coverage gate and OpenAPI 3.2 dialects
+
+`coverage:gate` can now return GSO401 for unchanged operations when the
+OpenAPI version family changes or a schema inherits a different dialect.
+Re-run tests covering the [affected responses](docs/coverage-gate.md).
+The [published OpenAPI 3.2 dialects](docs/supported-features.md) now run
+under JSON Schema 2020-12 in doctor and runtime validation.
+
 ### CLI JSON documents
 
 Every JSON document Gesso emits names its version `schema_version`, as the

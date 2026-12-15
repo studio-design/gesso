@@ -381,7 +381,7 @@ final class FailureCatalogue
             'title' => 'JSON Schema dialect is unsupported',
             'summary' => '`jsonSchemaDialect` or a schema `$schema` names a dialect Gesso cannot enforce.',
             'causes' => ['A custom or draft dialect URI.'],
-            'fix' => ['Use the OpenAPI default dialect for the document version.'],
+            'fix' => ['Check the URI against the supported dialects. OpenAPI 3.2 accepts the published dialects dated 2025-09-17 and 2026-02-26.'],
             'do_not' => 'Do not remove the dialect declaration if the schemas really depend on it.',
         ],
         'GSO305' => [

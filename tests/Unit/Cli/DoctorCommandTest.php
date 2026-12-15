@@ -142,6 +142,17 @@ class DoctorCommandTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{?string, ?string}> */
+    public static function provideOpenapi_32_dialects_apply_to_requests_and_responsesCases(): iterable
+    {
+        yield 'implicit' => [null, null];
+        foreach (['2025-09-17', '2026-02-26'] as $date) {
+            $uri = 'https://spec.openapis.org/oas/3.2/dialect/' . $date;
+            yield 'document ' . $date => [$uri, null];
+            yield 'schema ' . $date => ['http://json-schema.org/draft-07/schema#', $uri];
+        }
+    }
+
     #[Test]
     public function parses_repeatable_specs_and_prefixes(): void
     {
@@ -2328,6 +2339,89 @@ class DoctorCommandTest extends TestCase
 
         OpenApiSpecLoader::configure($this->workDir);
         $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, ['a' => ['k' => 1], 'price' => 1], 'application/json')->isValid());
+    }
+
+    #[Test]
+    #[DataProvider('provideOpenapi_32_dialects_apply_to_requests_and_responsesCases')]
+    public function openapi_32_dialects_apply_to_requests_and_responses(?string $document, ?string $resource): void
+    {
+        $schema = ['type' => 'array', 'prefixItems' => [['type' => 'integer']]];
+        if ($resource !== null) {
+            $schema['$schema'] = $resource;
+        }
+        $content = ['application/json' => ['schema' => $schema, 'examples' => [
+            'good' => ['value' => [5]],
+            'bad' => ['value' => ['x']],
+        ]]];
+        $spec = $this->operationSpec([
+            'requestBody' => ['required' => true, 'content' => $content],
+            'responses' => ['200' => ['description' => 'ok', 'content' => $content]],
+        ], '3.2.1', 'post');
+        if ($document !== null) {
+            $spec['jsonSchemaDialect'] = $document;
+        }
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
+        $this->assertSame([
+            '/paths/~1pets/post/requestBody/content/application~1json/examples/bad/value',
+            '/paths/~1pets/post/responses/200/content/application~1json/examples/bad/value',
+        ], array_column($report['issues'], 'pointer'));
+        OpenApiSpecLoader::configure($this->workDir);
+        foreach ([[[5], true], [['x'], false]] as [$body, $valid]) {
+            $request = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], $body, 'application/json');
+            $response = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'POST', '/pets', 200, $body, 'application/json');
+            $this->assertSame($valid, $request->isValid(), $request->errorMessage());
+            $this->assertSame($valid, $response->isValid(), $response->errorMessage());
+        }
+    }
+
+    #[Test]
+    public function child_examples_inherit_a_resource_dialect_until_their_own_override(): void
+    {
+        $tuple = ['type' => 'array', 'prefixItems' => [['type' => 'integer']], 'examples' => [[5], ['x']]];
+        $draft = 'http://json-schema.org/draft-07/schema#';
+        $spec = $this->responseSpec(['application/json' => ['schema' => [
+            '$schema' => 'https://spec.openapis.org/oas/3.2/dialect/2026-02-26',
+            'properties' => ['child' => $tuple, 'override' => ['$schema' => $draft] + $tuple],
+        ]]], '3.2.1');
+        $spec['jsonSchemaDialect'] = $draft;
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([
+            '/paths/~1pets/get/responses/200/content/application~1json/schema/properties/child/examples/1',
+        ], array_column($report['issues'], 'pointer'));
+
+        OpenApiSpecLoader::configure($this->workDir);
+        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, ['child' => ['x']], 'application/json')->isValid());
+    }
+
+    #[Test]
+    public function published_external_dialects_retain_ref_siblings_and_reject_unknown_dates(): void
+    {
+        $this->writeSpec('tuple.json', '{"$schema":"https://spec.openapis.org/oas/3.2/dialect/2025-09-17","type":"array","prefixItems":[{"type":"integer"}]}');
+        $spec = $this->responseSpec(['application/json' => [
+            'schema' => ['$ref' => './tuple.json', 'minItems' => 1],
+            'examples' => ['good' => ['value' => [5]], 'bad' => ['value' => ['x']], 'empty' => ['value' => []]],
+        ]], '3.2.1');
+        $spec['jsonSchemaDialect'] = 'https://spec.openapis.org/oas/3.2/dialect/2026-02-26';
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
+
+        $this->assertSame([
+            '/paths/~1pets/get/responses/200/content/application~1json/examples/bad/value',
+            '/paths/~1pets/get/responses/200/content/application~1json/examples/empty/value',
+        ], array_column($report['issues'], 'pointer'));
+        OpenApiSpecLoader::configure($this->workDir);
+        $validator = new OpenApiResponseValidator();
+        foreach ([[[5], true], [['x'], false], [[], false]] as [$body, $valid]) {
+            $result = $validator->validateWithoutRecording('parity', 'GET', '/pets', 200, $body, 'application/json');
+            $this->assertSame($valid, $result->isValid(), $result->errorMessage());
+        }
+
+        $spec['jsonSchemaDialect'] = 'https://spec.openapis.org/oas/3.2/dialect/2999-01-01';
+        $report = $this->runJsonDoctor($this->writeSpec('unknown.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertNotSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertStringContainsString('GSO304', json_encode($report['issues'], JSON_THROW_ON_ERROR));
     }
 
     #[Test]

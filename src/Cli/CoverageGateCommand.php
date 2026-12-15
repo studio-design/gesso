@@ -20,8 +20,11 @@ use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\ToolVersion;
+use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
+use Studio\Gesso\Spec\OpenApiRefResolver;
+use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
@@ -264,6 +267,8 @@ final class CoverageGateCommand
             ));
         }
         $paths = $pathItems->withPaths($spec);
+        $version = OpenApiVersion::fromSpec($spec);
+        $dialect = OpenApiSchemaDialect::canonicalDialect(OpenApiSchemaDialect::fromSpec($spec, $version));
         $rootSecurity = $spec['security'] ?? null;
         $rootServers = $spec['servers'] ?? null;
         $components = is_array($spec['components'] ?? null) ? $spec['components'] : [];
@@ -302,9 +307,10 @@ final class CoverageGateCommand
                 $ownShape = $operation;
                 unset($ownShape['responses'], $ownShape['parameters'], $ownShape['servers']);
                 $shape = [
-                    $ownShape,
+                    $version->value,
+                    $this->withDialects($ownShape, $dialect),
                     $inherited,
-                    $this->effectiveParameters($pathItem, $operation),
+                    $this->withDialects($this->effectiveParameters($pathItem, $operation), $dialect, 1),
                     $this->effectiveServers($operation, $pathItem, $rootServers),
                     $this->effectiveSecurity($operation, $rootSecurity, $securitySchemes),
                 ];
@@ -323,6 +329,7 @@ final class CoverageGateCommand
                         continue;
                     }
 
+                    $response = $this->withDialects($response, $dialect);
                     // Mirrors OpenApiCoverageTracker's declared-response walk:
                     // a response without `content` contributes a single
                     // `(status, '*')` tuple so 204s stay visible.
@@ -359,6 +366,76 @@ final class CoverageGateCommand
         }
 
         return $index;
+    }
+
+    /**
+     * Only visit schema-bearing OpenAPI fields. The keys in a map are
+     * user-chosen names, including the two levels of a callback (name
+     * and expression). Examples, extensions and other data stay literal.
+     *
+     * @param array<mixed> $node
+     *
+     * @return array<mixed>
+     */
+    private function withDialects(array $node, string $default, int $mapDepth = 0): array
+    {
+        foreach ($node as $key => $child) {
+            if (!is_array($child)) {
+                continue;
+            }
+
+            if ($mapDepth > 0) {
+                $node[$key] = $this->withDialects($child, $default, $mapDepth - 1);
+            } elseif ($key === 'schema' || $key === 'itemSchema') {
+                if ($child === [] || !array_is_list($child)) {
+                    $node[$key] = $this->schemaDialects($child, $default);
+                }
+            } elseif ($key === 'callbacks') {
+                $node[$key] = $this->withDialects($child, $default, 2);
+            } elseif (in_array($key, ['headers', 'content', 'encoding', 'parameters', 'responses', 'additionalOperations'], true)) {
+                $node[$key] = $this->withDialects($child, $default, 1);
+            } elseif ($key === 'requestBody' || in_array($key, OpenApiOperationResolver::FIXED_OPERATION_FIELDS, true)) {
+                $node[$key] = $this->withDialects($child, $default);
+            }
+        }
+
+        return $node;
+    }
+
+    /**
+     * Use the document default at the schema root only. Nested resources
+     * inherit from there and can declare a different dialect of their own.
+     *
+     * @param array<mixed> $schema
+     *
+     * @return array<mixed>
+     */
+    private function schemaDialects(array $schema, ?string $default = null): array
+    {
+        if ($default !== null && !array_key_exists('$schema', $schema)) {
+            $schema['$schema'] = $default;
+        } elseif (is_string($schema['$schema'] ?? null) && OpenApiSchemaDialect::isSupported($schema['$schema'])) {
+            $schema['$schema'] = OpenApiSchemaDialect::canonicalDialect($schema['$schema']);
+        }
+
+        foreach ($schema as $keyword => $child) {
+            if (!is_array($child)) {
+                continue;
+            }
+
+            [$single, $collection] = OpenApiRefResolver::subschemaPosition($keyword, $child);
+            if ($single) {
+                $schema[$keyword] = $this->schemaDialects($child);
+            } elseif ($collection) {
+                foreach ($child as $key => $entry) {
+                    if (is_array($entry)) {
+                        $schema[$keyword][$key] = $this->schemaDialects($entry);
+                    }
+                }
+            }
+        }
+
+        return $schema;
     }
 
     /**

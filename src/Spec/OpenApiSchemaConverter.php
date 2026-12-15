@@ -214,7 +214,7 @@ final class OpenApiSchemaConverter
                     sprintf('Unsupported `$schema`: expected a URI string, got %s.', get_debug_type($schema['$schema'])),
                 );
             }
-            OpenApiSchemaDialect::assertSupported($schema['$schema']);
+            $schema['$schema'] = OpenApiSchemaDialect::validatorDialect($schema['$schema']);
         }
 
         $implicitDiscriminatorValues = self::implicitDiscriminatorValues($schema);
