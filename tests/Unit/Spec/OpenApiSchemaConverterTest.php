@@ -63,6 +63,16 @@ class OpenApiSchemaConverterTest extends TestCase
         yield 'marker under not' => [['not' => $marked], false];
     }
 
+    #[Test]
+    public function embedded_openapi_resources_also_use_the_local_validator_dialect(): void
+    {
+        $schema = OpenApiSchemaConverter::convert([
+            'properties' => ['child' => ['$schema' => 'https://spec.openapis.org/oas/3.2/dialect/2025-09-17', 'type' => 'integer']],
+        ], OpenApiVersion::V3_2);
+
+        $this->assertSame(OpenApiSchemaDialect::DRAFT_2020_12, $schema['properties']['child']['$schema']);
+    }
+
     // ========================================
     // OAS 3.0 tests
     // ========================================

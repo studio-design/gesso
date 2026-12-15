@@ -267,6 +267,11 @@ final class StrictAdditionalPropertiesInspectorTest extends TestCase
             $schema,
         ));
         $this->assertSame([], StrictAdditionalPropertiesInspector::inspect(
+            [['prefix' => 'first']],
+            $schema,
+            jsonSchemaDialect: 'https://spec.openapis.org/oas/3.2/dialect/2026-02-26',
+        ));
+        $this->assertSame([], StrictAdditionalPropertiesInspector::inspect(
             [['remainder' => 'first']],
             $schema,
             jsonSchemaDialect: OpenApiSchemaDialect::DRAFT_07,

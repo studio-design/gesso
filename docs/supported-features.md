@@ -32,6 +32,12 @@ For supported versions, the package detects the OAS feature family from the `ope
 | `const` | N/A | Preserved and enforced natively |
 | `readOnly` / `writeOnly` | Semantic enforcement (see below). Forbidden properties become boolean `false` subschemas; the keyword is dropped as OAS-only on surviving properties | Semantic enforcement (see below). Forbidden properties become boolean `false` subschemas; the keyword is preserved as an annotation on surviving properties |
 
+Gesso recognises the OpenAPI 3.1 `https://spec.openapis.org/oas/3.1/dialect/base`
+and the published [OpenAPI 3.2 dialects](https://spec.openapis.org/oas/v3.2.1.html#json-schema-keywords)
+`https://spec.openapis.org/oas/3.2/dialect/2025-09-17` and
+`https://spec.openapis.org/oas/3.2/dialect/2026-02-26`. These are resolved
+locally. An unrecognised date still produces GSO304.
+
 For OpenAPI 3.1/3.2, the root `jsonSchemaDialect` supplies the default dialect and a resource-root Schema Object's `$schema` overrides it. The OpenAPI base dialect is evaluated as JSON Schema 2020-12 after OpenAPI-specific semantics (`readOnly` / `writeOnly` and `discriminator`) are applied. Opis-supported JSON Schema Draft 06, Draft 07, 2019-09, and 2020-12 declarations are accepted. Unknown custom dialects fail with `InvalidOpenApiSpecException` / `UnsupportedJsonSchemaDialect` instead of silently falling back to Draft 07.
 
 OpenAPI 3.2 is backward compatible with 3.1, so ordinary 3.2 operations use the tested 3.1 conversion pipeline. The behavior below follows the official [OpenAPI 3.2 specification](https://spec.openapis.org/oas/v3.2.0.html) and [3.1-to-3.2 upgrade guide](https://learn.openapis.org/upgrading/v3.1-to-v3.2.html). The contract-relevant 3.2 additions have explicit behavior:

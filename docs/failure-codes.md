@@ -616,7 +616,7 @@ Common causes:
 
 How to fix:
 
-- Use the OpenAPI default dialect for the document version.
+- Check the URI against the supported dialects. OpenAPI 3.2 accepts the published dialects dated 2025-09-17 and 2026-02-26.
 
 Do not remove the dialect declaration if the schemas really depend on it.
 
