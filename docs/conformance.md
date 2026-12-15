@@ -175,6 +175,22 @@ resulting fatal error is not catchable from PHP, so the groups have to be
 excluded statically. They are listed in the baseline with that reason so the
 exclusion stays visible instead of silently shrinking the corpus.
 
+## Expected verdicts for unevaluated members
+
+A shared parser error can leave the conversion delta unchanged.
+`UnevaluatedMembersTest` checks the expected result of each applicable
+2020-12 `unevaluatedProperties.json` and `unevaluatedItems.json` case
+through both body validators under OpenAPI 3.1 and 3.2. The test preserves
+object, array and null values and checks for schema violations on invalid
+data. A skip or a malformed spec cannot stand in for an expected rejection.
+
+The pinned files contain 200 cases. The test runs the 152 standalone cases
+and 37 with local references rebased into `components.schemas`. It excludes
+the four `$dynamicRef` cases described above and seven from
+`unevaluatedProperties + single cyclic ref`. The OpenAPI loader rejects that
+cycle before validation. These 11 cases are outside this HTTP comparison.
+The converter comparison still exercises the seven cyclic cases directly.
+
 ## Running it
 
 ```bash

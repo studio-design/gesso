@@ -459,6 +459,21 @@ response body that left such a property out passed. It now fails with a
 `required` issue, for OpenAPI 3.0, 3.1, and 3.2. `gesso doctor` checks examples
 the same way.
 
+### Unevaluated members are checked at their own location
+
+In OpenAPI 3.1 and 3.2 with JSON Schema 2020-12, a nested property no longer
+excuses the same name on its parent. For example, if only `foo.bar` is
+declared, a separate top-level `bar` now fails `unevaluatedProperties: false`.
+Remove that extra property or declare it at the top level.
+
+With `prefixItems: [true]`, `contains: {type: string}` and
+`unevaluatedItems: false`, `[1, "a"]` passes and `[1, 2, "a"]` now fails.
+Only matching positions count for `contains`, including when `minContains`
+is zero. Arrays in which every item matches can therefore start passing.
+A failed branch no longer contributes names or indices. A `$ref` sibling can
+use the target's annotations, but the target cannot use the sibling's
+([#1021](https://github.com/studio-design/gesso/issues/1021)).
+
 ### opis extension keywords are no longer applied
 
 Schemas are read as JSON Schema reads them, without opis' own extensions
