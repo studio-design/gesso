@@ -1430,6 +1430,15 @@
                     }
                 ]
             },
+            "current": {
+                "static": true,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "self",
+                "attributes": [],
+                "parameters": []
+            },
             "exportStateOn": {
                 "static": false,
                 "final": false,

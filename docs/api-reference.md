@@ -460,7 +460,20 @@ $coverage = OpenApiCoverageTracker::computeCoverage('front');
 // ]
 ```
 
-`OpenApiCoverageTracker::current()->hasAnyCoverageOn(spec): bool` is a fast presence check; the static `hasAnyCoverage(spec)` wrapper is deprecated since 2.7 and removed in 3.0. `getCovered()` is retained as a diagnostic shim returning `array<spec, array<"METHOD path", true>>`. See [CHANGELOG.md](https://github.com/studio-design/gesso/blob/main/CHANGELOG.md) for the migration from the pre-#111 endpoint-level shape.
+`OpenApiCoverageTracker::current()` returns the tracker that the static methods
+above use in this process. The PHPUnit extension installs a fresh tracker at
+bootstrap. Without the extension, the first call creates a tracker and later
+calls reuse it.
+
+```php
+$hasCoverage = OpenApiCoverageTracker::current()->hasAnyCoverageOn('front');
+```
+
+This returns `true` if the tracker has recorded a request or response for
+`front`. It replaces the static `hasAnyCoverage()` wrapper deprecated in 2.7
+and removed in 3.0.
+
+`getCovered()` is retained as a diagnostic shim returning `array<spec, array<"METHOD path", true>>`. See [CHANGELOG.md](https://github.com/studio-design/gesso/blob/main/CHANGELOG.md) for the migration from the pre-#111 endpoint-level shape.
 
 ## `ValidatesOpenApiSchema::jsonRaw()`
 
