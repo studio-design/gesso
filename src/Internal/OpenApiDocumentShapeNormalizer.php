@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace Studio\Gesso\Internal;
 
 use stdClass;
-use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiRefResolver;
-use Studio\Gesso\Spec\OpenApiSchemaConverter;
 
 use function array_is_list;
 use function get_object_vars;
 use function in_array;
 use function is_array;
-use function is_bool;
 use function is_string;
 
 /**
@@ -41,16 +38,13 @@ final class OpenApiDocumentShapeNormalizer
      */
     public static function normalizeResolvedDocument(array $document): array
     {
-        // The loader verifies the version before resolution. Isolated
-        // fragments without a version keep the object-only shape.
-        $version = isset($document['openapi']) ? OpenApiVersion::fromSpec($document) : OpenApiVersion::V3_0;
         $normalized = [];
 
         foreach ($document as $key => $value) {
             $normalized[$key] = match ($key) {
                 'security' => self::normalizeSecurityRequirements($value),
-                'paths', 'webhooks' => self::normalizePathItemMap($value, $version),
-                'components' => self::normalizeComponents($value, $version),
+                'paths', 'webhooks' => self::normalizePathItemMap($value),
+                'components' => self::normalizeComponents($value),
                 default => self::normalizeGeneric($value, $key),
             };
         }
@@ -58,7 +52,7 @@ final class OpenApiDocumentShapeNormalizer
         return $normalized;
     }
 
-    private static function normalizeComponents(mixed $components, OpenApiVersion $version): mixed
+    private static function normalizeComponents(mixed $components): mixed
     {
         if (!is_array($components)) {
             return self::normalizeGeneric($components);
@@ -67,9 +61,9 @@ final class OpenApiDocumentShapeNormalizer
         $normalized = [];
         foreach ($components as $key => $value) {
             $normalized[$key] = match ($key) {
-                'pathItems' => self::normalizePathItemMap($value, $version),
-                'callbacks' => self::normalizeCallbackMap($value, $version),
-                'requestBodies', 'responses' => self::normalizeBodyMap($value, $version),
+                'pathItems' => self::normalizePathItemMap($value),
+                'callbacks' => self::normalizeCallbackMap($value),
+                'requestBodies', 'responses' => self::normalizeBodyMap($value),
                 'examples' => self::normalizeExamples($value),
                 default => self::normalizeGeneric($value, $key),
             };
@@ -78,7 +72,7 @@ final class OpenApiDocumentShapeNormalizer
         return $normalized;
     }
 
-    private static function normalizePathItemMap(mixed $pathItems, OpenApiVersion $version): mixed
+    private static function normalizePathItemMap(mixed $pathItems): mixed
     {
         if (!is_array($pathItems)) {
             return self::normalizeGeneric($pathItems);
@@ -87,7 +81,7 @@ final class OpenApiDocumentShapeNormalizer
         $normalized = [];
         foreach ($pathItems as $name => $pathItem) {
             $normalized[$name] = is_array($pathItem)
-                ? self::normalizePathItem($pathItem, $version)
+                ? self::normalizePathItem($pathItem)
                 : self::normalizeGeneric($pathItem);
         }
 
@@ -99,28 +93,28 @@ final class OpenApiDocumentShapeNormalizer
      *
      * @return array<int|string, mixed>
      */
-    private static function normalizePathItem(array $pathItem, OpenApiVersion $version): array
+    private static function normalizePathItem(array $pathItem): array
     {
         $normalized = [];
 
         foreach ($pathItem as $key => $value) {
             if (is_string($key) && in_array($key, OpenApiOperationResolver::FIXED_OPERATION_FIELDS, true)) {
                 $normalized[$key] = is_array($value)
-                    ? self::normalizeOperation($value, $version)
+                    ? self::normalizeOperation($value)
                     : self::normalizeGeneric($value);
 
                 continue;
             }
 
             $normalized[$key] = $key === 'additionalOperations'
-                ? self::normalizeOperationMap($value, $version)
+                ? self::normalizeOperationMap($value)
                 : self::normalizeGeneric($value, $key);
         }
 
         return $normalized;
     }
 
-    private static function normalizeOperationMap(mixed $operations, OpenApiVersion $version): mixed
+    private static function normalizeOperationMap(mixed $operations): mixed
     {
         if (!is_array($operations)) {
             return self::normalizeGeneric($operations);
@@ -129,7 +123,7 @@ final class OpenApiDocumentShapeNormalizer
         $normalized = [];
         foreach ($operations as $method => $operation) {
             $normalized[$method] = is_array($operation)
-                ? self::normalizeOperation($operation, $version)
+                ? self::normalizeOperation($operation)
                 : self::normalizeGeneric($operation);
         }
 
@@ -141,16 +135,16 @@ final class OpenApiDocumentShapeNormalizer
      *
      * @return array<int|string, mixed>
      */
-    private static function normalizeOperation(array $operation, OpenApiVersion $version): array
+    private static function normalizeOperation(array $operation): array
     {
         $normalized = [];
 
         foreach ($operation as $key => $value) {
             $normalized[$key] = match ($key) {
                 'security' => self::normalizeSecurityRequirements($value),
-                'callbacks' => self::normalizeCallbackMap($value, $version),
-                'requestBody' => self::normalizeBody($value, $version),
-                'responses' => self::normalizeBodyMap($value, $version),
+                'callbacks' => self::normalizeCallbackMap($value),
+                'requestBody' => self::normalizeBody($value),
+                'responses' => self::normalizeBodyMap($value),
                 default => self::normalizeGeneric($value, $key),
             };
         }
@@ -158,7 +152,7 @@ final class OpenApiDocumentShapeNormalizer
         return $normalized;
     }
 
-    private static function normalizeCallbackMap(mixed $callbacks, OpenApiVersion $version): mixed
+    private static function normalizeCallbackMap(mixed $callbacks): mixed
     {
         if (!is_array($callbacks)) {
             return self::normalizeGeneric($callbacks);
@@ -166,25 +160,25 @@ final class OpenApiDocumentShapeNormalizer
 
         $normalized = [];
         foreach ($callbacks as $name => $callback) {
-            $normalized[$name] = self::normalizeCallback($callback, $version);
+            $normalized[$name] = self::normalizeCallback($callback);
         }
 
         return $normalized;
     }
 
-    private static function normalizeBodyMap(mixed $bodies, OpenApiVersion $version): mixed
+    private static function normalizeBodyMap(mixed $bodies): mixed
     {
         if (!is_array($bodies)) {
             return self::normalizeGeneric($bodies);
         }
         foreach ($bodies as $key => $body) {
-            $bodies[$key] = self::normalizeBody($body, $version);
+            $bodies[$key] = self::normalizeBody($body);
         }
 
         return $bodies;
     }
 
-    private static function normalizeBody(mixed $body, OpenApiVersion $version): mixed
+    private static function normalizeBody(mixed $body): mixed
     {
         if (!is_array($body)) {
             return self::normalizeGeneric($body);
@@ -203,16 +197,6 @@ final class OpenApiDocumentShapeNormalizer
                     continue;
                 }
                 foreach ($media as $field => $node) {
-                    // Only the Media Type's schema slots may be booleans.
-                    // Keep opaque examples and malformed containers intact.
-                    if (is_bool($node) && (
-                        ($field === 'schema' && $version !== OpenApiVersion::V3_0) ||
-                        ($field === 'itemSchema' && $version === OpenApiVersion::V3_2)
-                    )) {
-                        $media[$field] = OpenApiSchemaConverter::booleanSchema($node);
-
-                        continue;
-                    }
                     $media[$field] = match ($field) {
                         'example' => $node,
                         'examples' => self::normalizeExamples($node),
@@ -247,7 +231,7 @@ final class OpenApiDocumentShapeNormalizer
         return $examples;
     }
 
-    private static function normalizeCallback(mixed $callback, OpenApiVersion $version): mixed
+    private static function normalizeCallback(mixed $callback): mixed
     {
         if (!is_array($callback)) {
             return self::normalizeGeneric($callback);
@@ -256,7 +240,7 @@ final class OpenApiDocumentShapeNormalizer
         $normalized = [];
         foreach ($callback as $expression => $pathItem) {
             $normalized[$expression] = is_array($pathItem)
-                ? self::normalizePathItem($pathItem, $version)
+                ? self::normalizePathItem($pathItem)
                 : self::normalizeGeneric($pathItem);
         }
 

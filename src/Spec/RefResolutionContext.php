@@ -8,6 +8,7 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Studio\Gesso\Internal\HttpRefLoader;
 use Studio\Gesso\Internal\RemoteAuthorization;
+use Studio\Gesso\OpenApiVersion;
 
 use function array_key_exists;
 use function is_string;
@@ -70,7 +71,8 @@ final class RefResolutionContext
         public readonly bool $withinRefTarget = false,
         // A 3.1+ document may still select Draft 07. The entry version
         // governs boolean schema roots even across external references.
-        public readonly bool $allowsBooleanSchemas = false,
+        public readonly OpenApiVersion $version = OpenApiVersion::V3_0,
+        public readonly MediaPosition $mediaPosition = MediaPosition::Other,
     ) {}
 
     /**
@@ -84,7 +86,7 @@ final class RefResolutionContext
         ?string $sourceFile = null,
         array $allowedLocalRefRoots = [],
         array $schemaDeclaration = [],
-        bool $allowsBooleanSchemas = false,
+        OpenApiVersion $version = OpenApiVersion::V3_0,
     ): self {
         return new self(
             $sourceFile,
@@ -96,7 +98,7 @@ final class RefResolutionContext
             $allowedLocalRefRoots,
             null,
             $schemaDeclaration,
-            allowsBooleanSchemas: $allowsBooleanSchemas,
+            version: $version,
         );
     }
 
@@ -118,7 +120,7 @@ final class RefResolutionContext
         array $allowedLocalRefRoots = [],
         ?RemoteAuthorization $remoteAuthorization = null,
         array $schemaDeclaration = [],
-        bool $allowsBooleanSchemas = false,
+        OpenApiVersion $version = OpenApiVersion::V3_0,
     ): self {
         return new self(
             $sourceFile,
@@ -130,7 +132,37 @@ final class RefResolutionContext
             $allowedLocalRefRoots,
             $remoteAuthorization,
             $schemaDeclaration,
-            allowsBooleanSchemas: $allowsBooleanSchemas,
+            version: $version,
+        );
+    }
+
+    public function allowsBooleanSchemas(): bool
+    {
+        return $this->version !== OpenApiVersion::V3_0 &&
+            $this->mediaPosition !== MediaPosition::ObjectOnly &&
+            $this->mediaPosition !== MediaPosition::Extension;
+    }
+
+    public function atMediaPosition(MediaPosition $position): self
+    {
+        if ($position === $this->mediaPosition) {
+            return $this;
+        }
+
+        return new self(
+            $this->sourceFile,
+            $this->httpClient,
+            $this->requestFactory,
+            $this->allowRemoteRefs,
+            $this->allowedRemoteRefHosts,
+            $this->maxRemoteRefBytes,
+            $this->allowedLocalRefRoots,
+            $this->remoteAuthorization,
+            $this->schemaDeclaration,
+            $this->baseUri,
+            $this->withinRefTarget,
+            $this->version,
+            $position,
         );
     }
 
@@ -188,7 +220,8 @@ final class RefResolutionContext
             $schemaDeclaration,
             $this->baseUri,
             $this->withinRefTarget,
-            $this->allowsBooleanSchemas,
+            $this->version,
+            $this->mediaPosition,
         );
     }
 
@@ -210,7 +243,8 @@ final class RefResolutionContext
             $this->schemaDeclaration,
             $baseUri,
             $this->withinRefTarget,
-            $this->allowsBooleanSchemas,
+            $this->version,
+            $this->mediaPosition,
         );
     }
 
@@ -236,7 +270,8 @@ final class RefResolutionContext
             $this->schemaDeclaration,
             $baseUri,
             true,
-            $this->allowsBooleanSchemas,
+            $this->version,
+            $this->mediaPosition,
         );
     }
 
@@ -262,7 +297,8 @@ final class RefResolutionContext
             $this->schemaDeclaration,
             null,
             $this->withinRefTarget,
-            $this->allowsBooleanSchemas,
+            $this->version,
+            $this->mediaPosition,
         );
     }
 }

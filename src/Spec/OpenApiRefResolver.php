@@ -337,10 +337,10 @@ final class OpenApiRefResolver
         $schemaDeclaration = self::documentDeclaration($spec);
 
         try {
-            $allowsBooleanSchemas = OpenApiVersion::fromSpec($spec) !== OpenApiVersion::V3_0;
+            $version = OpenApiVersion::fromSpec($spec);
         } catch (InvalidOpenApiSpecException) {
             // Bare fragments have no OpenAPI version to confer on targets.
-            $allowsBooleanSchemas = false;
+            $version = OpenApiVersion::V3_0;
         }
 
         // After the guard above, allowRemoteRefs:true implies non-null
@@ -355,9 +355,9 @@ final class OpenApiRefResolver
                 $allowedLocalRefRoots,
                 $remoteAuthorization,
                 $schemaDeclaration,
-                $allowsBooleanSchemas,
+                $version,
             )
-            : RefResolutionContext::filesystemOnly($sourceFile, $allowedLocalRefRoots, $schemaDeclaration, $allowsBooleanSchemas);
+            : RefResolutionContext::filesystemOnly($sourceFile, $allowedLocalRefRoots, $schemaDeclaration, $version);
 
         // $root is a frozen snapshot used for pointer lookups. PHP array
         // copy-on-write keeps it untouched as we mutate $spec via $node refs.
@@ -1266,6 +1266,9 @@ final class OpenApiRefResolver
 
         foreach ($node as $key => &$child) {
             if (!is_array($child)) {
+                if (is_bool($child) && $context->mediaPosition->acceptsBoolean($key, $context->version)) {
+                    $child = OpenApiSchemaConverter::booleanSchema($child);
+                }
                 continue;
             }
 
@@ -1315,7 +1318,7 @@ final class OpenApiRefResolver
                 if (in_array($key, ['oneOf', 'anyOf'], true) && array_is_list($child)) {
                     foreach ($child as &$alternative) {
                         if (is_array($alternative)) {
-                            self::walk($alternative, $root, $chain, false, $context, $documentCache, true, true);
+                            self::walk($alternative, $root, $chain, false, $context->atMediaPosition(MediaPosition::Other), $documentCache, true, true);
                         }
                     }
                     unset($alternative);
@@ -1327,9 +1330,12 @@ final class OpenApiRefResolver
             // additionalProperties is intentionally excluded: its value is a single
             // schema (not a dict of schemas), so a direct $ref under it is a
             // legitimate Reference Object that must resolve.
-            $childInsideUserNamedMap = $insideUserNamedMap
-                ? false
-                : in_array($key, self::USER_NAMED_MAP_KEYS, true);
+            // The keys of a content map are names, even a key literally
+            // named 'schema'. Its values are Media Type Objects. The same
+            // reference can occur elsewhere as a non-media object.
+            $position = $context->mediaPosition->child($key, $context->version, !$isSchema && !$insideUserNamedMap && !$entriesAreSchemas);
+            $childInsideUserNamedMap = $position === MediaPosition::MediaMap ||
+                (!$insideUserNamedMap && in_array($key, self::USER_NAMED_MAP_KEYS, true));
             [$childIsSchema, $childEntriesAreSchemas] = self::childSchemaPosition(
                 $key,
                 $child,
@@ -1342,7 +1348,7 @@ final class OpenApiRefResolver
                 $root,
                 $chain,
                 $childInsideUserNamedMap,
-                $context,
+                $context->atMediaPosition($position),
                 $documentCache,
                 false,
                 $childIsSchema,
@@ -1693,7 +1699,7 @@ final class OpenApiRefResolver
         }
 
         $target = self::normalizeEmptyObjectRefTarget($target);
-        if ($targetIsSchema && $context->allowsBooleanSchemas && is_bool($target)) {
+        if ($targetIsSchema && $context->allowsBooleanSchemas() && is_bool($target)) {
             $target = OpenApiSchemaConverter::booleanSchema($target);
         }
         if (!is_array($target)) {
@@ -1767,7 +1773,7 @@ final class OpenApiRefResolver
             $sourceFile,
             $documentCache,
             $context->allowedLocalRefRoots,
-            allowBooleanSchema: $targetIsSchema && $fragment === '' && $context->allowsBooleanSchemas,
+            allowBooleanSchema: $targetIsSchema && $fragment === '' && $context->allowsBooleanSchemas(),
         );
 
         self::descendIntoLoadedDocument(
@@ -1850,7 +1856,7 @@ final class OpenApiRefResolver
                 $context->allowedRemoteRefHosts,
                 $context->maxRemoteRefBytes,
                 $context->remoteAuthorization,
-                allowBooleanSchema: $targetIsSchema && $fragment === '' && $context->allowsBooleanSchemas,
+                allowBooleanSchema: $targetIsSchema && $fragment === '' && $context->allowsBooleanSchemas(),
             );
         } catch (InvalidOpenApiSpecException $e) {
             // Re-wrap remote-fetch failures with the resolution chain so
@@ -1978,6 +1984,7 @@ final class OpenApiRefResolver
     ): string {
         return $target
             . "\0" . ($targetIsSchema ? '1' : '0')
+            . "\0" . $context->mediaPosition->name
             . "\0" . serialize($context->schemaDeclaration)
             . "\0" . ($context->sourceFile ?? '');
     }

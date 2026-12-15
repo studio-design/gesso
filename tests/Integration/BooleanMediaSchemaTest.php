@@ -192,6 +192,68 @@ final class BooleanMediaSchemaTest extends TestCase
     }
 
     #[Test]
+    public function parameter_and_header_media_share_boolean_schema_verdicts(): void
+    {
+        foreach ([true, false] as $accept) {
+            foreach ([$accept, ['$ref' => '#/components/schemas/Body']] as $schema) {
+                $spec = $this->spec('3.1.2', ['schema' => ['type' => 'integer']]);
+                $spec['components']['schemas']['Body'] = $accept;
+                $content = ['application/json' => ['schema' => $schema]];
+                $spec['paths']['/pets']['post']['parameters'] = [['name' => 'q', 'in' => 'query', 'content' => $content]];
+                $spec['paths']['/pets']['post']['responses']['200']['headers']['X-Value'] = ['content' => $content];
+                $this->checkDocument($spec);
+                $request = (new OpenApiRequestValidator())->validateWithoutRecording('spec', 'POST', '/pets', ['q' => '5'], [], 1, 'application/json');
+                $response = (new OpenApiResponseValidator())->validateWithoutRecording('spec', 'POST', '/pets', 200, 1, 'application/json', ['X-Value' => '5']);
+                foreach ([$request, $response] as $result) {
+                    $this->assertSame($accept ? OpenApiValidationOutcome::Success : OpenApiValidationOutcome::Failure, $result->outcome(), $result->errorMessage());
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function a_boolean_schema_reference_cannot_turn_a_media_name_or_an_unsupported_slot_into_a_schema(): void
+    {
+        $ref = ['$ref' => '#/components/schemas/Reject'];
+        $media = $this->spec('3.2.1', ['schema' => true]);
+        $media['paths']['/pets']['post']['requestBody']['content']['schema'] = $ref;
+        $parameter = $this->spec('3.1.2', ['schema' => true]);
+        $parameter['paths']['/pets']['post']['parameters'] = [['name' => 'q', 'in' => 'query', 'schema' => $ref]];
+
+        foreach ([$media, $parameter, $this->spec('3.1.2', ['itemSchema' => $ref], 'application/jsonl')] as $spec) {
+            $spec['components']['schemas']['Reject'] = false;
+            file_put_contents($this->directory . '/spec.json', json_encode($spec, JSON_THROW_ON_ERROR));
+            OpenApiSpecLoader::configure($this->directory);
+
+            try {
+                OpenApiSpecLoader::load('spec');
+                $this->fail('Object-only positions still reject a boolean reference.');
+            } catch (InvalidOpenApiSpecException $exception) {
+                $this->assertSame(InvalidOpenApiSpecReason::NonObjectRefTarget, $exception->reason);
+            }
+        }
+    }
+
+    #[Test]
+    public function a_reusable_media_type_preserves_schema_shaped_examples_and_extensions(): void
+    {
+        $spec = $this->spec('3.2.1', ['$ref' => '#/components/mediaTypes/Json']);
+        $literal = ['content' => ['application/json' => ['schema' => false]]];
+        $spec['components']['mediaTypes']['Json'] = ['schema' => true, 'example' => $literal, 'x-data' => $literal];
+        $this->checkDocument($spec);
+
+        $operation = OpenApiSpecLoader::load('spec')['paths']['/pets']['post'];
+        foreach ([$operation['requestBody'], $operation['responses'][200]] as $body) {
+            $media = $body['content']['application/json'];
+            $this->assertSame($literal, $media['example']);
+            $this->assertSame($literal, $media['x-data']);
+        }
+        foreach ($this->validateBoth(DecodedBody::fromJsonValue(null)) as $result) {
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+        }
+    }
+
+    #[Test]
     public function boolean_schema_support_does_not_hide_malformed_structural_nodes(): void
     {
         foreach ([
