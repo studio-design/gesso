@@ -902,7 +902,7 @@ final class OpenApiRefResolver
         // Only when both are well-formed for their keyword — folding a
         // malformed `minLength: "3"` into a valid bound would turn a spec the
         // validator rejects into one it accepts.
-        if (in_array($keyword, SchemaCount::KEYWORDS, true)) {
+        if ((is_float($target) || is_float($sibling)) && in_array($keyword, SchemaCount::KEYWORDS, true)) {
             $target = SchemaCount::normalize($target);
             $sibling = SchemaCount::normalize($sibling);
         }

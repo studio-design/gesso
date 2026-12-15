@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
-use const JSON_THROW_ON_ERROR;
 use const PHP_INT_MAX;
 
 use stdClass;
@@ -18,11 +17,8 @@ use function is_finite;
 use function is_float;
 use function is_int;
 use function is_string;
-use function json_decode;
 use function ltrim;
-use function preg_replace_callback;
 use function rtrim;
-use function str_contains;
 use function str_repeat;
 use function str_starts_with;
 use function strlen;
@@ -53,48 +49,29 @@ final class SchemaCount
     }
 
     /**
-     * A parallel lookup only for documents where float rounding can change
-     * a count. The source has already passed json_decode. Match an ordinary
-     * count name or the suffix from its last Unicode escape. An unescaped
-     * closing quote cannot occur inside a string. Decode the corrected copy
-     * only on loss, so duplicate keys, arrays and escaped names line up.
+     * Keep ordinary JSON numbers untouched. Replace a lossy count with
+     * the exact integer or a quoted token that fails schema validation.
      */
-    public static function restoreJsonPrecision(string $json, mixed $decoded): void
+    public static function correctJsonNumber(string $number): string
     {
-        // Up to 15 decimal digits round trip through a double. An exponent
-        // can also move a short mantissa out of range or underflow to zero.
-        $name = 'm(?:in|ax)(?:Length|Items|Properties)';
-        if (str_contains($json, '\\u00')) {
-            $name = '(?:' . $name . '|\\\\u00[\da-fA-F]{2}[a-zA-Z]*+)';
+        $float = (float) $number;
+        if (!is_finite($float) || $float < 0 || floor($float) !== $float) {
+            return $number;
         }
-        $corrected = preg_replace_callback(
-            '~' . $name . '"\s*+:\s*+\K-?(?=[0-9.]{16}|[0-9.]++[eE])[0-9]++[.eE][0-9.eE+-]++~',
-            static function (array $match): string {
-                $number = $match[0];
-                $float = (float) $number;
-                if (!is_finite($float) || $float < 0 || floor($float) !== $float) {
-                    return $number;
-                }
 
-                $exact = self::fromJsonNumber($number);
-                if ($exact === self::normalize($float)) {
-                    return $number;
-                }
-
-                return is_int($exact) ? (string) $exact : '"' . $number . '"';
-            },
-            $json,
-        );
-        if ($corrected !== null && $corrected !== $json) {
-            self::restoreCounts($decoded, json_decode($corrected, true, 512, JSON_THROW_ON_ERROR));
+        $exact = self::fromJsonNumber($number);
+        if ($exact === self::normalize($float)) {
+            return $number;
         }
+
+        return is_int($exact) ? (string) $exact : '"' . $number . '"';
     }
 
     /**
      * Apply corrections to parsed objects before conversion to arrays so
      * the temporary lookup never coexists with the normalised document.
      */
-    private static function restoreCounts(mixed $node, mixed $corrected, bool $named = false): void
+    public static function restoreCounts(mixed $node, mixed $corrected, bool $named = false): void
     {
         if (!$node instanceof stdClass && !is_array($node)) {
             return;

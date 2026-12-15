@@ -24,8 +24,10 @@ use function in_array;
 use function is_array;
 use function is_object;
 use function json_decode;
+use function preg_replace_callback;
 use function rtrim;
 use function sprintf;
+use function str_contains;
 
 /**
  * Pure decoder for in-memory spec documents (JSON / YAML strings).
@@ -80,7 +82,7 @@ final class SpecDocumentDecoder
             );
         }
 
-        SchemaCount::restoreJsonPrecision($content, $decoded);
+        self::restoreJsonPrecision($content, $decoded);
 
         return self::ensureMappingRoot(self::normalizeObjectMaps($decoded), $context);
     }
@@ -213,6 +215,31 @@ final class SpecDocumentDecoder
         }
 
         return $normalized;
+    }
+
+    /**
+     * A parallel lookup only for documents where float rounding can change
+     * a count. The source has already passed json_decode. Match an ordinary
+     * count name or the suffix from its last Unicode escape. An unescaped
+     * closing quote cannot occur inside a string. Decode the corrected copy
+     * only on loss, so duplicate keys, arrays and escaped names line up.
+     */
+    private static function restoreJsonPrecision(string $json, mixed $decoded): void
+    {
+        // Up to 15 decimal digits round trip through a double. An exponent
+        // can also move a short mantissa out of range or underflow to zero.
+        $name = 'm(?:in|ax)(?:Length|Items|Properties)';
+        if (str_contains($json, '\\u00')) {
+            $name = '(?:' . $name . '|\\\\u00[\da-fA-F]{2}[a-zA-Z]*+)';
+        }
+        $corrected = preg_replace_callback(
+            '~' . $name . '"\s*+:\s*+\K-?(?=[0-9.]{16}|[0-9.]++[eE])[0-9]++[.eE][0-9.eE+-]++~',
+            static fn(array $match): string => SchemaCount::correctJsonNumber($match[0]),
+            $json,
+        );
+        if ($corrected !== null && $corrected !== $json) {
+            SchemaCount::restoreCounts($decoded, json_decode($corrected, true, 512, JSON_THROW_ON_ERROR));
+        }
     }
 
     /**

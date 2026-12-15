@@ -219,11 +219,14 @@ final class OpenApiSchemaConverter
             $schema['$schema'] = OpenApiSchemaDialect::validatorDialect($schema['$schema']);
         }
 
-        foreach (SchemaCount::KEYWORDS as $keyword) {
-            if (is_float($schema[$keyword] ?? null)) {
-                $schema[$keyword] = SchemaCount::normalize($schema[$keyword]);
+        // Check the value first so integer-only schemas need no count
+        // normalizer, even when they declare several size bounds.
+        foreach ($schema as $keyword => $value) {
+            if (is_float($value) && in_array($keyword, SchemaCount::KEYWORDS, true)) {
+                $schema[$keyword] = SchemaCount::normalize($value);
             }
         }
+        unset($value);
 
         $implicitDiscriminatorValues = self::implicitDiscriminatorValues($schema);
 
