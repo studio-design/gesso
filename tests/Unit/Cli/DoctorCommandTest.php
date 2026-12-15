@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 use const JSON_PRESERVE_ZERO_FRACTION;
 use const JSON_THROW_ON_ERROR;
 use const PHP_BINARY;
+use const PHP_INT_MAX;
 use const SORT_REGULAR;
 
 use GuzzleHttp\Psr7\HttpFactory;
@@ -62,6 +63,7 @@ use function set_error_handler;
 use function sprintf;
 use function str_contains;
 use function str_ends_with;
+use function str_replace;
 use function str_starts_with;
 use function stream_socket_get_name;
 use function stream_socket_server;
@@ -2170,9 +2172,68 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
+    public function ref_sibling_counts_generate_the_same_mutations_for_each_integer_spelling(): void
+    {
+        foreach (['integer' => '2', 'decimal' => '2.0', 'exponent' => '2e0'] as $name => $bound) {
+            $schema = ['$ref' => '#/components/schemas/Base', 'maxLength' => 'COUNT'];
+            $spec = $this->operationSpec([
+                'requestBody' => ['content' => ['application/json' => ['schema' => $schema]]],
+                'responses' => ['200' => ['description' => 'ok']],
+            ], '3.1.0', 'post');
+            $spec['components']['schemas']['Base'] = ['maxLength' => 5];
+            $this->writeSpec($name . '.json', str_replace('"COUNT"', $bound, json_encode($spec, JSON_THROW_ON_ERROR)));
+            OpenApiSpecLoader::configure($this->workDir);
+
+            $generated = [];
+            foreach (OpenApiEndpointExplorer::exploreInvalid($name, 'POST', '/pets', [4], cases: 3, seed: 42) as $case) {
+                $generated[] = $case->body;
+            }
+            $this->assertSame(['xxx', 'xxx', 'xxx'], $generated);
+        }
+    }
+
+    #[Test]
+    public function draft_seven_ignores_counts_inside_prefix_items_during_exploration(): void
+    {
+        $schema = [
+            'type' => 'array',
+            'minItems' => 1,
+            'maxItems' => 1,
+            'prefixItems' => [['type' => 'string', 'minLength' => 2.0, 'maxLength' => 2.0]],
+            'items' => ['type' => 'integer'],
+        ];
+        $spec = $this->operationSpec([
+            'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => $schema]]],
+            'responses' => ['200' => ['description' => 'ok']],
+        ], '3.1.0', 'post');
+        $spec['jsonSchemaDialect'] = 'http://json-schema.org/draft-07/schema#';
+        $this->writeSpec('tuple.json', json_encode($spec, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
+        OpenApiSpecLoader::configure($this->workDir);
+
+        foreach (OpenApiEndpointExplorer::explore('tuple', 'POST', '/pets', cases: 3, seed: 42) as $case) {
+            $this->assertIsInt($case->body[0]);
+        }
+    }
+
+    #[Test]
+    public function json_counts_retain_the_exact_integer_before_float_rounding(): void
+    {
+        foreach (['e0', '.0', '0e-1'] as $index => $suffix) {
+            $name = 'exact-' . $index;
+            $bound = PHP_INT_MAX . $suffix;
+            $json = sprintf('{"openapi":"3.1.0","info":{"title":"Counts","version":"1"},"paths":{"/pets":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"string","maxLength":%s}}}}}}}}}', $bound);
+            $report = $this->runJsonDoctor($this->writeSpec($name . '.json', $json), $exit);
+            $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
+            OpenApiSpecLoader::configure($this->workDir);
+            $result = (new OpenApiResponseValidator())->validateWithoutRecording($name, 'GET', '/pets', 200, 'f', 'application/json');
+            $this->assertTrue($result->isValid(), $bound);
+        }
+    }
+
+    #[Test]
     public function invalid_counts_are_not_truncated_or_coerced(): void
     {
-        foreach (['2.5', '-2.0', '"2"', '1e100', '1e400'] as $index => $bound) {
+        foreach (['2.5', '-2.0', '"2"', '1e100', '1e400', '2.0000000000000001', '-1e-400', '1e-400', '1.9e-9999999999999999999999', '9223372036854775808.0'] as $index => $bound) {
             $name = 'bad-' . $index;
             $json = sprintf('{"openapi":"3.1.0","info":{"title":"Counts","version":"1"},"paths":{"/pets":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"string","maxLength":%s}}}}}}}}}', $bound);
             $report = $this->runJsonDoctor($this->writeSpec($name . '.json', $json), $exit);

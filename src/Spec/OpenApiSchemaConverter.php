@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Studio\Gesso\Spec;
 
 use const E_USER_WARNING;
-use const PHP_INT_MAX;
 
 use Opis\JsonSchema\Resolvers\ContentEncodingResolver;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Exception\MalformedDiscriminatorException;
+use Studio\Gesso\Internal\SchemaCount;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
@@ -20,7 +20,6 @@ use Studio\Gesso\Validation\Support\ObjectConverter;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
-use function floor;
 use function get_debug_type;
 use function implode;
 use function in_array;
@@ -182,7 +181,7 @@ final class OpenApiSchemaConverter
             : ($hasDeclaredDialect ? $declaredDialect : ($jsonSchemaDialect ?? OpenApiSchemaDialect::OAS_3_1));
         OpenApiSchemaDialect::assertSupported($dialect, 'jsonSchemaDialect');
 
-        self::convertInPlace($schema, $version, $context, $discriminator ?? DiscriminatorContext::disabled());
+        self::convertInPlace($schema, $version, $context, $discriminator ?? DiscriminatorContext::disabled(), $dialect);
         $schema['$schema'] = OpenApiSchemaDialect::validatorDialect($dialect);
 
         return $schema;
@@ -208,6 +207,7 @@ final class OpenApiSchemaConverter
         OpenApiVersion $version,
         SchemaContext $context,
         DiscriminatorContext $discriminator,
+        string $dialect,
     ): void {
         if ($version !== OpenApiVersion::V3_0 && array_key_exists('$schema', $schema)) {
             if (!is_string($schema['$schema'])) {
@@ -217,16 +217,12 @@ final class OpenApiSchemaConverter
                 );
             }
             $schema['$schema'] = OpenApiSchemaDialect::validatorDialect($schema['$schema']);
+            $dialect = $schema['$schema'];
         }
 
-        // JSON Schema counts are mathematical integers. JSON decodes 2.0
-        // and 2e0 as floats, but opis requires native ints. The exclusive
-        // bound is exact on 32- and 64-bit PHP, even when casting PHP_INT_MAX
-        // to float rounds it up to 2^63. Leave every invalid value for opis.
-        foreach (['minLength', 'maxLength', 'minItems', 'maxItems', 'minProperties', 'maxProperties'] as $keyword) {
-            $count = $schema[$keyword] ?? null;
-            if (is_float($count) && $count >= 0 && $count < (float) PHP_INT_MAX + 1.0 && floor($count) === $count) {
-                $schema[$keyword] = (int) $count;
+        foreach (SchemaCount::KEYWORDS as $keyword) {
+            if (is_float($schema[$keyword] ?? null)) {
+                $schema[$keyword] = SchemaCount::normalize($schema[$keyword]);
             }
         }
 
@@ -275,7 +271,7 @@ final class OpenApiSchemaConverter
 
         if (isset($schema['properties']) && is_array($schema['properties'])) {
             foreach ($schema['properties'] as &$property) {
-                self::convertSubschemaInPlace($property, $version, $context, $discriminator);
+                self::convertSubschemaInPlace($property, $version, $context, $discriminator, $dialect);
             }
             unset($property);
         }
@@ -287,17 +283,22 @@ final class OpenApiSchemaConverter
             // convertSubschemaInPlace() normalises it below.
             if ($schema['items'] !== [] && array_is_list($schema['items'])) {
                 foreach ($schema['items'] as &$item) {
-                    self::convertSubschemaInPlace($item, $version, $context, $discriminator);
+                    self::convertSubschemaInPlace($item, $version, $context, $discriminator, $dialect);
                 }
                 unset($item);
             } else {
-                self::convertSubschemaInPlace($schema['items'], $version, $context, $discriminator);
+                self::convertSubschemaInPlace($schema['items'], $version, $context, $discriminator, $dialect);
             }
         }
 
-        if ($version !== OpenApiVersion::V3_0 && isset($schema['prefixItems']) && is_array($schema['prefixItems'])) {
+        // Exploration consumes this same tree. An ignored tuple keyword
+        // must not constrain its samples under Draft 06, 07 or 2019-09.
+        if (isset($schema['prefixItems']) && !OpenApiSchemaDialect::sameDialect($dialect, OpenApiSchemaDialect::DRAFT_2020_12)) {
+            unset($schema['prefixItems']);
+        }
+        if (isset($schema['prefixItems']) && is_array($schema['prefixItems'])) {
             foreach ($schema['prefixItems'] as &$item) {
-                self::convertSubschemaInPlace($item, $version, $context, $discriminator);
+                self::convertSubschemaInPlace($item, $version, $context, $discriminator, $dialect);
             }
             unset($item);
         }
@@ -306,24 +307,24 @@ final class OpenApiSchemaConverter
         // hand-authored schema so nullable and OpenAPI annotations are still
         // handled inside it.
         if (isset($schema['additionalItems'])) {
-            self::convertSubschemaInPlace($schema['additionalItems'], $version, $context, $discriminator);
+            self::convertSubschemaInPlace($schema['additionalItems'], $version, $context, $discriminator, $dialect);
         }
 
         foreach (['allOf', 'oneOf', 'anyOf'] as $combiner) {
             if (isset($schema[$combiner]) && is_array($schema[$combiner])) {
                 foreach ($schema[$combiner] as &$item) {
-                    self::convertSubschemaInPlace($item, $version, $context, $discriminator);
+                    self::convertSubschemaInPlace($item, $version, $context, $discriminator, $dialect);
                 }
                 unset($item);
             }
         }
 
         if (isset($schema['additionalProperties'])) {
-            self::convertSubschemaInPlace($schema['additionalProperties'], $version, $context, $discriminator);
+            self::convertSubschemaInPlace($schema['additionalProperties'], $version, $context, $discriminator, $dialect);
         }
 
         if (isset($schema['not'])) {
-            self::convertSubschemaInPlace($schema['not'], $version, $context, $discriminator);
+            self::convertSubschemaInPlace($schema['not'], $version, $context, $discriminator, $dialect);
         }
 
         // Descend into the remaining subschema positions opis Draft 07
@@ -336,13 +337,13 @@ final class OpenApiSchemaConverter
         // the other map-of-schemas positions.
         foreach (['if', 'then', 'else', 'propertyNames', 'contains'] as $key) {
             if (isset($schema[$key])) {
-                self::convertSubschemaInPlace($schema[$key], $version, $context, $discriminator);
+                self::convertSubschemaInPlace($schema[$key], $version, $context, $discriminator, $dialect);
             }
         }
 
         if (isset($schema['patternProperties']) && is_array($schema['patternProperties'])) {
             foreach ($schema['patternProperties'] as &$sub) {
-                self::convertSubschemaInPlace($sub, $version, $context, $discriminator);
+                self::convertSubschemaInPlace($sub, $version, $context, $discriminator, $dialect);
             }
             unset($sub);
         }
@@ -355,7 +356,7 @@ final class OpenApiSchemaConverter
         if (isset($schema['dependencies']) && is_array($schema['dependencies'])) {
             foreach ($schema['dependencies'] as &$sub) {
                 if ($sub === [] || (is_array($sub) && !array_is_list($sub))) {
-                    self::convertSubschemaInPlace($sub, $version, $context, $discriminator);
+                    self::convertSubschemaInPlace($sub, $version, $context, $discriminator, $dialect);
                 }
             }
             unset($sub);
@@ -371,7 +372,7 @@ final class OpenApiSchemaConverter
                 // silent-defect class the rest of this method exists to
                 // surface. An *empty* array is the empty Schema Object.
                 if ($sub === [] || (is_array($sub) && !array_is_list($sub))) {
-                    self::convertSubschemaInPlace($sub, $version, $context, $discriminator);
+                    self::convertSubschemaInPlace($sub, $version, $context, $discriminator, $dialect);
                 }
             }
             unset($sub);
@@ -380,13 +381,13 @@ final class OpenApiSchemaConverter
         if ($version !== OpenApiVersion::V3_0) {
             foreach (['contentSchema', 'unevaluatedProperties', 'unevaluatedItems'] as $key) {
                 if (isset($schema[$key])) {
-                    self::convertSubschemaInPlace($schema[$key], $version, $context, $discriminator);
+                    self::convertSubschemaInPlace($schema[$key], $version, $context, $discriminator, $dialect);
                 }
             }
 
             if (isset($schema['$defs']) && is_array($schema['$defs'])) {
                 foreach ($schema['$defs'] as &$sub) {
-                    self::convertSubschemaInPlace($sub, $version, $context, $discriminator);
+                    self::convertSubschemaInPlace($sub, $version, $context, $discriminator, $dialect);
                 }
                 unset($sub);
             }
@@ -398,7 +399,7 @@ final class OpenApiSchemaConverter
         // recursion above means the lowered `allOf` entries we append are
         // already converted by lowerDiscriminator itself and are not
         // re-visited here. See Issue #262.
-        self::lowerDiscriminator($schema, $version, $context, $discriminator, $implicitDiscriminatorValues);
+        self::lowerDiscriminator($schema, $version, $context, $discriminator, $implicitDiscriminatorValues, $dialect);
     }
 
     /**
@@ -465,13 +466,14 @@ final class OpenApiSchemaConverter
         OpenApiVersion $version,
         SchemaContext $context,
         DiscriminatorContext $discriminator,
+        string $dialect,
     ): void {
         if (!is_array($slot)) {
             return;
         }
 
         /** @var array<string, mixed> $slot */
-        self::convertInPlace($slot, $version, $context, $discriminator);
+        self::convertInPlace($slot, $version, $context, $discriminator, $dialect);
 
         // Checked after conversion, not before: an annotation-only subschema
         // (`{nullable: true}`, `{example: 1}`, `{deprecated: true}`) is empty
@@ -740,6 +742,7 @@ final class OpenApiSchemaConverter
         SchemaContext $context,
         DiscriminatorContext $discriminator,
         array $implicitValues,
+        string $dialect,
     ): void {
         if (!array_key_exists('discriminator', $schema)) {
             return;
@@ -849,7 +852,7 @@ final class OpenApiSchemaConverter
             // mapping may point at an empty Schema Object, and `then: []`
             // is not a schema opis accepts (#478).
             $subschema = self::resolveMappingTarget($value, $pointer, $discriminator->root);
-            self::convertSubschemaInPlace($subschema, $version, $context, $childContext);
+            self::convertSubschemaInPlace($subschema, $version, $context, $childContext, $dialect);
 
             $branches[] = [
                 'if' => [
@@ -863,7 +866,7 @@ final class OpenApiSchemaConverter
         $defaultSubschema = null;
         if (is_string($defaultMapping)) {
             $defaultSubschema = self::resolveMappingTarget('default', $defaultMapping, $discriminator->root, 'defaultMapping');
-            self::convertSubschemaInPlace($defaultSubschema, $version, $context, $childContext);
+            self::convertSubschemaInPlace($defaultSubschema, $version, $context, $childContext, $dialect);
         }
 
         $allOf = (isset($schema['allOf']) && is_array($schema['allOf'])) ? $schema['allOf'] : [];

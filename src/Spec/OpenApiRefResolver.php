@@ -18,6 +18,7 @@ use Studio\Gesso\Internal\ExternalRefLoader;
 use Studio\Gesso\Internal\HttpRefLoader;
 use Studio\Gesso\Internal\JsonPointer;
 use Studio\Gesso\Internal\RemoteAuthorization;
+use Studio\Gesso\Internal\SchemaCount;
 use Studio\Gesso\OpenApiVersion;
 
 use function array_diff_key;
@@ -901,6 +902,10 @@ final class OpenApiRefResolver
         // Only when both are well-formed for their keyword — folding a
         // malformed `minLength: "3"` into a valid bound would turn a spec the
         // validator rejects into one it accepts.
+        if (in_array($keyword, SchemaCount::KEYWORDS, true)) {
+            $target = SchemaCount::normalize($target);
+            $sibling = SchemaCount::normalize($sibling);
+        }
         $lower = in_array($keyword, self::LOWER_BOUND_KEYS, true);
         if (
             ($lower || in_array($keyword, self::UPPER_BOUND_KEYS, true)) &&

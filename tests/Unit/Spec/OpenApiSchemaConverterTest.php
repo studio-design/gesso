@@ -102,6 +102,23 @@ class OpenApiSchemaConverterTest extends TestCase
     }
 
     #[Test]
+    public function counts_follow_the_dialect_at_each_tuple_schema(): void
+    {
+        $draft7 = OpenApiSchemaDialect::DRAFT_07;
+        $modern = OpenApiSchemaDialect::DRAFT_2020_12;
+        $tuple = ['type' => 'array', 'prefixItems' => [['minLength' => 2.0]]];
+        $converted = OpenApiSchemaConverter::convert([
+            'properties' => [
+                'old' => $tuple,
+                'new' => ['$schema' => $modern] + $tuple,
+            ],
+        ], OpenApiVersion::V3_1, jsonSchemaDialect: $draft7);
+
+        $this->assertArrayNotHasKey('prefixItems', $converted['properties']['old']);
+        $this->assertSame(2, $converted['properties']['new']['prefixItems'][0]['minLength']);
+    }
+
+    #[Test]
     public function v30_nullable_type_converted_to_type_array(): void
     {
         $schema = [

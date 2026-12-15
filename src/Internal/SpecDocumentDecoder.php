@@ -22,6 +22,7 @@ use function get_debug_type;
 use function get_object_vars;
 use function in_array;
 use function is_array;
+use function is_object;
 use function json_decode;
 use function rtrim;
 use function sprintf;
@@ -78,6 +79,8 @@ final class SpecDocumentDecoder
                 previous: $e,
             );
         }
+
+        SchemaCount::restoreJsonPrecision($content, $decoded);
 
         return self::ensureMappingRoot(self::normalizeObjectMaps($decoded), $context);
     }
@@ -153,6 +156,12 @@ final class SpecDocumentDecoder
 
             $normalized = [];
             foreach ($properties as $key => $child) {
+                if (!is_array($child) && !is_object($child)) {
+                    $normalized[$key] = $child;
+
+                    continue;
+                }
+
                 // An object-valued `enum` keyword is malformed, yet would
                 // collapse into a list here (`{"0": "red"}` to ["red"]). The
                 // resolver never walks `enum`, so the object survives `$ref`

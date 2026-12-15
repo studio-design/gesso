@@ -467,6 +467,11 @@ the same limit. Doctor, request and response validation, and generated
 cases all use that limit. Numeric strings, negative numbers, fractions
 and values outside the PHP integer range remain schema errors.
 
+For JSON documents Gesso also checks the original number when rounding
+could change the result. YAML and schemas supplied as PHP arrays use the
+precision of the decoded value. In Draft 06, Draft 07 and 2019-09,
+`prefixItems` no longer steers exploration. Use tuple-form `items` there.
+
 ### A `default` does not satisfy `required`
 
 A required property that declares a `default` must now be present
