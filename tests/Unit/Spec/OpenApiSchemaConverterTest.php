@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Studio\Gesso\Tests\Unit\Spec;
 
 use const E_USER_WARNING;
+use const INF;
+use const PHP_INT_MAX;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -76,6 +78,45 @@ class OpenApiSchemaConverterTest extends TestCase
     // ========================================
     // OAS 3.0 tests
     // ========================================
+
+    #[Test]
+    public function only_exact_non_negative_counts_in_schema_positions_are_normalised(): void
+    {
+        $value = ['maxLength' => 2.0];
+        $converted = OpenApiSchemaConverter::convert([
+            'properties' => [
+                'maxLength' => ['maxLength' => 2.0, 'minLength' => 0.0],
+                'amount' => ['minimum' => 2.5, 'maximum' => 3.0],
+            ],
+            'const' => $value,
+            'enum' => [$value],
+        ], OpenApiVersion::V3_1);
+
+        $this->assertSame(['maxLength' => 2, 'minLength' => 0], $converted['properties']['maxLength']);
+        $this->assertSame(['minimum' => 2.5, 'maximum' => 3.0], $converted['properties']['amount']);
+        $this->assertSame($value, $converted['const']);
+        $this->assertSame([$value], $converted['enum']);
+        foreach ([2.5, -1.0, '2', INF, (float) PHP_INT_MAX + 1.0, 1e100] as $invalid) {
+            $this->assertSame($invalid, OpenApiSchemaConverter::convert(['maxLength' => $invalid], OpenApiVersion::V3_1)['maxLength']);
+        }
+    }
+
+    #[Test]
+    public function counts_follow_the_dialect_at_each_tuple_schema(): void
+    {
+        $draft7 = OpenApiSchemaDialect::DRAFT_07;
+        $modern = OpenApiSchemaDialect::DRAFT_2020_12;
+        $tuple = ['type' => 'array', 'prefixItems' => [['minLength' => 2.0]]];
+        $converted = OpenApiSchemaConverter::convert([
+            'properties' => [
+                'old' => $tuple,
+                'new' => ['$schema' => $modern] + $tuple,
+            ],
+        ], OpenApiVersion::V3_1, jsonSchemaDialect: $draft7);
+
+        $this->assertArrayNotHasKey('prefixItems', $converted['properties']['old']);
+        $this->assertSame(2, $converted['properties']['new']['prefixItems'][0]['minLength']);
+    }
 
     #[Test]
     public function v30_nullable_type_converted_to_type_array(): void

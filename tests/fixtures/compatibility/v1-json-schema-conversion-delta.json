@@ -13,13 +13,13 @@
             "cases": 1657,
             "boolean_root_schemas": 18,
             "excluded_cases": 0,
-            "deltas": 0
+            "deltas": 12
         },
         "draft2020-12": {
             "cases": 2163,
             "boolean_root_schemas": 18,
             "excluded_cases": 4,
-            "deltas": 11
+            "deltas": 23
         }
     },
     "reasons": {
@@ -28,6 +28,9 @@
         },
         "stripped-annotation-ref": {
             "summary": "Known limitation. The schema points `$ref` at `#/examples/0`. The converter strips `examples` as an OAS annotation keyword, so the reference target no longer exists and opis reports an unresolved reference. A spec that references into an `examples` array is unsupported; the outcome is a loud error, never a silent pass. Referencing annotation internals is not something OpenAPI sanctions, so this is documented rather than fixed."
+        },
+        "integral-count": {
+            "summary": "The six min/max length, item count and property count keywords accept non-negative integers including decimals with a zero fractional part. Bare opis rejects the PHP float. Gesso converts an exactly representable bound to a native integer and matches the suite verdict."
         }
     },
     "excluded_groups": {
@@ -64,6 +67,78 @@
             "bare": "valid",
             "converted": "convert-error:Studio\\Gesso\\Exception\\InvalidOpenApiSpecException",
             "reason": "unsupported-dialect"
+        },
+        "draft2020-12::maxItems.json::maxItems validation with a decimal::shorter is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::maxItems.json::maxItems validation with a decimal::too long is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::maxLength.json::maxLength validation with a decimal::shorter is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::maxLength.json::maxLength validation with a decimal::too long is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::maxProperties.json::maxProperties validation with a decimal::shorter is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::maxProperties.json::maxProperties validation with a decimal::too long is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::minItems.json::minItems validation with a decimal::longer is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::minItems.json::minItems validation with a decimal::too short is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::minLength.json::minLength validation with a decimal::longer is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::minLength.json::minLength validation with a decimal::too short is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::minProperties.json::minProperties validation with a decimal::longer is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft2020-12::minProperties.json::minProperties validation with a decimal::too short is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
         },
         "draft2020-12::refOfUnknownKeyword.json::reference internals of known non-applicator::match": {
             "expected": "valid",
@@ -106,6 +181,78 @@
             "bare": "valid",
             "converted": "convert-error:Studio\\Gesso\\Exception\\InvalidOpenApiSpecException",
             "reason": "unsupported-dialect"
+        },
+        "draft7::maxItems.json::maxItems validation with a decimal::shorter is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft7::maxItems.json::maxItems validation with a decimal::too long is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft7::maxLength.json::maxLength validation with a decimal::shorter is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft7::maxLength.json::maxLength validation with a decimal::too long is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft7::maxProperties.json::maxProperties validation with a decimal::shorter is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft7::maxProperties.json::maxProperties validation with a decimal::too long is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft7::minItems.json::minItems validation with a decimal::longer is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft7::minItems.json::minItems validation with a decimal::too short is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft7::minLength.json::minLength validation with a decimal::longer is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft7::minLength.json::minLength validation with a decimal::too short is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
+        },
+        "draft7::minProperties.json::minProperties validation with a decimal::longer is valid": {
+            "expected": "valid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "valid",
+            "reason": "integral-count"
+        },
+        "draft7::minProperties.json::minProperties validation with a decimal::too short is invalid": {
+            "expected": "invalid",
+            "bare": "error:Opis\\JsonSchema\\Exceptions\\InvalidKeywordException",
+            "converted": "invalid",
+            "reason": "integral-count"
         }
     }
 }

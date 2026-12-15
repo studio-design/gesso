@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Internal;
 
+use const PHP_INT_MAX;
+
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
+use Studio\Gesso\Internal\SchemaCount;
 use Studio\Gesso\Internal\SpecDocumentDecoder;
 
 use function get_object_vars;
@@ -26,6 +29,49 @@ final class SpecDocumentDecoderTest extends TestCase
         $this->assertInstanceOf(stdClass::class, $decoded['security'][0]);
         $this->assertSame([], $decoded['security'][1]);
         $this->assertInstanceOf(stdClass::class, $decoded['schema']);
+    }
+
+    #[Test]
+    public function rounding_corrections_apply_only_to_count_keywords(): void
+    {
+        $decoded = SpecDocumentDecoder::decodeJson(<<<'JSON'
+            {
+                "schema": {
+                    "allOf": [{"max\u004cength": 2.0000000000000001, "minLength": -1e-400}],
+                    "properties": {"maxLength": 2.0000000000000001, "x-size": {"minLength": 2.0000000000000001}},
+                    "minimum": 2.0000000000000001,
+                    "const": {"maxLength": 2.0000000000000001},
+                    "enum": [{"maxLength": 2.0000000000000001}],
+                    "examples": [{"maxLength": 2.0000000000000001}],
+                    "default": {"maxLength": 2.0000000000000001},
+                    "x-data": {"maxLength": 2.0000000000000001}
+                },
+                "example": {"maxLength": 2.0000000000000001},
+                "description": "\"maxLength\": 2.0000000000000001"
+            }
+            JSON, 'inline JSON');
+        $schema = $decoded['schema'];
+        $this->assertSame('2.0000000000000001', $schema['allOf'][0]['maxLength']);
+        $this->assertSame('-1e-400', $schema['allOf'][0]['minLength']);
+        $this->assertSame(2.0, $schema['properties']['maxLength']);
+        $this->assertSame('2.0000000000000001', $schema['properties']['x-size']['minLength']);
+        $this->assertSame(2.0, $schema['minimum']);
+        foreach ([$schema['const'], $schema['enum'][0], $schema['examples'][0], $schema['default'], $schema['x-data'], $decoded['example']] as $literal) {
+            $this->assertSame(['maxLength' => 2.0], $literal);
+        }
+        $this->assertSame('"maxLength": 2.0000000000000001', $decoded['description']);
+    }
+
+    #[Test]
+    public function exponent_counts_preserve_the_last_digit_even_beyond_double_precision(): void
+    {
+        $decoded = SpecDocumentDecoder::decodeJson(
+            '{"minItems":' . PHP_INT_MAX . '0e-1,"maxItems":' . PHP_INT_MAX . '.0,"minLength":2.0000000000000001,"minLength":2.0}',
+            'inline JSON',
+        );
+        $this->assertSame(PHP_INT_MAX, SchemaCount::normalize($decoded['minItems']));
+        $this->assertSame(PHP_INT_MAX, SchemaCount::normalize($decoded['maxItems']));
+        $this->assertSame(2.0, $decoded['minLength']);
     }
 
     #[Test]
