@@ -217,7 +217,6 @@ final class OpenApiSchemaConverter
                 );
             }
             $schema['$schema'] = OpenApiSchemaDialect::validatorDialect($schema['$schema']);
-            $dialect = $schema['$schema'];
         }
 
         foreach (SchemaCount::KEYWORDS as $keyword) {
@@ -240,6 +239,10 @@ final class OpenApiSchemaConverter
             self::warnIfUsesUnsupportedKeywords($schema);
             self::warnIfDependentKeywordsPresent($schema);
         }
+
+        // A nested resource can override its inherited dialect. OpenAPI
+        // 3.0 discarded the declaration above and stays on Draft 07.
+        $dialect = $schema['$schema'] ?? $dialect;
 
         self::warnIfUnknownFormat($schema);
         if (isset($schema['contentEncoding'])) {
