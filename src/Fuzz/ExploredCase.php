@@ -6,6 +6,7 @@ namespace Studio\Gesso\Fuzz;
 
 use const JSON_PRESERVE_ZERO_FRACTION;
 use const JSON_THROW_ON_ERROR;
+use const PHP_INT_MAX;
 
 use InvalidArgumentException;
 use JsonException;
@@ -341,6 +342,8 @@ final readonly class ExploredCase
             $body !== null ? $this->contentType : null,
             $redactSensitiveHeaders,
             $this->cookies === [] ? null : CookieWireCheck::curl($this, $this->parameters, $redactSensitiveHeaders),
+            // Explicit replay exports are independent of the assertion budget.
+            maxBytes: PHP_INT_MAX,
         );
     }
 

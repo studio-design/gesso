@@ -15,6 +15,7 @@ use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 use Studio\Gesso\ValidationIssue;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
+use ValueError;
 
 use function explode;
 use function json_decode;
@@ -215,6 +216,25 @@ class FailureOutputTest extends TestCase
 
         $this->assertTrue($decode(self::manyIssues(2, truncated: true)));
         $this->assertFalse($decode(self::manyIssues(2)));
+    }
+
+    #[Test]
+    public function a_failed_reproduction_preserves_the_issue_and_truncation_state(): void
+    {
+        $build = static fn(): string => throw new ValueError('cannot quote');
+        $result = self::manyIssues(1, truncated: true);
+        ValidationOutput::use(ValidationOutputFormat::Json);
+        $message = FailureOutput::compose('Header', $result, $build);
+        $document = json_decode(explode("\n", $message, 2)[1], true, flags: JSON_THROW_ON_ERROR);
+        $this->assertTrue($document['truncated']);
+        $this->assertSame('GSO112', $document['issues'][0]['code']);
+        $this->assertNull($document['reproduce_command']);
+
+        ValidationOutput::use(ValidationOutputFormat::Agent);
+        $message = FailureOutput::composeExchange('Header', ['request' => $result], $build);
+        $this->assertStringContainsString('[request] [GSO112]', $message);
+        $this->assertStringContainsString('Reproduce: [omitted', $message);
+        $this->assertStringContainsString('Explain: vendor/bin/gesso explain GSO112', $message);
     }
 
     #[Test]

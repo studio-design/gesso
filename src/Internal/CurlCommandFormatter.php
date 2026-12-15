@@ -23,6 +23,7 @@ use function sprintf;
 use function str_contains;
 use function str_ends_with;
 use function str_replace;
+use function strlen;
 use function strtolower;
 use function trim;
 
@@ -35,6 +36,8 @@ use function trim;
  */
 final class CurlCommandFormatter
 {
+    public const MAX_COMMAND_BYTES = 4096;
+    public const OMITTED = '[omitted because the request is too large or unavailable]';
     public const REDACTED_PLACEHOLDER = '<redacted>';
 
     /**
@@ -69,7 +72,13 @@ final class CurlCommandFormatter
         ?string $contentType,
         bool $redact = true,
         ?string $cookies = null,
+        int $maxBytes = self::MAX_COMMAND_BYTES,
     ): string {
+        // Bound inputs before splitting, redacting or quoting. Quoting can
+        // expand a short value, so also check the complete command in stages.
+        if (strlen($method) > $maxBytes || strlen($uri) > $maxBytes || strlen($cookies ?? '') > $maxBytes || strlen($contentType ?? '') > $maxBytes) {
+            return self::OMITTED;
+        }
         if ($redact) {
             $uri = self::redactQueryValues(self::redactUserInfo($uri));
         }
@@ -80,25 +89,39 @@ final class CurlCommandFormatter
         $command = sprintf('curl -X %s %s', $safeMethod, escapeshellarg($uri));
 
         foreach ($headers as $name => $value) {
+            if (strlen((string) $name) > $maxBytes) {
+                return self::OMITTED;
+            }
             foreach (is_array($value) ? $value : [$value] as $single) {
                 $rendered = $redact && self::isSensitiveName($name)
                     ? self::REDACTED_PLACEHOLDER
                     : (is_scalar($single) ? (string) $single : '');
+                if (strlen($rendered) > $maxBytes) {
+                    return self::OMITTED;
+                }
                 $command .= ' -H ' . escapeshellarg($name . ': ' . $rendered);
+                if (strlen($command) > $maxBytes) {
+                    return self::OMITTED;
+                }
             }
         }
         if ($cookies !== null) {
             $command .= ' -b ' . escapeshellarg($cookies);
         }
 
-        if ($body !== null && $body !== '' && $contentType !== null) {
-            if (self::isJsonContentType($contentType)) {
-                $command .= ' --data ' . escapeshellarg($body);
-            } elseif (self::mime($contentType) === 'application/x-www-form-urlencoded') {
-                // Form fields carry credentials as often as query strings do
-                // (OAuth `client_secret`), so they get the same redaction.
-                $command .= ' --data ' . escapeshellarg($redact ? self::redactPairs($body) : $body);
+        if ($body !== null && $body !== '' && self::rendersBody($contentType)) {
+            if (strlen($body) > $maxBytes) {
+                return self::OMITTED;
             }
+            // Form fields can carry credentials such as OAuth client_secret.
+            if ($redact && self::mime((string) $contentType) === 'application/x-www-form-urlencoded') {
+                $body = self::redactPairs($body);
+            }
+            $command .= ' --data ' . escapeshellarg($body);
+        }
+
+        if (strlen($command) > $maxBytes) {
+            return self::OMITTED;
         }
 
         return str_replace(["\r", "\n"], ' ', $command);
@@ -153,6 +176,13 @@ final class CurlCommandFormatter
         return $redacted;
     }
 
+    public static function rendersBody(?string $contentType): bool
+    {
+        $mime = self::mime($contentType ?? '');
+
+        return $mime === 'application/json' || str_ends_with($mime, '+json') || $mime === 'application/x-www-form-urlencoded';
+    }
+
     /**
      * URL userinfo (`user:pass@host`) commonly carries credentials. The match
      * runs to the last `@` of the authority, as parse_url() does, so a raw `@`
@@ -199,13 +229,6 @@ final class CurlCommandFormatter
         }
 
         return implode('&', $pairs);
-    }
-
-    private static function isJsonContentType(string $contentType): bool
-    {
-        $mime = self::mime($contentType);
-
-        return $mime === 'application/json' || str_ends_with($mime, '+json');
     }
 
     private static function mime(string $contentType): string

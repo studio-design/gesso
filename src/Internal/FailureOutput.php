@@ -11,12 +11,14 @@ use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 use Studio\Gesso\ValidationIssue;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
+use Throwable;
 
 use function array_slice;
 use function count;
 use function explode;
 use function implode;
 use function preg_replace;
+use function strlen;
 
 /**
  * Composes the assertion failure message every adapter raises, switching on
@@ -70,11 +72,12 @@ final class FailureOutput
         OpenApiValidationResult $result,
         Closure $reproduceCommand,
     ): string {
+        $command = self::reproduction($reproduceCommand);
         if (ValidationOutput::format() === ValidationOutputFormat::Json) {
-            return "{$header}:\n" . JsonValidationResultRenderer::render($result, $reproduceCommand());
+            return "{$header}:\n" . JsonValidationResultRenderer::render($result, $command);
         }
 
-        return "{$header}:\n" . implode("\n", self::taggedLines($result)) . "\nReproduce: {$reproduceCommand()}" . self::explainHint([$result]);
+        return "{$header}:\n" . implode("\n", self::taggedLines($result)) . "\nReproduce: " . ($command ?? CurlCommandFormatter::OMITTED) . self::explainHint([$result]);
     }
 
     /**
@@ -103,8 +106,8 @@ final class FailureOutput
         array $sides,
         Closure $reproduceCommand,
     ): string {
+        $command = self::reproduction($reproduceCommand);
         if (ValidationOutput::format() === ValidationOutputFormat::Json) {
-            $command = $reproduceCommand();
             $blocks = '';
             foreach ($sides as $label => $result) {
                 if ($result->isValid()) {
@@ -124,7 +127,21 @@ final class FailureOutput
             }
         }
 
-        return "{$header}:\n" . implode("\n", $lines) . "\nReproduce: {$reproduceCommand()}" . self::explainHint($sides);
+        return "{$header}:\n" . implode("\n", $lines) . "\nReproduce: " . ($command ?? CurlCommandFormatter::OMITTED) . self::explainHint($sides);
+    }
+
+    /** @param Closure(): string $build */
+    private static function reproduction(Closure $build): ?string
+    {
+        // A platform quoting limit or an unreadable request must never
+        // replace the original assertion failure.
+        try {
+            $command = $build();
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $command === CurlCommandFormatter::OMITTED || strlen($command) > CurlCommandFormatter::MAX_COMMAND_BYTES ? null : $command;
     }
 
     /**
