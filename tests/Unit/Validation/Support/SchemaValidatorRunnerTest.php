@@ -206,6 +206,44 @@ class SchemaValidatorRunnerTest extends TestCase
     }
 
     #[Test]
+    public function unevaluated_items_preserve_contains_bounds_and_error_paths(): void
+    {
+        $schema = ['$schema' => 'https://json-schema.org/draft/2020-12/schema', 'unevaluatedItems' => false];
+        $strings = ['contains' => ['type' => 'string']];
+        foreach ([1, 20] as $limit) {
+            $runner = new SchemaValidatorRunner($limit);
+            foreach ([
+                [$strings + ['minContains' => 2], ['a'], 'minContains'],
+                [$strings + ['minContains' => 0, 'maxContains' => 1], ['a', 'b'], 'maxContains'],
+                [$strings + ['minContains' => 0, 'maxContains' => 1], [1], 'unevaluatedItems'],
+                [['contains' => false, 'minContains' => 0], ['a'], 'unevaluatedItems'],
+                [['prefixItems' => [true]], ['a', 'b'], 'unevaluatedItems'],
+            ] as [$keywords, $data, $expected]) {
+                $errors = $runner->validateStructured(ObjectConverter::convert($schema + $keywords), $data);
+                $this->assertNotEmpty($errors);
+                $this->assertSame($expected, $errors[0]->keyword);
+                $this->assertSame('/' . $expected, $errors[0]->schemaPointer);
+            }
+            $errors = $runner->validateStructured(ObjectConverter::convert($schema + $strings), [1, 2]);
+            $this->assertSame('/0', $errors[0]->instancePath);
+            $this->assertSame('/contains/type', $errors[0]->schemaPointer);
+            $this->assertCount($limit === 1 ? 1 : 2, $errors);
+        }
+    }
+
+    #[Test]
+    public function malformed_contains_is_a_compile_error_even_with_zero_minimum(): void
+    {
+        $this->expectException(InvalidKeywordException::class);
+        (new SchemaValidatorRunner(1))->compile(ObjectConverter::convert([
+            '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+            'contains' => 123,
+            'minContains' => 0,
+            'unevaluatedItems' => false,
+        ]));
+    }
+
+    #[Test]
     public function validate_returns_empty_array_for_valid_data(): void
     {
         $runner = new SchemaValidatorRunner(20);
