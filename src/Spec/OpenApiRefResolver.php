@@ -1185,6 +1185,9 @@ final class OpenApiRefResolver
      * @param bool $entriesAreSchemas true when every direct child of `$node` is
      *                                a Schema Object — the `properties` map, the
      *                                `allOf` list, `components.schemas`, etc.
+     * @param MediaPosition $mediaPosition the use site's position, inherited
+     *                                     by a reference target without cloning
+     *                                     the document context for each field
      */
     private static function walk(
         array &$node,
@@ -1196,6 +1199,7 @@ final class OpenApiRefResolver
         bool $captureImplicitSchemaName = false,
         bool $isSchema = false,
         bool $entriesAreSchemas = false,
+        MediaPosition $mediaPosition = MediaPosition::Other,
     ): void {
         // Reserve both provenance fields for resolver-generated data. Keys at
         // the current level of a user-named map are property/component names,
@@ -1244,7 +1248,7 @@ final class OpenApiRefResolver
             $implicitSchemaName = $captureImplicitSchemaName
                 ? self::implicitSchemaNameFromRef($ref)
                 : null;
-            self::resolveRef($node, $ref, $root, $chain, $context, $documentCache, $isSchema);
+            self::resolveRef($node, $ref, $root, $chain, $context, $documentCache, $isSchema, $mediaPosition);
             if ($siblings !== null) {
                 self::walk($siblings, $root, $chain, false, $context, $documentCache, isSchema: true);
                 $node = self::mergeRefSiblings($node, $siblings, $context->schemaDialect());
@@ -1264,9 +1268,10 @@ final class OpenApiRefResolver
             return;
         }
 
+        $oasFields = !$isSchema && !$insideUserNamedMap && !$entriesAreSchemas;
         foreach ($node as $key => &$child) {
             if (!is_array($child)) {
-                if (is_bool($child) && $context->mediaPosition->acceptsBoolean($key, $context->version)) {
+                if (is_bool($child) && $mediaPosition->acceptsBoolean($key, $context->version)) {
                     $child = OpenApiSchemaConverter::booleanSchema($child);
                 }
                 continue;
@@ -1318,7 +1323,7 @@ final class OpenApiRefResolver
                 if (in_array($key, ['oneOf', 'anyOf'], true) && array_is_list($child)) {
                     foreach ($child as &$alternative) {
                         if (is_array($alternative)) {
-                            self::walk($alternative, $root, $chain, false, $context->atMediaPosition(MediaPosition::Other), $documentCache, true, true);
+                            self::walk($alternative, $root, $chain, false, $context, $documentCache, true, true);
                         }
                     }
                     unset($alternative);
@@ -1333,7 +1338,9 @@ final class OpenApiRefResolver
             // The keys of a content map are names, even a key literally
             // named 'schema'. Its values are Media Type Objects. The same
             // reference can occur elsewhere as a non-media object.
-            $position = $context->mediaPosition->child($key, $context->version, !$isSchema && !$insideUserNamedMap && !$entriesAreSchemas);
+            $position = $oasFields || $mediaPosition !== MediaPosition::Other
+                ? $mediaPosition->child($key, $context->version, $oasFields)
+                : MediaPosition::Other;
             $childInsideUserNamedMap = $position === MediaPosition::MediaMap ||
                 (!$insideUserNamedMap && in_array($key, self::USER_NAMED_MAP_KEYS, true));
             [$childIsSchema, $childEntriesAreSchemas] = self::childSchemaPosition(
@@ -1348,11 +1355,12 @@ final class OpenApiRefResolver
                 $root,
                 $chain,
                 $childInsideUserNamedMap,
-                $context->atMediaPosition($position),
+                $context,
                 $documentCache,
                 false,
                 $childIsSchema,
                 $childEntriesAreSchemas,
+                $position,
             );
         }
         unset($child);
@@ -1505,6 +1513,7 @@ final class OpenApiRefResolver
         RefResolutionContext $context,
         array &$documentCache,
         bool $targetIsSchema = false,
+        MediaPosition $mediaPosition = MediaPosition::Other,
     ): void {
         if ($ref === '') {
             throw new InvalidOpenApiSpecException(
@@ -1556,6 +1565,7 @@ final class OpenApiRefResolver
                 $context,
                 $documentCache,
                 $targetIsSchema,
+                $mediaPosition,
             );
 
             return;
@@ -1566,13 +1576,13 @@ final class OpenApiRefResolver
             // prints the safe URL, not the credential-bearing original.
             $rawRef = $ref;
             $ref = HttpRefLoader::redactSensitiveUrlData($ref); // @phpstan-ignore assign.unused (scrubs the argument slot)
-            self::resolveHttpRef($node, $rawRef, $chain, $context, $documentCache, $targetIsSchema);
+            self::resolveHttpRef($node, $rawRef, $chain, $context, $documentCache, $targetIsSchema, $mediaPosition);
 
             return;
         }
 
         if (str_starts_with($ref, '#/')) {
-            self::resolveInternalRef($node, $ref, $root, $chain, $context, $documentCache, $targetIsSchema);
+            self::resolveInternalRef($node, $ref, $root, $chain, $context, $documentCache, $targetIsSchema, $mediaPosition);
 
             return;
         }
@@ -1605,12 +1615,12 @@ final class OpenApiRefResolver
         // the user would see a confusing LocalRefNotFound.
         if (str_starts_with($context->sourceFile, 'http://') || str_starts_with($context->sourceFile, 'https://')) {
             $resolvedUrl = self::resolveRelativeUrl($context->sourceFile, $ref);
-            self::resolveHttpRef($node, $resolvedUrl, $chain, $context, $documentCache, $targetIsSchema);
+            self::resolveHttpRef($node, $resolvedUrl, $chain, $context, $documentCache, $targetIsSchema, $mediaPosition);
 
             return;
         }
 
-        self::resolveExternalRef($node, $ref, $chain, $context, $documentCache, $targetIsSchema);
+        self::resolveExternalRef($node, $ref, $chain, $context, $documentCache, $targetIsSchema, $mediaPosition);
     }
 
     private static function dirnameUrl(string $path): string
@@ -1636,7 +1646,8 @@ final class OpenApiRefResolver
         array $chain,
         RefResolutionContext $context,
         array &$documentCache,
-        bool $targetIsSchema = false,
+        bool $targetIsSchema,
+        MediaPosition $mediaPosition,
     ): void {
         // Canonicalize internal refs against the current document so cycles
         // that span files are detected against per-file pointers, not the
@@ -1653,6 +1664,7 @@ final class OpenApiRefResolver
             $context,
             $documentCache,
             $targetIsSchema,
+            $mediaPosition,
         );
     }
 
@@ -1680,6 +1692,7 @@ final class OpenApiRefResolver
         RefResolutionContext $context,
         array &$documentCache,
         bool $targetIsSchema,
+        MediaPosition $mediaPosition,
     ): void {
         if (in_array($chainKey, $chain, true)) {
             throw new InvalidOpenApiSpecException(
@@ -1699,7 +1712,7 @@ final class OpenApiRefResolver
         }
 
         $target = self::normalizeEmptyObjectRefTarget($target);
-        if ($targetIsSchema && $context->allowsBooleanSchemas() && is_bool($target)) {
+        if (is_bool($target) && $targetIsSchema && $mediaPosition->allowsBooleanTarget($context->version)) {
             $target = OpenApiSchemaConverter::booleanSchema($target);
         }
         if (!is_array($target)) {
@@ -1720,11 +1733,20 @@ final class OpenApiRefResolver
         // written, not the referring site's. Derived from the pointer alone,
         // so the memo key needs no part for it.
         $targetContext = $targetContext->forRefTarget(self::baseUriAt($root, $internalRef, $lookupContext));
-        $memoKey = self::walkMemoKey($chainKey, $targetIsSchema, $targetContext);
+        $memoKey = self::walkMemoKey($chainKey, $targetIsSchema, $targetContext, $mediaPosition);
         if (isset(self::$walkMemo[$memoKey])) {
             $target = self::$walkMemo[$memoKey];
         } else {
-            self::walk($target, $root, [...$chain, $chainKey], false, $targetContext, $documentCache, isSchema: $targetIsSchema);
+            self::walk(
+                $target,
+                $root,
+                [...$chain, $chainKey],
+                false,
+                $targetContext,
+                $documentCache,
+                isSchema: $targetIsSchema,
+                mediaPosition: $mediaPosition,
+            );
             self::$walkMemo[$memoKey] = $target;
         }
         $node = self::preserveResourceDialect($target, $declaration, $context, $targetIsSchema);
@@ -1741,7 +1763,8 @@ final class OpenApiRefResolver
         array $chain,
         RefResolutionContext $context,
         array &$documentCache,
-        bool $targetIsSchema = false,
+        bool $targetIsSchema,
+        MediaPosition $mediaPosition,
     ): void {
         [$pathPart, $fragment, $hadHash] = self::splitRef($ref);
 
@@ -1773,7 +1796,7 @@ final class OpenApiRefResolver
             $sourceFile,
             $documentCache,
             $context->allowedLocalRefRoots,
-            allowBooleanSchema: $targetIsSchema && $fragment === '' && $context->allowsBooleanSchemas(),
+            allowBooleanSchema: $targetIsSchema && $fragment === '' && $mediaPosition->allowsBooleanTarget($context->version),
         );
 
         self::descendIntoLoadedDocument(
@@ -1786,6 +1809,7 @@ final class OpenApiRefResolver
             $context->withSourceFile($document->canonicalIdentifier),
             $documentCache,
             $targetIsSchema,
+            $mediaPosition,
         );
     }
 
@@ -1800,7 +1824,8 @@ final class OpenApiRefResolver
         array $chain,
         RefResolutionContext $context,
         array &$documentCache,
-        bool $targetIsSchema = false,
+        bool $targetIsSchema,
+        MediaPosition $mediaPosition,
     ): void {
         $rawRef = $ref;
         $ref = HttpRefLoader::redactSensitiveUrlData($ref);
@@ -1856,7 +1881,7 @@ final class OpenApiRefResolver
                 $context->allowedRemoteRefHosts,
                 $context->maxRemoteRefBytes,
                 $context->remoteAuthorization,
-                allowBooleanSchema: $targetIsSchema && $fragment === '' && $context->allowsBooleanSchemas(),
+                allowBooleanSchema: $targetIsSchema && $fragment === '' && $mediaPosition->allowsBooleanTarget($context->version),
             );
         } catch (InvalidOpenApiSpecException $e) {
             // Re-wrap remote-fetch failures with the resolution chain so
@@ -1884,6 +1909,7 @@ final class OpenApiRefResolver
             $context->withSourceFile($document->canonicalIdentifier),
             $documentCache,
             $targetIsSchema,
+            $mediaPosition,
         );
     }
 
@@ -1918,7 +1944,8 @@ final class OpenApiRefResolver
         array $newRoot,
         RefResolutionContext $context,
         array &$documentCache,
-        bool $targetIsSchema = false,
+        bool $targetIsSchema,
+        MediaPosition $mediaPosition,
     ): void {
         // The loaded document is its own schema resource: whether `$ref`
         // siblings apply inside it is decided by *its* dialect, not the
@@ -1941,6 +1968,7 @@ final class OpenApiRefResolver
                 $context,
                 $documentCache,
                 $targetIsSchema,
+                $mediaPosition,
             );
 
             return;
@@ -1960,12 +1988,21 @@ final class OpenApiRefResolver
 
         // The leading NUL keeps a document apart from any pointer into one:
         // those keys start with the chain key, which never contains a NUL.
-        $memoKey = self::walkMemoKey("\0" . $chainKey, $targetIsSchema, $documentContext);
+        $memoKey = self::walkMemoKey("\0" . $chainKey, $targetIsSchema, $documentContext, $mediaPosition);
         if (isset(self::$walkMemo[$memoKey])) {
             $target = self::$walkMemo[$memoKey];
         } else {
             $target = $newRoot;
-            self::walk($target, $newRoot, [...$chain, $chainKey], false, $documentContext->forRefTarget(null), $documentCache, isSchema: $targetIsSchema);
+            self::walk(
+                $target,
+                $newRoot,
+                [...$chain, $chainKey],
+                false,
+                $documentContext->forRefTarget(null),
+                $documentCache,
+                isSchema: $targetIsSchema,
+                mediaPosition: $mediaPosition,
+            );
             self::$walkMemo[$memoKey] = $target;
         }
         $node = self::preserveResourceDialect($target, $documentDeclaration, $context, $targetIsSchema);
@@ -1981,10 +2018,11 @@ final class OpenApiRefResolver
         string $target,
         bool $targetIsSchema,
         RefResolutionContext $context,
+        MediaPosition $mediaPosition,
     ): string {
         return $target
             . "\0" . ($targetIsSchema ? '1' : '0')
-            . "\0" . $context->mediaPosition->name
+            . "\0" . $mediaPosition->name
             . "\0" . serialize($context->schemaDeclaration)
             . "\0" . ($context->sourceFile ?? '');
     }

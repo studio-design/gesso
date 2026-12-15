@@ -23,6 +23,11 @@ enum MediaPosition
     case ObjectOnly;
     case Extension;
 
+    public function allowsBooleanTarget(OpenApiVersion $version): bool
+    {
+        return $version !== OpenApiVersion::V3_0 && $this !== self::ObjectOnly && $this !== self::Extension;
+    }
+
     public function acceptsBoolean(int|string $key, OpenApiVersion $version): bool
     {
         return $this === self::MediaType && match ($key) {

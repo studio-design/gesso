@@ -157,6 +157,19 @@ final class BooleanMediaSchemaTest extends TestCase
     }
 
     #[Test]
+    public function an_external_media_type_keeps_its_role_through_whole_document_and_fragment_references(): void
+    {
+        file_put_contents($this->directory . '/media.json', '{"$ref":"./types.json#/Json"}');
+        file_put_contents($this->directory . '/types.json', '{"Json":{"schema":false}}');
+
+        $this->checkDocument($this->spec('3.2.1', ['$ref' => './media.json']));
+        foreach ($this->validateBoth(DecodedBody::fromJsonValue(null)) as $result) {
+            $this->assertSame(OpenApiValidationOutcome::Failure, $result->outcome());
+            $this->assertSame('not', $result->issues()[0]->keyword);
+        }
+    }
+
+    #[Test]
     public function a_boolean_reference_is_not_a_response_object_or_a_version_three_zero_schema(): void
     {
         foreach (['3.0.3', '3.1.2', '3.2.1'] as $version) {

@@ -72,7 +72,6 @@ final class RefResolutionContext
         // A 3.1+ document may still select Draft 07. The entry version
         // governs boolean schema roots even across external references.
         public readonly OpenApiVersion $version = OpenApiVersion::V3_0,
-        public readonly MediaPosition $mediaPosition = MediaPosition::Other,
     ) {}
 
     /**
@@ -136,36 +135,6 @@ final class RefResolutionContext
         );
     }
 
-    public function allowsBooleanSchemas(): bool
-    {
-        return $this->version !== OpenApiVersion::V3_0 &&
-            $this->mediaPosition !== MediaPosition::ObjectOnly &&
-            $this->mediaPosition !== MediaPosition::Extension;
-    }
-
-    public function atMediaPosition(MediaPosition $position): self
-    {
-        if ($position === $this->mediaPosition) {
-            return $this;
-        }
-
-        return new self(
-            $this->sourceFile,
-            $this->httpClient,
-            $this->requestFactory,
-            $this->allowRemoteRefs,
-            $this->allowedRemoteRefHosts,
-            $this->maxRemoteRefBytes,
-            $this->allowedLocalRefRoots,
-            $this->remoteAuthorization,
-            $this->schemaDeclaration,
-            $this->baseUri,
-            $this->withinRefTarget,
-            $this->version,
-            $position,
-        );
-    }
-
     /**
      * The dialect in force, or `null` when none is declared or the declared
      * value is not one this package can read — nothing may be assumed about a
@@ -221,7 +190,6 @@ final class RefResolutionContext
             $this->baseUri,
             $this->withinRefTarget,
             $this->version,
-            $this->mediaPosition,
         );
     }
 
@@ -244,7 +212,6 @@ final class RefResolutionContext
             $baseUri,
             $this->withinRefTarget,
             $this->version,
-            $this->mediaPosition,
         );
     }
 
@@ -271,7 +238,6 @@ final class RefResolutionContext
             $baseUri,
             true,
             $this->version,
-            $this->mediaPosition,
         );
     }
 
@@ -298,7 +264,6 @@ final class RefResolutionContext
             null,
             $this->withinRefTarget,
             $this->version,
-            $this->mediaPosition,
         );
     }
 }
