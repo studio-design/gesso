@@ -121,7 +121,8 @@ final class SchemaDataGenerator
     /**
      * Set while {@see self::withNameAwareFill()} runs: objects filled to
      * their property-count bounds then pick names their name keywords
-     * accept. Off by default so seeded output stays what it was.
+     * accept, and a `prefixItems` array is sized to at least `minItems`.
+     * Off by default so seeded output stays what it was.
      */
     private static bool $nameAwareFill = false;
 
@@ -1516,6 +1517,13 @@ final class SchemaDataGenerator
                 1 => $maximum ?? $prefixCount,
                 default => $prefixCount,
             };
+            // The rotation ignores minItems on two of its three sizes (#998).
+            // Clamp only on the retry that follows a failed historical
+            // attempt: a search round or a sibling branch could accept the
+            // short array, and those values must not move.
+            if (self::$nameAwareFill) {
+                $size = max($size, $minimum);
+            }
             if ($forcedMinimum !== null) {
                 $size = max($size, $forcedMinimum);
             }
