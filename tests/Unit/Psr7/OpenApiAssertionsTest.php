@@ -179,6 +179,11 @@ final class OpenApiAssertionsTest extends TestCase
     {
         $uri = $this->createMock(UriInterface::class);
         $uri->method('getQuery')->willReturn(str_repeat('q', 65536));
+        // PSR-7 1.x declares no return types. PHPUnit otherwise supplies
+        // null for the missing components instead of the required strings.
+        foreach (['getPath', 'getFragment', 'getHost', 'getUserInfo', 'getScheme'] as $component) {
+            $uri->method($component)->willReturn('');
+        }
         $uri->expects($this->never())->method('__toString');
         $request = $this->createStub(RequestInterface::class);
         $request->method('getUri')->willReturn($uri);
