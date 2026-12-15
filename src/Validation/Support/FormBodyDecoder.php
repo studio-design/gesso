@@ -153,7 +153,6 @@ final class FormBodyDecoder
         OpenApiVersion $version = OpenApiVersion::V3_1,
         array $rawValues = [],
     ): array {
-        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
         $errors = [];
         $unverifiable = [];
         $headerSkips = [];
@@ -164,7 +163,7 @@ final class FormBodyDecoder
             ($isMultipart && $version !== OpenApiVersion::V3_0);
 
         foreach ($fields as $name => $value) {
-            $propertySchema = is_array($properties[$name] ?? null) ? $properties[$name] : null;
+            $propertySchema = TypeCoercer::declaredProperty($schema, (string) $name);
             $partEncoding = is_array($encoding[$name] ?? null) ? $encoding[$name] : [];
             $declaredContentType = is_string($partEncoding['contentType'] ?? null)
                 ? $partEncoding['contentType']

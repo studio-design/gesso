@@ -228,6 +228,48 @@ final class TypeCoercer
     }
 
     /**
+     * Named form fields can live on a reference target kept separate to
+     * preserve the scope of unevaluated keywords. Only explicit declarations
+     * drive decoding, including for a whole querystring parameter.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return null|array<string, mixed>
+     */
+    public static function declaredProperty(array $schema, string $name): ?array
+    {
+        $properties = $schema['properties'] ?? null;
+        $own = is_array($properties) ? $properties[$name] ?? null : null;
+        $branches = $schema['allOf'] ?? null;
+        if (!is_array($branches)) {
+            return is_array($own) ? $own : null;
+        }
+
+        $field = is_array($own) ? $own : null;
+        $scoped = isset($schema['unevaluatedProperties']) || isset($schema['unevaluatedItems']);
+        foreach ($branches as $branch) {
+            if (!is_array($branch) || (!$scoped && !isset($branch['unevaluatedProperties']) && !isset($branch['unevaluatedItems']))) {
+                continue;
+            }
+            $fields = $branch['properties'] ?? null;
+            if (!is_array($fields) || !is_array($fields[$name] ?? null)) {
+                continue;
+            }
+            // Reconstruct the field's wire shape only. The validator still
+            // enforces each constraint in the original branch. Keep type,
+            // format and items visible for multipart defaults and JSON parts.
+            $other = $fields[$name];
+            $shape = ($field ?? []) + $other;
+            if (isset($field['type'], $other['type'])) {
+                $shape['type'] = self::typeCandidates(['allOf' => [$field, $other]]);
+            }
+            $field = $shape;
+        }
+
+        return $field;
+    }
+
+    /**
      * The single type the value must end up as, once every `allOf` branch has
      * had its say. `allOf` is an in-place applicator: every branch constrains
      * this same value, so the effective type is the *intersection* of the

@@ -60,6 +60,15 @@ class SchemaValueValidatorTest extends TestCase
     }
 
     #[Test]
+    public function explored_arrays_only_count_matching_contains_positions(): void
+    {
+        $schema = ['contains' => ['type' => 'string'], 'minContains' => 0, 'unevaluatedItems' => false];
+        $this->assertTrue(SchemaValueValidator::isValid(['a', 'b'], $schema));
+        $this->assertFalse(SchemaValueValidator::isValid(['a', 1], $schema));
+        $this->assertTrue(SchemaValueValidator::isValid([], $schema));
+    }
+
+    #[Test]
     public function an_opis_pragma_does_not_cast_the_value(): void
     {
         // Issue #938: the self-check reads opis extensions as the validators do.

@@ -32,6 +32,7 @@ use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Support\Unevaluated\AnnotationSchemaParser;
 
 use function array_filter;
 use function array_key_first;
@@ -176,7 +177,7 @@ final class SchemaValidatorRunner
             static fn(string $value): bool => $value !== '' && IriFormats::idnHostname($value),
         );
 
-        return new SchemaParser(['format' => $formats], [
+        return new AnnotationSchemaParser(['format' => $formats], [
             'allowFilters' => false,
             'allowMappers' => false,
             'allowTemplates' => false,

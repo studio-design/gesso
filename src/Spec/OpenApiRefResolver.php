@@ -768,10 +768,11 @@ final class OpenApiRefResolver
      * moving a lone `if` away from its `then`, or a lone
      * `unevaluatedProperties` away from the `properties` it reads, changes what
      * the schema means. When a collision has no meaning-preserving merge, the
-     * siblings are applied whole as an adjacent `allOf` branch instead.
+     * two sides are separated by `allOf`. A referring unevaluated keyword
+     * must remain outside that branch to read annotations from the target.
      *
-     * The same fallback covers the one interaction that is not a collision at
-     * all: a side that constrains its additional properties reaches across to
+     * Some disjoint keywords interact too. A side that constrains
+     * additional properties reaches across to
      * the property names *only the other side* declares. See
      * {@see self::closesOverTheOthersProperties()}.
      *
@@ -799,6 +800,18 @@ final class OpenApiRefResolver
             // Also the malformed-`allOf` route: it must stay exactly where the
             // author wrote it so the validator still rejects it loudly instead
             // of being folded into a merged branch list.
+            return self::applyAsBranch($target, $siblings);
+        }
+
+        // Only the referring schema reads annotations from both sides.
+        // A target's unevaluated keyword cannot see outside its resource.
+        if (
+            self::wouldExtendEvaluatedMembers($target, $siblings) ||
+            (
+                (self::readsEvaluatedMembers($target) || self::readsEvaluatedMembers($siblings)) &&
+                (self::joinsAdjacentKeywords($target, $siblings) || self::joinsAdjacentKeywords($siblings, $target))
+            )
+        ) {
             return self::applyAsBranch($target, $siblings);
         }
 
@@ -926,6 +939,59 @@ final class OpenApiRefResolver
         return [false, null];
     }
 
+    /** @param array<int|string, mixed> $schema */
+    private static function readsEvaluatedMembers(array $schema): bool
+    {
+        return isset($schema['unevaluatedProperties']) || isset($schema['unevaluatedItems']);
+    }
+
+    /**
+     * Flattening would give a keyword a partner in a different schema.
+     * For example, a standalone minContains cannot change a referenced
+     * contains, and prefixItems only shifts the start of adjacent items.
+     *
+     * @param array<int|string, mixed> $schema
+     * @param array<int|string, mixed> $other
+     */
+    private static function joinsAdjacentKeywords(array $schema, array $other): bool
+    {
+        return (isset($schema['if']) && (isset($other['then']) || isset($other['else']))) ||
+            (isset($schema['contains']) && (isset($other['minContains']) || isset($other['maxContains']))) ||
+            isset($schema['items'], $other['prefixItems']);
+    }
+
+    /**
+     * Could flattening make a previously unevaluated member appear evaluated?
+     * Only applicators at this instance location can contribute (Core §11).
+     *
+     * @param array<int|string, mixed> $schema
+     * @param array<int|string, mixed> $other
+     */
+    private static function wouldExtendEvaluatedMembers(array $schema, array $other): bool
+    {
+        $object = ($schema['unevaluatedProperties'] ?? true) !== true;
+        $array = ($schema['unevaluatedItems'] ?? true) !== true;
+        if (!$object && !$array) {
+            return false;
+        }
+
+        foreach ($other as $keyword => $value) {
+            if (isset($schema[$keyword]) && $schema[$keyword] === $value) {
+                continue;
+            }
+            if (match ($keyword) {
+                'properties', 'patternProperties', 'additionalProperties', 'dependentSchemas', 'dependencies', 'unevaluatedProperties' => $object,
+                'items', 'prefixItems', 'contains', 'unevaluatedItems' => $array,
+                'allOf', 'anyOf', 'oneOf', 'if', 'then', 'else', '$dynamicRef' => true,
+                default => false,
+            }) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * True when `$closed` constrains the property names `$other` declares and
      * it does not.
@@ -941,9 +1007,8 @@ final class OpenApiRefResolver
      * one does, so there is no collision for {@see self::mergeKeyword()} to
      * catch; the check has to be cross-keyword.
      *
-     * `unevaluatedProperties` is deliberately *not* treated this way: it reads
-     * the annotations of adjacent in-place applicators, `$ref` among them, so
-     * the flat merge is exactly what it already meant.
+     * `unevaluatedProperties` has its own, directional check in
+     * {@see self::wouldExtendEvaluatedMembers()}.
      *
      * @see https://json-schema.org/draft/2020-12/json-schema-core#name-additionalproperties
      *
@@ -1027,6 +1092,12 @@ final class OpenApiRefResolver
         }
 
         // Both are arrays: isSchemaShaped() has ruled everything else out.
+        // Two declarations of properties.foo are peers. Neither reads the
+        // other's annotations, even though the enclosing $ref is in place.
+        if (self::wouldExtendEvaluatedMembers((array) $sibling, (array) $target)) {
+            return [false, null];
+        }
+
         return [true, self::mergeRefSiblings((array) $target, (array) $sibling, $dialect)];
     }
 
@@ -1086,6 +1157,12 @@ final class OpenApiRefResolver
      */
     private static function applySiblingsAsBranch(array $target, array $siblings): array
     {
+        // When flattening is impossible, an unevaluated sibling must
+        // remain outside the branch so it can see the target's annotations.
+        if (self::readsEvaluatedMembers($siblings)) {
+            return self::applyAsBranch($target, $siblings);
+        }
+
         if (self::hasMalformedAllOf($target)) {
             return ['allOf' => [$target, $siblings]];
         }
@@ -1098,7 +1175,7 @@ final class OpenApiRefResolver
     /**
      * Apply the target as an intact `allOf` branch of the siblings, for the
      * cases a flat merge cannot serve. The siblings stay at the top level so
-     * they are still read in the referring schema's own dialect.
+     * they retain their dialect and can see the target's evaluated members.
      *
      * @param array<int|string, mixed> $target
      * @param array<int|string, mixed> $siblings
