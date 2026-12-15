@@ -34,7 +34,6 @@ use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\ExampleScanner;
 use Studio\Gesso\Internal\FailureCatalogue;
-use Studio\Gesso\Internal\HttpRefLoader;
 use Studio\Gesso\Internal\SpecDocumentDecoder;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Internal\ToolVersion;
@@ -249,7 +248,7 @@ final class DoctorCommand
         }
         $maxRemoteRefBytes = $hasRemoteRefMaxBytes
             ? filter_var($options['remote_ref_max_bytes'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
-            : HttpRefLoader::DEFAULT_MAX_RESPONSE_BYTES;
+            : OpenApiSpecLoader::DEFAULT_MAX_REMOTE_REF_BYTES;
         if ($maxRemoteRefBytes === false) {
             return $this->usageError('--remote-ref-max-bytes must be a positive integer.', self::USAGE_PREFIX);
         }

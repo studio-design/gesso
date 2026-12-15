@@ -32,6 +32,18 @@ final class OpenApiSchemaDialectTest extends TestCase
     }
 
     #[Test]
+    public function oas_32_dialect_ids_use_the_local_2020_12_validator(): void
+    {
+        $default = OpenApiSchemaDialect::fromSpec(['openapi' => '3.2.1'], OpenApiVersion::V3_2);
+        $this->assertSame('https://spec.openapis.org/oas/3.2/dialect/2026-02-26', $default);
+        foreach ([$default, 'https://spec.openapis.org/oas/3.2/dialect/2025-09-17'] as $dialect) {
+            $this->assertTrue(OpenApiSchemaDialect::appliesRefSiblings($dialect));
+            $this->assertTrue(OpenApiSchemaDialect::sameDialect($dialect, OpenApiSchemaDialect::OAS_3_1));
+            $this->assertSame(OpenApiSchemaDialect::DRAFT_2020_12, OpenApiSchemaDialect::validatorDialect($dialect));
+        }
+    }
+
+    #[Test]
     public function document_dialect_is_returned_when_supported(): void
     {
         $this->assertSame(

@@ -13,6 +13,7 @@ use stdClass;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Spec\OpenApiRefResolver;
+use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 use Throwable;
@@ -22,9 +23,12 @@ use function get_debug_type;
 use function get_object_vars;
 use function in_array;
 use function is_array;
+use function is_object;
 use function json_decode;
+use function preg_replace_callback;
 use function rtrim;
 use function sprintf;
+use function str_contains;
 
 /**
  * Pure decoder for in-memory spec documents (JSON / YAML strings).
@@ -50,14 +54,17 @@ final class SpecDocumentDecoder
     private function __construct() {}
 
     /**
-     * @return array<string, mixed>
+     * @return ($reference is true ? array<string, mixed>|bool : array<string, mixed>)
      *
      * @throws InvalidOpenApiSpecException on malformed JSON or non-mapping root
      */
-    public static function decodeJson(string $content, string $context): array
+    public static function decodeJson(string $content, string $context, bool $reference = false): array|bool
     {
         try {
             $decoded = json_decode($content, false, 512, JSON_THROW_ON_ERROR);
+            if ($reference && ($decoded === true || $decoded === false)) {
+                return $decoded;
+            }
         } catch (JsonException $e) {
             // The depth-limit case has a different ergonomic story than a
             // syntax error — surface it explicitly so the user knows the
@@ -79,15 +86,17 @@ final class SpecDocumentDecoder
             );
         }
 
+        self::restoreJsonPrecision($content, $decoded);
+
         return self::ensureMappingRoot(self::normalizeObjectMaps($decoded), $context);
     }
 
     /**
-     * @return array<string, mixed>
+     * @return ($reference is true ? array<string, mixed>|bool : array<string, mixed>)
      *
      * @throws InvalidOpenApiSpecException on missing YAML library, parse failure, or non-mapping root
      */
-    public static function decodeYaml(string $content, string $context): array
+    public static function decodeYaml(string $content, string $context, bool $reference = false): array|bool
     {
         if (!YamlAvailability::isAvailable()) {
             throw new InvalidOpenApiSpecException(
@@ -100,6 +109,9 @@ final class SpecDocumentDecoder
 
         try {
             $decoded = Yaml::parse($content, Yaml::PARSE_OBJECT_FOR_MAP | Yaml::PARSE_DATETIME);
+            if ($reference && ($decoded === true || $decoded === false)) {
+                return $decoded;
+            }
         } catch (ParseException $e) {
             throw new InvalidOpenApiSpecException(
                 InvalidOpenApiSpecReason::MalformedYaml,
@@ -139,6 +151,34 @@ final class SpecDocumentDecoder
         return self::normalizeValue($decoded, true);
     }
 
+    /**
+     * Keep a boolean in the external document cache until the use site
+     * is known. A reference to a Response Object must still reject it,
+     * even if a Schema Object previously loaded the very same file.
+     *
+     * @return array<string, mixed>
+     */
+    public static function ensureMappingRoot(mixed $decoded, string $context, bool $allowBooleanSchema = false): array
+    {
+        if ($allowBooleanSchema) {
+            $decoded = match ($decoded) {
+                true, false => OpenApiSchemaConverter::booleanSchema($decoded),
+                default => $decoded,
+            };
+        }
+
+        if (!is_array($decoded)) {
+            throw new InvalidOpenApiSpecException(
+                InvalidOpenApiSpecReason::NonMappingRoot,
+                sprintf('Document %s must decode to a mapping (got %s)', $context, get_debug_type($decoded)),
+                ref: $context,
+            );
+        }
+
+        /** @var array<string, mixed> $decoded */
+        return $decoded;
+    }
+
     private static function normalizeValue(
         mixed $value,
         bool $isRoot,
@@ -153,6 +193,12 @@ final class SpecDocumentDecoder
 
             $normalized = [];
             foreach ($properties as $key => $child) {
+                if (!is_array($child) && !is_object($child)) {
+                    $normalized[$key] = $child;
+
+                    continue;
+                }
+
                 // An object-valued `enum` keyword is malformed, yet would
                 // collapse into a list here (`{"0": "red"}` to ["red"]). The
                 // resolver never walks `enum`, so the object survives `$ref`
@@ -207,6 +253,31 @@ final class SpecDocumentDecoder
     }
 
     /**
+     * A parallel lookup only for documents where float rounding can change
+     * a count. The source has already passed json_decode. Match an ordinary
+     * count name or the suffix from its last Unicode escape. An unescaped
+     * closing quote cannot occur inside a string. Decode the corrected copy
+     * only on loss, so duplicate keys, arrays and escaped names line up.
+     */
+    private static function restoreJsonPrecision(string $json, mixed $decoded): void
+    {
+        // Up to 15 decimal digits round trip through a double. An exponent
+        // can also move a short mantissa out of range or underflow to zero.
+        $name = 'm(?:in|ax)(?:Length|Items|Properties)';
+        if (str_contains($json, '\\u00')) {
+            $name = '(?:' . $name . '|\\\\u00[\da-fA-F]{2}[a-zA-Z]*+)';
+        }
+        $corrected = preg_replace_callback(
+            '~' . $name . '"\s*+:\s*+\K-?(?=[0-9.]{16}|[0-9.]++[eE])[0-9]++[.eE][0-9.eE+-]++~',
+            static fn(array $match): string => SchemaCount::correctJsonNumber($match[0]),
+            $json,
+        );
+        if ($corrected !== null && $corrected !== $json) {
+            SchemaCount::restoreCounts($decoded, json_decode($corrected, true, 512, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    /**
      * Spell an unquoted YAML date as the string a JSON spec would carry.
      * symfony/yaml follows YAML 1.1 and has no switch to leave such a scalar
      * alone, so the source text is gone by the time it gets here: the result
@@ -231,20 +302,5 @@ final class SpecDocumentDecoder
                 'Z' => 'Z',
                 default => $date->format('P'),
             };
-    }
-
-    /** @return array<string, mixed> */
-    private static function ensureMappingRoot(mixed $decoded, string $context): array
-    {
-        if (!is_array($decoded)) {
-            throw new InvalidOpenApiSpecException(
-                InvalidOpenApiSpecReason::NonMappingRoot,
-                sprintf('Document %s must decode to a mapping (got %s)', $context, get_debug_type($decoded)),
-                ref: $context,
-            );
-        }
-
-        /** @var array<string, mixed> $decoded */
-        return $decoded;
     }
 }

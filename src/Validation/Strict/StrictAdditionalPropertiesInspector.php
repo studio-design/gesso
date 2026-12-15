@@ -361,7 +361,7 @@ final class StrictAdditionalPropertiesInspector
 
     private static function supportsIfThenElse(string $dialect): bool
     {
-        if ($dialect === OpenApiSchemaDialect::OAS_3_1) {
+        if (OpenApiSchemaDialect::isOpenApiDialect($dialect)) {
             return true;
         }
 
@@ -373,7 +373,7 @@ final class StrictAdditionalPropertiesInspector
 
     private static function supportsUnevaluatedProperties(string $dialect): bool
     {
-        if ($dialect === OpenApiSchemaDialect::OAS_3_1) {
+        if (OpenApiSchemaDialect::isOpenApiDialect($dialect)) {
             return true;
         }
 
@@ -447,7 +447,7 @@ final class StrictAdditionalPropertiesInspector
 
     private static function supportsPrefixItems(string $dialect): bool
     {
-        if ($dialect === OpenApiSchemaDialect::OAS_3_1) {
+        if (OpenApiSchemaDialect::isOpenApiDialect($dialect)) {
             return true;
         }
 

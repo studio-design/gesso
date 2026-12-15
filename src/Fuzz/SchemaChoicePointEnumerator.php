@@ -150,6 +150,7 @@ final class SchemaChoicePointEnumerator
             ));
         }
 
+        $schema = SchemaDataGenerator::liftNestedComposition($schema);
         $keywords = self::unresolvedCompositionKeywords($schema, ['oneOf', 'anyOf']);
         if (count($keywords) > 1) {
             throw new InvalidArgumentException(sprintf(

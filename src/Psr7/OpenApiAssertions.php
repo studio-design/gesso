@@ -20,7 +20,6 @@ use Studio\Gesso\Spec\OpenApiSpecResolver;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
-use Throwable;
 
 use function sprintf;
 
@@ -278,36 +277,6 @@ trait OpenApiAssertions
 
     private function psr7ReproduceCommand(RequestInterface $request): string
     {
-        $body = null;
-        $stream = $request->getBody();
-        if ($stream->isSeekable()) {
-            $position = null;
-
-            try {
-                $position = $stream->tell();
-                $stream->rewind();
-                $body = $stream->getContents();
-            } catch (Throwable) {
-                // An unreadable stream must not replace the real validation
-                // failure; degrade to a body-less command ($body stays null).
-            } finally {
-                if ($position !== null) {
-                    try {
-                        $stream->seek($position);
-                    } catch (Throwable) {
-                        // Restoring the cursor is best-effort; the command
-                        // must still render.
-                    }
-                }
-            }
-        }
-
-        return CurlCommandFormatter::format(
-            $request->getMethod(),
-            (string) $request->getUri(),
-            $request->getHeaders(),
-            $body,
-            $request->getHeaderLine('Content-Type') ?: null,
-        );
+        return RequestReproduction::format($request);
     }
 }

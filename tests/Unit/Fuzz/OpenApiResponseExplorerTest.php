@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
@@ -21,12 +22,17 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use function array_filter;
 use function array_keys;
 use function array_map;
+use function array_unique;
 use function array_values;
 use function count;
+use function in_array;
 use function is_array;
 use function is_object;
+use function is_string;
+use function json_decode;
 use function json_encode;
 use function max;
+use function sort;
 use function str_contains;
 
 class OpenApiResponseExplorerTest extends TestCase
@@ -119,6 +125,26 @@ class OpenApiResponseExplorerTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, string, int, list<string>, ?list<string>}>
+     */
+    public static function provideGenerates_a_discriminated_one_of_whose_branches_do_not_pin_the_propertyCases(): iterable
+    {
+        foreach (['unpinned-discriminator-3.1', 'unpinned-discriminator-3.0'] as $spec) {
+            foreach (['/root', '/property', '/items', '/map-min', '/reversed', '/partial'] as $path) {
+                foreach ([0, 4] as $extraCases) {
+                    // Each mapped and implicit route is its own case at the
+                    // root and under a required property; elsewhere the
+                    // routes rotate, so only the subtypes are pinned.
+                    $kinds = $path === '/root' || $path === '/property' ? ['Cat', 'Dog', 'cat', 'dog'] : null;
+                    $members = $path === '/partial' ? ['bark', 'meow', 'wings'] : ['bark', 'meow'];
+
+                    yield $spec . ' ' . $path . ' +' . $extraCases => [$spec, $path, $extraCases, $members, $kinds];
+                }
+            }
+        }
+    }
+
+    /**
      * @return iterable<string, array{string, string, int, bool}>
      */
     public static function provideGenerates_a_discriminated_one_of_below_the_root_schemaCases(): iterable
@@ -132,6 +158,24 @@ class OpenApiResponseExplorerTest extends TestCase
                     $coversBoth = $path !== '/map' || $extraCases > 0;
 
                     yield $spec . ' ' . $path . ' +' . $extraCases => [$spec, $path, $extraCases, $coversBoth];
+                }
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function provideGenerates_a_discriminated_one_of_under_unique_items_prefix_items_or_all_ofCases(): iterable
+    {
+        foreach (['discriminator-placements-3.1', 'discriminator-placements-3.0'] as $spec) {
+            // prefixItems is a 2020-12 keyword: OpenAPI 3.0 has no such path.
+            $paths = $spec === 'discriminator-placements-3.1'
+                ? ['/unique', '/prefix', '/all-of', '/all-of-property']
+                : ['/unique', '/all-of', '/all-of-property'];
+            foreach ($paths as $path) {
+                foreach ([0, 4] as $extraCases) {
+                    yield $spec . ' ' . $path . ' +' . $extraCases => [$spec, $path, $extraCases];
                 }
             }
         }
@@ -564,6 +608,115 @@ class OpenApiResponseExplorerTest extends TestCase
         $this->assertSame($coversBoth ? ['cat', 'dog'] : ['cat'], array_keys($kinds));
     }
 
+    /**
+     * Branches that leave the discriminator open (`kind: {type: string}`)
+     * cannot rule out a route to a sibling by themselves; the route is
+     * realized through its own branch instead (#993).
+     *
+     * @param list<string> $members
+     * @param ?list<string> $kinds
+     */
+    #[Test]
+    #[DataProvider('provideGenerates_a_discriminated_one_of_whose_branches_do_not_pin_the_propertyCases')]
+    public function generates_a_discriminated_one_of_whose_branches_do_not_pin_the_property(
+        string $spec,
+        string $path,
+        int $extraCases,
+        array $members,
+        ?array $kinds,
+    ): void {
+        $cases = OpenApiResponseExplorer::explore($spec, 'GET', $path, 200, seed: 1, extraCases: $extraCases);
+
+        $validator = new OpenApiResponseValidator();
+        $seenMembers = [];
+        $seenKinds = [];
+        $walk = static function (mixed $value) use (&$walk, &$seenMembers, &$seenKinds): void {
+            if (!is_array($value)) {
+                return;
+            }
+            foreach ($value as $name => $member) {
+                $seenMembers[$name] = true;
+                if ($name === 'kind' && is_string($member)) {
+                    $seenKinds[$member] = true;
+                }
+                $walk($member);
+            }
+        };
+        foreach ($cases as $case) {
+            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, $case->body, 'application/json');
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+            $walk(json_decode((string) json_encode($case->body), true));
+        }
+
+        foreach ($members as $member) {
+            $this->assertArrayHasKey($member, $seenMembers);
+        }
+        if ($kinds !== null) {
+            $seenKinds = array_keys($seenKinds);
+            sort($seenKinds);
+            $this->assertSame($kinds, $seenKinds);
+        }
+    }
+
+    /**
+     * The default-mapping subtype is reached through its own name, through
+     * an unmapped discriminator value, and without the property (#993).
+     */
+    #[Test]
+    #[TestWith([0])]
+    #[TestWith([4])]
+    public function generates_the_default_mapping_pets_of_the_3_2_fixture(int $extraCases): void
+    {
+        $cases = OpenApiResponseExplorer::explore('openapi-3.2', 'GET', '/v1/pets/{petId}', 200, seed: 1, extraCases: $extraCases);
+
+        $validator = new OpenApiResponseValidator();
+        $members = [];
+        $withoutKind = 0;
+        $unmappedKind = 0;
+        foreach ($cases as $case) {
+            $result = $validator->validateWithoutRecording('openapi-3.2', 'GET', '/v1/pets/{petId}', 200, $case->body, 'application/json');
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+            $body = json_decode((string) json_encode($case->body), true);
+            $this->assertIsArray($body);
+            foreach (array_keys($body) as $name) {
+                $members[$name] = true;
+            }
+            if (!isset($body['kind'])) {
+                $withoutKind++;
+            } elseif (!in_array($body['kind'], ['cat', 'dog', 'Cat', 'Dog', 'OtherPet'], true)) {
+                $unmappedKind++;
+            }
+        }
+
+        foreach (['lives', 'barks', 'name'] as $member) {
+            $this->assertArrayHasKey($member, $members);
+        }
+        $this->assertGreaterThanOrEqual(1, $withoutKind);
+        $this->assertGreaterThanOrEqual(1, $unmappedKind);
+    }
+
+    #[Test]
+    public function keeps_the_seeded_output_of_a_pinned_discriminator_that_generates_on_the_dead_route_pass(): void
+    {
+        // These generate on the dead-route pass (#989); the last-resort pass
+        // after it (#993) must not move a single case. Discriminator values,
+        // not faker-produced values: they do not vary across faker versions.
+        $kinds = static fn(string $path, string ...$at): array => array_map(
+            static function (GeneratedResponseCase $case) use ($at): mixed {
+                $value = json_decode((string) json_encode($case->body), true);
+                foreach ([...$at, 'kind'] as $name) {
+                    $value = is_array($value) ? $value[$name] ?? null : null;
+                }
+
+                return $value;
+            },
+            OpenApiResponseExplorer::explore('nested-discriminator-3.1', 'GET', $path, 200, seed: 1)->cases,
+        );
+
+        $this->assertSame(['cat', 'dog', 'cat', 'dog'], $kinds('/root'));
+        $this->assertSame(['cat', 'dog', 'cat', 'dog'], $kinds('/property', 'p'));
+    }
+
     #[Test]
     public function keeps_the_seeded_output_of_a_discriminated_any_of_that_generates_without_the_fallback(): void
     {
@@ -584,6 +737,60 @@ class OpenApiResponseExplorerTest extends TestCase
             [['p' => 'cat'], ['q' => null], ['p' => 'cat'], ['p' => 'dog', 'q' => null],
                 ['p' => 'cat'], ['p' => 'dog'], ['q' => null], ['property0' => null]],
             $shapes,
+        );
+    }
+
+    #[Test]
+    #[DataProvider('provideGenerates_a_discriminated_one_of_under_unique_items_prefix_items_or_all_ofCases')]
+    public function generates_a_discriminated_one_of_under_unique_items_prefix_items_or_all_of(
+        string $spec,
+        string $path,
+        int $extraCases,
+    ): void {
+        $cases = OpenApiResponseExplorer::explore($spec, 'GET', $path, 200, seed: 1, extraCases: $extraCases);
+
+        $validator = new OpenApiResponseValidator();
+        $kinds = [];
+        foreach ($cases as $case) {
+            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, $case->body, 'application/json');
+            $this->assertTrue($result->isValid(), $result->errorMessage());
+            $encoded = (string) json_encode($case->body);
+            if ($path === '/unique') {
+                $this->assertIsArray($case->body);
+                $this->assertGreaterThanOrEqual(2, count($case->body));
+                $this->assertSame(
+                    count($case->body),
+                    count(array_unique(array_map(static fn(mixed $item): string => (string) json_encode($item), $case->body))),
+                    $encoded,
+                );
+            }
+            foreach (['cat', 'dog'] as $kind) {
+                if (str_contains($encoded, '"kind":"' . $kind . '"')) {
+                    $kinds[$kind] = true;
+                }
+            }
+        }
+
+        $this->assertSame(['cat', 'dog'], array_keys($kinds));
+    }
+
+    #[Test]
+    public function keeps_the_seeded_output_of_discriminated_items_that_generate_on_the_dead_route_pass(): void
+    {
+        // The dead-route pass (#989) generates this schema, so the last
+        // pass (#994) must not move a single case. Discriminator values, not
+        // faker-produced ones, measured at e1a3ef7e.
+        $kinds = [];
+        foreach (OpenApiResponseExplorer::explore('nested-discriminator-3.1', 'GET', '/items', 200, seed: 1)->cases as $case) {
+            $this->assertIsArray($case->body);
+            foreach ($case->body as $item) {
+                $kinds[] = ((array) $item)['kind'] ?? null;
+            }
+        }
+
+        $this->assertSame(
+            ['cat', 'cat', 'cat', 'dog', 'dog', 'dog', 'cat', 'cat', 'cat', 'dog', 'dog', 'dog'],
+            $kinds,
         );
     }
 }

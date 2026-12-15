@@ -16,6 +16,7 @@ use Studio\Gesso\HttpMethod;
 
 use function http_build_query;
 use function parse_str;
+use function str_repeat;
 use function str_replace;
 
 class ExploredCaseTest extends TestCase
@@ -73,6 +74,22 @@ class ExploredCaseTest extends TestCase
         $this->assertStringContainsString('cases: 3, seed: 42', $case->replaySnippet('petstore'));
         $this->assertStringContainsString("curl -X POST 'https://api.example.test/v1/pets/7?", $case->curlSnippet('https://api.example.test'));
         $this->assertStringContainsString("--data '{\"name\":\"Snowy\"}'", $case->curlSnippet());
+    }
+
+    #[Test]
+    public function explicit_replay_exports_keep_bodies_larger_than_the_assertion_budget(): void
+    {
+        $name = str_repeat('a', 5000);
+        $case = new ExploredCase(
+            body: ['name' => $name],
+            query: [],
+            headers: [],
+            pathParams: [],
+            method: HttpMethod::POST,
+            matchedPath: '/v1/pets',
+        );
+
+        $this->assertStringContainsString($name, $case->curlSnippet());
     }
 
     #[Test]

@@ -6,7 +6,7 @@ commit SHA in `composer.json` and asserted on every CI run:
 | Corpus | Question it answers | Result |
 | --- | --- | --- |
 | [OAI/learn.openapis.org][learn] | Does Gesso understand the documents the OpenAPI Initiative itself publishes? | 22 of 22 files load without error; one document reports three not-enforced security schemes |
-| [JSON Schema Test Suite][suite] | What does Gesso's schema rewriting change about a schema's meaning? | 11 of 3,784 verdicts move; each one listed with a reason |
+| [JSON Schema Test Suite][suite] | What does Gesso's schema rewriting change about a schema's meaning? | 35 of 3,784 verdicts change, including 24 corrections to the suite verdict |
 
 Both results are committed as machine-readable baselines, so a number can only
 move when someone updates the record.
@@ -87,8 +87,9 @@ is lowered to Draft 07, `discriminator` becomes `if`/`then` conditionals,
 of a contract-testing tool most likely to quietly change what your spec means.
 
 This section measures exactly where it does. Of 3,784 official test-suite cases
-put through both pipelines, conversion changes the verdict on 11, all of them
-deliberate. Every one is listed with a reason.
+put through both pipelines, conversion changes 35 verdicts. For 24 cases
+it recovers the result expected by the official suite from a parser error.
+Every change is listed with a reason.
 
 ### What is measured
 
@@ -101,11 +102,13 @@ validated twice:
    `Studio\Gesso\Spec\OpenApiSchemaConverter::convert()`, through the same
    validator.
 
-The remaining 40 are not compared at all. 4 are excluded outright (see below),
-and 36 use a boolean `true` / `false` root schema, which a Schema Object cannot
-express — `convert()` has no counterpart to produce, so there is no second
-verdict to compare against. Both counts are published in the baseline rather
-than silently dropped.
+The remaining 40 are outside this converter-only comparison. 4 are
+excluded outright (see below) and 36 have a boolean root. The OpenAPI
+3.1 and 3.2 loader handles boolean media schemas before the array-based
+`convert()` step. `BooleanMediaSchemaTest` separately checks the 18 cases
+in the pinned `draft2020-12/boolean_schema.json` on requests and responses,
+inline and by reference. OpenAPI 3.0 requires a schema object. Both
+exclusion counts remain in the baseline.
 
 Only the cases where the two verdicts differ are recorded. The recorded set is
 committed as
@@ -128,9 +131,9 @@ Corpus: [`json-schema-org/JSON-Schema-Test-Suite`][suite] at
 
 | Suite | OAS pipeline | In corpus | Excluded | Boolean root | Compared | Verdict changed |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `draft7` | 3.0 → Draft 07 | 1,657 | 0 | 18 | 1,639 | 0 |
-| `draft2020-12` | 3.1 / 3.2 → 2020-12 | 2,167 | 4 | 18 | 2,145 | 11 |
-| **Total** | | **3,824** | **4** | **36** | **3,784** | **11** |
+| `draft7` | 3.0 → Draft 07 | 1,657 | 0 | 18 | 1,639 | 12 |
+| `draft2020-12` | 3.1 / 3.2 → 2020-12 | 2,167 | 4 | 18 | 2,145 | 23 |
+| **Total** | | **3,824** | **4** | **36** | **3,784** | **35** |
 
 Required and `optional/` cases are both included, `optional/format/` among
 them. The suite's `remotes/` directory is served at `http://localhost:1234/` as
@@ -146,10 +149,16 @@ it). Both runs read it the same way, so the delta cannot show that choice;
 OAS 3.2 shares the 3.1 conversion pipeline, so running it would reproduce the
 3.1 numbers exactly and it is not run twice.
 
-#### The 11 differences
+#### The 35 differences
 
-Two causes. Each recorded case cites one of them by key in the baseline's
-`reasons` map. The `draft7` suite converts with no verdict change at all.
+Each case cites one of three keys in the baseline's `reasons` map.
+
+**`integral-count` (24 cases)**. Draft 07 and 2020-12 each have a valid
+and an invalid example for six decimal-valued bounds. JSON Schema
+[defines an integer by its value](https://json-schema.org/draft/2020-12/json-schema-validation.html#section-6.1.1).
+For example, `2.0` as `maxLength` arrives as a PHP float and bare opis
+raises `InvalidKeywordException`. The converter passes an exact integer
+for these bounds. All 24 converted results agree with the suite.
 
 **`unsupported-dialect` — 9 cases** (`vocabulary.json`,
 `format-assertion.json`). These declare a custom metaschema URI in `$schema`.

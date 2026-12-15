@@ -35,7 +35,7 @@ final class UnconstrainedSchemaTest extends TestCase
     public static function provideConstrained_media_nodesCases(): iterable
     {
         yield 'typed object' => ['application/json', ['schema' => ['type' => 'object', 'additionalProperties' => true]]];
-        yield 'root true is malformed' => ['application/json', ['schema' => true]];
+        yield 'unconverted boolean in OpenAPI 3.0' => ['application/json', ['schema' => true]];
         yield 'schema null' => ['application/json', ['schema' => null]];
         yield 'schema list' => ['application/json', ['schema' => ['bad']]];
         yield 'media node list' => ['application/json', ['bad']];

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Studio\Gesso\Tests\Unit\Cli;
 
 use const E_USER_WARNING;
+use const JSON_PRESERVE_ZERO_FRACTION;
 use const JSON_THROW_ON_ERROR;
 use const PHP_BINARY;
+use const PHP_INT_MAX;
 use const SORT_REGULAR;
 
 use GuzzleHttp\Psr7\HttpFactory;
@@ -18,6 +20,7 @@ use ReflectionMethod;
 use Studio\Gesso\Cli\DoctorCommand;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -60,6 +63,7 @@ use function set_error_handler;
 use function sprintf;
 use function str_contains;
 use function str_ends_with;
+use function str_replace;
 use function str_starts_with;
 use function stream_socket_get_name;
 use function stream_socket_server;
@@ -89,6 +93,20 @@ class DoctorCommandTest extends TestCase
         }
         @rmdir($this->workDir);
         parent::tearDown();
+    }
+
+    /** @return iterable<string, array{string, string, float, mixed, mixed}> */
+    public static function provideDecimal_counts_agree_in_doctor_requests_and_responsesCases(): iterable
+    {
+        // The six decimal groups in the pinned Draft 07 and 2020-12 suites.
+        foreach (['3.0.3', '3.1.0', '3.2.1'] as $version) {
+            yield $version . ' minLength' => [$version, 'minLength', 2.0, 'foo', 'f'];
+            yield $version . ' maxLength' => [$version, 'maxLength', 2.0, 'f', 'foo'];
+            yield $version . ' minItems' => [$version, 'minItems', 1.0, [1, 2], []];
+            yield $version . ' maxItems' => [$version, 'maxItems', 2.0, [1], [1, 2, 3]];
+            yield $version . ' minProperties' => [$version, 'minProperties', 1.0, (object) ['foo' => 1, 'bar' => 2], (object) []];
+            yield $version . ' maxProperties' => [$version, 'maxProperties', 2.0, (object) ['foo' => 1], (object) ['foo' => 1, 'bar' => 2, 'baz' => 3]];
+        }
     }
 
     /**
@@ -139,6 +157,17 @@ class DoctorCommandTest extends TestCase
         foreach (['3.0.3', '3.1.0'] as $openapi) {
             yield "{$openapi} \$id in a default reached twice" => [$openapi, $twice, $meta];
             yield "{$openapi} infinite maximum" => [$openapi, $infinite, '{}'];
+        }
+    }
+
+    /** @return iterable<string, array{?string, ?string}> */
+    public static function provideOpenapi_32_dialects_apply_to_requests_and_responsesCases(): iterable
+    {
+        yield 'implicit' => [null, null];
+        foreach (['2025-09-17', '2026-02-26'] as $date) {
+            $uri = 'https://spec.openapis.org/oas/3.2/dialect/' . $date;
+            yield 'document ' . $date => [$uri, null];
+            yield 'schema ' . $date => ['http://json-schema.org/draft-07/schema#', $uri];
         }
     }
 
@@ -2083,6 +2112,140 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('provideDecimal_counts_agree_in_doctor_requests_and_responsesCases')]
+    public function decimal_counts_agree_in_doctor_requests_and_responses(string $version, string $keyword, float $bound, mixed $good, mixed $bad): void
+    {
+        $content = ['application/json' => ['schema' => [$keyword => $bound], 'examples' => [
+            'good' => ['value' => $good],
+            'bad' => ['value' => $bad],
+        ]]];
+        $spec = $this->operationSpec([
+            'requestBody' => ['content' => $content],
+            'responses' => ['200' => ['description' => 'ok', 'content' => $content]],
+        ], $version, 'post');
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
+        $this->assertSame([
+            '/paths/~1pets/post/requestBody/content/application~1json/examples/bad/value',
+            '/paths/~1pets/post/responses/200/content/application~1json/examples/bad/value',
+        ], array_column($report['issues'], 'pointer'));
+
+        OpenApiSpecLoader::configure($this->workDir);
+        foreach ([[$good, true], [$bad, false]] as [$value, $valid]) {
+            $body = DecodedBody::fromJsonValue($value);
+            $request = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], $body, 'application/json');
+            $response = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'POST', '/pets', 200, $body, 'application/json');
+            foreach ([$request, $response] as $result) {
+                $this->assertSame($valid, $result->isValid(), $result->errorMessage());
+                if (!$valid) {
+                    $this->assertSame($keyword, $result->issues()[0]->keyword);
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function nested_referenced_counts_generate_the_same_cases_for_each_integer_spelling(): void
+    {
+        $expected = null;
+        foreach (['integer' => '2', 'decimal' => '2.0', 'exponent' => '2e0'] as $name => $bound) {
+            $this->writeSpec($name . '-child.json', sprintf('{"$schema":"http://json-schema.org/draft-07/schema#","type":"string","minLength":%s,"maxLength":%s}', $bound, $bound));
+            $schema = ['type' => 'object', 'properties' => ['maxLength' => ['$ref' => './' . $name . '-child.json']], 'required' => ['maxLength']];
+            $content = ['application/json' => ['schema' => $schema]];
+            $spec = $this->operationSpec([
+                'requestBody' => ['required' => true, 'content' => $content],
+                'responses' => ['200' => ['description' => 'ok', 'content' => $content]],
+            ], '3.2.1', 'post');
+            $report = $this->runJsonDoctor($this->writeSpec($name . '.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+            $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
+            OpenApiSpecLoader::configure($this->workDir);
+            $generated = [];
+            foreach (OpenApiEndpointExplorer::explore($name, 'POST', '/pets', cases: 3, seed: 42) as $case) {
+                $generated[] = $case->body;
+                $this->assertTrue((new OpenApiResponseValidator())->validateWithoutRecording($name, 'POST', '/pets', 200, $case->body, 'application/json')->isValid());
+            }
+            $this->assertCount(3, $generated);
+            $expected ??= $generated;
+            $this->assertSame($expected, $generated);
+            $this->assertFalse((new OpenApiRequestValidator())->validateWithoutRecording($name, 'POST', '/pets', [], [], ['maxLength' => 'foo'], 'application/json')->isValid());
+        }
+    }
+
+    #[Test]
+    public function ref_sibling_counts_generate_the_same_mutations_for_each_integer_spelling(): void
+    {
+        foreach (['integer' => '2', 'decimal' => '2.0', 'exponent' => '2e0'] as $name => $bound) {
+            $schema = ['$ref' => '#/components/schemas/Base', 'maxLength' => 'COUNT'];
+            $spec = $this->operationSpec([
+                'requestBody' => ['content' => ['application/json' => ['schema' => $schema]]],
+                'responses' => ['200' => ['description' => 'ok']],
+            ], '3.1.0', 'post');
+            $spec['components']['schemas']['Base'] = ['maxLength' => 5];
+            $this->writeSpec($name . '.json', str_replace('"COUNT"', $bound, json_encode($spec, JSON_THROW_ON_ERROR)));
+            OpenApiSpecLoader::configure($this->workDir);
+
+            $generated = [];
+            foreach (OpenApiEndpointExplorer::exploreInvalid($name, 'POST', '/pets', [4], cases: 3, seed: 42) as $case) {
+                $generated[] = $case->body;
+            }
+            $this->assertSame(['xxx', 'xxx', 'xxx'], $generated);
+        }
+    }
+
+    #[Test]
+    public function draft_seven_ignores_counts_inside_prefix_items_during_exploration(): void
+    {
+        $schema = [
+            'type' => 'array',
+            'minItems' => 1,
+            'maxItems' => 1,
+            'prefixItems' => [['type' => 'string', 'minLength' => 2.0, 'maxLength' => 2.0]],
+            'items' => ['type' => 'integer'],
+        ];
+        $spec = $this->operationSpec([
+            'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => $schema]]],
+            'responses' => ['200' => ['description' => 'ok']],
+        ], '3.1.0', 'post');
+        $spec['jsonSchemaDialect'] = 'http://json-schema.org/draft-07/schema#';
+        $this->writeSpec('tuple.json', json_encode($spec, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
+        OpenApiSpecLoader::configure($this->workDir);
+
+        foreach (OpenApiEndpointExplorer::explore('tuple', 'POST', '/pets', cases: 3, seed: 42) as $case) {
+            $this->assertIsInt($case->body[0]);
+        }
+    }
+
+    #[Test]
+    public function json_counts_retain_the_exact_integer_before_float_rounding(): void
+    {
+        foreach (['e0', '.0', '0e-1'] as $index => $suffix) {
+            $name = 'exact-' . $index;
+            $bound = PHP_INT_MAX . $suffix;
+            $json = sprintf('{"openapi":"3.1.0","info":{"title":"Counts","version":"1"},"paths":{"/pets":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"string","maxLength":%s}}}}}}}}}', $bound);
+            $report = $this->runJsonDoctor($this->writeSpec($name . '.json', $json), $exit);
+            $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
+            OpenApiSpecLoader::configure($this->workDir);
+            $result = (new OpenApiResponseValidator())->validateWithoutRecording($name, 'GET', '/pets', 200, 'f', 'application/json');
+            $this->assertTrue($result->isValid(), $bound);
+        }
+    }
+
+    #[Test]
+    public function invalid_counts_are_not_truncated_or_coerced(): void
+    {
+        foreach (['2.5', '-2.0', '"2"', '1e100', '1e400', '2.0000000000000001', '-1e-400', '1e-400', '1.9e-9999999999999999999999', '9223372036854775808.0'] as $index => $bound) {
+            $name = 'bad-' . $index;
+            $json = sprintf('{"openapi":"3.1.0","info":{"title":"Counts","version":"1"},"paths":{"/pets":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"string","maxLength":%s}}}}}}}}}', $bound);
+            $report = $this->runJsonDoctor($this->writeSpec($name . '.json', $json), $exit);
+            $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit, $bound);
+            $this->assertContains('GSO306', array_column($report['issues'], 'code'), $bound);
+            OpenApiSpecLoader::configure($this->workDir);
+            $result = (new OpenApiResponseValidator())->validateWithoutRecording($name, 'GET', '/pets', 200, 'f', 'application/json');
+            $this->assertFalse($result->isValid(), $bound);
+        }
+    }
+
+    #[Test]
     public function examples_that_match_their_schema_raise_no_issue(): void
     {
         // Includes a 3.0 `nullable` example, an empty-object example, and a
@@ -2328,6 +2491,89 @@ class DoctorCommandTest extends TestCase
 
         OpenApiSpecLoader::configure($this->workDir);
         $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, ['a' => ['k' => 1], 'price' => 1], 'application/json')->isValid());
+    }
+
+    #[Test]
+    #[DataProvider('provideOpenapi_32_dialects_apply_to_requests_and_responsesCases')]
+    public function openapi_32_dialects_apply_to_requests_and_responses(?string $document, ?string $resource): void
+    {
+        $schema = ['type' => 'array', 'prefixItems' => [['type' => 'integer']]];
+        if ($resource !== null) {
+            $schema['$schema'] = $resource;
+        }
+        $content = ['application/json' => ['schema' => $schema, 'examples' => [
+            'good' => ['value' => [5]],
+            'bad' => ['value' => ['x']],
+        ]]];
+        $spec = $this->operationSpec([
+            'requestBody' => ['required' => true, 'content' => $content],
+            'responses' => ['200' => ['description' => 'ok', 'content' => $content]],
+        ], '3.2.1', 'post');
+        if ($document !== null) {
+            $spec['jsonSchemaDialect'] = $document;
+        }
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
+        $this->assertSame([
+            '/paths/~1pets/post/requestBody/content/application~1json/examples/bad/value',
+            '/paths/~1pets/post/responses/200/content/application~1json/examples/bad/value',
+        ], array_column($report['issues'], 'pointer'));
+        OpenApiSpecLoader::configure($this->workDir);
+        foreach ([[[5], true], [['x'], false]] as [$body, $valid]) {
+            $request = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], $body, 'application/json');
+            $response = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'POST', '/pets', 200, $body, 'application/json');
+            $this->assertSame($valid, $request->isValid(), $request->errorMessage());
+            $this->assertSame($valid, $response->isValid(), $response->errorMessage());
+        }
+    }
+
+    #[Test]
+    public function child_examples_inherit_a_resource_dialect_until_their_own_override(): void
+    {
+        $tuple = ['type' => 'array', 'prefixItems' => [['type' => 'integer']], 'examples' => [[5], ['x']]];
+        $draft = 'http://json-schema.org/draft-07/schema#';
+        $spec = $this->responseSpec(['application/json' => ['schema' => [
+            '$schema' => 'https://spec.openapis.org/oas/3.2/dialect/2026-02-26',
+            'properties' => ['child' => $tuple, 'override' => ['$schema' => $draft] + $tuple],
+        ]]], '3.2.1');
+        $spec['jsonSchemaDialect'] = $draft;
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([
+            '/paths/~1pets/get/responses/200/content/application~1json/schema/properties/child/examples/1',
+        ], array_column($report['issues'], 'pointer'));
+
+        OpenApiSpecLoader::configure($this->workDir);
+        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, ['child' => ['x']], 'application/json')->isValid());
+    }
+
+    #[Test]
+    public function published_external_dialects_retain_ref_siblings_and_reject_unknown_dates(): void
+    {
+        $this->writeSpec('tuple.json', '{"$schema":"https://spec.openapis.org/oas/3.2/dialect/2025-09-17","type":"array","prefixItems":[{"type":"integer"}]}');
+        $spec = $this->responseSpec(['application/json' => [
+            'schema' => ['$ref' => './tuple.json', 'minItems' => 1],
+            'examples' => ['good' => ['value' => [5]], 'bad' => ['value' => ['x']], 'empty' => ['value' => []]],
+        ]], '3.2.1');
+        $spec['jsonSchemaDialect'] = 'https://spec.openapis.org/oas/3.2/dialect/2026-02-26';
+        $report = $this->runJsonDoctor($this->writeSpec('parity.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
+
+        $this->assertSame([
+            '/paths/~1pets/get/responses/200/content/application~1json/examples/bad/value',
+            '/paths/~1pets/get/responses/200/content/application~1json/examples/empty/value',
+        ], array_column($report['issues'], 'pointer'));
+        OpenApiSpecLoader::configure($this->workDir);
+        $validator = new OpenApiResponseValidator();
+        foreach ([[[5], true], [['x'], false], [[], false]] as [$body, $valid]) {
+            $result = $validator->validateWithoutRecording('parity', 'GET', '/pets', 200, $body, 'application/json');
+            $this->assertSame($valid, $result->isValid(), $result->errorMessage());
+        }
+
+        $spec['jsonSchemaDialect'] = 'https://spec.openapis.org/oas/3.2/dialect/2999-01-01';
+        $report = $this->runJsonDoctor($this->writeSpec('unknown.json', json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+        $this->assertNotSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertStringContainsString('GSO304', json_encode($report['issues'], JSON_THROW_ON_ERROR));
     }
 
     #[Test]

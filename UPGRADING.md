@@ -134,6 +134,14 @@ A merge with several sink or threshold flags folds into one grouped flag:
 `--min-endpoint-coverage=80 --min-coverage-strict` becomes
 `--min-coverage="endpoint=80,strict"`. See [`docs/cli.md`](docs/cli.md#removed-flags).
 
+### Coverage gate and OpenAPI 3.2 dialects
+
+`coverage:gate` can now return GSO401 for unchanged operations when the
+OpenAPI version family changes or a schema inherits a different dialect.
+Re-run tests covering the [affected responses](docs/coverage-gate.md).
+The [published OpenAPI 3.2 dialects](docs/supported-features.md) now run
+under JSON Schema 2020-12 in doctor and runtime validation.
+
 ### CLI JSON documents
 
 Every JSON document Gesso emits names its version `schema_version`, as the
@@ -367,6 +375,18 @@ parameter with neither. `gesso doctor` reports these as `structure` errors,
 and reports a `content` parameter as `skipped` only when its media type is not
 JSON.
 
+### Boolean request and response schemas
+
+In OpenAPI 3.1 and 3.2, doctor now accepts `schema: true` and
+`schema: false` on a media type (#1007). The first accepts any present
+body and a validated JSON response is reported as unconstrained. The
+second reports a body violation for every present value. This also
+applies to references and to each record under OpenAPI 3.2
+`itemSchema`. A missing required request body still fails.
+
+Use `schema: {type: boolean}` to require a boolean **payload**. Keep
+object schemas when targeting OpenAPI 3.0.
+
 ### Streaming `itemSchema` bodies are validated
 
 In an OpenAPI 3.2 document, a body whose Content-Type is `application/jsonl`,
@@ -449,6 +469,20 @@ property's own top level, so a request that sends such a read-only property, or
 a response that returns such a write-only one, now fails where it passed
 before. A `oneOf` / `anyOf` property is enforced only when every branch carries
 the marker. `gesso doctor` checks examples the same way.
+
+### Whole numbers in schema count keywords
+
+`minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties` and
+`maxProperties` now accept non-negative whole numbers decoded as floats
+when they fit in a PHP integer. For example, `2`, `2.0` and `2e0` enforce
+the same limit. Doctor, request and response validation, and generated
+cases all use that limit. Numeric strings, negative numbers, fractions
+and values outside the PHP integer range remain schema errors.
+
+For JSON documents Gesso also checks the original number when rounding
+could change the result. YAML and schemas supplied as PHP arrays use the
+precision of the decoded value. In Draft 06, Draft 07 and 2019-09,
+`prefixItems` no longer steers exploration. Use tuple-form `items` there.
 
 ### A `default` does not satisfy `required`
 

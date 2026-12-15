@@ -11,6 +11,7 @@ use Opis\JsonSchema\Exceptions\InvalidKeywordException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use Studio\Gesso\Fuzz\BranchCompleteCaseGenerator;
 use Studio\Gesso\Fuzz\FuzzGenerationException;
 use Studio\Gesso\Fuzz\PlannedSchemaCase;
@@ -29,6 +30,7 @@ use function is_string;
 use function json_encode;
 use function range;
 use function set_time_limit;
+use function sort;
 
 class BranchCompleteCaseGeneratorTest extends TestCase
 {
@@ -77,6 +79,15 @@ class BranchCompleteCaseGeneratorTest extends TestCase
         yield 'patternProperties' => [['type' => 'object', 'patternProperties' => ['^prop' => $bounded]]];
         yield 'propertyNames' => [['type' => 'object', 'propertyNames' => ['pattern' => '^x']]];
         yield 'unevaluatedProperties' => [['type' => 'object', 'unevaluatedProperties' => false]];
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideResolves_a_discriminated_one_of_met_through_all_ofCases(): iterable
+    {
+        yield 'allOf member' => [['allOf' => [self::discriminatedPet(), ['type' => 'object']]]];
+        yield 'nested allOf member' => [['allOf' => [['allOf' => [self::discriminatedPet()]], ['type' => 'object']]]];
     }
 
     #[Test]
@@ -1333,6 +1344,111 @@ class BranchCompleteCaseGeneratorTest extends TestCase
         $this->assertSame(['property1', 'property2', 'property3', 'property4'], array_keys($values[1]));
     }
 
+    /**
+     * The converted `Pet` of #993: branches leave `kind` open, so a route to
+     * the sibling under the selected branch is ruled out only by `oneOf`
+     * exclusivity. It is dropped there and realized under its own branch.
+     */
+    #[Test]
+    public function drops_a_discriminator_route_under_the_branch_it_does_not_select(): void
+    {
+        $animal = static fn(string $member): array => [
+            'type' => 'object',
+            'required' => ['kind', $member],
+            'properties' => ['kind' => ['type' => 'string'], $member => ['type' => 'boolean']],
+            'additionalProperties' => false,
+        ];
+        $route = static fn(string $value, array $then): array => [
+            'if' => ['properties' => ['kind' => ['enum' => [$value]]], 'required' => ['kind']],
+            'then' => $then,
+        ];
+        $cat = $animal('meow');
+        $dog = $animal('bark');
+        $schema = ['oneOf' => [$cat, $dog], 'allOf' => [
+            ['properties' => ['kind' => ['enum' => ['cat', 'dog', 'Cat', 'Dog']]], 'required' => ['kind']],
+            $route('cat', $cat),
+            $route('dog', $dog),
+            $route('Cat', $cat),
+            $route('Dog', $dog),
+        ]];
+
+        $cases = BranchCompleteCaseGenerator::generate($schema, seed: 1);
+
+        $this->assertSame(
+            [
+                ['/oneOf' => 0],
+                ['/oneOf' => 1],
+                ['/oneOf' => 0, '/allOf' => 0],
+                ['/oneOf' => 0, '/allOf' => 2],
+                ['/oneOf' => 1, '/allOf' => 1],
+                ['/oneOf' => 1, '/allOf' => 3],
+            ],
+            array_map(static fn(PlannedSchemaCase $case): array => $case->plan->selections, $cases),
+        );
+        foreach ($cases as $index => $case) {
+            SchemaValueValidator::assertValid($case->value, $schema, $index);
+        }
+    }
+
+    /**
+     * A default mapping lowers to `if: {not: <known values>}`. With no route
+     * firing, the value must hold a known value that no route matches, so
+     * the none-match state is unreachable and no case targets it (#993).
+     */
+    #[Test]
+    public function proves_the_none_match_state_of_a_default_mapping_unreachable(): void
+    {
+        $known = ['properties' => ['kind' => ['enum' => ['cat']]], 'required' => ['kind']];
+        $cat = [
+            'type' => 'object',
+            'required' => ['kind', 'lives'],
+            'properties' => ['kind' => ['const' => 'cat'], 'lives' => ['type' => 'integer']],
+            'additionalProperties' => false,
+        ];
+        $other = [
+            'type' => 'object',
+            'required' => ['name'],
+            'properties' => ['kind' => ['not' => ['enum' => ['cat']]], 'name' => ['type' => 'string']],
+            'additionalProperties' => false,
+        ];
+        $schema = ['oneOf' => [$cat, $other], 'allOf' => [
+            ['if' => ['not' => $known], 'then' => $other],
+            ['if' => $known, 'then' => $cat],
+        ]];
+
+        $cases = BranchCompleteCaseGenerator::generate($schema, seed: 1);
+
+        $this->assertSame(
+            [
+                ['/oneOf' => 0],
+                ['/oneOf' => 1],
+                ['/oneOf' => 0, '/allOf' => 1],
+                ['/oneOf' => 1, '/allOf' => 0],
+                ['/oneOf' => 1, '/allOf' => 0, '/properties/kind' => 0],
+                ['/oneOf' => 1, '/allOf' => 0, '/properties/kind' => 1],
+            ],
+            array_map(static fn(PlannedSchemaCase $case): array => $case->plan->selections, $cases),
+        );
+        foreach ($cases as $index => $case) {
+            SchemaValueValidator::assertValid($case->value, $schema, $index);
+        }
+    }
+
+    #[Test]
+    public function turns_the_last_resort_flag_off_after_a_generation_that_fails_every_pass(): void
+    {
+        try {
+            BranchCompleteCaseGenerator::generate(
+                ['type' => 'array', 'minItems' => 3, 'uniqueItems' => true, 'items' => ['enum' => ['a', 'b']]],
+                seed: 1,
+            );
+            $this->fail('three unique items from two values generated');
+        } catch (FuzzGenerationException) {
+        }
+
+        $this->assertFalse((new ReflectionProperty(SchemaDataGenerator::class, 'lastResort'))->getValue());
+    }
+
     #[Test]
     public function still_refuses_an_empty_enum_the_spec_wrote(): void
     {
@@ -1341,5 +1457,163 @@ class BranchCompleteCaseGeneratorTest extends TestCase
         $this->expectException(InvalidKeywordException::class);
 
         BranchCompleteCaseGenerator::generate(['anyOf' => [['enum' => []], ['type' => 'integer']]], seed: 1);
+    }
+
+    #[Test]
+    public function fills_a_unique_array_past_the_item_the_plan_pins(): void
+    {
+        // Every item a plan pins to one discriminated branch is the same
+        // object; only the first is kept pinned, later items are released (#994).
+        $cases = BranchCompleteCaseGenerator::generate(
+            ['type' => 'array', 'minItems' => 2, 'uniqueItems' => true, 'items' => self::discriminatedPet()],
+            seed: 1,
+        );
+
+        $this->assertSame(['cat', 'dog', 'cat', 'dog'], array_map(
+            static fn(PlannedSchemaCase $case): mixed => self::kindsOf($case->value)[0] ?? null,
+            $cases,
+        ));
+        foreach ($cases as $case) {
+            $kinds = self::kindsOf($case->value);
+            sort($kinds);
+            $this->assertSame(['cat', 'dog'], $kinds);
+        }
+    }
+
+    #[Test]
+    public function still_fails_a_unique_array_larger_than_its_item_domain(): void
+    {
+        $this->expectException(FuzzGenerationException::class);
+
+        BranchCompleteCaseGenerator::generate(
+            ['type' => 'array', 'minItems' => 3, 'uniqueItems' => true, 'items' => self::discriminatedPet()],
+            seed: 1,
+        );
+    }
+
+    #[Test]
+    public function fills_an_unpinned_unique_array_beside_a_discriminated_one_of_met_through_all_of(): void
+    {
+        // The last pass resolves the allOf-wrapped pet; the unique week days
+        // carry no pins to release, so they keep the full retry budget.
+        $schema = [
+            'type' => 'object',
+            'required' => ['pet', 'days'],
+            'properties' => [
+                'pet' => ['allOf' => [self::discriminatedPet(), ['type' => 'object']]],
+                'days' => ['type' => 'array', 'minItems' => 7, 'uniqueItems' => true, 'items' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 6]],
+                'note' => ['type' => 'string'],
+            ],
+        ];
+
+        foreach (BranchCompleteCaseGenerator::generate($schema, seed: 1) as $case) {
+            $this->assertIsArray($case->value);
+            $this->assertCount(7, $case->value['days']);
+        }
+    }
+
+    #[Test]
+    public function drops_dead_discriminator_routes_of_a_prefix_item(): void
+    {
+        $cases = BranchCompleteCaseGenerator::generate(
+            ['type' => 'array', 'prefixItems' => [self::discriminatedPet()]],
+            seed: 1,
+        );
+
+        $this->assertSame([
+            ['/items' => 1, '/prefixItems/0/oneOf' => 0],
+            ['/items' => 1, '/prefixItems/0/oneOf' => 1],
+            ['/items' => 1, '/prefixItems/0/oneOf' => 0, '/prefixItems/0/allOf' => 0],
+            ['/items' => 1, '/prefixItems/0/oneOf' => 1, '/prefixItems/0/allOf' => 1],
+        ], self::selectionsOf($cases));
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideResolves_a_discriminated_one_of_met_through_all_ofCases')]
+    public function resolves_a_discriminated_one_of_met_through_all_of(array $schema): void
+    {
+        $cases = BranchCompleteCaseGenerator::generate($schema, seed: 1);
+
+        $this->assertSame([
+            ['/oneOf' => 0],
+            ['/oneOf' => 1],
+            ['/oneOf' => 0, '/allOf' => 0],
+            ['/oneOf' => 1, '/allOf' => 1],
+        ], self::selectionsOf($cases));
+        $this->assertSame(['cat', 'dog', 'cat', 'dog'], array_map(
+            static fn(PlannedSchemaCase $case): mixed => self::kindsOf([$case->value])[0] ?? null,
+            $cases,
+        ));
+    }
+
+    #[Test]
+    public function still_rejects_a_second_composition_keyword_met_through_all_of(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        BranchCompleteCaseGenerator::generate(
+            ['allOf' => [
+                self::discriminatedPet(),
+                ['oneOf' => [['type' => 'object'], ['type' => 'object', 'minProperties' => 1]]],
+            ]],
+            seed: 1,
+        );
+    }
+
+    /**
+     * The converted form of a discriminated `oneOf` whose branches pin the
+     * property with `const`: the branches, plus one `if`/`then` route per
+     * explicit and implicit mapping value.
+     *
+     * @return array<string, mixed>
+     */
+    private static function discriminatedPet(): array
+    {
+        $subtype = static fn(string $kind): array => [
+            'type' => 'object',
+            'required' => ['kind'],
+            'properties' => ['kind' => ['const' => $kind]],
+        ];
+        $route = static fn(string $value, string $kind): array => [
+            'if' => ['properties' => ['kind' => ['enum' => [$value]]], 'required' => ['kind']],
+            'then' => $subtype($kind),
+        ];
+
+        return [
+            'oneOf' => [$subtype('cat'), $subtype('dog')],
+            'allOf' => [
+                ['properties' => ['kind' => ['enum' => ['cat', 'dog', 'Cat', 'Dog']]], 'required' => ['kind']],
+                $route('cat', 'cat'),
+                $route('dog', 'dog'),
+                $route('Cat', 'cat'),
+                $route('Dog', 'dog'),
+            ],
+        ];
+    }
+
+    /**
+     * @param list<PlannedSchemaCase> $cases
+     *
+     * @return list<array<string, int>>
+     */
+    private static function selectionsOf(array $cases): array
+    {
+        return array_map(static fn(PlannedSchemaCase $case): array => $case->plan->selections, $cases);
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    private static function kindsOf(mixed $items): array
+    {
+        $kinds = [];
+        foreach (is_array($items) ? $items : [] as $item) {
+            $kinds[] = is_array($item) ? $item['kind'] ?? null : null;
+        }
+
+        return $kinds;
     }
 }

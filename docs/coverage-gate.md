@@ -79,6 +79,14 @@ object:
 - any remaining Path Item fields the operation inherits (`summary`,
   `description`, extensions).
 
+Changing the OpenAPI family (3.0, 3.1, 3.2) puts every operation in
+scope. A change to `jsonSchemaDialect` reaches only schema roots that
+inherit it. A request schema puts all responses of its operation in scope,
+a response header affects its status, and a media schema affects that
+representation. A resource's own `$schema` takes precedence. Equivalent
+dialect spellings, OpenAPI patch versions and `info.version` alone do not
+require new coverage.
+
 Tightening a path-level parameter to `required`, or swapping an API key from a
 header to a query parameter, therefore puts every affected operation in scope
 even though no operation object changed.
