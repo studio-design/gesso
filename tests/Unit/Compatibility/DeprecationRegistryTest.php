@@ -1440,7 +1440,7 @@ final class DeprecationRegistryTest extends TestCase
             $current[] = $token;
         }
 
-        if (!$closed || $depth !== 0) {
+        if (!$closed) {
             return null;
         }
 
