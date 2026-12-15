@@ -1195,7 +1195,7 @@ final class SchemaDataGenerator
                 }
             }
         }
-        if ($presenceTarget !== null && $plan !== null) {
+        if ($presenceTarget !== null) {
             $present = array_key_exists($presenceTarget, $result);
             $plan->observation->report(
                 $plan->targetBranch === SchemaChoicePoint::OMITTED ? !$present : $present,
