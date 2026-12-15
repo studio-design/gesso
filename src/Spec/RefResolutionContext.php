@@ -6,7 +6,6 @@ namespace Studio\Gesso\Spec;
 
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
-use Studio\Gesso\Internal\HttpRefLoader;
 use Studio\Gesso\Internal\RemoteAuthorization;
 use Studio\Gesso\OpenApiVersion;
 
@@ -93,7 +92,7 @@ final class RefResolutionContext
             null,
             false,
             [],
-            HttpRefLoader::DEFAULT_MAX_RESPONSE_BYTES,
+            OpenApiSpecLoader::DEFAULT_MAX_REMOTE_REF_BYTES,
             $allowedLocalRefRoots,
             null,
             $schemaDeclaration,
@@ -115,7 +114,7 @@ final class RefResolutionContext
         RequestFactoryInterface $factory,
         array $allowedRemoteRefHosts,
         ?string $sourceFile = null,
-        int $maxRemoteRefBytes = HttpRefLoader::DEFAULT_MAX_RESPONSE_BYTES,
+        int $maxRemoteRefBytes = OpenApiSpecLoader::DEFAULT_MAX_REMOTE_REF_BYTES,
         array $allowedLocalRefRoots = [],
         ?RemoteAuthorization $remoteAuthorization = null,
         array $schemaDeclaration = [],

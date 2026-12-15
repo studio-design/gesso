@@ -13,6 +13,7 @@ use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function ctype_digit;
 use function hash;
@@ -50,7 +51,7 @@ use function trim;
  */
 final class HttpRefLoader
 {
-    public const DEFAULT_MAX_RESPONSE_BYTES = 10_485_760;
+    public const DEFAULT_MAX_RESPONSE_BYTES = OpenApiSpecLoader::DEFAULT_MAX_REMOTE_REF_BYTES;
     private const READ_CHUNK_BYTES = 8192;
     private const MAX_EMPTY_READ_RETRIES = 3;
 
