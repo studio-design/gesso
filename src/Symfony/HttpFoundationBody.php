@@ -5,13 +5,23 @@ declare(strict_types=1);
 namespace Studio\Gesso\Symfony;
 
 use JsonException;
+use ReflectionProperty;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
 use Symfony\Component\HttpFoundation\Request;
 
+use function feof;
+use function fseek;
+use function ftell;
+use function is_resource;
+use function is_string;
+use function rewind;
 use function sprintf;
+use function stream_get_contents;
+use function stream_get_meta_data;
+use function strlen;
 use function strtolower;
 
 /**
@@ -22,6 +32,39 @@ use function strtolower;
  */
 final class HttpFoundationBody
 {
+    /**
+     * Read only what can fit in a reproduction. Both getContent() modes
+     * rewind an existing resource before returning, and getContent(true)
+     * copies an in-memory string into a new stream. Inspect the backing
+     * value first to keep the cursor and avoid either full copy.
+     *
+     * @return false|string false when a complete body is unavailable
+     */
+    public static function reproduction(Request $request, int $limit): false|string
+    {
+        $content = (new ReflectionProperty(Request::class, 'content'))->getValue($request);
+        if (is_string($content)) {
+            return strlen($content) > $limit ? false : $content;
+        }
+
+        $stream = is_resource($content) ? $content : $request->getContent(true);
+        if (!stream_get_meta_data($stream)['seekable']) {
+            return false;
+        }
+        $position = ftell($stream);
+        if ($position === false || !rewind($stream)) {
+            return false;
+        }
+
+        try {
+            $body = stream_get_contents($stream, $limit + 1);
+
+            return $body !== false && strlen($body) <= $limit && feof($stream) ? $body : false;
+        } finally {
+            fseek($stream, $position);
+        }
+    }
+
     /** @throws JsonException */
     public static function request(Request $request, string $contentType): DecodedBody
     {

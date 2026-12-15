@@ -105,7 +105,8 @@ exchange failure instead emits one labelled JSON document per failing side.
 For reproduction only, a seekable JSON or form stream with a known size
 over 4,096 bytes is skipped before reading. For unknown sizes the reader
 stops at 4,097 bytes and restores the original cursor when possible.
-Oversized commands are marked as omitted in text and agent output and
+Oversized commands and unreadable or non-seekable JSON and form bodies
+are marked as omitted in text and agent output and
 appear as `null` in JSON.
 See [reproduction commands](setup.md#reproduction-commands-in-failure-output)
 and [validation-json-schema.md](validation-json-schema.md).

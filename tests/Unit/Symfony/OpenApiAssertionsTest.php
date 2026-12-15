@@ -26,6 +26,12 @@ use Symfony\Component\HttpKernel\HttpKernelBrowser;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 use function base64_encode;
+use function fclose;
+use function fopen;
+use function fseek;
+use function ftell;
+use function fwrite;
+use function str_repeat;
 
 #[OpenApiSpec('petstore-3.0')]
 final class OpenApiAssertionsTest extends TestCase
@@ -393,6 +399,27 @@ final class OpenApiAssertionsTest extends TestCase
             $this->assertStringContainsString("-H 'authorization: <redacted>'", $e->getMessage());
             $this->assertStringNotContainsString('hunter2', $e->getMessage());
             $this->assertStringNotContainsString('php-auth', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function a_resource_body_is_bounded_and_restored_when_reporting_a_bad_response(): void
+    {
+        $stream = fopen('php://temp', 'w+');
+        $this->assertIsResource($stream);
+        fwrite($stream, str_repeat('x', 1048576));
+        fseek($stream, 7);
+        $request = Request::create('/v1/pets', 'GET', server: ['CONTENT_TYPE' => 'application/json'], content: $stream);
+
+        try {
+            $this->assertOpenApiResponse(new JsonResponse(['unexpected' => 'shape']), $request);
+            $this->fail('Expected an invalid response.');
+        } catch (AssertionFailedError $e) {
+            $this->assertSame(7, ftell($stream));
+            $this->assertStringContainsString('Reproduce: [omitted', $e->getMessage());
+            $this->assertStringNotContainsString('curl -X', $e->getMessage());
+        } finally {
+            fclose($stream);
         }
     }
 

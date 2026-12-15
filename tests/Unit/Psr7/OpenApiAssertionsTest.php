@@ -11,12 +11,17 @@ use GuzzleHttp\Psr7\Utils;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\UriInterface;
 use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Psr7\OpenApiAssertions;
+use Studio\Gesso\Psr7\RequestReproduction;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_keys;
+use function str_repeat;
 
 final class OpenApiAssertionsTest extends TestCase
 {
@@ -159,7 +164,30 @@ final class OpenApiAssertionsTest extends TestCase
     }
 
     #[Test]
-    public function unreadable_seekable_stream_degrades_to_a_bodyless_curl(): void
+    public function a_non_seekable_body_is_not_offered_as_a_runnable_request(): void
+    {
+        $source = Utils::streamFor(str_repeat('x', 65536));
+        $stream = FnStream::decorate($source, ['isSeekable' => static fn(): bool => false]);
+        $request = new Request('POST', '/widgets/42', ['Content-Type' => 'application/json'], $stream);
+
+        $this->assertSame(CurlCommandFormatter::OMITTED, RequestReproduction::format($request));
+        $this->assertSame(0, $source->tell());
+    }
+
+    #[Test]
+    public function oversized_query_is_not_joined_into_a_second_string(): void
+    {
+        $uri = $this->createMock(UriInterface::class);
+        $uri->method('getQuery')->willReturn(str_repeat('q', 65536));
+        $uri->expects($this->never())->method('__toString');
+        $request = $this->createStub(RequestInterface::class);
+        $request->method('getUri')->willReturn($uri);
+
+        $this->assertSame(CurlCommandFormatter::OMITTED, RequestReproduction::format($request));
+    }
+
+    #[Test]
+    public function a_failed_rewind_omits_the_unavailable_reproduction(): void
     {
         $stream = FnStream::decorate(Utils::streamFor('{"x":1}'), [
             'rewind' => static function (): void {
@@ -173,8 +201,8 @@ final class OpenApiAssertionsTest extends TestCase
             $this->assertOpenApiResponse($response, $request);
             $this->fail('Expected the PSR-7 assertion to fail.');
         } catch (AssertionFailedError $e) {
-            $this->assertStringContainsString('Reproduce: curl -X GET', $e->getMessage());
-            $this->assertStringNotContainsString('--data', $e->getMessage());
+            $this->assertStringContainsString('Reproduce: [omitted', $e->getMessage());
+            $this->assertStringNotContainsString('curl -X', $e->getMessage());
         }
     }
 
@@ -182,6 +210,7 @@ final class OpenApiAssertionsTest extends TestCase
     public function stream_cursor_is_restored_even_when_reading_the_body_throws(): void
     {
         $stream = FnStream::decorate(Utils::streamFor('{"x":1}'), [
+            'getSize' => static fn(): ?int => null,
             'read' => static function (): string {
                 throw new RuntimeException('read failed mid-stream');
             },
@@ -195,7 +224,8 @@ final class OpenApiAssertionsTest extends TestCase
             $this->fail('Expected the PSR-7 assertion to fail.');
         } catch (AssertionFailedError $e) {
             $this->assertSame(3, $request->getBody()->tell());
-            $this->assertStringNotContainsString('--data', $e->getMessage());
+            $this->assertStringContainsString('Reproduce: [omitted', $e->getMessage());
+            $this->assertStringNotContainsString('curl -X', $e->getMessage());
         }
     }
 

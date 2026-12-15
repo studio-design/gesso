@@ -12,12 +12,14 @@ use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
+use Studio\Gesso\Symfony\HttpFoundationBody;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpFoundation\Request;
 
 use function implode;
 use function is_scalar;
+use function strlen;
 
 /**
  * Assertion plumbing shared verbatim by the Laravel, Symfony and PSR-7
@@ -33,7 +35,16 @@ trait OpenApiAssertionCore
     /** @internal Shared body; the adapters' frozen private names forward here. */
     private function httpFoundationReproduceCommand(Request $request): string
     {
-        $body = $request->getContent();
+        $limit = CurlCommandFormatter::MAX_COMMAND_BYTES;
+        $contentType = $request->headers->get('Content-Type');
+        if (strlen($contentType ?? '') > $limit || strlen($request->getRequestUri()) > $limit ||
+            strlen((string) $request->server->get('QUERY_STRING')) > $limit) {
+            return CurlCommandFormatter::OMITTED;
+        }
+        $body = CurlCommandFormatter::rendersBody($contentType) ? HttpFoundationBody::reproduction($request, $limit) : '';
+        if ($body === false) {
+            return CurlCommandFormatter::OMITTED;
+        }
 
         // Cookies live in Request::$cookies, not the header bag, so a Cookie
         // header has to be synthesized or cookie-based auth and cookie
@@ -46,8 +57,14 @@ trait OpenApiAssertionCore
         // credential (redacted by the formatter).
         unset($headers['php-auth-user'], $headers['php-auth-pw'], $headers['php-auth-digest']);
         $cookiePairs = [];
+        $cookieBytes = 0;
         foreach ($request->cookies->all() as $name => $value) {
-            $cookiePairs[] = $name . '=' . (is_scalar($value) ? (string) $value : '');
+            $rendered = is_scalar($value) ? (string) $value : '';
+            $cookieBytes += strlen((string) $name) + strlen($rendered) + 1;
+            if ($cookieBytes > $limit) {
+                return CurlCommandFormatter::OMITTED;
+            }
+            $cookiePairs[] = $name . '=' . $rendered;
         }
         if ($cookiePairs !== []) {
             $headers['cookie'] = [implode('; ', $cookiePairs)];
@@ -58,7 +75,7 @@ trait OpenApiAssertionCore
             $request->getUri(),
             $headers,
             $body !== '' ? $body : null,
-            $request->headers->get('Content-Type'),
+            $contentType,
         );
     }
 

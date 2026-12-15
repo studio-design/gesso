@@ -15,18 +15,24 @@ final class RequestReproduction
 {
     public static function format(RequestInterface $request): string
     {
+        $limit = CurlCommandFormatter::MAX_COMMAND_BYTES;
+        $uri = $request->getUri();
+        // PSR-7 implementations may concatenate all components on every cast.
+        if (strlen($uri->getQuery()) + strlen($uri->getPath()) + strlen($uri->getFragment()) +
+            strlen($uri->getHost()) + strlen($uri->getUserInfo()) + strlen($uri->getScheme()) > $limit) {
+            return CurlCommandFormatter::OMITTED;
+        }
         $contentType = $request->getHeaderLine('Content-Type') ?: null;
         $body = null;
-        $stream = $request->getBody();
-        $limit = CurlCommandFormatter::MAX_COMMAND_BYTES;
         if (strlen($contentType ?? '') > $limit) {
             return CurlCommandFormatter::OMITTED;
         }
-        if ($stream->isSeekable() && CurlCommandFormatter::rendersBody($contentType)) {
+        if (CurlCommandFormatter::rendersBody($contentType)) {
+            $stream = $request->getBody();
             $position = null;
 
             try {
-                if (($stream->getSize() ?? 0) > $limit) {
+                if (!$stream->isSeekable() || ($stream->getSize() ?? 0) > $limit) {
                     return CurlCommandFormatter::OMITTED;
                 }
                 $position = $stream->tell();
@@ -43,8 +49,7 @@ final class RequestReproduction
                     }
                 } while (!$done);
             } catch (Throwable) {
-                // Preserve the existing body-less fallback for unreadable streams.
-                $body = null;
+                return CurlCommandFormatter::OMITTED;
             } finally {
                 if ($position !== null) {
                     try {
@@ -58,7 +63,7 @@ final class RequestReproduction
 
         return CurlCommandFormatter::format(
             $request->getMethod(),
-            (string) $request->getUri(),
+            (string) $uri,
             $request->getHeaders(),
             $body,
             $contentType,
