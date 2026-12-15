@@ -209,6 +209,9 @@ $result = $validator->validateExchange($request, $response);
 $this->assertTrue($result->isValid(), $result->errorMessage());
 ```
 
+To check whether this process has recorded any requests or responses for `root`,
+use [`OpenApiCoverageTracker::current()->hasAnyCoverageOn('root')`](docs/api-reference.md#openapicoveragetracker).
+
 The adapter accepts any `psr/http-message` implementation; no concrete PSR-7
 package is added to production dependencies. A PHPUnit assertion trait,
 response-only operation addressing, PSR-15 test recipe, and stream guarantees

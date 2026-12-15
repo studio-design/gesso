@@ -2008,6 +2008,10 @@ final class PublicApiBaselineTest extends TestCase
         // is removed; hasAnyCoverageOn() on the instance replaces it.
         unset($expected[OpenApiCoverageTracker::class]['methods']['hasAnyCoverage'], $expected[BoundToOpenApiEnum::class]['properties']['specPath']);
 
+        // #1029: the documented replacement uses the public current() accessor.
+        $expected[OpenApiCoverageTracker::class]['methods']['current'] = $actual[OpenApiCoverageTracker::class]['methods']['current'];
+        ksort($expected[OpenApiCoverageTracker::class]['methods']);
+
         // v3.0: enums bind by component name only (#508). The file-path
         // binding, the enum root and forBinding() (deprecated in 2.7.0/2.8.0)
         // are removed, with the reason cases only file-path bindings raised

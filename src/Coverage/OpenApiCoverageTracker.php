@@ -171,18 +171,9 @@ final class OpenApiCoverageTracker
     public function __construct() {}
 
     /**
-     * The "current" tracker instance — what the static facade methods
-     * delegate to. The PHPUnit extension installs a fresh instance at
-     * bootstrap so each test run starts clean; the lazy default exists for
-     * unit tests and other host-less call sites that hit the static facade
-     * before any setup ran.
-     *
-     * @internal The locator is a refactor seam for the static→instance
-     *           migration in Issue #229. Production code should prefer the
-     *           explicit instance API ({@see self::recordRequestOn()},
-     *           {@see self::recordResponseOn()}, etc.); the facade exists
-     *           only for call sites (the Laravel trait) that cannot receive
-     *           DI.
+     * Return the tracker used by the static coverage methods in this process.
+     * The PHPUnit extension installs a fresh tracker at bootstrap. Without
+     * the extension, the first call creates a tracker and later calls reuse it.
      */
     public static function current(): self
     {
