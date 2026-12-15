@@ -59,7 +59,7 @@ final class ExternalRefLoader
      * `$sourceFile`. Symlinks are followed via `realpath()`, so two refs
      * that resolve to the same canonical target share a cache entry.
      *
-     * @param array<string, array<string, mixed>> $documentCache by-ref cache keyed by absolute path
+     * @param array<string, array<string, mixed>|bool> $documentCache by-ref cache keyed by absolute path
      * @param list<string> $allowedLocalRefRoots canonical filesystem roots local refs may read from
      *
      * @throws InvalidOpenApiSpecException when the file cannot be located, decoded, or has an unsupported extension
@@ -69,6 +69,7 @@ final class ExternalRefLoader
         string $sourceFile,
         array &$documentCache,
         array $allowedLocalRefRoots = [],
+        bool $allowBooleanSchema = false,
     ): LoadedDocument {
         $candidate = str_starts_with($refPath, '/')
             ? $refPath
@@ -124,7 +125,7 @@ final class ExternalRefLoader
         }
 
         if (isset($documentCache[$absolutePath])) {
-            return new LoadedDocument($absolutePath, $documentCache[$absolutePath]);
+            return new LoadedDocument($absolutePath, SpecDocumentDecoder::ensureMappingRoot($documentCache[$absolutePath], $refPath, $allowBooleanSchema));
         }
 
         $extension = strtolower((string) pathinfo($absolutePath, PATHINFO_EXTENSION));
@@ -146,9 +147,10 @@ final class ExternalRefLoader
             ),
         };
 
+        $target = SpecDocumentDecoder::ensureMappingRoot($decoded, $refPath, $allowBooleanSchema);
         $documentCache[$absolutePath] = $decoded;
 
-        return new LoadedDocument($absolutePath, $decoded);
+        return new LoadedDocument($absolutePath, $target);
     }
 
     /** @param list<string> $allowedLocalRefRoots */
@@ -239,8 +241,8 @@ final class ExternalRefLoader
         );
     }
 
-    /** @return array<string, mixed> */
-    private static function readAndDecodeJson(string $absolutePath, string $refPath): array
+    /** @return array<string, mixed>|bool */
+    private static function readAndDecodeJson(string $absolutePath, string $refPath): array|bool
     {
         // realpath() proved the file exists and is reachable; a read
         // failure here is a runtime I/O issue (permissions revoked
@@ -261,11 +263,11 @@ final class ExternalRefLoader
             );
         }
 
-        return SpecDocumentDecoder::decodeJson($content, $refPath);
+        return SpecDocumentDecoder::decodeJson($content, $refPath, reference: true);
     }
 
-    /** @return array<string, mixed> */
-    private static function readAndDecodeYaml(string $absolutePath, string $refPath): array
+    /** @return array<string, mixed>|bool */
+    private static function readAndDecodeYaml(string $absolutePath, string $refPath): array|bool
     {
         // is_readable() catches the most common pre-parse I/O failure
         // (permissions revoked between realpath() and the actual read).
@@ -281,6 +283,6 @@ final class ExternalRefLoader
 
         $content = (string) file_get_contents($absolutePath);
 
-        return SpecDocumentDecoder::decodeYaml($content, $refPath);
+        return SpecDocumentDecoder::decodeYaml($content, $refPath, reference: true);
     }
 }

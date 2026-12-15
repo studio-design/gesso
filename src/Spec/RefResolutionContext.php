@@ -6,8 +6,8 @@ namespace Studio\Gesso\Spec;
 
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
-use Studio\Gesso\Internal\HttpRefLoader;
 use Studio\Gesso\Internal\RemoteAuthorization;
+use Studio\Gesso\OpenApiVersion;
 
 use function array_key_exists;
 use function is_string;
@@ -68,6 +68,9 @@ final class RefResolutionContext
          * referring site rather than staying where it was written.
          */
         public readonly bool $withinRefTarget = false,
+        // A 3.1+ document may still select Draft 07. The entry version
+        // governs boolean schema roots even across external references.
+        public readonly OpenApiVersion $version = OpenApiVersion::V3_0,
     ) {}
 
     /**
@@ -81,6 +84,7 @@ final class RefResolutionContext
         ?string $sourceFile = null,
         array $allowedLocalRefRoots = [],
         array $schemaDeclaration = [],
+        OpenApiVersion $version = OpenApiVersion::V3_0,
     ): self {
         return new self(
             $sourceFile,
@@ -88,10 +92,11 @@ final class RefResolutionContext
             null,
             false,
             [],
-            HttpRefLoader::DEFAULT_MAX_RESPONSE_BYTES,
+            OpenApiSpecLoader::DEFAULT_MAX_REMOTE_REF_BYTES,
             $allowedLocalRefRoots,
             null,
             $schemaDeclaration,
+            version: $version,
         );
     }
 
@@ -109,10 +114,11 @@ final class RefResolutionContext
         RequestFactoryInterface $factory,
         array $allowedRemoteRefHosts,
         ?string $sourceFile = null,
-        int $maxRemoteRefBytes = HttpRefLoader::DEFAULT_MAX_RESPONSE_BYTES,
+        int $maxRemoteRefBytes = OpenApiSpecLoader::DEFAULT_MAX_REMOTE_REF_BYTES,
         array $allowedLocalRefRoots = [],
         ?RemoteAuthorization $remoteAuthorization = null,
         array $schemaDeclaration = [],
+        OpenApiVersion $version = OpenApiVersion::V3_0,
     ): self {
         return new self(
             $sourceFile,
@@ -124,6 +130,7 @@ final class RefResolutionContext
             $allowedLocalRefRoots,
             $remoteAuthorization,
             $schemaDeclaration,
+            version: $version,
         );
     }
 
@@ -181,6 +188,7 @@ final class RefResolutionContext
             $schemaDeclaration,
             $this->baseUri,
             $this->withinRefTarget,
+            $this->version,
         );
     }
 
@@ -202,6 +210,7 @@ final class RefResolutionContext
             $this->schemaDeclaration,
             $baseUri,
             $this->withinRefTarget,
+            $this->version,
         );
     }
 
@@ -227,6 +236,7 @@ final class RefResolutionContext
             $this->schemaDeclaration,
             $baseUri,
             true,
+            $this->version,
         );
     }
 
@@ -252,6 +262,7 @@ final class RefResolutionContext
             $this->schemaDeclaration,
             null,
             $this->withinRefTarget,
+            $this->version,
         );
     }
 }

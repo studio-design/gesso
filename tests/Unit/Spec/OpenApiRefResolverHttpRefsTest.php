@@ -83,6 +83,44 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
     }
 
     #[Test]
+    public function a_boolean_remote_schema_is_read_once_and_never_valid_as_a_response_reference(): void
+    {
+        $url = 'https://example.com/never.json';
+        $ref = ['$ref' => $url];
+        $client = new FakeHttpClient([$url => FakeHttpClient::jsonResponse('false')]);
+        $spec = ['openapi' => '3.2.1', 'components' => [
+            'schemas' => ['First' => $ref, 'Second' => $ref],
+        ]];
+        $resolved = OpenApiRefResolver::resolve(
+            $spec,
+            httpClient: $client,
+            requestFactory: $this->factory,
+            allowRemoteRefs: true,
+            allowedRemoteRefHosts: ['example.com'],
+        );
+        $this->assertSame(['not' => true], $resolved['components']['schemas']['First']);
+        $this->assertSame($resolved['components']['schemas']['First'], $resolved['components']['schemas']['Second']);
+        $this->assertSame([$url], $client->sentUrls());
+
+        $client = new FakeHttpClient([$url => FakeHttpClient::jsonResponse('false')]);
+        $spec['components']['responses'] = ['Invalid' => $ref];
+
+        try {
+            OpenApiRefResolver::resolve(
+                $spec,
+                httpClient: $client,
+                requestFactory: $this->factory,
+                allowRemoteRefs: true,
+                allowedRemoteRefHosts: ['example.com'],
+            );
+            $this->fail('The response reference must still require a mapping.');
+        } catch (InvalidOpenApiSpecException $exception) {
+            $this->assertSame(InvalidOpenApiSpecReason::NonMappingRoot, $exception->reason);
+            $this->assertSame([$url], $client->sentUrls());
+        }
+    }
+
+    #[Test]
     public function rejects_unlisted_host_before_sending_a_request(): void
     {
         $url = 'http://169.254.169.254/latest/meta-data.json';

@@ -188,6 +188,19 @@ final class OpenApiSchemaConverter
     }
 
     /**
+     * Give array-only schema consumers the object equivalent of a boolean
+     * schema. The caller checks that the document permits such a root.
+     *
+     * @see https://json-schema.org/draft/2020-12/json-schema-core#name-boolean-json-schemas
+     *
+     * @return array<string, mixed>
+     */
+    public static function booleanSchema(bool $accept): array
+    {
+        return $accept ? [] : ['not' => true];
+    }
+
+    /**
      * Reset the per-process "already-warned" set used by
      * {@see warnIfUsesUnsupportedKeywords()}. Test seam — production code
      * never needs this.

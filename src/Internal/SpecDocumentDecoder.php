@@ -13,6 +13,7 @@ use stdClass;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Spec\OpenApiRefResolver;
+use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 use Throwable;
@@ -53,14 +54,17 @@ final class SpecDocumentDecoder
     private function __construct() {}
 
     /**
-     * @return array<string, mixed>
+     * @return ($reference is true ? array<string, mixed>|bool : array<string, mixed>)
      *
      * @throws InvalidOpenApiSpecException on malformed JSON or non-mapping root
      */
-    public static function decodeJson(string $content, string $context): array
+    public static function decodeJson(string $content, string $context, bool $reference = false): array|bool
     {
         try {
             $decoded = json_decode($content, false, 512, JSON_THROW_ON_ERROR);
+            if ($reference && ($decoded === true || $decoded === false)) {
+                return $decoded;
+            }
         } catch (JsonException $e) {
             // The depth-limit case has a different ergonomic story than a
             // syntax error — surface it explicitly so the user knows the
@@ -88,11 +92,11 @@ final class SpecDocumentDecoder
     }
 
     /**
-     * @return array<string, mixed>
+     * @return ($reference is true ? array<string, mixed>|bool : array<string, mixed>)
      *
      * @throws InvalidOpenApiSpecException on missing YAML library, parse failure, or non-mapping root
      */
-    public static function decodeYaml(string $content, string $context): array
+    public static function decodeYaml(string $content, string $context, bool $reference = false): array|bool
     {
         if (!YamlAvailability::isAvailable()) {
             throw new InvalidOpenApiSpecException(
@@ -105,6 +109,9 @@ final class SpecDocumentDecoder
 
         try {
             $decoded = Yaml::parse($content, Yaml::PARSE_OBJECT_FOR_MAP | Yaml::PARSE_DATETIME);
+            if ($reference && ($decoded === true || $decoded === false)) {
+                return $decoded;
+            }
         } catch (ParseException $e) {
             throw new InvalidOpenApiSpecException(
                 InvalidOpenApiSpecReason::MalformedYaml,
@@ -142,6 +149,34 @@ final class SpecDocumentDecoder
     public static function normalizeObjectMaps(mixed $decoded): mixed
     {
         return self::normalizeValue($decoded, true);
+    }
+
+    /**
+     * Keep a boolean in the external document cache until the use site
+     * is known. A reference to a Response Object must still reject it,
+     * even if a Schema Object previously loaded the very same file.
+     *
+     * @return array<string, mixed>
+     */
+    public static function ensureMappingRoot(mixed $decoded, string $context, bool $allowBooleanSchema = false): array
+    {
+        if ($allowBooleanSchema) {
+            $decoded = match ($decoded) {
+                true, false => OpenApiSchemaConverter::booleanSchema($decoded),
+                default => $decoded,
+            };
+        }
+
+        if (!is_array($decoded)) {
+            throw new InvalidOpenApiSpecException(
+                InvalidOpenApiSpecReason::NonMappingRoot,
+                sprintf('Document %s must decode to a mapping (got %s)', $context, get_debug_type($decoded)),
+                ref: $context,
+            );
+        }
+
+        /** @var array<string, mixed> $decoded */
+        return $decoded;
     }
 
     private static function normalizeValue(
@@ -267,20 +302,5 @@ final class SpecDocumentDecoder
                 'Z' => 'Z',
                 default => $date->format('P'),
             };
-    }
-
-    /** @return array<string, mixed> */
-    private static function ensureMappingRoot(mixed $decoded, string $context): array
-    {
-        if (!is_array($decoded)) {
-            throw new InvalidOpenApiSpecException(
-                InvalidOpenApiSpecReason::NonMappingRoot,
-                sprintf('Document %s must decode to a mapping (got %s)', $context, get_debug_type($decoded)),
-                ref: $context,
-            );
-        }
-
-        /** @var array<string, mixed> $decoded */
-        return $decoded;
     }
 }

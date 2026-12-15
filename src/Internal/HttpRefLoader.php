@@ -13,6 +13,7 @@ use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function ctype_digit;
 use function hash;
@@ -50,7 +51,7 @@ use function trim;
  */
 final class HttpRefLoader
 {
-    public const DEFAULT_MAX_RESPONSE_BYTES = 10_485_760;
+    public const DEFAULT_MAX_RESPONSE_BYTES = OpenApiSpecLoader::DEFAULT_MAX_REMOTE_REF_BYTES;
     private const READ_CHUNK_BYTES = 8192;
     private const MAX_EMPTY_READ_RETRIES = 3;
 
@@ -65,7 +66,7 @@ final class HttpRefLoader
      * `Content-Type` header. Refs to URLs that have neither cue throw
      * `UnsupportedExtension`.
      *
-     * @param array<string, array<string, mixed>> $documentCache by-ref cache keyed by canonical URL
+     * @param array<string, array<string, mixed>|bool> $documentCache by-ref cache keyed by canonical URL
      * @param list<string> $allowedRemoteRefHosts exact normalized or user-provided host allowlist
      * @param null|RemoteAuthorization $authorization origin-scoped `Authorization` header; only sent
      *                                                when the request's scheme, host, and effective
@@ -84,6 +85,7 @@ final class HttpRefLoader
         int $maxResponseBytes = self::DEFAULT_MAX_RESPONSE_BYTES,
         ?RemoteAuthorization $authorization = null,
         ?string $expectedSha256 = null,
+        bool $allowBooleanSchema = false,
     ): LoadedDocument {
         $trimmedUri = trim($url);
         $safeUrl = self::redactSensitiveUrlData($url);
@@ -112,7 +114,7 @@ final class HttpRefLoader
         self::assertHostAllowed($safeUrl, $request->getUri()->getHost(), $allowedRemoteRefHosts);
 
         if (isset($documentCache[$canonicalUri])) {
-            return new LoadedDocument($canonicalUri, $documentCache[$canonicalUri]);
+            return new LoadedDocument($canonicalUri, SpecDocumentDecoder::ensureMappingRoot($documentCache[$canonicalUri], $safeUrl, $allowBooleanSchema));
         }
 
         if ($authorization !== null && $authorization->appliesToUri($request->getUri())) {
@@ -230,12 +232,13 @@ final class HttpRefLoader
         }
 
         $decoded = $format === 'json'
-            ? SpecDocumentDecoder::decodeJson($body, $safeUrl)
-            : SpecDocumentDecoder::decodeYaml($body, $safeUrl);
+            ? SpecDocumentDecoder::decodeJson($body, $safeUrl, reference: true)
+            : SpecDocumentDecoder::decodeYaml($body, $safeUrl, reference: true);
 
+        $target = SpecDocumentDecoder::ensureMappingRoot($decoded, $safeUrl, $allowBooleanSchema);
         $documentCache[$canonicalUri] = $decoded;
 
-        return new LoadedDocument($canonicalUri, $decoded);
+        return new LoadedDocument($canonicalUri, $target);
     }
 
     /** @internal Shared with remote-ref configuration validation. */

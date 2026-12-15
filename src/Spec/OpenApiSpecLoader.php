@@ -48,7 +48,9 @@ use function trim;
 
 final class OpenApiSpecLoader
 {
-    public const DEFAULT_MAX_REMOTE_REF_BYTES = HttpRefLoader::DEFAULT_MAX_RESPONSE_BYTES;
+    // Keep the default here so local specifications never need the HTTP
+    // reference loader just to read their configuration.
+    public const DEFAULT_MAX_REMOTE_REF_BYTES = 10_485_760;
 
     /**
      * Extensions are searched in the order listed; the first hit wins.
