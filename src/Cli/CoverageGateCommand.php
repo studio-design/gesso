@@ -20,8 +20,10 @@ use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\ToolVersion;
+use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
+use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
@@ -264,6 +266,8 @@ final class CoverageGateCommand
             ));
         }
         $paths = $pathItems->withPaths($spec);
+        $version = OpenApiVersion::fromSpec($spec);
+        $dialect = OpenApiSchemaDialect::canonicalDialect(OpenApiSchemaDialect::fromSpec($spec, $version));
         $rootSecurity = $spec['security'] ?? null;
         $rootServers = $spec['servers'] ?? null;
         $components = is_array($spec['components'] ?? null) ? $spec['components'] : [];
@@ -301,10 +305,20 @@ final class CoverageGateCommand
                 $endpoint = $method . ' ' . (string) $path;
                 $ownShape = $operation;
                 unset($ownShape['responses'], $ownShape['parameters'], $ownShape['servers']);
+                if (is_array($ownShape['requestBody'] ?? null)) {
+                    $ownShape['requestBody'] = $this->withDialects($ownShape['requestBody'], $dialect);
+                }
+                $parameters = $this->effectiveParameters($pathItem, $operation);
+                foreach ($parameters as $key => $parameter) {
+                    if (is_array($parameter)) {
+                        $parameters[$key] = $this->withDialects($parameter, $dialect);
+                    }
+                }
                 $shape = [
+                    $version->value,
                     $ownShape,
                     $inherited,
-                    $this->effectiveParameters($pathItem, $operation),
+                    $parameters,
                     $this->effectiveServers($operation, $pathItem, $rootServers),
                     $this->effectiveSecurity($operation, $rootSecurity, $securitySchemes),
                 ];
@@ -323,6 +337,7 @@ final class CoverageGateCommand
                         continue;
                     }
 
+                    $response = $this->withDialects($response, $dialect);
                     // Mirrors OpenApiCoverageTracker's declared-response walk:
                     // a response without `content` contributes a single
                     // `(status, '*')` tuple so 204s stay visible.
@@ -359,6 +374,45 @@ final class CoverageGateCommand
         }
 
         return $index;
+    }
+
+    /**
+     * Include the effective dialect at each Schema Object root in a copy of
+     * a request body, response, parameter, header or media type. Keep this
+     * walk positional so fields named "schema" in examples stay literal.
+     * Doing this before splitting responses by media type keeps an override
+     * on one representation independent of its neighbours.
+     *
+     * @param array<mixed> $node
+     *
+     * @return array<mixed>
+     */
+    private function withDialects(array $node, string $default): array
+    {
+        foreach (['schema', 'itemSchema'] as $field) {
+            $schema = $node[$field] ?? null;
+            if (!is_array($schema) || ($schema !== [] && array_is_list($schema))) {
+                continue;
+            }
+
+            if (!array_key_exists('$schema', $schema)) {
+                $node[$field]['$schema'] = $default;
+            } elseif (is_string($schema['$schema']) && OpenApiSchemaDialect::isSupported($schema['$schema'])) {
+                $node[$field]['$schema'] = OpenApiSchemaDialect::canonicalDialect($schema['$schema']);
+            }
+        }
+        foreach (['headers', 'content', 'encoding'] as $field) {
+            if (!is_array($node[$field] ?? null)) {
+                continue;
+            }
+            foreach ($node[$field] as $key => $child) {
+                if (is_array($child)) {
+                    $node[$field][$key] = $this->withDialects($child, $default);
+                }
+            }
+        }
+
+        return $node;
     }
 
     /**
