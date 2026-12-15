@@ -9,10 +9,26 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 
+use function array_fill;
 use function str_contains;
+use function str_repeat;
+use function strlen;
 
 final class CurlCommandFormatterTest extends TestCase
 {
+    #[Test]
+    public function test_only_complete_reproduction_commands_fit_the_byte_budget(): void
+    {
+        $limit = CurlCommandFormatter::MAX_COMMAND_BYTES;
+        $prefix = CurlCommandFormatter::format('POST', '/', [], 'x', 'application/json');
+        $body = str_repeat('x', $limit - strlen($prefix) + 1);
+        $this->assertSame($limit, strlen(CurlCommandFormatter::format('POST', '/', [], $body, 'application/json')));
+        $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('POST', '/', [], $body . 'x', 'application/json'));
+        $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('POST', '/', [], str_repeat("'", 2048), 'application/json'));
+        $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('GET', '/' . $body, ['X-Large' => $body], null, null));
+        $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('GET', '/', ['X-Trace' => array_fill(0, 12, str_repeat('x', 512))], null, null));
+    }
+
     #[Test]
     public function test_renders_method_and_quoted_uri_without_headers_or_body(): void
     {

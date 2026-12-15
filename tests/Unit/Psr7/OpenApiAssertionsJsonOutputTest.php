@@ -6,25 +6,34 @@ namespace Studio\Gesso\Tests\Unit\Psr7;
 
 use const JSON_THROW_ON_ERROR;
 
+use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\Utils;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Psr7\OpenApiAssertions;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
 
 use function explode;
 use function json_decode;
+use function json_encode;
+use function min;
 use function putenv;
+use function str_repeat;
+use function strlen;
 use function substr_count;
 
 final class OpenApiAssertionsJsonOutputTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
     use OpenApiAssertions;
 
     protected function setUp(): void
@@ -44,6 +53,128 @@ final class OpenApiAssertionsJsonOutputTest extends TestCase
         LegacyIdentity::resetEnvForTesting('GESSO_VALIDATION_FORMAT');
         ValidationOutput::reset();
         parent::tearDown();
+    }
+
+    #[Test]
+    public function large_requests_keep_the_response_failure_in_every_format(): void
+    {
+        foreach ([ValidationOutputFormat::Agent, ValidationOutputFormat::Text, ValidationOutputFormat::Json] as $format) {
+            ValidationOutput::use($format);
+            foreach ([65536, 1048576] as $size) {
+                $request = new Request('POST', 'https://example.test/widgets/42?q=blue', ['X-Token' => 'token-1', 'Cookie' => 'session=s1', 'Content-Type' => 'application/json'], json_encode(['message' => str_repeat('a', $size)], JSON_THROW_ON_ERROR));
+                $this->assertOpenApiRequest($request);
+                $request->getBody()->seek(3);
+                $response = new Response(201, ['Content-Type' => 'application/json', 'X-Trace' => 'trace-1'], '{"id":"wrong"}');
+
+                try {
+                    $this->assertOpenApiResponse($response, $request);
+                    $this->fail('Expected the response assertion to fail.');
+                } catch (AssertionFailedError $e) {
+                    $message = $e->getMessage();
+                    $this->assertSame(3, $request->getBody()->tell());
+                    $this->assertStringContainsString('GSO212', $message);
+                    $this->assertStringNotContainsString('curl -X', $message);
+                    $this->assertLessThan(2048, strlen($message));
+                    if ($format === ValidationOutputFormat::Json) {
+                        $document = self::assertMatchesPublishedSchema('validation', explode("\n", $message, 2)[1]);
+                        $this->assertNull($document['reproduce_command']);
+                        $this->assertFalse($document['truncated']);
+                        $this->assertSame('/id', $document['issues'][0]['instance_path']);
+                        $this->assertSame('/properties/id/type', $document['issues'][0]['schema_pointer']);
+                    } else {
+                        $this->assertStringContainsString('Reproduce: [omitted', $message);
+                        $this->assertStringContainsString('[/id]', $message);
+                        if ($format === ValidationOutputFormat::Agent) {
+                            $this->assertStringContainsString('Explain: vendor/bin/gesso explain GSO212', $message);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function a_known_oversized_stream_is_not_copied_to_reproduce_a_failure(): void
+    {
+        $reads = 0;
+        $read = static function () use (&$reads): string {
+            $reads++;
+
+            return '';
+        };
+        $stream = FnStream::decorate(Utils::streamFor(''), [
+            'getSize' => static fn(): int => 1048576,
+            'read' => $read,
+            'getContents' => $read,
+        ]);
+        $request = new Request('GET', 'https://example.test/body/scalar', ['Content-Type' => 'application/json'], $stream);
+
+        try {
+            $this->assertOpenApiResponse(new Response(200, ['Content-Type' => 'application/json'], '"wrong"'), $request);
+            $this->fail('Expected the response assertion to fail.');
+        } catch (AssertionFailedError $e) {
+            $this->assertSame(0, $reads);
+            $this->assertStringContainsString('Reproduce: [omitted', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function an_unknown_size_stream_is_read_with_a_bound_and_restored(): void
+    {
+        $source = Utils::streamFor(str_repeat('a', 65536));
+        $read = 0;
+        $stream = FnStream::decorate($source, [
+            'getSize' => static fn(): ?int => null,
+            'read' => static function (int $length) use ($source, &$read): string {
+                $chunk = $source->read(min($length, 500));
+                $read += strlen($chunk);
+
+                return $chunk;
+            },
+        ]);
+        $request = new Request('POST', 'https://example.test/widgets/42', ['Content-Type' => 'application/json'], $stream);
+        $stream->seek(7);
+        $response = new Response(201, ['Content-Type' => 'application/json', 'X-Trace' => 'trace-1'], '{"id":"wrong"}');
+
+        try {
+            $this->assertOpenApiResponse($response, $request);
+            $this->fail('Expected the response assertion to fail.');
+        } catch (AssertionFailedError $e) {
+            $this->assertSame(7, $stream->tell());
+            $this->assertSame(CurlCommandFormatter::MAX_COMMAND_BYTES + 1, $read);
+            $this->assertStringContainsString('Reproduce: [omitted', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function both_failing_sides_survive_an_oversized_reproduction(): void
+    {
+        foreach ([ValidationOutputFormat::Agent, ValidationOutputFormat::Text, ValidationOutputFormat::Json] as $format) {
+            ValidationOutput::use($format);
+            $request = new Request('POST', 'https://example.test/widgets/42?q=blue', ['X-Token' => 'token-1', 'Cookie' => 'session=s1', 'Content-Type' => 'application/json'], '{"message":123}' . str_repeat(' ', 65536));
+            $response = new Response(201, ['Content-Type' => 'application/json', 'X-Trace' => 'trace-1'], '{"id":"wrong"}');
+
+            try {
+                $this->assertOpenApiExchange($request, $response);
+                $this->fail('Expected both sides to fail.');
+            } catch (AssertionFailedError $e) {
+                $message = $e->getMessage();
+                $this->assertStringNotContainsString('curl -X', $message);
+                if ($format === ValidationOutputFormat::Json) {
+                    [, $blocks] = explode("[request]\n", $message, 2);
+                    [$requestBlock, $responseBlock] = explode("[response]\n", $blocks, 2);
+                    foreach (['GSO112' => $requestBlock, 'GSO212' => $responseBlock] as $code => $block) {
+                        $document = self::assertMatchesPublishedSchema('validation', $block);
+                        $this->assertSame($code, $document['issues'][0]['code']);
+                        $this->assertNull($document['reproduce_command']);
+                    }
+                } else {
+                    $this->assertStringContainsString('[request] [GSO112]', $message);
+                    $this->assertStringContainsString('[response] [GSO212]', $message);
+                    $this->assertSame(1, substr_count($message, 'Reproduce: [omitted'));
+                }
+            }
+        }
     }
 
     #[Test]

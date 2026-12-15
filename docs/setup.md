@@ -425,8 +425,8 @@ adapters' `openApiMaxErrors()` hooks, pick up
 
 ## Reproduction commands in failure output
 
-Every adapter assertion failure (Laravel, Symfony, Pest, PSR-7) ends with a
-one-line curl command that reproduces the validated request:
+Adapter assertions (Laravel, Symfony, Pest, PSR-7) include a one-line curl
+command when the request fits in the failure report.
 
 ```text
 OpenAPI schema validation failed for POST /v1/pets (spec: front):
@@ -441,6 +441,15 @@ The PSR-7 exchange assertion prefixes each error line with its `[request]` /
 exchange. In the JSON failure output mode the same command is carried in the
 document's `reproduce_command` field instead of a trailing line — see
 [validation-json-schema.md](validation-json-schema.md).
+
+Assertion output limits the complete shell-quoted command to **4,096 bytes**.
+An individual argument over that budget can be skipped before quoting.
+If the command is too large or cannot be constructed, text and agent output
+show `Reproduce: [omitted because the request is too large or unavailable]`.
+JSON uses `"reproduce_command": null`. The original issues and their
+`truncated` flag are preserved. Gesso never prints a shortened command
+for an oversized reproduction. The limit does not apply to an explicit
+`ExploredCase::curlSnippet()` export.
 
 The validator applies `validation.max_errors` to each object, array, and
 `required` list on its own, so a failure can list more issues than the cap and

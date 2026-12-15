@@ -166,7 +166,7 @@ final class OpenApiAssertionsTest extends TestCase
                 throw new RuntimeException('stream is not readable');
             },
         ]);
-        $request = new Request('GET', 'https://example.test/body/scalar', [], $stream);
+        $request = new Request('GET', 'https://example.test/body/scalar', ['Content-Type' => 'application/json'], $stream);
         $response = new Response(200, ['Content-Type' => 'application/json'], '"wrong"');
 
         try {
@@ -182,11 +182,11 @@ final class OpenApiAssertionsTest extends TestCase
     public function stream_cursor_is_restored_even_when_reading_the_body_throws(): void
     {
         $stream = FnStream::decorate(Utils::streamFor('{"x":1}'), [
-            'getContents' => static function (): string {
+            'read' => static function (): string {
                 throw new RuntimeException('read failed mid-stream');
             },
         ]);
-        $request = new Request('GET', 'https://example.test/body/scalar', [], $stream);
+        $request = new Request('GET', 'https://example.test/body/scalar', ['Content-Type' => 'application/json'], $stream);
         $request->getBody()->seek(3);
         $response = new Response(200, ['Content-Type' => 'application/json'], '"wrong"');
 

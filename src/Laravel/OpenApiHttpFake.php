@@ -8,12 +8,12 @@ use Closure;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
-use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\FailureOutput;
 use Studio\Gesso\OpenApiFakeResponse;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\Psr7\OpenApiPsr7Validator;
+use Studio\Gesso\Psr7\RequestReproduction;
 
 use function sprintf;
 
@@ -60,13 +60,7 @@ final class OpenApiHttpFake
                 CleanTraceAssert::fail(FailureOutput::compose(
                     sprintf('OpenAPI fake rejected outgoing request %s %s (spec: %s)', $method, $path, $specName),
                     $result,
-                    static fn(): string => CurlCommandFormatter::format(
-                        $method,
-                        (string) $psr->getUri(),
-                        $psr->getHeaders(),
-                        (string) $psr->getBody(),
-                        $psr->hasHeader('Content-Type') ? $psr->getHeaderLine('Content-Type') : null,
-                    ),
+                    static fn(): string => RequestReproduction::format($psr),
                 ));
             }
 

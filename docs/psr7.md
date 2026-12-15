@@ -98,10 +98,15 @@ The explicit-operation assertion also checks hand-written HTTP client fakes
 against an external API's spec; see
 [Consumer-side contract testing](consumer-side-contract-testing.md#asserting-hand-written-fakes).
 
-Assertion failures end with a redacted `Reproduce: curl …` line (for the
+Assertion failures normally include a redacted `Reproduce: curl …` line (for the
 exchange assertion, one line for the whole exchange, with each error prefixed
 by its `[request]` / `[response]` side). In the JSON failure output mode the
 exchange failure instead emits one labelled JSON document per failing side.
+For reproduction only, a seekable JSON or form stream with a known size
+over 4,096 bytes is skipped before reading. For unknown sizes the reader
+stops at 4,097 bytes and restores the original cursor when possible.
+Oversized commands are marked as omitted in text and agent output and
+appear as `null` in JSON.
 See [reproduction commands](setup.md#reproduction-commands-in-failure-output)
 and [validation-json-schema.md](validation-json-schema.md).
 
