@@ -93,6 +93,20 @@ class DoctorCommandTest extends TestCase
         parent::tearDown();
     }
 
+    /** @return iterable<string, array{string, string, float, mixed, mixed}> */
+    public static function provideDecimal_counts_agree_in_doctor_requests_and_responsesCases(): iterable
+    {
+        // The six decimal groups in the pinned Draft 07 and 2020-12 suites.
+        foreach (['3.0.3', '3.1.0', '3.2.1'] as $version) {
+            yield $version . ' minLength' => [$version, 'minLength', 2.0, 'foo', 'f'];
+            yield $version . ' maxLength' => [$version, 'maxLength', 2.0, 'f', 'foo'];
+            yield $version . ' minItems' => [$version, 'minItems', 1.0, [1, 2], []];
+            yield $version . ' maxItems' => [$version, 'maxItems', 2.0, [1], [1, 2, 3]];
+            yield $version . ' minProperties' => [$version, 'minProperties', 1.0, (object) ['foo' => 1, 'bar' => 2], (object) []];
+            yield $version . ' maxProperties' => [$version, 'maxProperties', 2.0, (object) ['foo' => 1], (object) ['foo' => 1, 'bar' => 2, 'baz' => 3]];
+        }
+    }
+
     /**
      * @return iterable<string, array{string, array<string, mixed>}>
      */
@@ -152,20 +166,6 @@ class DoctorCommandTest extends TestCase
             $uri = 'https://spec.openapis.org/oas/3.2/dialect/' . $date;
             yield 'document ' . $date => [$uri, null];
             yield 'schema ' . $date => ['http://json-schema.org/draft-07/schema#', $uri];
-        }
-    }
-
-    /** @return iterable<string, array{string, string, float, mixed, mixed}> */
-    public static function provideDecimal_counts_agree_in_doctor_requests_and_responsesCases(): iterable
-    {
-        // The six decimal groups in the pinned Draft 07 and 2020-12 suites.
-        foreach (['3.0.3', '3.1.0', '3.2.1'] as $version) {
-            yield $version . ' minLength' => [$version, 'minLength', 2.0, 'foo', 'f'];
-            yield $version . ' maxLength' => [$version, 'maxLength', 2.0, 'f', 'foo'];
-            yield $version . ' minItems' => [$version, 'minItems', 1.0, [1, 2], []];
-            yield $version . ' maxItems' => [$version, 'maxItems', 2.0, [1], [1, 2, 3]];
-            yield $version . ' minProperties' => [$version, 'minProperties', 1.0, (object) ['foo' => 1, 'bar' => 2], (object) []];
-            yield $version . ' maxProperties' => [$version, 'maxProperties', 2.0, (object) ['foo' => 1], (object) ['foo' => 1, 'bar' => 2, 'baz' => 3]];
         }
     }
 
