@@ -68,6 +68,9 @@ final class RefResolutionContext
          * referring site rather than staying where it was written.
          */
         public readonly bool $withinRefTarget = false,
+        // A 3.1+ document may still select Draft 07. The entry version
+        // governs boolean schema roots even across external references.
+        public readonly bool $allowsBooleanSchemas = false,
     ) {}
 
     /**
@@ -81,6 +84,7 @@ final class RefResolutionContext
         ?string $sourceFile = null,
         array $allowedLocalRefRoots = [],
         array $schemaDeclaration = [],
+        bool $allowsBooleanSchemas = false,
     ): self {
         return new self(
             $sourceFile,
@@ -92,6 +96,7 @@ final class RefResolutionContext
             $allowedLocalRefRoots,
             null,
             $schemaDeclaration,
+            allowsBooleanSchemas: $allowsBooleanSchemas,
         );
     }
 
@@ -113,6 +118,7 @@ final class RefResolutionContext
         array $allowedLocalRefRoots = [],
         ?RemoteAuthorization $remoteAuthorization = null,
         array $schemaDeclaration = [],
+        bool $allowsBooleanSchemas = false,
     ): self {
         return new self(
             $sourceFile,
@@ -124,6 +130,7 @@ final class RefResolutionContext
             $allowedLocalRefRoots,
             $remoteAuthorization,
             $schemaDeclaration,
+            allowsBooleanSchemas: $allowsBooleanSchemas,
         );
     }
 
@@ -181,6 +188,7 @@ final class RefResolutionContext
             $schemaDeclaration,
             $this->baseUri,
             $this->withinRefTarget,
+            $this->allowsBooleanSchemas,
         );
     }
 
@@ -202,6 +210,7 @@ final class RefResolutionContext
             $this->schemaDeclaration,
             $baseUri,
             $this->withinRefTarget,
+            $this->allowsBooleanSchemas,
         );
     }
 
@@ -227,6 +236,7 @@ final class RefResolutionContext
             $this->schemaDeclaration,
             $baseUri,
             true,
+            $this->allowsBooleanSchemas,
         );
     }
 
@@ -252,6 +262,7 @@ final class RefResolutionContext
             $this->schemaDeclaration,
             null,
             $this->withinRefTarget,
+            $this->allowsBooleanSchemas,
         );
     }
 }

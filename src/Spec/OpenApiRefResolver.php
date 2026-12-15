@@ -286,9 +286,9 @@ final class OpenApiRefResolver
      * @param list<string> $allowedRemoteRefHosts exact hosts allowed for HTTP(S) refs
      * @param int $maxRemoteRefBytes maximum response bytes read per remote document; must be positive
      * @param list<string> $allowedLocalRefRoots canonical filesystem roots local refs may read from
-     * @param array<string, array<string, mixed>> $preloadedDocuments already-verified external
-     *                                                                documents keyed by canonical identifier; seeds the
-     *                                                                per-resolution cache so refs to them never refetch
+     * @param array<string, array<string, mixed>|bool> $preloadedDocuments already-verified external
+     *                                                                     documents keyed by canonical identifier; seeds the
+     *                                                                     per-resolution cache so refs to them never refetch
      *
      * @return array<string, mixed>
      *
@@ -336,6 +336,13 @@ final class OpenApiRefResolver
 
         $schemaDeclaration = self::documentDeclaration($spec);
 
+        try {
+            $allowsBooleanSchemas = OpenApiVersion::fromSpec($spec) !== OpenApiVersion::V3_0;
+        } catch (InvalidOpenApiSpecException) {
+            // Bare fragments have no OpenAPI version to confer on targets.
+            $allowsBooleanSchemas = false;
+        }
+
         // After the guard above, allowRemoteRefs:true implies non-null
         // client + factory.
         $context = $allowRemoteRefs
@@ -348,8 +355,9 @@ final class OpenApiRefResolver
                 $allowedLocalRefRoots,
                 $remoteAuthorization,
                 $schemaDeclaration,
+                $allowsBooleanSchemas,
             )
-            : RefResolutionContext::filesystemOnly($sourceFile, $allowedLocalRefRoots, $schemaDeclaration);
+            : RefResolutionContext::filesystemOnly($sourceFile, $allowedLocalRefRoots, $schemaDeclaration, $allowsBooleanSchemas);
 
         // $root is a frozen snapshot used for pointer lookups. PHP array
         // copy-on-write keeps it untouched as we mutate $spec via $node refs.
@@ -1165,7 +1173,7 @@ final class OpenApiRefResolver
      *                                 the opaque-key carve-out fire. The flag
      *                                 resets one level deeper, where each
      *                                 named entry is itself an OAS object.
-     * @param array<string, array<string, mixed>> $documentCache external document cache for this resolution
+     * @param array<string, array<string, mixed>|bool> $documentCache external document cache for this resolution
      * @param bool $isSchema true when `$node` is a Schema Object. Only there is
      *                       `$ref` a JSON Schema in-place applicator whose
      *                       siblings must survive resolution; everywhere else
@@ -1431,7 +1439,7 @@ final class OpenApiRefResolver
      * @param array<int|string, mixed> $map
      * @param array<string, mixed> $root
      * @param list<string> $chain
-     * @param array<string, array<string, mixed>> $documentCache
+     * @param array<string, array<string, mixed>|bool> $documentCache
      */
     private static function walkExamplesMap(
         array &$map,
@@ -1478,7 +1486,7 @@ final class OpenApiRefResolver
      * @param array<int|string, mixed> $node
      * @param array<string, mixed> $root
      * @param list<string> $chain
-     * @param array<string, array<string, mixed>> $documentCache
+     * @param array<string, array<string, mixed>|bool> $documentCache
      * @param bool $targetIsSchema the referring node's Schema Object position,
      *                             which the target inherits — a `$ref` in a
      *                             schema always points at a schema
@@ -1613,7 +1621,7 @@ final class OpenApiRefResolver
      * @param array<int|string, mixed> $node
      * @param array<string, mixed> $root
      * @param list<string> $chain
-     * @param array<string, array<string, mixed>> $documentCache
+     * @param array<string, array<string, mixed>|bool> $documentCache
      */
     private static function resolveInternalRef(
         array &$node,
@@ -1651,7 +1659,7 @@ final class OpenApiRefResolver
      * @param array<int|string, mixed> $node
      * @param array<string, mixed> $root
      * @param list<string> $chain
-     * @param array<string, array<string, mixed>> $documentCache
+     * @param array<string, array<string, mixed>|bool> $documentCache
      */
     private static function resolveFragmentIn(
         array &$node,
@@ -1685,6 +1693,9 @@ final class OpenApiRefResolver
         }
 
         $target = self::normalizeEmptyObjectRefTarget($target);
+        if ($targetIsSchema && $context->allowsBooleanSchemas && is_bool($target)) {
+            $target = OpenApiSchemaConverter::booleanSchema($target);
+        }
         if (!is_array($target)) {
             throw new InvalidOpenApiSpecException(
                 InvalidOpenApiSpecReason::NonObjectRefTarget,
@@ -1716,7 +1727,7 @@ final class OpenApiRefResolver
     /**
      * @param array<int|string, mixed> $node
      * @param list<string> $chain
-     * @param array<string, array<string, mixed>> $documentCache
+     * @param array<string, array<string, mixed>|bool> $documentCache
      */
     private static function resolveExternalRef(
         array &$node,
@@ -1756,6 +1767,7 @@ final class OpenApiRefResolver
             $sourceFile,
             $documentCache,
             $context->allowedLocalRefRoots,
+            allowBooleanSchema: $targetIsSchema && $fragment === '' && $context->allowsBooleanSchemas,
         );
 
         self::descendIntoLoadedDocument(
@@ -1774,7 +1786,7 @@ final class OpenApiRefResolver
     /**
      * @param array<int|string, mixed> $node
      * @param list<string> $chain
-     * @param array<string, array<string, mixed>> $documentCache
+     * @param array<string, array<string, mixed>|bool> $documentCache
      */
     private static function resolveHttpRef(
         array &$node,
@@ -1838,6 +1850,7 @@ final class OpenApiRefResolver
                 $context->allowedRemoteRefHosts,
                 $context->maxRemoteRefBytes,
                 $context->remoteAuthorization,
+                allowBooleanSchema: $targetIsSchema && $fragment === '' && $context->allowsBooleanSchemas,
             );
         } catch (InvalidOpenApiSpecException $e) {
             // Re-wrap remote-fetch failures with the resolution chain so
@@ -1887,7 +1900,7 @@ final class OpenApiRefResolver
      * @param array<int|string, mixed> $node
      * @param list<string> $chain
      * @param array<string, mixed> $newRoot
-     * @param array<string, array<string, mixed>> $documentCache
+     * @param array<string, array<string, mixed>|bool> $documentCache
      */
     private static function descendIntoLoadedDocument(
         array &$node,

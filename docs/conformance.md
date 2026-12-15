@@ -102,11 +102,13 @@ validated twice:
    `Studio\Gesso\Spec\OpenApiSchemaConverter::convert()`, through the same
    validator.
 
-The remaining 40 are not compared at all. 4 are excluded outright (see below),
-and 36 use a boolean `true` / `false` root schema, which a Schema Object cannot
-express — `convert()` has no counterpart to produce, so there is no second
-verdict to compare against. Both counts are published in the baseline rather
-than silently dropped.
+The remaining 40 are outside this converter-only comparison. 4 are
+excluded outright (see below) and 36 have a boolean root. The OpenAPI
+3.1 and 3.2 loader handles boolean media schemas before the array-based
+`convert()` step. `BooleanMediaSchemaTest` separately checks the 18 cases
+in the pinned `draft2020-12/boolean_schema.json` on requests and responses,
+inline and by reference. OpenAPI 3.0 requires a schema object. Both
+exclusion counts remain in the baseline.
 
 Only the cases where the two verdicts differ are recorded. The recorded set is
 committed as

@@ -375,6 +375,18 @@ parameter with neither. `gesso doctor` reports these as `structure` errors,
 and reports a `content` parameter as `skipped` only when its media type is not
 JSON.
 
+### Boolean request and response schemas
+
+In OpenAPI 3.1 and 3.2, doctor now accepts `schema: true` and
+`schema: false` on a media type (#1007). The first accepts any present
+body and a validated JSON response is reported as unconstrained. The
+second reports a body violation for every present value. This also
+applies to references and to each record under OpenAPI 3.2
+`itemSchema`. A missing required request body still fails.
+
+Use `schema: {type: boolean}` to require a boolean **payload**. Keep
+object schemas when targeting OpenAPI 3.0.
+
 ### Streaming `itemSchema` bodies are validated
 
 In an OpenAPI 3.2 document, a body whose Content-Type is `application/jsonl`,

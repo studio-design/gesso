@@ -46,8 +46,8 @@ use function sprintf;
  *
  * Two kinds of case are never compared: the groups in
  * {@see self::EXCLUDED_GROUPS}, and boolean (`true` / `false`) root schemas,
- * which a Schema Object cannot express, so `convert()` has no counterpart to
- * produce and there is no second verdict. Both are counted and published in the
+ * which the OpenAPI 3.1/3.2 media path handles before the array-based
+ * converter (see BooleanMediaSchemaTest). Both are counted and published in the
  * baseline rather than dropped — 3,784 of the corpus's 3,824 cases are actually
  * compared.
  *

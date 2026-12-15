@@ -19,8 +19,10 @@ use function str_starts_with;
  *
  * Syntactic and fail-closed: only an omitted `schema`, or a schema object
  * whose every key carries no validation weight, qualifies. Anything the
- * validator might still reject (a type, a combiner, a malformed node, root
- * `true`, which the validator refuses) is not unconstrained.
+ * validator might still reject (a type, a combiner, a malformed node)
+ * stays constrained. The loader has already mapped a valid boolean root
+ * to `{}` for true or `{"not":true}` for false. A raw boolean here is
+ * still malformed, for example in OpenAPI 3.0.
  *
  * @internal Coverage report implementation detail.
  */
