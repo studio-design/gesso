@@ -141,6 +141,55 @@ final class UnevaluatedMembersTest extends TestCase
     }
 
     #[Test]
+    public function adjacent_keywords_do_not_reach_across_a_reference(): void
+    {
+        $this->configure([
+            '/if' => self::operation(['$ref' => '#/components/schemas/Predicate', 'then' => ['properties' => ['bar' => true]], 'unevaluatedProperties' => false]),
+            '/min' => self::operation(['$ref' => '#/components/schemas/Strings', 'minContains' => 0]),
+            '/max' => self::operation(['$ref' => '#/components/schemas/Strings', 'maxContains' => 0]),
+            '/items' => self::operation(['$ref' => '#/components/schemas/Ints', 'prefixItems' => [true], 'unevaluatedItems' => false]),
+            '/prefix' => self::operation(['$ref' => '#/components/schemas/Head', 'items' => ['type' => 'integer'], 'unevaluatedItems' => false]),
+        ], components: [
+            'Predicate' => ['if' => true],
+            'Strings' => ['contains' => ['type' => 'string'], 'unevaluatedItems' => false],
+            'Ints' => ['items' => ['type' => 'integer']],
+            'Head' => ['prefixItems' => [true]],
+        ]);
+        $validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
+        $differences = [];
+        foreach ([
+            ['/if', (object) ['bar' => 1], false],
+            ['/min', [], false],
+            ['/max', ['x'], true],
+            ['/items', ['bad'], false],
+            ['/prefix', ['bad'], false],
+        ] as [$path, $value, $valid]) {
+            $result = $validator->validateWithoutRecording('spec', 'POST', $path, 200, DecodedBody::fromJsonValue($value), 'application/json');
+            $expected = $valid ? OpenApiValidationOutcome::Success : OpenApiValidationOutcome::Failure;
+            if ($result->outcome() !== $expected || (!$valid && $result->issues()[0]->keyword === null)) {
+                $differences[] = $path . ' ' . $result->errorMessage();
+            }
+        }
+        $this->assertSame([], $differences);
+    }
+
+    #[Test]
+    public function form_fields_keep_their_object_type_when_the_referrer_adds_a_bound(): void
+    {
+        $type = 'application/x-www-form-urlencoded';
+        $schema = ['$ref' => '#/components/schemas/Base', 'properties' => ['field' => ['minProperties' => 1], 'new' => true]];
+        $this->configure(['/form' => self::operation($schema, $type)], components: [
+            'Base' => ['properties' => ['field' => ['type' => 'object']], 'unevaluatedProperties' => false],
+        ]);
+        $request = new OpenApiRequestValidator();
+        $valid = $request->validateWithoutRecording('spec', 'POST', '/form', [], [], 'field=%7B%22x%22%3A1%7D', $type);
+        $this->assertSame(OpenApiValidationOutcome::Success, $valid->outcome(), $valid->errorMessage());
+        $empty = $request->validateWithoutRecording('spec', 'POST', '/form', [], [], 'field=%7B%7D', $type);
+        $this->assertSame(OpenApiValidationOutcome::Failure, $empty->outcome());
+        $this->assertSame('minProperties', $empty->issues()[0]->keyword);
+    }
+
+    #[Test]
     public function a_separate_target_still_drives_form_and_querystring_coercion(): void
     {
         $type = 'application/x-www-form-urlencoded';

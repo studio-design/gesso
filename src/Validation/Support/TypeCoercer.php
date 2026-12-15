@@ -245,14 +245,28 @@ final class TypeCoercer
             return is_array($own) ? $own : null;
         }
 
-        $schemas = is_array($own) ? [$own] : [];
+        $field = is_array($own) ? $own : null;
+        $scoped = isset($schema['unevaluatedProperties']) || isset($schema['unevaluatedItems']);
         foreach ($branches as $branch) {
-            if (is_array($branch) && ($other = self::declaredProperty($branch, $name)) !== null) {
-                $schemas[] = $other;
+            if (!is_array($branch) || (!$scoped && !isset($branch['unevaluatedProperties']) && !isset($branch['unevaluatedItems']))) {
+                continue;
             }
+            $fields = $branch['properties'] ?? null;
+            if (!is_array($fields) || !is_array($fields[$name] ?? null)) {
+                continue;
+            }
+            // Reconstruct the field's wire shape only. The validator still
+            // enforces each constraint in the original branch. Keep type,
+            // format and items visible for multipart defaults and JSON parts.
+            $other = $fields[$name];
+            $shape = ($field ?? []) + $other;
+            if (isset($field['type'], $other['type'])) {
+                $shape['type'] = self::typeCandidates(['allOf' => [$field, $other]]);
+            }
+            $field = $shape;
         }
 
-        return count($schemas) > 1 ? ['allOf' => $schemas] : ($schemas[0] ?? null);
+        return $field;
     }
 
     /**

@@ -743,8 +743,8 @@ final class OpenApiRefResolver
      * two sides are separated by `allOf`. A referring unevaluated keyword
      * must remain outside that branch to read annotations from the target.
      *
-     * The same fallback covers the one interaction that is not a collision at
-     * all: a side that constrains its additional properties reaches across to
+     * Some disjoint keywords interact too. A side that constrains
+     * additional properties reaches across to
      * the property names *only the other side* declares. See
      * {@see self::closesOverTheOthersProperties()}.
      *
@@ -777,7 +777,13 @@ final class OpenApiRefResolver
 
         // Only the referring schema reads annotations from both sides.
         // A target's unevaluated keyword cannot see outside its resource.
-        if (self::wouldExtendEvaluatedMembers($target, $siblings)) {
+        if (
+            self::wouldExtendEvaluatedMembers($target, $siblings) ||
+            (
+                (self::readsEvaluatedMembers($target) || self::readsEvaluatedMembers($siblings)) &&
+                (self::joinsAdjacentKeywords($target, $siblings) || self::joinsAdjacentKeywords($siblings, $target))
+            )
+        ) {
             return self::applyAsBranch($target, $siblings);
         }
 
@@ -899,6 +905,27 @@ final class OpenApiRefResolver
         }
 
         return [false, null];
+    }
+
+    /** @param array<int|string, mixed> $schema */
+    private static function readsEvaluatedMembers(array $schema): bool
+    {
+        return isset($schema['unevaluatedProperties']) || isset($schema['unevaluatedItems']);
+    }
+
+    /**
+     * Flattening would give a keyword a partner in a different schema.
+     * For example, a standalone minContains cannot change a referenced
+     * contains, and prefixItems only shifts the start of adjacent items.
+     *
+     * @param array<int|string, mixed> $schema
+     * @param array<int|string, mixed> $other
+     */
+    private static function joinsAdjacentKeywords(array $schema, array $other): bool
+    {
+        return (isset($schema['if']) && (isset($other['then']) || isset($other['else']))) ||
+            (isset($schema['contains']) && (isset($other['minContains']) || isset($other['maxContains']))) ||
+            isset($schema['items'], $other['prefixItems']);
     }
 
     /**
@@ -1100,7 +1127,7 @@ final class OpenApiRefResolver
     {
         // When flattening is impossible, an unevaluated sibling must
         // remain outside the branch so it can see the target's annotations.
-        if (isset($siblings['unevaluatedItems']) || isset($siblings['unevaluatedProperties'])) {
+        if (self::readsEvaluatedMembers($siblings)) {
             return self::applyAsBranch($target, $siblings);
         }
 
