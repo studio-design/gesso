@@ -49,6 +49,19 @@ final class OpenApiFakeResponseTest extends TestCase
     /**
      * @return iterable<string, array{string, string}>
      */
+    public static function provideFakes_a_discriminated_one_of_whose_branches_do_not_pin_the_propertyCases(): iterable
+    {
+        foreach (['unpinned-discriminator-3.1', 'unpinned-discriminator-3.0'] as $spec) {
+            foreach (['/root', '/property', '/items', '/map-min', '/reversed', '/partial'] as $path) {
+                yield $spec . ' ' . $path => [$spec, $path];
+            }
+        }
+        yield 'openapi-3.2 default mapping' => ['openapi-3.2', '/v1/pets/{petId}'];
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
     public static function provideFakes_a_discriminated_one_of_below_the_root_schemaCases(): iterable
     {
         foreach (['nested-discriminator-3.1', 'nested-discriminator-3.0'] as $spec) {
@@ -453,6 +466,24 @@ final class OpenApiFakeResponseTest extends TestCase
         $this->expectExceptionMessage("Object schema at '#' cannot be generated: minProperties is 1");
 
         OpenApiFakeResponse::for('fuzz-fill-names-3.1', 'GET', '/unevaluated-properties');
+    }
+
+    #[Test]
+    #[DataProvider('provideFakes_a_discriminated_one_of_whose_branches_do_not_pin_the_propertyCases')]
+    public function fakes_a_discriminated_one_of_whose_branches_do_not_pin_the_property(string $spec, string $path): void
+    {
+        $fake = OpenApiFakeResponse::for($spec, 'GET', $path, 200);
+
+        $result = (new OpenApiResponseValidator(StrictRequiredTracker::current()))->validate(
+            $spec,
+            'GET',
+            $path,
+            $fake->status(),
+            DecodedBody::decodeJson($fake->content()),
+            $fake->contentType(),
+        );
+
+        $this->assertTrue($result->isValid(), $result->errorMessage());
     }
 
     #[Test]

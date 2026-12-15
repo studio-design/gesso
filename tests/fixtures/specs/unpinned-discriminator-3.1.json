@@ -1,0 +1,226 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "unpinned discriminator",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/root": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Pet"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/property": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "pet"
+                                    ],
+                                    "properties": {
+                                        "pet": {
+                                            "$ref": "#/components/schemas/Pet"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/items": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "minItems": 3,
+                                    "items": {
+                                        "$ref": "#/components/schemas/Pet"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/map-min": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "minProperties": 2,
+                                    "additionalProperties": {
+                                        "$ref": "#/components/schemas/Pet"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/reversed": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReversedPet"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/partial": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PartialPet"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "Cat": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "meow"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "meow": {
+                        "type": "boolean"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "Dog": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "bark"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "bark": {
+                        "type": "integer"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "Bird": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "wings"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "wings": {
+                        "type": "integer"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "Pet": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/Cat"
+                    },
+                    {
+                        "$ref": "#/components/schemas/Dog"
+                    }
+                ],
+                "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                        "cat": "#/components/schemas/Cat",
+                        "dog": "#/components/schemas/Dog"
+                    }
+                }
+            },
+            "ReversedPet": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/Cat"
+                    },
+                    {
+                        "$ref": "#/components/schemas/Dog"
+                    }
+                ],
+                "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                        "dog": "#/components/schemas/Dog",
+                        "cat": "#/components/schemas/Cat"
+                    }
+                }
+            },
+            "PartialPet": {
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/Cat"
+                    },
+                    {
+                        "$ref": "#/components/schemas/Dog"
+                    },
+                    {
+                        "$ref": "#/components/schemas/Bird"
+                    }
+                ],
+                "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                        "dog": "#/components/schemas/Dog"
+                    }
+                }
+            }
+        }
+    }
+}

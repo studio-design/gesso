@@ -126,6 +126,14 @@ final class SchemaDataGenerator
      */
     private static bool $nameAwareFill = false;
 
+    /**
+     * Set while {@see self::withLastResort()} runs: the last pass of
+     * {@see BranchCompleteCaseGenerator::generate()}, after the historical
+     * and dead-route passes failed (#993, #994). Off by default so seeded
+     * output stays what it was.
+     */
+    private static bool $lastResort = false;
+
     /** Why the last name-aware attempt left an object short of minProperties. */
     private static ?string $nameShortfall = null;
 
@@ -179,6 +187,58 @@ final class SchemaDataGenerator
         SchemaValueValidator::assertValid($value, $schema, $iteration);
 
         return $value;
+    }
+
+    /**
+     * Run `$attempt` as the last generation pass. Callers use it only after
+     * every earlier pass failed, so it never changes a value that generated
+     * before.
+     *
+     * @template T
+     *
+     * @param callable(): T $attempt
+     *
+     * @return T
+     */
+    public static function withLastResort(callable $attempt): mixed
+    {
+        $previous = self::$lastResort;
+        self::$lastResort = true;
+
+        try {
+            return $attempt();
+        } finally {
+            self::$lastResort = $previous;
+        }
+    }
+
+    /**
+     * Whether the last pass can act on `$schema`: it holds a conditional
+     * `allOf` member (discriminator routes, #993), `uniqueItems`,
+     * `prefixItems`, or an `allOf` member carrying its own composition
+     * (#994). Without one the last pass would only repeat the dead-route
+     * pass, so a schema that fails both is not run a third time.
+     */
+    public static function lastResortApplies(mixed $schema): bool
+    {
+        if (!is_array($schema)) {
+            return false;
+        }
+        if (($schema['uniqueItems'] ?? false) === true || is_array($schema['prefixItems'] ?? null)) {
+            return true;
+        }
+        foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $member) {
+            if (is_array($member) && (isset($member['if']) || isset($member['oneOf']) || isset($member['anyOf']) || isset($member['allOf']))) {
+                return true;
+            }
+        }
+        foreach ($schema as $value) {
+            if (self::lastResortApplies($value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -744,8 +804,12 @@ final class SchemaDataGenerator
             // ∧ s(p))` is exactly "when present, `p` fails `s`". That puts
             // the exclusion where value generation can honour it (the enum
             // domain filter); other shapes stay in a node-level not/anyOf.
-            $condition = self::singlePropertyCondition($conditional['if']);
-            if ($condition !== null) {
+            if (self::$lastResort && array_keys($conditional['if']) === ['not'] && is_array($conditional['if']['not'])) {
+                // ¬¬K is K: the default-mapping route's condition merged
+                // where generation can honour it, not as a node-level
+                // double negation it cannot (#993).
+                $schema = self::mergeSchemas($schema, $conditional['if']['not']);
+            } elseif (($condition = self::singlePropertyCondition($conditional['if'])) !== null) {
                 $negatedByProperty[$condition[0]][] = $condition[1];
             } else {
                 $suppressedIfs[] = $conditional['if'];
@@ -1960,9 +2024,10 @@ final class SchemaDataGenerator
                 // On the fallback pass, a pick that statically empties a
                 // required property — a discriminator route whose value the
                 // node's own const or enum excludes (#989) — admits no
-                // value, and the next one in rotation order is taken. When
-                // every pick is dead, the first stays and the self-check
-                // fails loudly.
+                // value, and the next one in rotation order is taken; on the
+                // last pass, so is a route to a `oneOf` sibling the selected
+                // branch excludes (#993). When every pick is dead, the first
+                // stays and the self-check fails loudly.
                 $count = count($conditionals);
                 $tries = $plan?->skipDeadRoutes === true ? $count : 1;
                 $first = null;
@@ -1973,7 +2038,8 @@ final class SchemaDataGenerator
                         $view = self::mergeSchemas($view, $selected['then']);
                     }
                     $first ??= $view;
-                    if ($tries === 1 || !self::emptiesRequiredProperty($view)) {
+                    if ($tries === 1 || !(self::emptiesRequiredProperty($view) ||
+                        (self::$lastResort && self::negates($schema['not'] ?? null, $selected['then'] ?? null)))) {
                         break;
                     }
                 }
@@ -2046,6 +2112,32 @@ final class SchemaDataGenerator
         }
         foreach ($schema['required'] as $name) {
             if ((is_string($name) || is_int($name)) && ($schema['properties'][$name]['enum'] ?? null) === []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether `$not` — a node's `not`, possibly the `anyOf` of exclusions
+     * {@see self::mergeSchemas()} builds — excludes exactly `$then`. A
+     * discriminator route whose consequent is a `oneOf` sibling the selected
+     * branch already excludes admits no value (#993).
+     */
+    private static function negates(mixed $not, mixed $then): bool
+    {
+        if (!is_array($not) || !is_array($then)) {
+            return false;
+        }
+        if ($not === $then) {
+            return true;
+        }
+        if (array_keys($not) !== ['anyOf'] || !is_array($not['anyOf'])) {
+            return false;
+        }
+        foreach ($not['anyOf'] as $member) {
+            if (self::negates($member, $then)) {
                 return true;
             }
         }
@@ -2147,6 +2239,15 @@ final class SchemaDataGenerator
         $count = count($conditionals);
         $branch = $pinned % ($count + 1);
         $satisfied = $branch < $count ? [$branch] : [];
+        if (self::$lastResort && $branch < $count && self::negates($base['not'] ?? null, $conditionals[$branch]['then'] ?? null)) {
+            // A route to a `oneOf` sibling the selected branch excludes is
+            // realized only through that sibling's own branch (#993).
+            if ($forced) {
+                $plan->observation->proveDeadEnd();
+            }
+
+            return null;
+        }
 
         if ($plan->targetPointer === $pointer . '/allOf') {
             // Branch c is covered only if its `if` actually fires on the
