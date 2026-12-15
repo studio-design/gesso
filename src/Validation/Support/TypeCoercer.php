@@ -228,6 +228,34 @@ final class TypeCoercer
     }
 
     /**
+     * Named form fields can live on a reference target kept separate to
+     * preserve the scope of unevaluated keywords. Only explicit declarations
+     * drive decoding, including for a whole querystring parameter.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return null|array<string, mixed>
+     */
+    public static function declaredProperty(array $schema, string $name): ?array
+    {
+        $properties = $schema['properties'] ?? null;
+        $own = is_array($properties) ? $properties[$name] ?? null : null;
+        $branches = $schema['allOf'] ?? null;
+        if (!is_array($branches)) {
+            return is_array($own) ? $own : null;
+        }
+
+        $schemas = is_array($own) ? [$own] : [];
+        foreach ($branches as $branch) {
+            if (is_array($branch) && ($other = self::declaredProperty($branch, $name)) !== null) {
+                $schemas[] = $other;
+            }
+        }
+
+        return count($schemas) > 1 ? ['allOf' => $schemas] : ($schemas[0] ?? null);
+    }
+
+    /**
      * The single type the value must end up as, once every `allOf` branch has
      * had its say. `allOf` is an in-place applicator: every branch constrains
      * this same value, so the effective type is the *intersection* of the

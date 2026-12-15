@@ -188,13 +188,10 @@ final class QueryParameterValidator
         }
 
         $coerced = $queryParams;
-        $properties = $schema['properties'] ?? null;
-        if (is_array($properties)) {
-            foreach ($coerced as $name => $value) {
-                $propertySchema = $properties[$name] ?? null;
-                if (is_array($propertySchema)) {
-                    $coerced[$name] = TypeCoercer::coerce($value, $propertySchema);
-                }
+        foreach ($coerced as $name => $value) {
+            $propertySchema = TypeCoercer::declaredProperty($schema, (string) $name);
+            if ($propertySchema !== null) {
+                $coerced[$name] = TypeCoercer::coerce($value, $propertySchema);
             }
         }
 
