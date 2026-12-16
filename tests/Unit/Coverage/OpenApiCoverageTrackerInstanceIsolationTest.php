@@ -9,6 +9,7 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -172,8 +173,8 @@ final class OpenApiCoverageTrackerInstanceIsolationTest extends TestCase
         Deprecations::resetForTesting();
 
         try {
-            $requestValidator->validate('petstore-3.0', 'GET', '/v1/pets', [], [], null);
-            $responseValidator->validate('petstore-3.0', 'GET', '/v1/pets', 200, ['data' => []], 'application/json');
+            $requestValidator->validate('petstore-3.0', 'GET', '/v1/pets', [], [], DecodedBody::absent());
+            $responseValidator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::present(['data' => []]), 'application/json');
             $psr7Validator->validateExchange(
                 new Request('GET', 'https://example.test/v1/pets'),
                 new Response(200, ['Content-Type' => 'application/json'], '{"data":[]}'),
