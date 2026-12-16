@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredAsserter;
@@ -39,6 +40,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
 
     protected function tearDown(): void
     {
+        Deprecations::resetForTesting();
         StrictRequiredTracker::reset();
         StrictRequiredPerCallChecker::reset();
         OpenApiSpecLoader::reset();
