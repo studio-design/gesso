@@ -48,7 +48,7 @@ class TestCase extends TestbenchTestCase
 
         // `auto_assert` and `auto_validate_request` are deliberately left at
         // their package defaults (false) so the example showcases the
-        // explicit `expect(...)->toMatchOpenApi*Schema()` form. Set
+        // explicit `expect(...)->toMatchOpenApi*()` form. Set
         // `laravel.auto_assert` / `laravel.auto_validate_request` to true in
         // your real project's gesso.php to validate every Laravel HTTP helper
         // call automatically — the Pest expectations still work alongside.
@@ -95,7 +95,7 @@ class TestCase extends TestbenchTestCase
 
         // /v1/health is documented in petstore.json with a 200 response only.
         // The route deliberately returns 503 so the example can demonstrate
-        // the skipResponseCodes named argument on toMatchOpenApiResponseSchema().
+        // the skipResponseCodes named argument on toMatchOpenApiResponse().
         Route::get('/v1/health', static fn() => response()->json(
             ['error' => 'service unavailable'],
             503,

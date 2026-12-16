@@ -48,18 +48,20 @@ final class Expectations
         ?string $method,
         ?string $path,
         array $skipResponseCodes,
+        string $expectationName,
     ): void {
         if (!$value instanceof TestResponse) {
             throw new RuntimeException(sprintf(
-                'expect(...)->toMatchOpenApiResponseSchema() requires a %s, got %s. '
+                'expect(...)->%s() requires a %s, got %s. '
                 . 'Standalone (non-Laravel) Pest support is tracked separately.',
+                $expectationName,
                 TestResponse::class,
                 get_debug_type($value),
             ));
         }
 
-        $testCase = self::resolveTestCase('toMatchOpenApiResponseSchema');
-        $resolvedMethod = self::resolveHttpMethod($method, 'toMatchOpenApiResponseSchema');
+        $testCase = self::resolveTestCase($expectationName, 'runOpenApiResponseAssertion');
+        $resolvedMethod = self::resolveHttpMethod($method, $expectationName);
 
         $testCase->runOpenApiResponseAssertion(
             $value,
@@ -75,24 +77,27 @@ final class Expectations
         ?string $spec,
         ?string $method,
         ?string $path,
+        string $expectationName,
     ): void {
         if (!$value instanceof Request) {
             throw new RuntimeException(sprintf(
-                'expect(...)->toMatchOpenApiRequestSchema() requires a %s, got %s. '
+                'expect(...)->%s() requires a %s, got %s. '
                 . 'In a Laravel test the current request is available via app(\'request\').',
+                $expectationName,
                 Request::class,
                 get_debug_type($value),
             ));
         }
 
-        $testCase = self::resolveTestCase('toMatchOpenApiRequestSchema');
-        $resolvedMethod = self::resolveHttpMethod($method, 'toMatchOpenApiRequestSchema');
+        $testCase = self::resolveTestCase($expectationName, 'runOpenApiRequestAssertion');
+        $resolvedMethod = self::resolveHttpMethod($method, $expectationName);
 
         $testCase->runOpenApiRequestAssertion(
             $value,
             $spec,
             $resolvedMethod,
             $path,
+            $expectationName,
         );
     }
 
@@ -117,7 +122,7 @@ final class Expectations
      * trait" message; we detect it explicitly and report the actual
      * environmental cause instead.
      */
-    private static function resolveTestCase(string $expectationName): object
+    private static function resolveTestCase(string $expectationName, string $bridge): object
     {
         if (!function_exists('test')) {
             throw new RuntimeException(sprintf(
@@ -144,9 +149,6 @@ final class Expectations
             ));
         }
 
-        $bridge = $expectationName === 'toMatchOpenApiResponseSchema'
-            ? 'runOpenApiResponseAssertion'
-            : 'runOpenApiRequestAssertion';
         if (!method_exists($testCase, $bridge)) {
             throw new RuntimeException(sprintf(
                 '%s() requires the test class (%s) to use the %s trait. '

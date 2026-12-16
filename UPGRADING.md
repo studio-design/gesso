@@ -212,6 +212,8 @@ nothing there.
 | 2.10.0 | PSR-7 `assertPsr7ResponseMatchesOpenApiSchema($request, $response)` | `assertOpenApiResponse($response, $request)` | 3.0 |
 | 2.10.0 | PSR-7 `assertPsr7ResponseForOperationMatchesOpenApiSchema($method, $path, $response)` | `assertOpenApiResponse($response, method: $method, path: $path)` | 3.0 |
 | 2.10.0 | PSR-7 `assertPsr7ExchangeMatchesOpenApiSchema()` | `assertOpenApiExchange()` | 3.0 |
+| 2.12.0 | Pest `toMatchOpenApiResponseSchema()` | `toMatchOpenApiResponse()` | 3.0 |
+| 2.12.0 | Pest `toMatchOpenApiRequestSchema()` | `toMatchOpenApiRequest()` | 3.0 |
 | 2.10.0 | *static only* `schemaVersion` in the `--format=json` output of `doctor`, `coverage:gate`, and `stubs` / `gesso:stubs` (JSON output key) | `schema_version`, with the value `2`. 2.x keeps writing `schemaVersion: 1`, so read either key until you upgrade, for example `jq '.schema_version // .schemaVersion'` | 3.0 |
 
 Enum drift bindings: a backed enum now matches the `components.schemas` entry

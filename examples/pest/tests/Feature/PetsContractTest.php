@@ -8,7 +8,7 @@ it('lists pets matching the documented response shape', function (): void {
     $response = $this->getJson('/v1/pets');
     $response->assertOk();
 
-    expect($response)->toMatchOpenApiResponseSchema();
+    expect($response)->toMatchOpenApiResponse();
 });
 
 it('creates a pet matching the documented request and response shapes', function (): void {
@@ -19,7 +19,7 @@ it('creates a pet matching the documented request and response shapes', function
     /** @var \Symfony\Component\HttpFoundation\Request $request */
     $request = app('request');
 
-    expect($request)->toMatchOpenApiRequestSchema();
+    expect($request)->toMatchOpenApiRequest();
 });
 
 it('skips body validation for an undocumented status via skipResponseCodes', function (): void {
@@ -30,7 +30,7 @@ it('skips body validation for an undocumented status via skipResponseCodes', fun
     // call (the standard `skip_response_codes` config still applies on top).
     $response = $this->getJson('/v1/health');
 
-    expect($response)->toMatchOpenApiResponseSchema(skipResponseCodes: ['503']);
+    expect($response)->toMatchOpenApiResponse(skipResponseCodes: ['503']);
 });
 
 it('chains other expectations after the schema match', function (): void {
@@ -39,7 +39,7 @@ it('chains other expectations after the schema match', function (): void {
     // The expect()->extend() closures in the plugin return $this, letting
     // the result chain into other expectations (toBe..., toHaveCount, etc).
     expect($response)
-        ->toMatchOpenApiResponseSchema()
+        ->toMatchOpenApiResponse()
         ->toBeInstanceOf(\Illuminate\Testing\TestResponse::class);
 });
 
@@ -52,7 +52,7 @@ it('records covered endpoints in the coverage tracker', function (): void {
     // Coverage is recorded by every successful schema match, so we have to
     // actually fire the expectation before inspecting the tracker.
     $response = $this->getJson('/v1/pets');
-    expect($response)->toMatchOpenApiResponseSchema();
+    expect($response)->toMatchOpenApiResponse();
 
     $covered = OpenApiCoverageTracker::getCovered();
 

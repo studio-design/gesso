@@ -4,8 +4,8 @@ Pest tests can use the same validator pipeline as PHPUnit through a custom-expec
 
 - [Installation](#installation)
 - [Wiring the trait into Pest tests](#wiring-the-trait-into-pest-tests)
-- [`expect(...)->toMatchOpenApiResponseSchema()`](#expect-tomatchopenapiresponseschema)
-- [`expect(...)->toMatchOpenApiRequestSchema()`](#expect-tomatchopenapirequestschema)
+- [`expect(...)->toMatchOpenApiResponse()`](#expect-tomatchopenapiresponse)
+- [`expect(...)->toMatchOpenApiRequest()`](#expect-tomatchopenapirequest)
 - [Constraints (v2)](#constraints-v2)
 
 ## Installation
@@ -13,6 +13,8 @@ Pest tests can use the same validator pipeline as PHPUnit through a custom-expec
 ```bash
 composer require --dev pestphp/pest:^4.0
 ```
+
+`toMatchOpenApiResponse()` and `toMatchOpenApiRequest()` were added in 2.12.0. The older `toMatchOpenApiResponseSchema()` and `toMatchOpenApiRequestSchema()` behave the same but are deprecated, and 3.0 removes them.
 
 The plugin is auto-loaded via Composer's `autoload.files`, so the expectations need no registration. The spec loader still does: register `OpenApiCoverageExtension` in `phpunit.xml` with a `spec_base_path` parameter, as shown in the [Pest quickstart](quickstarts/pest.md). Pest 4 uses PHPUnit 12; PHPUnit 13 remains supported by Gesso's PHPUnit integration but is not compatible with the Pest runner.
 
@@ -30,7 +32,7 @@ uses(TestCase::class, ValidatesOpenApiSchema::class)->in('Feature');
 
 Once wired, `auto_assert` and `auto_validate_request` work exactly as with PHPUnit — every Laravel HTTP helper call validates against the configured spec.
 
-## `expect(...)->toMatchOpenApiResponseSchema()`
+## `expect(...)->toMatchOpenApiResponse()`
 
 Explicit response-side validation reads naturally inside Pest's expectation grammar:
 
@@ -38,7 +40,7 @@ Explicit response-side validation reads naturally inside Pest's expectation gram
 it('lists pets with the documented shape', function () {
     $response = $this->getJson('/api/v1/pets');
 
-    expect($response)->toMatchOpenApiResponseSchema();
+    expect($response)->toMatchOpenApiResponse();
 });
 ```
 
@@ -47,21 +49,21 @@ Optional named arguments cover the per-call overrides:
 ```php
 // Pin this single assertion to a different spec (overrides default_spec
 // and any #[OpenApiSpec] on the test class for one call only).
-expect($response)->toMatchOpenApiResponseSchema(spec: 'admin');
+expect($response)->toMatchOpenApiResponse(spec: 'admin');
 
 // Skip body validation for specific status codes (regex strings, anchored
 // automatically). The standard `skip_response_codes` config still applies;
 // these add to it for one call only.
-expect($response)->toMatchOpenApiResponseSchema(skipResponseCodes: ['503']);
+expect($response)->toMatchOpenApiResponse(skipResponseCodes: ['503']);
 
 // Override method / path explicitly when the auto-resolved values from
 // app('request') aren't what you want to validate against.
-expect($response)->toMatchOpenApiResponseSchema(method: 'GET', path: '/api/v1/pets');
+expect($response)->toMatchOpenApiResponse(method: 'GET', path: '/api/v1/pets');
 ```
 
 The `spec:` override is single-shot: the next assertion in the same test method falls back to attribute / config resolution. Coverage recording, WeakMap dedup, and the `#[SkipOpenApi]` advisory warning all behave the same as the PHPUnit `assertOpenApiResponse()` flow.
 
-## `expect(...)->toMatchOpenApiRequestSchema()`
+## `expect(...)->toMatchOpenApiRequest()`
 
 Request-side validation accepts the Symfony `Request` Laravel hands out via `app('request')`:
 
@@ -69,11 +71,11 @@ Request-side validation accepts the Symfony `Request` Laravel hands out via `app
 it('accepts a documented request body shape', function () {
     $this->postJson('/api/v1/pets', ['name' => 'Buddy']);
 
-    expect(app('request'))->toMatchOpenApiRequestSchema();
+    expect(app('request'))->toMatchOpenApiRequest();
 });
 ```
 
-The same `spec: / method: / path:` keyword arguments are accepted. The request bridge always runs (it bypasses the `auto_validate_request` config gate and `#[SkipOpenApi]`) because the explicit expectation reads as the user's direct intent. The response side warns when `#[SkipOpenApi]` and an explicit `assertOpenApiResponse()` collide; the request side has no auto-vs-explicit advisory pattern to mirror, so silence on `expect($request)->toMatchOpenApiRequestSchema()` is the deliberate behaviour.
+The same `spec: / method: / path:` keyword arguments are accepted. The request bridge always runs (it bypasses the `auto_validate_request` config gate and `#[SkipOpenApi]`) because the explicit expectation reads as the user's direct intent. The response side warns when `#[SkipOpenApi]` and an explicit `assertOpenApiResponse()` collide; the request side has no auto-vs-explicit advisory pattern to mirror, so silence on `expect($request)->toMatchOpenApiRequest()` is the deliberate behaviour.
 
 ## Constraints (v2)
 

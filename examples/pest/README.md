@@ -28,8 +28,8 @@ chaining, and a coverage-tracker smoke assertion.
 | `tests/Pest.php` | Pest configuration — `uses(TestCase::class)->in('Feature')` so every `it(...)` block under `tests/Feature` inherits the harness. |
 | `tests/Feature/PetsContractTest.php` | Sample tests demonstrating the public expectation API. |
 
-The `expect(...)->toMatchOpenApiResponseSchema()` and
-`expect(...)->toMatchOpenApiRequestSchema()` expectations are auto-registered
+The `expect(...)->toMatchOpenApiResponse()` and
+`expect(...)->toMatchOpenApiRequest()` expectations are auto-registered
 by the library's `composer.json` `autoload.files` entry — there is no
 explicit `use` import or boot step in your test files.
 
@@ -51,8 +51,8 @@ asks for are:
 Then the Pest expectations are available everywhere:
 
 ```php
-expect($response)->toMatchOpenApiResponseSchema();
-expect($request)->toMatchOpenApiRequestSchema();
+expect($response)->toMatchOpenApiResponse();
+expect($request)->toMatchOpenApiRequest();
 ```
 
 See the [Pest plugin guide](../../docs/pest-plugin.md) for the full
