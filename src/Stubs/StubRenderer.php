@@ -13,14 +13,21 @@ use InvalidArgumentException;
 use JsonException;
 use stdClass;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
+use Studio\Gesso\Symfony\OpenApiAssertions;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
+use Throwable;
 
 use function addcslashes;
 use function array_is_list;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_values;
+use function class_exists;
+use function class_parents;
+use function class_uses;
 use function count;
 use function ctype_digit;
 use function explode;
@@ -49,6 +56,7 @@ use function strrpos;
 use function strtolower;
 use function strtoupper;
 use function substr;
+use function trait_exists;
 use function trim;
 use function ucfirst;
 use function var_export;
@@ -103,6 +111,9 @@ final class StubRenderer
     ];
     private readonly string $requestPrefix;
 
+    /** The test trait a generated class declares, or null when it needs none. */
+    private readonly ?string $trait;
+
     public function __construct(
         private readonly string $adapter,
         private readonly string $specName,
@@ -120,6 +131,13 @@ final class StubRenderer
             );
         }
         $this->requestPrefix = rtrim($requestPrefix, '/');
+        $this->trait = match ($adapter) {
+            // Declared by both classes, the trait's createTestResponse() calls
+            // its own copy through `parent::` and checks every response twice.
+            'laravel' => self::usesTrait($baseClass, ValidatesOpenApiSchema::class) ? null : ValidatesOpenApiSchema::class,
+            'symfony' => OpenApiAssertions::class,
+            default => null,
+        };
         if ($adapter === 'phpunit' && $this->requestPrefix !== '') {
             throw new InvalidArgumentException(
                 '--request-prefix requires laravel, symfony or pest; phpunit stubs validate responses without sending requests.',
@@ -235,6 +253,32 @@ final class StubRenderer
     }
 
     /**
+     * Whether the class, a parent, or a trait of either uses the trait. A class
+     * that cannot be autoloaded here counts as not using it.
+     */
+    private static function usesTrait(string $class, string $trait): bool
+    {
+        try {
+            if (!class_exists($class) && !trait_exists($class)) {
+                return false;
+            }
+        } catch (Throwable) {
+            // The file is there, but its own parent is not installed.
+            return false;
+        }
+
+        foreach ([$class, ...array_values(class_parents($class) ?: [])] as $owner) {
+            foreach (class_uses($owner) ?: [] as $used) {
+                if ($used === $trait || self::usesTrait($used, $trait)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * `GET /v1/pets/{petId}` becomes `GetV1PetsPetIdTest`. Derived from the
      * method and path rather than `operationId` so the name is unique by
      * construction — `(method, path)` is unique in a document, `operationId`
@@ -303,15 +347,17 @@ final class StubRenderer
             ],
             'laravel' => [
                 'Studio\Gesso\Attribute\OpenApiSpec',
-                'Studio\Gesso\Laravel\ValidatesOpenApiSchema',
             ],
             default => [
                 'Studio\Gesso\Attribute\OpenApiSpec',
-                'Studio\Gesso\Symfony\OpenApiAssertions',
                 'Symfony\Component\HttpFoundation\Request',
                 'Symfony\Component\HttpFoundation\Response',
             ],
         };
+
+        if ($this->trait !== null) {
+            $imports[] = $this->trait;
+        }
 
         $baseShortName = $this->shortName($this->baseClass);
         if (str_contains($this->baseClass, '\\')) {
@@ -339,13 +385,8 @@ final class StubRenderer
         $lines[] = sprintf('final class %s extends %s', $className, $baseShortName);
         $lines[] = '{';
 
-        $trait = match ($this->adapter) {
-            'laravel' => 'ValidatesOpenApiSchema',
-            'symfony' => 'OpenApiAssertions',
-            default => null,
-        };
-        if ($trait !== null) {
-            $lines[] = '    use ' . $trait . ';';
+        if ($this->trait !== null) {
+            $lines[] = '    use ' . $this->shortName($this->trait) . ';';
             $lines[] = '';
         }
 

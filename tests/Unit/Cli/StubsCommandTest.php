@@ -20,6 +20,7 @@ use Studio\Gesso\Stubs\StubRenderer;
 use Studio\Gesso\Symfony\HttpFoundationBody;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Helpers\RemovesDirectories;
+use Studio\Gesso\Tests\Helpers\ValidatesOpenApiSchemaTestCase;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
@@ -42,6 +43,8 @@ use function mkdir;
 use function preg_replace;
 use function scandir;
 use function sort;
+use function spl_autoload_register;
+use function spl_autoload_unregister;
 use function str_contains;
 use function str_replace;
 use function strtolower;
@@ -116,6 +119,15 @@ class StubsCommandTest extends TestCase
         yield 'phpunit' => ['phpunit'];
         yield 'laravel' => ['laravel'];
         yield 'symfony' => ['symfony'];
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function provideThe_laravel_trait_is_declared_only_when_the_base_class_lacks_itCases(): iterable
+    {
+        yield 'base owns it' => [ValidatesOpenApiSchemaTestCase::class, false];
+        yield 'leading backslash' => ['\\' . ValidatesOpenApiSchemaTestCase::class, false];
+        yield 'base without it' => [\Orchestra\Testbench\TestCase::class, true];
+        yield 'base that cannot be autoloaded' => ['Acme\Missing\TestCase', true];
     }
 
     #[Test]
@@ -362,6 +374,56 @@ class StubsCommandTest extends TestCase
             );
             $this->assertSame(0, $status, implode("\n", $output));
         }
+    }
+
+    #[Test]
+    #[DataProvider('provideThe_laravel_trait_is_declared_only_when_the_base_class_lacks_itCases')]
+    public function the_laravel_trait_is_declared_only_when_the_base_class_lacks_it(string $baseClass, bool $declared): void
+    {
+        $spec = $this->writeInlineSpec('traitowner', ['/pets' => ['get' => ['responses' => ['200' => ['description' => 'ok']]]]]);
+
+        $exit = $this->command()->run(StubsCommand::parseArgv([
+            '--spec=' . $spec,
+            '--adapter=laravel',
+            '--base-class=' . $baseClass,
+            '--output-dir=' . $this->workDir . '/out',
+        ]));
+
+        $this->assertSame(StubsCommand::EXIT_OK, $exit);
+        $file = $this->workDir . '/out/GetPetsTest.php';
+        $code = (string) file_get_contents($file);
+        $this->assertSame($declared, str_contains($code, 'use Studio\Gesso\Laravel\ValidatesOpenApiSchema;'));
+        $this->assertSame($declared, str_contains($code, '    use ValidatesOpenApiSchema;'));
+        $this->assertSame(0, $this->lint($file));
+    }
+
+    #[Test]
+    public function a_base_class_whose_parent_is_not_installed_still_gets_a_stub(): void
+    {
+        $spec = $this->writeInlineSpec('brokenbase', ['/pets' => ['get' => ['responses' => ['200' => ['description' => 'ok']]]]]);
+        $autoload = static function (string $class): void {
+            if ($class === 'Acme\BrokenBase\TestCase') {
+                eval('namespace Acme\BrokenBase; abstract class TestCase extends NotInstalled {}');
+            }
+        };
+        spl_autoload_register($autoload);
+
+        try {
+            $exit = $this->command()->run(StubsCommand::parseArgv([
+                '--spec=' . $spec,
+                '--adapter=laravel',
+                '--base-class=Acme\BrokenBase\TestCase',
+                '--output-dir=' . $this->workDir . '/out',
+            ]));
+        } finally {
+            spl_autoload_unregister($autoload);
+        }
+
+        $this->assertSame(StubsCommand::EXIT_OK, $exit, $this->stderr);
+        $this->assertStringContainsString(
+            '    use ValidatesOpenApiSchema;',
+            (string) file_get_contents($this->workDir . '/out/GetPetsTest.php'),
+        );
     }
 
     #[Test]
