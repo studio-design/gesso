@@ -38,6 +38,12 @@ final class YamlAvailability
         self::$override = $available;
     }
 
+    /** The forced value, so a caller can put it back. */
+    public static function override(): ?bool
+    {
+        return self::$override;
+    }
+
     public static function reset(): void
     {
         self::$override = null;

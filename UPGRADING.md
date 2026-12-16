@@ -548,6 +548,15 @@ configuration and its loaded specs in later tests
 path and HTTP client but reset the strip prefixes and remote-reference
 settings. Call `OpenApiSpecLoader::reset()` in a test that must start clean.
 
+### Commands run inside a test keep the suite's loader
+
+`gesso doctor`, `stubs`, `coverage:gate` and `fuzz:export`, and the Artisan
+commands `gesso:stubs` and `gesso:routes`, leave `OpenApiSpecLoader` as they
+found it ([#897](https://github.com/studio-design/gesso/issues/897)). v2 reset
+it, or in the case of `gesso:routes` left the command's own configuration, so a
+test that ran one had to call `OpenApiSpecLoader::configure()` again.
+`gesso coverage:merge` still configures the loader and leaves it.
+
 ### Laravel validates HEAD, OPTIONS and TRACE requests
 
 With `auto_validate_request` on (or after `expectInvalidRequest()`), a Laravel

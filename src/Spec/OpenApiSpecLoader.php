@@ -7,6 +7,7 @@ namespace Studio\Gesso\Spec;
 use const E_USER_WARNING;
 use const PHP_URL_HOST;
 
+use Closure;
 use InvalidArgumentException;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -286,6 +287,42 @@ final class OpenApiSpecLoader
         self::$requestFactory = null;
         self::clearSharedPools();
         YamlAvailability::reset();
+    }
+
+    /**
+     * Run `$work` on a loader with no configuration, then put back the
+     * caller's: its loaded specs, configuration and HTTP transport. A command
+     * run inside a test uses it, so the suite's loader is as it was afterwards.
+     * Nests.
+     *
+     * @internal
+     *
+     * @template T
+     *
+     * @param Closure(): T $work
+     * @param bool $clearYamlOverride also lift {@see YamlAvailability}'s test override while `$work` runs
+     *
+     * @return T
+     */
+    public static function using(Closure $work, bool $clearYamlOverride = false): mixed
+    {
+        $saved = [self::$current, self::$httpClient, self::$requestFactory];
+        $yamlOverride = YamlAvailability::override();
+        [self::$current, self::$httpClient, self::$requestFactory] = [null, null, null];
+        self::clearSharedPools();
+        if ($clearYamlOverride) {
+            YamlAvailability::reset();
+        }
+
+        try {
+            return $work();
+        } finally {
+            [self::$current, self::$httpClient, self::$requestFactory] = $saved;
+            self::clearSharedPools();
+            if ($clearYamlOverride) {
+                YamlAvailability::overrideForTesting($yamlOverride);
+            }
+        }
     }
 
     /** Process-wide pools whose entries outlive the repository they were built from. */
