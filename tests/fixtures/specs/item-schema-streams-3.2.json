@@ -70,6 +70,24 @@
           "204": {"description": "Accepted"}
         }
       }
+    },
+    "/ingest": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-ndjson": {"itemSchema": {"$ref": "#/components/schemas/LogEntry"}},
+            "application/json-seq": {"itemSchema": {"$ref": "#/components/schemas/LogEntry"}},
+            "application/jsonl": {
+              "schema": {"type": "array", "maxItems": 2},
+              "itemSchema": {"$ref": "#/components/schemas/LogEntry"}
+            }
+          }
+        },
+        "responses": {
+          "204": {"description": "Accepted"}
+        }
+      }
     }
   },
   "components": {

@@ -12,11 +12,12 @@ declare(strict_types=1);
 // as n/a; a failure on the head fails the job.
 
 // Smaller than each script's defaults, so one pass of all of them takes about
-// 25 seconds on a laptop. Scripts not listed run with their defaults.
+// 35 seconds on a laptop. Scripts not listed run with their defaults.
 const CI_ARGS = [
     'fuzz-value-checks' => ['20', '30'],
     'path-matcher-reuse' => ['276', '200'],
     'schema-branches' => ['10'],
+    'sequential-item-streams' => ['1000'],
 ];
 
 // The one metric that fails the job: the peak memory of each validate-response
