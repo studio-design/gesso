@@ -76,14 +76,13 @@ final class CliDocuments
             // The loader caches by spec name, so two documents sharing a
             // filename (the common `openapi.json` case) would otherwise
             // collide on the second load().
-            OpenApiSpecLoader::reset();
-            OpenApiSpecLoader::configure($directory);
+            return OpenApiSpecLoader::using(static function () use ($directory, $name): array {
+                OpenApiSpecLoader::configure($directory);
 
-            return OpenApiSpecLoader::load($name);
+                return OpenApiSpecLoader::load($name);
+            }, clearYamlOverride: true);
         } catch (Throwable $e) {
             throw new RuntimeException("Cannot load {$inputPath}: " . $e->getMessage(), previous: $e);
-        } finally {
-            OpenApiSpecLoader::reset();
         }
     }
 

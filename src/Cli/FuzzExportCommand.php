@@ -186,9 +186,6 @@ final class FuzzExportCommand
             }
 
             $specName = pathinfo($absolute, PATHINFO_FILENAME);
-            OpenApiSpecLoader::reset();
-            OpenApiSpecLoader::configure(pathinfo($absolute, PATHINFO_DIRNAME));
-
             $document = [
                 'schema_version' => self::JSON_SCHEMA_VERSION,
                 'tool' => ['name' => ToolVersion::PACKAGE, 'version' => ToolVersion::resolve()],
@@ -200,13 +197,16 @@ final class FuzzExportCommand
                 'requests' => [],
                 'skips' => [],
             ];
-            if ($side !== 'requests') {
-                $this->addResponses($document, $specName, $seed);
-            }
-            if ($side !== 'responses') {
-                $this->addRequests($document, $specName, $cases, $seed, ExplorationCaseKind::Valid);
-                $this->addRequests($document, $specName, $cases, $seed, ExplorationCaseKind::Invalid);
-            }
+            OpenApiSpecLoader::using(function () use (&$document, $absolute, $specName, $side, $cases, $seed): void {
+                OpenApiSpecLoader::configure(pathinfo($absolute, PATHINFO_DIRNAME));
+                if ($side !== 'requests') {
+                    $this->addResponses($document, $specName, $seed);
+                }
+                if ($side !== 'responses') {
+                    $this->addRequests($document, $specName, $cases, $seed, ExplorationCaseKind::Valid);
+                    $this->addRequests($document, $specName, $cases, $seed, ExplorationCaseKind::Invalid);
+                }
+            }, clearYamlOverride: true);
 
             $report = json_encode(
                 $document,
@@ -218,7 +218,6 @@ final class FuzzExportCommand
             return self::EXIT_FAILURE;
         } finally {
             restore_error_handler();
-            OpenApiSpecLoader::reset();
             foreach ($previousIni as $key => $value) {
                 ini_set($key, $value);
             }

@@ -298,18 +298,20 @@ final class DoctorCommand
                         : null;
                     $everySpecUsesConfigRoot = $everySpecUsesConfigRoot && $root !== null;
                 }
-                $this->diagnoseSpec(
-                    $path,
-                    $options['strip_prefixes'] ?? [],
-                    $allowRemoteRefs,
-                    $remoteRefHosts,
-                    $maxRemoteRefBytes,
-                    $root,
-                    $transport,
-                    $options['acknowledged_unvalidatable_schemes'] ?? [],
-                    $specResults,
-                    $issues,
-                );
+                OpenApiSpecLoader::using(function () use ($path, $options, $allowRemoteRefs, $remoteRefHosts, $maxRemoteRefBytes, $root, $transport, &$specResults, &$issues): void {
+                    $this->diagnoseSpec(
+                        $path,
+                        $options['strip_prefixes'] ?? [],
+                        $allowRemoteRefs,
+                        $remoteRefHosts,
+                        $maxRemoteRefBytes,
+                        $root,
+                        $transport,
+                        $options['acknowledged_unvalidatable_schemes'] ?? [],
+                        $specResults,
+                        $issues,
+                    );
+                }, clearYamlOverride: true);
             }
         }
 
@@ -557,7 +559,6 @@ final class DoctorCommand
         }, E_USER_WARNING);
 
         try {
-            OpenApiSpecLoader::reset();
             OpenApiSchemaConverter::resetWarningStateForTesting();
             OpenApiSpecLoader::configure(
                 $basePath,
@@ -599,7 +600,6 @@ final class DoctorCommand
             $issues[] = $this->issue('error', 'internal', $label, $e->getMessage(), 'Report this diagnostic failure with the spec and stack trace.');
         } finally {
             restore_error_handler();
-            OpenApiSpecLoader::reset();
             OpenApiSchemaConverter::resetWarningStateForTesting();
         }
 

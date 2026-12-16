@@ -73,12 +73,16 @@ final class OpenApiRoutesCommand extends Command
         try {
             $specNames = $this->specNames();
             [$basePath, $stripPrefixes] = $this->loaderConfiguration($application);
-            OpenApiSpecLoader::configure($basePath, $stripPrefixes);
+            $specs = OpenApiSpecLoader::using(static function () use ($basePath, $stripPrefixes, $specNames): array {
+                OpenApiSpecLoader::configure($basePath, $stripPrefixes);
 
-            $specs = [];
-            foreach ($specNames as $specName) {
-                $specs[$specName] = OpenApiSpecLoader::load($specName);
-            }
+                $specs = [];
+                foreach ($specNames as $specName) {
+                    $specs[$specName] = OpenApiSpecLoader::load($specName);
+                }
+
+                return $specs;
+            });
 
             $result = $analyzer->analyze(
                 $specs,

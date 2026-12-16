@@ -26,15 +26,12 @@ use function uniqid;
 use function unlink;
 
 /**
- * Characterization (issue #905, item A1 §7.4 of the 2026-12-07 v3 design
- * note): what the Artisan commands that load a spec leave in the loader.
- * Same setup and observations as {@see InProcessCliLoaderResetTest}. Named
- * fix F3 (item B8 #897) makes both commands leave the loader as they found
- * it; the rows that change are marked F3.
+ * The Artisan commands that load a spec leave the loader as they found it
+ * (named fix F3, issue #897). Same setup and observations as
+ * {@see InProcessCliLoaderResetTest}.
  *
- * `gesso:stubs` runs `StubsCommand`, so it resets like `gesso stubs`.
- * `gesso:routes` only calls `configure()`: the override applies inside it and
- * survives it, and the loader keeps the command's configuration.
+ * `gesso:stubs` runs `StubsCommand`, so it lifts the YAML override like
+ * `gesso stubs`. The override applies inside `gesso:routes`.
  */
 final class ArtisanCommandLoaderResetTest extends TestCase
 {
@@ -60,49 +57,42 @@ final class ArtisanCommandLoaderResetTest extends TestCase
     }
 
     #[Test]
-    public function gesso_stubs_resets_the_suite_loader_and_clears_the_yaml_override(): void
+    public function gesso_stubs_lifts_the_yaml_override_inside_and_leaves_the_suite_loader_as_it_was(): void
     {
         $this->assertSame(
             [
-                // Inside: the override is cleared, so the YAML spec loads. B8 keeps this.
+                // The override did not apply inside, so the YAML spec loaded.
                 'exit' => 0,
-                // F3 (B8 #897): the four rows below become the suite's state
-                // pinned in the_suite_state_is_what_f3_would_restore().
-                'loader after' => null,
-                'strip prefixes after' => [],
-                'suite spec after' => 'unavailable',
-                'yaml override after' => 'cleared',
+                'loader after' => ['basePath' => $this->dir, 'stripPrefixes' => ['/suite']],
+                'strip prefixes after' => ['/suite'],
+                'suite spec after' => 'cached',
+                'yaml override after' => 'kept',
             ],
             $this->loaderStateAfter('gesso:stubs', ['--spec' => 'petstore-yaml', '--dry-run' => true]),
         );
     }
 
     #[Test]
-    public function gesso_routes_applies_the_yaml_override_and_leaves_its_own_configuration(): void
+    public function gesso_routes_applies_the_yaml_override_and_leaves_the_suite_loader_as_it_was(): void
     {
-        $command = ['basePath' => dirname(__DIR__, 2) . '/fixtures/specs', 'stripPrefixes' => ['/command']];
-
         $yaml = $this->loaderStateAfter('gesso:routes', ['--spec' => ['petstore-yaml']]);
         // The failure is the override, not some other load error.
         $this->assertStringContainsString('Loading YAML documents requires symfony/yaml', Artisan::output());
 
         $this->assertSame([
             'yaml spec' => [
-                // Inside: the override applies, so the YAML spec fails to load. B8 keeps this.
+                // The override applies inside, so the YAML spec fails to load.
                 'exit' => 1,
-                // F3 (B8 #897): the loader, prefix and suite spec rows become the suite's.
-                'loader after' => $command,
-                'strip prefixes after' => ['/command'],
-                'suite spec after' => 'unavailable',
-                // Unchanged by B8: routes never cleared the override.
+                'loader after' => ['basePath' => $this->dir, 'stripPrefixes' => ['/suite']],
+                'strip prefixes after' => ['/suite'],
+                'suite spec after' => 'cached',
                 'yaml override after' => 'kept',
             ],
             'json spec' => [
                 'exit' => 0,
-                // F3 (B8 #897): the loader, prefix and suite spec rows become the suite's.
-                'loader after' => $command,
-                'strip prefixes after' => ['/command'],
-                'suite spec after' => 'unavailable',
+                'loader after' => ['basePath' => $this->dir, 'stripPrefixes' => ['/suite']],
+                'strip prefixes after' => ['/suite'],
+                'suite spec after' => 'cached',
                 'yaml override after' => 'kept',
             ],
         ], [
@@ -112,7 +102,7 @@ final class ArtisanCommandLoaderResetTest extends TestCase
     }
 
     #[Test]
-    public function the_suite_state_is_what_f3_would_restore(): void
+    public function the_suite_state_each_command_has_to_restore(): void
     {
         $this->assertSame(
             [
