@@ -6,13 +6,16 @@ namespace Studio\Gesso\Tests\Unit\Validation\Support;
 
 use const JSON_THROW_ON_ERROR;
 
+use JsonSerializable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 
+use function json_decode;
 use function json_encode;
+use function serialize;
 
 class ObjectConverterTest extends TestCase
 {
@@ -49,6 +52,45 @@ class ObjectConverterTest extends TestCase
         yield 'empty stdClass' => [new stdClass()];
         yield 'stdClass with list-like keys' => [(object) ['0' => 'a', '1' => 'b']];
         yield 'stdClass inside a list' => [[(object) ['a' => (object) []]]];
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideFor_reading_returns_the_same_value_when_convert_would_only_copyCases(): iterable
+    {
+        foreach (['null', '7', '1.0', '"x"', '[]', '{}', '[[],[[1]]]', '{"0":"v"}', '{"items":[{},{"role":"member"}],"meta":{"tags":[]}}'] as $json) {
+            yield $json => [json_decode($json, false, flags: JSON_THROW_ON_ERROR)];
+        }
+
+        yield 'other objects are opaque to convert()' => [[self::jsonSerializable()]];
+
+        $item = new stdClass();
+        yield 'list slot held by reference' => [[&$item]];
+
+        $holder = new stdClass();
+        $holder->item = &$item;
+        yield 'property held by reference' => [$holder];
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideFor_reading_converts_when_convert_would_change_a_shapeCases(): iterable
+    {
+        $assoc = ['role' => 'member'];
+        yield 'associative root' => [$assoc];
+        yield 'associative array inside a stdClass' => [(object) ['item' => $assoc]];
+        yield 'associative array last in a list' => [[new stdClass(), [], $assoc]];
+        yield 'associative array held by reference' => [[&$assoc]];
+        yield 'integer keys that are not a list' => [[1 => 'x', 3 => 'y']];
+
+        $subclass = new class extends stdClass {
+            public string $name = 'Rex';
+            protected string $secret = 'hidden';
+        };
+        yield 'stdClass subclass' => [$subclass];
+        yield 'nested stdClass subclass' => [(object) ['items' => [$subclass]]];
     }
 
     #[Test]
@@ -138,5 +180,41 @@ class ObjectConverterTest extends TestCase
         $result = ObjectConverter::convert(['x', 'y']);
 
         $this->assertSame(['x', 'y'], $result);
+    }
+
+    #[Test]
+    #[DataProvider('provideFor_reading_returns_the_same_value_when_convert_would_only_copyCases')]
+    public function for_reading_returns_the_same_value_when_convert_would_only_copy(mixed $input): void
+    {
+        $this->assertSame($input, ObjectConverter::forReading($input));
+    }
+
+    #[Test]
+    #[DataProvider('provideFor_reading_converts_when_convert_would_change_a_shapeCases')]
+    public function for_reading_converts_when_convert_would_change_a_shape(mixed $input): void
+    {
+        $result = ObjectConverter::forReading($input);
+
+        $this->assertNotSame($input, $result);
+        $this->assertSame(serialize(ObjectConverter::convert($input)), serialize($result));
+        $this->assertSame(json_encode($input, JSON_THROW_ON_ERROR), json_encode($result, JSON_THROW_ON_ERROR));
+    }
+
+    #[Test]
+    #[DataProvider('provideConvert_matches_json_roundtripCases')]
+    public function for_reading_agrees_with_convert(mixed $input): void
+    {
+        $this->assertSame(serialize(ObjectConverter::convert($input)), serialize(ObjectConverter::forReading($input)));
+    }
+
+    private static function jsonSerializable(): JsonSerializable
+    {
+        return new class implements JsonSerializable {
+            /** @return array<string, string> */
+            public function jsonSerialize(): array
+            {
+                return ['role' => 'member'];
+            }
+        };
     }
 }

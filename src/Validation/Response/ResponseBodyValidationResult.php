@@ -65,7 +65,8 @@ final readonly class ResponseBodyValidationResult
         public mixed $formData = null,
         // The JSON body the schema judged (objects as stdClass, the legacy
         // root `[]` already read as `{}`) — for the schema-branch observer
-        // (issue #742). Only when asked for; null otherwise.
+        // (issue #742). Only when asked for; null otherwise. It may be the
+        // caller's own value, so it must only be read.
         public mixed $observedBody = null,
     ) {
         if ($skipReason !== null && $errors !== []) {

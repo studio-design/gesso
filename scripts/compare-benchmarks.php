@@ -14,6 +14,7 @@ declare(strict_types=1);
 // Smaller than each script's defaults, so one pass of all of them takes about
 // 35 seconds on a laptop. Scripts not listed run with their defaults.
 const CI_ARGS = [
+    'body-borrow' => ['10000', '300'],
     'fuzz-value-checks' => ['20', '30'],
     'path-matcher-reuse' => ['276', '200'],
     'schema-branches' => ['10'],

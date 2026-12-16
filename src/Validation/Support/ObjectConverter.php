@@ -11,6 +11,7 @@ use function array_is_list;
 use function array_map;
 use function get_object_vars;
 use function is_array;
+use function is_object;
 
 /**
  * @internal Not part of the package's public API. Do not use from user code.
@@ -37,14 +38,15 @@ final class ObjectConverter
             $value = get_object_vars($value);
         } elseif (!is_array($value)) {
             return $value;
-        } elseif ($value === [] || array_is_list($value)) {
+        } elseif (array_is_list($value)) {
             // A new list, so an element held by reference is never written through.
             return array_map(self::convert(...), $value);
         }
 
         $object = new stdClass();
         foreach ($value as $key => $item) {
-            $object->{$key} = self::convert($item);
+            // A call per scalar would cost more than the check.
+            $object->{$key} = is_array($item) || is_object($item) ? self::convert($item) : $item;
         }
 
         return $object;
@@ -67,5 +69,48 @@ final class ObjectConverter
         }
 
         return false;
+    }
+
+    /**
+     * `$value` for code that only reads it: `$value` itself when
+     * {@see self::convert()} would change nothing but object identity, else
+     * the converted copy. Decided from the value, never from where it came
+     * from, so a mixed PHP graph is still converted. The result may be the
+     * caller's own objects: never write to it (issue #1009).
+     */
+    public static function forReading(mixed $value): mixed
+    {
+        // An associative root, the usual legacy body, is settled without the walk.
+        if (is_array($value) && !array_is_list($value)) {
+            return self::convert($value);
+        }
+
+        return self::isNormalized($value) ? $value : self::convert($value);
+    }
+
+    /**
+     * Whether convert() would only copy: every array is a list and every
+     * stdClass is exactly that class. Other objects pass through it as is.
+     */
+    private static function isNormalized(mixed $value): bool
+    {
+        if (is_array($value)) {
+            if (!array_is_list($value)) {
+                return false;
+            }
+        } elseif (!$value instanceof stdClass) {
+            return true;
+        } elseif ($value::class !== stdClass::class) {
+            // convert() keeps only a subclass' public properties.
+            return false;
+        }
+
+        foreach ($value as $item) {
+            if ((is_array($item) || is_object($item)) && !self::isNormalized($item)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
