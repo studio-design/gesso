@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Spec;
 
+use const JSON_THROW_ON_ERROR;
+
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Client\ClientInterface;
@@ -19,6 +21,7 @@ use Studio\Gesso\Spec\SpecRepository;
 use function array_map;
 use function file_put_contents;
 use function is_file;
+use function json_encode;
 use function mkdir;
 use function rmdir;
 use function serialize;
@@ -122,6 +125,22 @@ final class SpecRepositoryTest extends TestCase
             return;
         }
         $this->fail('load() did not throw');
+    }
+
+    /** PHP decodes the JSON key "123" as an int, which the matcher cannot compile. */
+    #[Test]
+    public function a_numeric_path_key_does_not_break_matching_the_other_paths(): void
+    {
+        file_put_contents($this->dir . '/svc.json', json_encode([
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'svc', 'version' => '1'],
+            'paths' => ['123' => ['get' => []], '/pets' => ['get' => []]],
+        ], JSON_THROW_ON_ERROR));
+
+        $matcher = (new SpecRepository($this->dir))->pathMatcher('svc', null, null);
+
+        $this->assertSame('/pets', $matcher->match('/pets'));
+        $this->assertNull($matcher->match('/123'));
     }
 
     #[Test]

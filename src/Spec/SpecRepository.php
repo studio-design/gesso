@@ -19,8 +19,10 @@ use Studio\Gesso\Internal\SpecDocumentDecoder;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\OpenApiVersion;
 
+use function array_filter;
 use function array_key_exists;
 use function array_keys;
+use function array_values;
 use function file_exists;
 use function file_get_contents;
 use function getenv;
@@ -103,8 +105,8 @@ final class SpecRepository
         }
 
         $paths = $this->load($specName, $client, $requestFactory)['paths'] ?? [];
-        /** @var list<string> $specPaths */
-        $specPaths = array_keys(is_array($paths) ? $paths : []);
+        // PHP turns a numeric key into an int. Such a path lacks its leading slash and can match nothing.
+        $specPaths = array_values(array_filter(array_keys(is_array($paths) ? $paths : []), is_string(...)));
 
         return $this->pathMatchers[$specName] = OpenApiPathMatcher::shared($specPaths, $this->stripPrefixes, $this->serverBasePaths($specName, $client, $requestFactory));
     }
