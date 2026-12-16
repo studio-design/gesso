@@ -88,8 +88,8 @@ and the PHPUnit extension prints a single end-of-run STDERR line:
 
 **If your suite prints no such line on the final v2 minor, upgrading to v3.0
 needs no changes for any surface that announces its deprecation at runtime**
-(configuration keys, CLI flags, environment variables, Artisan commands, PHP
-symbols that raise a notice, and wire formats). Work through the table below
+(configuration keys you set, CLI flags, environment variables, Artisan commands,
+PHP symbols that raise a notice, and wire formats). Work through the table below
 until it does.
 
 Rows whose Surface starts with *static only* are outside that guarantee: enum
@@ -101,6 +101,12 @@ a silent run. Search your code, scripts, and CI steps for the names those rows
 list, or run a static analyser that reports `@deprecated` symbols, and compare
 your platform with the listed Composer floors. See the
 [deprecation policy](docs/versioning.md#deprecation-policy).
+
+Code that only *reads* a flat Laravel key, such as
+`config('gesso.spec_base_path')`, is outside it too: setting a flat key raises a
+notice, but Gesso cannot see a `config()` call it does not make. In 3.0 the key
+is gone and the read returns `null`. See
+[Reads of flat Laravel keys](#reads-of-flat-laravel-keys).
 
 The summary line is the signal to trust: it is rendered from recorded
 per-process counts by the PHPUnit extension (and by `gesso coverage:merge` for
@@ -272,6 +278,24 @@ path first, so `config()->set('gesso.validation.skip_response_codes', [])` in a
 test already works on 2.x and is what 3.0 expects. A flat key set later with
 `config()->set('gesso.skip_response_codes', [])` still works, and when it differs
 from the value the provider resolved it emits the same notice.
+
+#### Reads of flat Laravel keys
+
+A flat key your code reads, such as `config('gesso.spec_base_path')`, raises
+nothing on 2.x and returns `null` on 3.0. Search for these reads before bumping:
+
+```bash
+grep -rnE "gesso\.(spec_base_path|default_spec|specs|strip_prefixes|max_errors|enforce_discriminator|acknowledged_unvalidatable_schemes|skip_response_codes|skip_request_validation_response_codes|auto_assert|auto_validate_request|auto_inject_dummy_credentials|auto_inject_dummy_bearer|route_parity)\b" --include='*.php' . --exclude-dir=vendor
+```
+
+Change each one to its `gesso.php` path, for example
+`config('gesso.spec.base_path')`, in the same change as the bump: on 2.x reading
+the new path returns `null`. Right after the bump, run
+`vendor/bin/gesso config:migrate --check`: in 3.0 it reports flat keys left in
+the PHP files under `app/`, `src/`, and `tests/`
+([#794](https://github.com/studio-design/gesso/issues/794)). Neither search
+finds a key built at runtime, such as `config('gesso.' . $key)`; look for
+`'gesso.'` by hand.
 
 The table mirrors `tests/fixtures/compatibility/v2-deprecations.json`, which a
 test keeps in sync with the emitters in `src/`. The `Deprecated in` column names
