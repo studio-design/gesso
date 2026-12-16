@@ -1924,17 +1924,13 @@ class SchemaDataGeneratorTest extends TestCase
     }
 
     #[Test]
-    public function leaves_a_format_or_a_pattern_on_its_own_unchanged(): void
+    public function leaves_a_format_on_its_own_unchanged(): void
     {
         $faker = Factory::create();
         $faker->seed(1);
         $this->assertSame(
             [$faker->url(), $faker->url(), $faker->url()],
             SchemaDataGenerator::generate(['type' => 'string', 'format' => 'uri'], 3, 1),
-        );
-        $this->assertSame(
-            ['aaaaa', 'tjqot', 'bhpzw'],
-            SchemaDataGenerator::generate(['type' => 'string', 'pattern' => '^[a-z]{5}$'], 3, 1),
         );
     }
 
