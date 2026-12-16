@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Fuzz;
 
 use const E_USER_WARNING;
 
+use Faker\Factory;
 use InvalidArgumentException;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -44,6 +45,7 @@ use function restore_error_handler;
 use function set_error_handler;
 use function str_repeat;
 use function str_split;
+use function str_starts_with;
 use function strlen;
 
 class SchemaDataGeneratorTest extends TestCase
@@ -57,22 +59,6 @@ class SchemaDataGeneratorTest extends TestCase
         yield 'inclusive' => [['type' => 'number', 'minimum' => 0.1, 'maximum' => 0.9]];
         // Rounding can land exactly on an excluded bound.
         yield 'exclusive' => [['type' => 'number', 'exclusiveMinimum' => 0.1, 'exclusiveMaximum' => 0.2]];
-    }
-
-    /**
-     * Values these seeds already generated before format values were repaired.
-     *
-     * @return iterable<string, array{int, string}>
-     */
-    public static function provideKeeps_an_https_uri_that_a_seed_already_generatedCases(): iterable
-    {
-        yield 'first draw, seed 17' => [17, 'https://borer.com/odit-fugit-ab-eos.html'];
-        yield 'first draw, seed 22' => [22, 'https://ruecker.biz/qui-in-maiores-voluptatibus-dignissimos-cum.html'];
-        yield 'second draw, seed 25' => [25, 'https://www.mills.net/quos-perferendis-totam-et-provident-nihil-commodi-ut'];
-        yield 'second draw, seed 29' => [29, 'https://www.mcdermott.info/possimus-enim-fugiat-quam-neque-pariatur'];
-        yield 'second draw, seed 42' => [42, 'https://www.lind.com/nisi-veritatis-quia-ut-est'];
-        yield 'second draw, seed 43' => [43, 'https://www.lesch.com/officia-dicta-iste-iusto-qui'];
-        yield 'second draw, seed 46' => [46, 'https://www.stamm.net/porro-quasi-odio-omnis-veniam-voluptas-fuga'];
     }
 
     /**
@@ -1888,27 +1874,39 @@ class SchemaDataGeneratorTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('provideKeeps_an_https_uri_that_a_seed_already_generatedCases')]
-    public function keeps_an_https_uri_that_a_seed_already_generated(int $seed, string $expected): void
+    public function keeps_an_https_uri_that_a_seed_already_generated(): void
     {
         $schema = ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'];
 
-        $this->assertSame([$expected], SchemaDataGenerator::generate($schema, 1, $seed));
+        // The first two draws of a seed were tried before the repair existed.
+        // Their text depends on the Faker release, so it is drawn here too.
+        $kept = [0, 0];
+        for ($seed = 1; $seed <= 100; $seed++) {
+            $faker = Factory::create();
+            $faker->seed($seed);
+            foreach ([$faker->url(), $faker->url()] as $draw => $uri) {
+                if (str_starts_with($uri, 'https://')) {
+                    $this->assertSame([$uri], SchemaDataGenerator::generate($schema, 1, $seed), "seed {$seed}");
+                    $this->assertSame($uri, BranchCompleteCaseGenerator::generate($schema, $seed)[0]->value, "seed {$seed}");
+                    $kept[$draw]++;
+
+                    break;
+                }
+            }
+        }
+
+        $this->assertGreaterThan(0, $kept[0]);
+        $this->assertGreaterThan(0, $kept[1]);
     }
 
     #[Test]
-    public function generates_the_same_https_uri_for_a_seed_that_only_drew_http(): void
+    public function generates_the_same_https_uri_for_the_same_seed(): void
     {
         $schema = ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'];
+        $seeds = range(1, 20);
+        $generate = static fn(int $seed): array => SchemaDataGenerator::generate($schema, 1, $seed);
 
-        // Seed 1 draws an https URI third; seed 2 only http ones, so its scheme is replaced.
-        $drawn = 'https://www.kihn.biz/qui-itaque-voluptatem-quis-numquam-dicta-accusamus';
-        $replaced = 'https://www.erdman.org/in-rem-esse-reiciendis-exercitationem.html';
-
-        $this->assertSame(
-            [[$drawn], [$replaced], [$drawn], [$replaced]],
-            array_map(static fn(int $seed): array => SchemaDataGenerator::generate($schema, 1, $seed), [1, 2, 1, 2]),
-        );
+        $this->assertSame(array_map($generate, $seeds), array_map($generate, $seeds));
     }
 
     /**
@@ -1928,12 +1926,10 @@ class SchemaDataGeneratorTest extends TestCase
     #[Test]
     public function leaves_a_format_or_a_pattern_on_its_own_unchanged(): void
     {
+        $faker = Factory::create();
+        $faker->seed(1);
         $this->assertSame(
-            [
-                'http://www.kassulke.com/rerum-quaerat-ut-fuga-non-quibusdam-itaque-ut.html',
-                'http://vonrueden.com/commodi-fugiat-debitis-voluptatum-occaecati-nihil-quam',
-                'https://www.kihn.biz/qui-itaque-voluptatem-quis-numquam-dicta-accusamus',
-            ],
+            [$faker->url(), $faker->url(), $faker->url()],
             SchemaDataGenerator::generate(['type' => 'string', 'format' => 'uri'], 3, 1),
         );
         $this->assertSame(

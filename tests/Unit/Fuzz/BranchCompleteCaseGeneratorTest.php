@@ -1576,9 +1576,6 @@ class BranchCompleteCaseGeneratorTest extends TestCase
                 }
             }
         }
-
-        // A seed that generated before keeps its value.
-        $this->assertSame('https://borer.com/odit-fugit-ab-eos.html', BranchCompleteCaseGenerator::generate($uri, 17)[0]->value);
     }
 
     #[Test]
