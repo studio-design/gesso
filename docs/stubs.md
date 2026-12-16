@@ -236,6 +236,16 @@ final class PostPetsTest extends TestCase
 }
 ```
 
+With `--adapter=laravel`, the trait and its import are left out when the base
+class, one of its parents, or a trait they use already has
+`ValidatesOpenApiSchema`. Declared in both classes, the trait would validate
+every response twice, and `withoutValidation()` would skip only the first pass.
+A base class Composer cannot load is treated as having no trait.
+
+Stubs generated before 3.0.0-beta.5 always declare the trait. If your base test
+case uses it, delete `use ValidatesOpenApiSchema;` and its import from those
+files; `gesso stubs` never rewrites them.
+
 Each adapter follows its own [quickstart](quickstarts/laravel.md) idiom, so
 generated code reads like the documented usage rather than a dialect of its own.
 A request body that Laravel's JSON helpers cannot carry — an empty object, a scalar, or a

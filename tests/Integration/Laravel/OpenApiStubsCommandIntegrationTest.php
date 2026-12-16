@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration\Laravel;
 
+use const PHP_BINARY;
+
 use Illuminate\Support\Facades\Artisan;
 use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -11,13 +13,21 @@ use PHPUnit\Framework\Attributes\Test;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\ValidatesOpenApiSchemaTestCase;
 
+use function array_map;
 use function dirname;
+use function escapeshellarg;
+use function exec;
 use function file_get_contents;
+use function file_put_contents;
+use function implode;
 use function is_dir;
 use function preg_replace;
 use function rmdir;
+use function rtrim;
 use function scandir;
+use function substr;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -100,6 +110,65 @@ final class OpenApiStubsCommandIntegrationTest extends TestCase
         $this->assertStringContainsString('use ValidatesOpenApiSchema;', $code);
         $this->assertStringContainsString('$response = $this->getJson(', $code);
         $this->assertStringContainsString("    '/v1/pets',", $code);
+    }
+
+    /**
+     * Issue #1036: the documented setup has the trait on the base test case. A
+     * stub that declared it again validated each response twice, the second
+     * time after a one-call opt-out was spent.
+     */
+    #[Test]
+    public function a_stub_on_a_base_class_that_owns_the_trait_validates_each_exchange_once(): void
+    {
+        $this->assertSame(0, Artisan::call('gesso:stubs', [
+            '--output-dir' => $this->outputDir,
+            '--base-class' => ValidatesOpenApiSchemaTestCase::class,
+        ]));
+        $file = $this->outputDir . '/GetV1PetsTest.php';
+        $code = (string) file_get_contents($file);
+        $this->assertStringContainsString('extends ValidatesOpenApiSchemaTestCase', $code);
+        $this->assertStringNotContainsString('use ValidatesOpenApiSchema;', $code);
+        $this->assertStringNotContainsString('ValidatesOpenApiSchema;', $code);
+
+        file_put_contents($file, substr(rtrim($code), 0, -1) . <<<'PHP'
+
+                public function test_exchange(): void
+                {
+                    config()->set('gesso.laravel.auto_assert', true);
+                    $valid = ['data' => [['id' => 1, 'name' => 'Fido', 'tag' => null]]];
+                    \Illuminate\Support\Facades\Route::get('/v1/pets', static fn() => response()->json(
+                        request()->query('bad') === '1' ? ['wrong_key' => 'value'] : $valid,
+                    ));
+
+                    $this->withoutValidation()->get('/v1/pets?bad=1')->assertOk();
+
+                    $this->get('/v1/pets')->assertOk();
+                    $coverage = \Studio\Gesso\Coverage\OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
+                    $hits = 0;
+                    foreach ($coverage['endpoints'] as $endpoint) {
+                        $hits += $endpoint['endpoint'] === 'GET /v1/pets' ? array_sum(array_column($endpoint['responses'], 'hits')) : 0;
+                    }
+                    self::assertSame(1, $hits);
+
+                    try {
+                        $this->get('/v1/pets?bad=1');
+                    } catch (\PHPUnit\Framework\AssertionFailedError $e) {
+                        self::assertStringContainsString('GET /v1/pets', $e->getMessage());
+
+                        return;
+                    }
+                    self::fail('the request after the opt-out was not validated');
+                }
+            }
+
+            PHP);
+
+        $root = dirname(__DIR__, 3);
+        exec(implode(' ', array_map(escapeshellarg(...), [
+            PHP_BINARY, $root . '/vendor/bin/phpunit', '--no-configuration', '--do-not-cache-result',
+            '--bootstrap', $root . '/vendor/autoload.php', '--filter', 'test_exchange', $file,
+        ])) . ' 2>&1', $output, $exit);
+        $this->assertSame(0, $exit, implode("\n", $output));
     }
 
     #[Test]
