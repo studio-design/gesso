@@ -931,33 +931,15 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             return;
         }
 
-        $verdict = CoverageBaselineEvaluator::evaluate($baseline, $results);
+        $verdict = CoverageBaselineEvaluator::renderVerdict(
+            $baseline,
+            $results,
+            $this->coverageBaselineStaleMode,
+            'GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit',
+        );
+        $this->writeStderr($verdict['message']);
 
-        $this->writeStderr(sprintf(
-            "[Gesso] coverage baseline: %d entries, %d uncovered response(s) in this run, %d covered now.\n",
-            $baseline->count(),
-            $verdict['uncovered'],
-            count($verdict['stale']),
-        ));
-
-        if ($verdict['regressions'] !== []) {
-            $this->writeStderr(CoverageBaselineEvaluator::renderRegressionMessage(
-                $verdict['regressions'],
-                'GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit',
-            ));
-            $this->exitNonZero();
-
-            return;
-        }
-
-        if ($verdict['stale'] === [] || $this->coverageBaselineStaleMode === BaselineStaleMode::Off) {
-            return;
-        }
-
-        $isFatal = $this->coverageBaselineStaleMode === BaselineStaleMode::Fail;
-        $this->writeStderr(CoverageBaselineEvaluator::renderStaleMessage($verdict['stale'], $isFatal));
-
-        if ($isFatal) {
+        if ($verdict['failed']) {
             $this->exitNonZero();
         }
     }
