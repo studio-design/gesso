@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\Deprecations;
 
 use function array_values;
 use function count;
@@ -83,7 +84,8 @@ final readonly class OpenApiValidationResult
      *
      * When `$issues` is provided it must mirror `$errors` exactly — same
      * count, and `issues[$i]->message === errors[$i]` — so the two views can
-     * never drift apart. Callers either tag every error or none.
+     * never drift apart. Callers either tag every error or none; tagging none
+     * is deprecated and removed in Gesso 3.0.
      *
      * @param non-empty-array<string> $errors
      * @param list<ValidationIssue> $issues
@@ -104,7 +106,14 @@ final readonly class OpenApiValidationResult
             );
         }
 
-        if ($issues !== []) {
+        if ($issues === []) {
+            Deprecations::notice(
+                id: 'validation_result.failure_without_issues',
+                subject: 'OpenApiValidationResult::failure() without issues',
+                replacement: 'OpenApiValidationResult::failure($errors, issues: $issues) (one ValidationIssue per error, with the same message)',
+                removedIn: '3.0',
+            );
+        } else {
             $errorList = array_values($errors);
             if (count($issues) !== count($errorList)) {
                 throw new InvalidArgumentException(

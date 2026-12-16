@@ -7,12 +7,33 @@ namespace Studio\Gesso\Tests\Unit;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\OpenApiValidationOutcome;
 use Studio\Gesso\OpenApiValidationResult;
+use Studio\Gesso\Tests\Helpers\SwallowsGessoDeprecations;
 use Studio\Gesso\ValidationIssue;
+
+use function restore_error_handler;
 
 class OpenApiValidationResultTest extends TestCase
 {
+    use SwallowsGessoDeprecations;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Several tests build a failure without issues, which still works in 2.x.
+        Deprecations::resetForTesting();
+        $this->swallowGessoDeprecations();
+    }
+
+    protected function tearDown(): void
+    {
+        restore_error_handler();
+        Deprecations::resetForTesting();
+        parent::tearDown();
+    }
+
     #[Test]
     public function success_creates_valid_result(): void
     {
@@ -122,6 +143,22 @@ class OpenApiValidationResultTest extends TestCase
 
         // @phpstan-ignore-next-line argument.type — intentionally empty to verify the runtime guard still fires for consumers without static analysis
         OpenApiValidationResult::failure([]);
+    }
+
+    #[Test]
+    public function failure_without_issues_is_deprecated(): void
+    {
+        OpenApiValidationResult::failure(['Error 1']);
+
+        $this->assertSame(['validation_result.failure_without_issues' => 1], Deprecations::counts());
+    }
+
+    #[Test]
+    public function failure_with_issues_is_not_deprecated(): void
+    {
+        OpenApiValidationResult::failure(['Error 1'], issues: [new ValidationIssue('unknown', 'Error 1')]);
+
+        $this->assertSame([], Deprecations::counts());
     }
 
     #[Test]

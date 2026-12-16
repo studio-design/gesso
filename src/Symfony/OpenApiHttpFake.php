@@ -18,6 +18,7 @@ use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
+use Studio\Gesso\ValidationIssue;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 use function explode;
@@ -91,7 +92,7 @@ final class OpenApiHttpFake
 
             $result = $decodeError === null
                 ? $validator->validate($specName, $method, $path, $query, $headers, $decoded, $contentType, [], null, $rawQuery)
-                : OpenApiValidationResult::failure([$decodeError]);
+                : OpenApiValidationResult::failure([$decodeError], issues: [new ValidationIssue('unknown', $decodeError)]);
             if (!$result->isValid()) {
                 CleanTraceAssert::fail(FailureOutput::compose(
                     sprintf('OpenAPI fake rejected outgoing request %s %s (spec: %s)', $method, $path, $specName),

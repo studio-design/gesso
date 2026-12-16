@@ -20,6 +20,15 @@
                 "removed_in": "3.0"
             }
         },
+        "validation_result.failure_without_issues": {
+            "spelling": "OpenApiValidationResult::failure() without issues",
+            "v3_target": "OpenApiValidationResult::failure($errors, issues: $issues)",
+            "notice": {
+                "subject": "OpenApiValidationResult::failure() without issues",
+                "replacement": "OpenApiValidationResult::failure($errors, issues: $issues) (one ValidationIssue per error, with the same message)",
+                "removed_in": "3.0"
+            }
+        },
         "trait.skip_open_api_resolver.should_skip_open_api": {
             "spelling": "SkipOpenApiResolver::shouldSkipOpenApi()",
             "v3_target": "$this->findSkipOpenApiAttribute() !== null",
