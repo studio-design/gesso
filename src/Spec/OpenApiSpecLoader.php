@@ -11,39 +11,22 @@ use InvalidArgumentException;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use stdClass;
-use Studio\Gesso\Exception\InvalidOpenApiSpecException;
-use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
-use Studio\Gesso\Exception\SpecFileNotFoundException;
 use Studio\Gesso\Fuzz\ParameterWireCheck;
 use Studio\Gesso\Internal\HttpRefLoader;
-use Studio\Gesso\Internal\OpenApiDocumentShapeNormalizer;
-use Studio\Gesso\Internal\RemoteAuthorization;
-use Studio\Gesso\Internal\SpecDocumentDecoder;
-use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Internal\YamlAvailability;
-use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Response\ResponseHeaderValidator;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
-use function array_key_exists;
-use function array_keys;
-use function file_exists;
-use function file_get_contents;
-use function getenv;
-use function implode;
 use function in_array;
-use function is_array;
 use function is_string;
 use function parse_url;
 use function preg_match;
-use function realpath;
 use function rtrim;
 use function sprintf;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
-use function trigger_error;
 use function trim;
 
 final class OpenApiSpecLoader
@@ -52,42 +35,12 @@ final class OpenApiSpecLoader
     // reference loader just to read their configuration.
     public const DEFAULT_MAX_REMOTE_REF_BYTES = 10_485_760;
 
-    /**
-     * Extensions are searched in the order listed; the first hit wins.
-     * JSON is first for back-compat with the pre-existing bundle workflow.
-     *
-     * @var list<string>
-     */
-    private const SEARCH_EXTENSIONS = ['json', 'yaml', 'yml'];
-    private static ?string $basePath = null;
-
-    /** @var string[] */
-    private static array $stripPrefixes = [];
-
-    /** @var array<string, array<string, mixed>> */
-    private static array $cache = [];
-
-    /** @var array<string, array<string, stdClass>> */
-    private static array $objectEnums = [];
-
-    /** @var array<string, array<string, list<string>>> spec name => its server base paths */
-    private static array $serverBasePaths = [];
-
-    /** @var array<string, OpenApiPathItems> spec name => its webhook and callback Path Items */
-    private static array $pathItems = [];
-
-    /** @var array<string, OpenApiPathMatcher> spec name => its matcher under the current strip prefixes */
-    private static array $pathMatchers = [];
+    // Every static here defaults to null. PHPUnit's static backup resets the
+    // other defaults of a class first loaded inside a test and leaves null ones
+    // alone, so one such property would split the configuration in half.
+    private static ?SpecRepository $current = null;
     private static ?ClientInterface $httpClient = null;
     private static ?RequestFactoryInterface $requestFactory = null;
-    private static bool $allowRemoteRefs = false;
-
-    /** @var list<string> */
-    private static array $allowedRemoteRefHosts = [];
-    private static int $maxRemoteRefBytes = self::DEFAULT_MAX_REMOTE_REF_BYTES;
-
-    /** @var array<string, RemoteSpecSource> */
-    private static array $remoteSpecs = [];
 
     /**
      * Configure the spec loader.
@@ -185,18 +138,17 @@ final class OpenApiSpecLoader
         $allowedRemoteRefHosts = self::normalizeAllowedRemoteRefHosts($allowedRemoteRefHosts);
         $remoteSpecs = self::normalizeRemoteSpecs($remoteSpecs, $allowedRemoteRefHosts);
 
-        self::$basePath = self::normalizeConfiguredBasePath($basePath);
-        self::$stripPrefixes = $stripPrefixes;
+        self::$current = new SpecRepository(
+            self::normalizeConfiguredBasePath($basePath),
+            $stripPrefixes,
+            $allowRemoteRefs,
+            $allowedRemoteRefHosts,
+            $maxRemoteRefBytes,
+            $remoteSpecs,
+        );
         self::$httpClient = $httpClient;
         self::$requestFactory = $requestFactory;
-        self::$allowRemoteRefs = $allowRemoteRefs;
-        self::$allowedRemoteRefHosts = $allowedRemoteRefHosts;
-        self::$maxRemoteRefBytes = $maxRemoteRefBytes;
-        self::$remoteSpecs = $remoteSpecs;
-        // A previous configure() call may have cached specs under a
-        // different remote-refs policy. Evict so the next load() runs
-        // with the new client/flag combination.
-        self::clearCache();
+        self::clearSharedPools();
     }
 
     /**
@@ -209,35 +161,29 @@ final class OpenApiSpecLoader
      */
     public static function exportConfiguration(): ?array
     {
-        return self::$basePath === null ? null : [
-            'basePath' => self::$basePath,
-            'stripPrefixes' => self::$stripPrefixes,
+        $current = self::$current;
+
+        return $current === null || $current->basePath === null ? null : [
+            'basePath' => $current->basePath,
+            'stripPrefixes' => $current->stripPrefixes(),
             'httpClient' => self::$httpClient,
             'requestFactory' => self::$requestFactory,
-            'allowRemoteRefs' => self::$allowRemoteRefs,
-            'allowedRemoteRefHosts' => self::$allowedRemoteRefHosts,
-            'maxRemoteRefBytes' => self::$maxRemoteRefBytes,
-            'remoteSpecs' => self::$remoteSpecs,
+            'allowRemoteRefs' => $current->allowRemoteRefs,
+            'allowedRemoteRefHosts' => $current->allowedRemoteRefHosts,
+            'maxRemoteRefBytes' => $current->maxRemoteRefBytes,
+            'remoteSpecs' => $current->remoteSpecs,
         ];
     }
 
     public static function getBasePath(): string
     {
-        if (self::$basePath === null) {
-            throw new InvalidOpenApiSpecException(
-                InvalidOpenApiSpecReason::BasePathNotConfigured,
-                'OpenApiSpecLoader base path not configured. '
-                . 'Call OpenApiSpecLoader::configure() or set `spec.base_path` in gesso.php.',
-            );
-        }
-
-        return self::$basePath;
+        return (self::$current ??= new SpecRepository())->requireBasePath();
     }
 
     /** @return string[] */
     public static function getStripPrefixes(): array
     {
-        return self::$stripPrefixes;
+        return self::$current?->stripPrefixes() ?? [];
     }
 
     /**
@@ -249,85 +195,13 @@ final class OpenApiSpecLoader
      */
     public static function setStripPrefixes(array $stripPrefixes): void
     {
-        self::$stripPrefixes = $stripPrefixes;
-        self::$pathMatchers = [];
+        (self::$current ??= new SpecRepository())->setStripPrefixes($stripPrefixes);
     }
 
     /** @return array<string, mixed> */
     public static function load(string $specName): array
     {
-        if (isset(self::$cache[$specName])) {
-            return self::$cache[$specName];
-        }
-
-        if (isset(self::$remoteSpecs[$specName])) {
-            return self::$cache[$specName] = self::loadRemoteSpec($specName, self::$remoteSpecs[$specName]);
-        }
-
-        ['path' => $path, 'extension' => $extension] = self::resolveSpecFile($specName);
-
-        $content = file_get_contents($path);
-        if ($content === false) {
-            // I/O failure after resolveSpecFile() already confirmed the file
-            // exists is practically always a permissions / concurrent-unlink
-            // issue — treat the file as effectively missing.
-            throw new SpecFileNotFoundException(
-                $specName,
-                self::getBasePath(),
-                "Failed to read OpenAPI spec: {$path}",
-            );
-        }
-
-        try {
-            $decoded = match ($extension) {
-                'json' => SpecDocumentDecoder::decodeJson($content, $path),
-                'yaml', 'yml' => SpecDocumentDecoder::decodeYaml($content, $path),
-                default => throw new InvalidOpenApiSpecException(
-                    InvalidOpenApiSpecReason::UnsupportedExtension,
-                    "Unsupported spec extension: .{$extension}",
-                ),
-            };
-        } catch (InvalidOpenApiSpecException $e) {
-            throw $e->withSpecName($specName);
-        }
-
-        self::assertSupportedDocument($decoded, $specName);
-
-        // Canonicalize the source path so the resolver's cycle detection
-        // sees the same key for this file whether it's reached as the
-        // entry spec or as the target of a relative ref from another
-        // file. Without this, `basePath` containing `./` or symlinks
-        // would yield two distinct chain keys for the same document.
-        $canonicalPath = realpath($path);
-        if ($canonicalPath === false) {
-            // resolveSpecFile() proved the file existed; if realpath
-            // fails now it's a races/permissions edge case. Fall back
-            // to the raw path so the message still locates it for the
-            // operator.
-            $canonicalPath = $path;
-        }
-
-        try {
-            $resolved = self::normalize($specName, OpenApiRefResolver::resolve(
-                $decoded,
-                $canonicalPath,
-                self::$httpClient,
-                self::$requestFactory,
-                self::$allowRemoteRefs,
-                self::$allowedRemoteRefHosts,
-                self::$maxRemoteRefBytes,
-                [self::getBasePath()],
-            ));
-        } catch (InvalidOpenApiSpecException $e) {
-            // The resolver is stateless and therefore cannot know which spec
-            // produced the throw. Re-wrap once so consumers (e.g. the coverage
-            // extension) can surface the spec name in diagnostics without
-            // having to correlate against the call site.
-            throw $e->withSpecName($specName);
-        }
-        self::$cache[$specName] = $resolved;
-
-        return $resolved;
+        return (self::$current ??= new SpecRepository())->load($specName, self::$httpClient, self::$requestFactory);
     }
 
     /**
@@ -340,16 +214,8 @@ final class OpenApiSpecLoader
      */
     public static function clearCache(): void
     {
-        self::$cache = [];
-        self::$objectEnums = [];
-        self::$serverBasePaths = [];
-        self::$pathItems = [];
-        self::$pathMatchers = [];
-        OpenApiPathMatcher::clearShared();
-        SchemaValidatorRunner::clearShared();
-        ParameterWireCheck::clearShared();
-        ParameterCollector::clearShared();
-        ResponseHeaderValidator::clearShared();
+        self::$current?->clearCache();
+        self::clearSharedPools();
     }
 
     /**
@@ -363,7 +229,7 @@ final class OpenApiSpecLoader
      */
     public static function serverBasePaths(string $specName): array
     {
-        return self::$serverBasePaths[$specName] ??= OpenApiServerBasePaths::fromSpec(self::load($specName));
+        return (self::$current ??= new SpecRepository())->serverBasePaths($specName, self::$httpClient, self::$requestFactory);
     }
 
     /**
@@ -378,15 +244,7 @@ final class OpenApiSpecLoader
      */
     public static function pathMatcher(string $specName): OpenApiPathMatcher
     {
-        if (isset(self::$pathMatchers[$specName])) {
-            return self::$pathMatchers[$specName];
-        }
-
-        $paths = self::load($specName)['paths'] ?? [];
-        /** @var list<string> $specPaths */
-        $specPaths = array_keys(is_array($paths) ? $paths : []);
-
-        return self::$pathMatchers[$specName] = OpenApiPathMatcher::shared($specPaths, self::$stripPrefixes, self::serverBasePaths($specName));
+        return (self::$current ??= new SpecRepository())->pathMatcher($specName, self::$httpClient, self::$requestFactory);
     }
 
     /**
@@ -397,7 +255,7 @@ final class OpenApiSpecLoader
      */
     public static function pathItems(string $specName): OpenApiPathItems
     {
-        return self::$pathItems[$specName] ??= OpenApiPathItems::of(self::load($specName));
+        return (self::$current ??= new SpecRepository())->pathItems($specName, self::$httpClient, self::$requestFactory);
     }
 
     /**
@@ -412,9 +270,7 @@ final class OpenApiSpecLoader
      */
     public static function objectShapedComponentEnums(string $specName): array
     {
-        self::load($specName);
-
-        return self::$objectEnums[$specName] ?? [];
+        return (self::$current ??= new SpecRepository())->objectShapedComponentEnums($specName, self::$httpClient, self::$requestFactory);
     }
 
     /**
@@ -425,169 +281,21 @@ final class OpenApiSpecLoader
      */
     public static function reset(): void
     {
-        self::$basePath = null;
-        self::$stripPrefixes = [];
-        self::clearCache();
+        self::$current = null;
         self::$httpClient = null;
         self::$requestFactory = null;
-        self::$allowRemoteRefs = false;
-        self::$allowedRemoteRefHosts = [];
-        self::$maxRemoteRefBytes = self::DEFAULT_MAX_REMOTE_REF_BYTES;
-        self::$remoteSpecs = [];
+        self::clearSharedPools();
         YamlAvailability::reset();
     }
 
-    /**
-     * @param array<string, mixed> $resolved
-     *
-     * @return array<string, mixed>
-     */
-    private static function normalize(string $specName, array $resolved): array
+    /** Process-wide pools whose entries outlive the repository they were built from. */
+    private static function clearSharedPools(): void
     {
-        $schemas = is_array($resolved['components'] ?? null) ? $resolved['components']['schemas'] ?? null : null;
-        $objectEnums = [];
-        foreach (is_array($schemas) ? $schemas : [] as $name => $schema) {
-            if (is_array($schema) && ($schema['enum'] ?? null) instanceof stdClass) {
-                $objectEnums[(string) $name] = $schema['enum'];
-            }
-        }
-        self::$objectEnums[$specName] = $objectEnums;
-
-        return OpenApiDocumentShapeNormalizer::normalizeResolvedDocument($resolved);
-    }
-
-    /**
-     * Reject an absent, malformed, or unsupported `openapi` value before
-     * resolving refs or running any endpoint assertions — version selection
-     * changes schema semantics. This also makes PHPUnit extension bootstrap
-     * fail while eagerly loading its configured specs. Shared by the
-     * filesystem and remote entry-document paths so both stay consistent.
-     *
-     * @param array<string, mixed> $decoded
-     */
-    private static function assertSupportedDocument(array $decoded, string $specName): void
-    {
-        try {
-            $version = OpenApiVersion::fromSpec($decoded);
-            OpenApiSchemaDialect::fromSpec($decoded, $version);
-        } catch (InvalidOpenApiSpecException $e) {
-            throw $e->withSpecName($specName);
-        }
-
-        if ($version === OpenApiVersion::V3_2 && array_key_exists('$self', $decoded)) {
-            trigger_error(
-                sprintf(
-                    "[OpenAPI 3.2 \$self] spec '%s' declares a \$self base URI, but this loader still resolves "
-                    . 'relative references from the retrieved file path. Remove $self or pre-bundle the document '
-                    . 'until $self-aware resolution is implemented.',
-                    $specName,
-                ),
-                E_USER_WARNING,
-            );
-        }
-    }
-
-    /**
-     * Load a spec whose entry document lives at an HTTP(S) URL (issue #407).
-     *
-     * The fetch goes through the same {@see HttpRefLoader} boundary as HTTP
-     * `$ref` targets: host allowlist, no redirects, response-size limit, and
-     * URL redaction all apply. Ref resolution then runs with the canonical
-     * URL as the base, so relative `$ref`s inside the document resolve
-     * against it per RFC 3986.
-     *
-     * @return array<string, mixed>
-     */
-    private static function loadRemoteSpec(string $specName, RemoteSpecSource $source): array
-    {
-        $client = self::$httpClient;
-        $requestFactory = self::$requestFactory;
-        if ($client === null || $requestFactory === null) {
-            // configure() guarantees the pairing; this guard keeps the
-            // invariant explicit for static analysis and direct state abuse.
-            throw new InvalidOpenApiSpecException(
-                InvalidOpenApiSpecReason::HttpClientNotConfigured,
-                sprintf(
-                    'Remote spec `%s` requires a PSR-18 ClientInterface and PSR-17 '
-                    . 'RequestFactoryInterface. Pass them to OpenApiSpecLoader::configure().',
-                    $specName,
-                ),
-                specName: $specName,
-            );
-        }
-
-        $authorization = null;
-        if ($source->authorizationEnv !== null) {
-            $headerValue = self::readEnvValue($source->authorizationEnv);
-            if ($headerValue === null || trim($headerValue) === '') {
-                throw new InvalidOpenApiSpecException(
-                    InvalidOpenApiSpecReason::RemoteSpecAuthEnvMissing,
-                    sprintf(
-                        'Remote spec `%s` sources its Authorization header from the environment '
-                        . 'variable %s, which is not set (or empty). Export it before running '
-                        . 'tests; its value is sent verbatim as the Authorization header.',
-                        $specName,
-                        $source->authorizationEnv,
-                    ),
-                    specName: $specName,
-                );
-            }
-
-            $authorization = RemoteAuthorization::forUrl(trim($headerValue), $source->url);
-        }
-
-        $documentCache = [];
-
-        try {
-            $document = HttpRefLoader::loadDocument(
-                $source->url,
-                $client,
-                $requestFactory,
-                $documentCache,
-                self::$allowedRemoteRefHosts,
-                self::$maxRemoteRefBytes,
-                $authorization,
-                $source->expectedSha256,
-            );
-        } catch (InvalidOpenApiSpecException $e) {
-            throw $e->withSpecName($specName);
-        }
-
-        self::assertSupportedDocument($document->decoded, $specName);
-
-        try {
-            return self::normalize(
-                $specName,
-                OpenApiRefResolver::resolve(
-                    $document->decoded,
-                    $document->canonicalIdentifier,
-                    $client,
-                    $requestFactory,
-                    true,
-                    self::$allowedRemoteRefHosts,
-                    self::$maxRemoteRefBytes,
-                    [self::getBasePath()],
-                    $authorization,
-                    // Seed the resolver with the pin-verified entry bytes so a
-                    // $ref back to the entry URL reuses them instead of
-                    // refetching — a second response would bypass the
-                    // expectedSha256 check.
-                    $documentCache,
-                ),
-            );
-        } catch (InvalidOpenApiSpecException $e) {
-            throw $e->withSpecName($specName);
-        }
-    }
-
-    private static function readEnvValue(string $name): ?string
-    {
-        $value = $_SERVER[$name] ?? $_ENV[$name] ?? getenv($name);
-        if ($value === false || !is_string($value)) {
-            return null;
-        }
-
-        return $value;
+        OpenApiPathMatcher::clearShared();
+        SchemaValidatorRunner::clearShared();
+        ParameterWireCheck::clearShared();
+        ParameterCollector::clearShared();
+        ResponseHeaderValidator::clearShared();
     }
 
     /**
@@ -663,40 +371,6 @@ final class OpenApiSpecLoader
         return $normalized;
     }
 
-    /** @return array{path: string, extension: string} */
-    private static function resolveSpecFile(string $specName): array
-    {
-        $basePath = self::getBasePath();
-
-        // Spec names may include trusted nested directories (for example,
-        // `bundled/front`) but must never select a parent or an absolute
-        // filesystem location. Reject these shapes before checking existence
-        // so callers cannot use the exception category as an existence probe.
-        if (SpecPath::escapesBase($specName)) {
-            throw self::specFileNotFound($specName, $basePath);
-        }
-
-        foreach (self::SEARCH_EXTENSIONS as $extension) {
-            $candidate = SpecPath::join($basePath, "{$specName}.{$extension}");
-            if (!file_exists($candidate)) {
-                continue;
-            }
-
-            $canonicalCandidate = realpath($candidate);
-            $canonicalBase = realpath($basePath);
-            if ($canonicalCandidate === false ||
-                $canonicalBase === false ||
-                !SpecPath::isInsideRoot($canonicalCandidate, $canonicalBase)
-            ) {
-                throw self::specFileNotFound($specName, $basePath);
-            }
-
-            return ['path' => $canonicalCandidate, 'extension' => $extension];
-        }
-
-        throw self::specFileNotFound($specName, $basePath);
-    }
-
     private static function normalizeConfiguredBasePath(string $path): string
     {
         $trimmed = rtrim($path, '/');
@@ -708,21 +382,5 @@ final class OpenApiSpecLoader
         }
 
         return $trimmed;
-    }
-
-    private static function specFileNotFound(string $specName, string $basePath): SpecFileNotFoundException
-    {
-        return new SpecFileNotFoundException(
-            $specName,
-            $basePath,
-            sprintf(
-                'OpenAPI bundled spec not found: %s/%s (tried extensions: %s). '
-                . "Run 'cd openapi && npm run bundle' to generate a JSON bundle, "
-                . 'or place a .yaml / .yml source file alongside.',
-                $basePath,
-                $specName,
-                '.' . implode(', .', self::SEARCH_EXTENSIONS),
-            ),
-        );
     }
 }

@@ -43,12 +43,12 @@ use function unlink;
  * bootstrap, and with no client, a serializable client or a client holding a
  * closure.
  *
- * Today PHPUnit resets the non-`null` defaults of a class first loaded
- * inside a test and leaves its `null`-default properties alone, so the base
- * path and client survive while the prefixes and remote-ref policy do not;
- * that split is named fix F5 (item B7). A client holding a closure is left
- * out of the snapshot, so it survives a restore the rest of the
- * configuration does not.
+ * PHPUnit resets the non-`null` defaults of a class first loaded inside a
+ * test and leaves its `null`-default properties alone. Since named fix F5
+ * (item B7 #896) every loader static defaults to `null`, so such a
+ * configuration survives as a whole, loaded specs included. A client holding
+ * a closure is left out of the snapshot, so it survives a restore the rest
+ * of the configuration does not.
  */
 final class OpenApiSpecLoaderStaticBackupTest extends TestCase
 {
@@ -102,25 +102,39 @@ final class OpenApiSpecLoaderStaticBackupTest extends TestCase
     /** @return iterable<string, array{string, string, array<string, mixed>}> */
     public static function provideThe_loader_state_seen_by_the_next_testCases(): iterable
     {
-        // F5 (#896): the base path survives, the prefixes are reset.
+        // F5 (#896): the prefixes and the loaded spec survive with the base path.
         yield 'first loaded in the test, no client' => ['first-load', 'none', [
             'loaded before the first test' => false,
-            'configuration' => ['basePath' => 'test1', 'stripPrefixes' => [], 'httpClient' => null, 'requestFactory' => null] + self::DEFAULTS,
-            'strip prefixes' => [],
-            'load svc' => 'SpecFileNotFoundException',
+            'configuration' => ['basePath' => 'test1', 'stripPrefixes' => ['/test1'], 'httpClient' => null, 'requestFactory' => null] + self::DEFAULTS,
+            'strip prefixes' => ['/test1'],
+            'load svc' => 'test1',
         ]];
-        // F5 (#896): the client survives without the remote-ref opt-in it was configured with.
+        // F5 (#896): the client survives with the remote-ref opt-in it was configured with.
         yield 'first loaded in the test, serializable client' => ['first-load', 'serializable', [
             'loaded before the first test' => false,
-            'configuration' => ['basePath' => 'test1', 'stripPrefixes' => [], 'httpClient' => 'client test1', 'requestFactory' => 'HttpFactory'] + self::DEFAULTS,
-            'strip prefixes' => [],
-            'load svc' => 'SpecFileNotFoundException',
+            'configuration' => [
+                'basePath' => 'test1',
+                'stripPrefixes' => ['/test1'],
+                'httpClient' => 'client test1',
+                'requestFactory' => 'HttpFactory',
+                'allowRemoteRefs' => true,
+                'allowedRemoteRefHosts' => ['test1.test'],
+            ] + self::DEFAULTS,
+            'strip prefixes' => ['/test1'],
+            'load svc' => 'test1',
         ]];
         yield 'first loaded in the test, client holding a closure' => ['first-load', 'closure', [
             'loaded before the first test' => false,
-            'configuration' => ['basePath' => 'test1', 'stripPrefixes' => [], 'httpClient' => 'client test1', 'requestFactory' => 'HttpFactory'] + self::DEFAULTS,
-            'strip prefixes' => [],
-            'load svc' => 'SpecFileNotFoundException',
+            'configuration' => [
+                'basePath' => 'test1',
+                'stripPrefixes' => ['/test1'],
+                'httpClient' => 'client test1',
+                'requestFactory' => 'HttpFactory',
+                'allowRemoteRefs' => true,
+                'allowedRemoteRefHosts' => ['test1.test'],
+            ] + self::DEFAULTS,
+            'strip prefixes' => ['/test1'],
+            'load svc' => 'test1',
         ]];
         yield 'already loaded, no client' => ['already-loaded', 'none', [
             'loaded before the first test' => true,
