@@ -23,7 +23,6 @@ use function array_values;
 use function count;
 use function explode;
 use function implode;
-use function in_array;
 use function is_array;
 use function is_bool;
 use function is_float;
@@ -65,13 +64,6 @@ use function usort;
  */
 final class StubGenerator
 {
-    /**
-     * Methods {@see OpenApiCoverageTracker} records. `OPTIONS` / `HEAD` /
-     * `TRACE` never reach a coverage document, so stubbing them would generate
-     * tests that can never turn a tuple green.
-     */
-    public const TRACKED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'QUERY'];
-
     /** OpenAPI 3.2 only: whether `itemSchema` items of a sequential body are validated. */
     private bool $decodesStreams = false;
 
@@ -134,7 +126,7 @@ final class StubGenerator
             foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {
                 $operation = $declared['operation'];
                 $method = $declared['method'];
-                if (!is_array($operation) || !$this->isTrackedMethod($method, $declared['location'])) {
+                if (!is_array($operation) || !OpenApiOperationResolver::isCoverageTracked($method, $declared['location'])) {
                     continue;
                 }
 
@@ -361,12 +353,6 @@ final class StubGenerator
             default => 'a non-JSON media type declaring a `schema` is a contract this validator '
                 . 'cannot evaluate, so ' . $subject . ' can only validate as Skipped',
         };
-    }
-
-    private function isTrackedMethod(string $method, string $location): bool
-    {
-        return in_array($method, self::TRACKED_METHODS, true) ||
-            str_starts_with($location, 'additionalOperations[');
     }
 
     /**

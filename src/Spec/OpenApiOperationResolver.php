@@ -10,6 +10,7 @@ use function array_key_exists;
 use function in_array;
 use function is_array;
 use function is_string;
+use function str_starts_with;
 use function strtolower;
 use function strtoupper;
 
@@ -33,6 +34,9 @@ final class OpenApiOperationResolver
         'trace',
         'query',
     ];
+
+    /** Fixed methods coverage records; `OPTIONS` / `HEAD` / `TRACE` are left out. */
+    private const COVERAGE_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'QUERY'];
 
     /**
      * @param array<string, mixed> $pathItem
@@ -121,6 +125,17 @@ final class OpenApiOperationResolver
         }
 
         return $operations;
+    }
+
+    /**
+     * Whether coverage has rows for an operation listed by
+     * {@see self::declaredOperations()}. Gating or stubbing any other operation
+     * would ask for coverage no report can show.
+     */
+    public static function isCoverageTracked(string $method, string $location): bool
+    {
+        return in_array($method, self::COVERAGE_METHODS, true) ||
+            str_starts_with($location, 'additionalOperations[');
     }
 
     /**

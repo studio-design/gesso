@@ -299,7 +299,7 @@ final class CoverageGateCommand
                 }
 
                 $method = $declared['method'];
-                if (!$this->isTrackedMethod($method, $declared['location'])) {
+                if (!OpenApiOperationResolver::isCoverageTracked($method, $declared['location'])) {
                     continue;
                 }
 
@@ -436,18 +436,6 @@ final class CoverageGateCommand
         }
 
         return $schema;
-    }
-
-    /**
-     * Only operations {@see OpenApiCoverageTracker} puts in a coverage
-     * document can be gated. It records the baseline methods plus OpenAPI 3.2
-     * `additionalOperations`; `OPTIONS` / `HEAD` / `TRACE` never appear there,
-     * so gating them would mean demanding coverage no report can ever show.
-     */
-    private function isTrackedMethod(string $method, string $location): bool
-    {
-        return in_array($method, StubGenerator::TRACKED_METHODS, true) ||
-            str_starts_with($location, 'additionalOperations[');
     }
 
     /**
