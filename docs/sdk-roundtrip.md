@@ -276,8 +276,8 @@ document and counted on stderr.
 
 Memory does not grow with the number of cases. The document is collected in
 PHP's temporary directory (`sys_temp_dir`) once it passes 2 MiB and is written
-out only when complete, so a failed run writes nothing. If that directory has
-no room or cannot be written, the command exits `2`.
+out only when complete, so a run whose case generation fails writes nothing. If
+that directory has no room or cannot be written, the command exits `2`.
 
 Your SDK's test runner then reads the file. A Node test with the built-in
 runner, where `decodeResponse` and `encodeResponse` stand for your SDK's
