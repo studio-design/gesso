@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
@@ -99,7 +100,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/pets/oneOf',
             [],
             [],
-            ['kind' => 'cat', 'meow' => true],
+            DecodedBody::present(['kind' => 'cat', 'meow' => true]),
             'application/json',
         );
         $dog = $this->requestValidator->validate(
@@ -108,7 +109,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/pets/oneOf',
             [],
             [],
-            ['kind' => 'dog', 'bark' => false],
+            DecodedBody::present(['kind' => 'dog', 'bark' => false]),
             'application/json',
         );
 
@@ -127,7 +128,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/pets/oneOf',
             [],
             [],
-            ['unrelated' => 'value'],
+            DecodedBody::present(['unrelated' => 'value']),
             'application/json',
         );
 
@@ -162,7 +163,7 @@ class FixtureCoverageTest extends TestCase
                 '/v1/pets/oneOf',
                 [],
                 [],
-                ['kind' => 'dog', 'bark' => true],
+                DecodedBody::present(['kind' => 'dog', 'bark' => true]),
                 'application/json',
             );
         } finally {
@@ -187,7 +188,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/jwks',
             200,
-            ['kty' => 'RSA', 'n' => 'sXch…', 'e' => 'AQAB'],
+            DecodedBody::present(['kty' => 'RSA', 'n' => 'sXch…', 'e' => 'AQAB']),
             'application/json',
         );
 
@@ -202,7 +203,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/jwks',
             200,
-            ['kty' => 'EC', 'crv' => 'P-256', 'x' => 'f83O…', 'y' => 'x_FE…'],
+            DecodedBody::present(['kty' => 'EC', 'crv' => 'P-256', 'x' => 'f83O…', 'y' => 'x_FE…']),
             'application/json',
         );
 
@@ -221,7 +222,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/jwks',
             200,
-            ['kty' => 'RSA', 'crv' => 'P-256', 'x' => 'f83O…', 'y' => 'x_FE…'],
+            DecodedBody::present(['kty' => 'RSA', 'crv' => 'P-256', 'x' => 'f83O…', 'y' => 'x_FE…']),
             'application/json',
         );
 
@@ -238,7 +239,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/jwks',
             200,
-            ['kty' => 'oct', 'k' => 'GawgguF…'],
+            DecodedBody::present(['kty' => 'oct', 'k' => 'GawgguF…']),
             'application/json',
         );
 
@@ -260,7 +261,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/jwks',
             [],
             [],
-            ['kty' => 'RSA', 'n' => 'sXch…', 'e' => 'AQAB'],
+            DecodedBody::present(['kty' => 'RSA', 'n' => 'sXch…', 'e' => 'AQAB']),
             'application/json',
         );
         $this->assertTrue($valid->isValid(), implode(' | ', $valid->errors()));
@@ -271,7 +272,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/jwks',
             [],
             [],
-            ['kty' => 'RSA', 'crv' => 'P-256', 'x' => 'f83O…', 'y' => 'x_FE…'],
+            DecodedBody::present(['kty' => 'RSA', 'crv' => 'P-256', 'x' => 'f83O…', 'y' => 'x_FE…']),
             'application/json',
         );
         $this->assertFalse($lying->isValid(), 'request body lying about its key type must fail');
@@ -287,7 +288,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/search/anyOf',
             [],
             [],
-            ['name' => 'fluffy'],
+            DecodedBody::present(['name' => 'fluffy']),
             'application/json',
         );
         $this->assertTrue($byName->isValid(), implode(' | ', $byName->errors()));
@@ -298,7 +299,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/search/anyOf',
             [],
             [],
-            ['id' => 42],
+            DecodedBody::present(['id' => 42]),
             'application/json',
         );
         $this->assertTrue($byId->isValid(), implode(' | ', $byId->errors()));
@@ -313,7 +314,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/search/anyOf',
             [],
             [],
-            ['name' => '', 'id' => 0],
+            DecodedBody::present(['name' => '', 'id' => 0]),
             'application/json',
         );
 
@@ -330,7 +331,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/items/not',
             [],
             [],
-            ['name' => 'ok', 'forbidden' => true],
+            DecodedBody::present(['name' => 'ok', 'forbidden' => true]),
             'application/json',
         );
         $this->assertFalse($rejected->isValid());
@@ -345,7 +346,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/items/not',
             [],
             [],
-            ['name' => 'ok'],
+            DecodedBody::present(['name' => 'ok']),
             'application/json',
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
@@ -359,7 +360,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/strict',
             200,
-            ['id' => 1, 'name' => 'ok', 'extra' => 'nope'],
+            DecodedBody::present(['id' => 1, 'name' => 'ok', 'extra' => 'nope']),
         );
         $this->assertFalse($rejected->isValid());
     }
@@ -372,7 +373,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/strict',
             200,
-            ['id' => 1, 'name' => 'ok'],
+            DecodedBody::present(['id' => 1, 'name' => 'ok']),
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
     }
@@ -385,7 +386,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/loose',
             200,
-            ['id' => 1, 'whatever' => 'goes'],
+            DecodedBody::present(['id' => 1, 'whatever' => 'goes']),
         );
         $this->assertTrue($result->isValid(), implode(' | ', $result->errors()));
     }
@@ -399,7 +400,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/typed-extras',
             200,
-            ['id' => 'foo', 'count1' => 1, 'count2' => 7],
+            DecodedBody::present(['id' => 'foo', 'count1' => 1, 'count2' => 7]),
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
 
@@ -408,7 +409,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/typed-extras',
             200,
-            ['id' => 'foo', 'count' => 'not-an-integer'],
+            DecodedBody::present(['id' => 'foo', 'count' => 'not-an-integer']),
         );
         $this->assertFalse($rejected->isValid());
     }
@@ -426,7 +427,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/profile',
             [],
             [],
-            [
+            DecodedBody::present([
                 'email' => 'jane@example.com',
                 'homepage' => 'https://example.com',
                 'ip4' => '192.0.2.1',
@@ -435,7 +436,7 @@ class FixtureCoverageTest extends TestCase
                 'birthday' => '1990-04-12',
                 'lastSeen' => '2026-04-30T12:34:56Z',
                 'userId' => '01234567-89ab-cdef-0123-456789abcdef',
-            ],
+            ]),
             'application/json',
         );
 
@@ -451,7 +452,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/profile',
             [],
             [],
-            $this->validProfile(['email' => 'not-an-email']),
+            DecodedBody::fromLegacy($this->validProfile(['email' => 'not-an-email'])),
             'application/json',
         );
         $this->assertFalse($result->isValid());
@@ -466,7 +467,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/profile',
             [],
             [],
-            $this->validProfile(['ip4' => '999.999.999.999']),
+            DecodedBody::fromLegacy($this->validProfile(['ip4' => '999.999.999.999'])),
             'application/json',
         );
         $this->assertFalse($result->isValid());
@@ -481,7 +482,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/profile',
             [],
             [],
-            $this->validProfile(['userId' => 'definitely-not-a-uuid']),
+            DecodedBody::fromLegacy($this->validProfile(['userId' => 'definitely-not-a-uuid'])),
             'application/json',
         );
         $this->assertFalse($result->isValid());
@@ -496,7 +497,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/profile',
             [],
             [],
-            $this->validProfile(['birthday' => '1990-13-99']),
+            DecodedBody::fromLegacy($this->validProfile(['birthday' => '1990-13-99'])),
             'application/json',
         );
         $this->assertFalse($result->isValid());
@@ -511,7 +512,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/profile',
             [],
             [],
-            $this->validProfile(['ip6' => 'gggg::1']),
+            DecodedBody::fromLegacy($this->validProfile(['ip6' => 'gggg::1'])),
             'application/json',
         );
         $this->assertFalse($result->isValid());
@@ -526,7 +527,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/orders',
             [],
             [],
-            ['price' => 7, 'tags' => ['a']],
+            DecodedBody::present(['price' => 7, 'tags' => ['a']]),
             'application/json',
         );
         $this->assertFalse($rejected->isValid());
@@ -537,7 +538,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/orders',
             [],
             [],
-            ['price' => 25, 'tags' => ['a']],
+            DecodedBody::present(['price' => 25, 'tags' => ['a']]),
             'application/json',
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
@@ -552,7 +553,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/orders',
             [],
             [],
-            ['price' => 25, 'tags' => ['a', 'a']],
+            DecodedBody::present(['price' => 25, 'tags' => ['a', 'a']]),
             'application/json',
         );
         $this->assertFalse($rejected->isValid());
@@ -570,7 +571,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/orders',
             [],
             [],
-            ['price' => -5, 'tags' => ['a']],
+            DecodedBody::present(['price' => -5, 'tags' => ['a']]),
             'application/json',
         );
         $this->assertFalse($rejected->isValid());
@@ -585,7 +586,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/orders',
             [],
             [],
-            ['price' => 25, 'tags' => ['a'], 'metadata' => (object) []],
+            DecodedBody::present(['price' => 25, 'tags' => ['a'], 'metadata' => (object) []]),
             'application/json',
         );
         $this->assertFalse($tooFew->isValid(), 'empty metadata should fail minProperties: 1');
@@ -596,11 +597,11 @@ class FixtureCoverageTest extends TestCase
             '/v1/orders',
             [],
             [],
-            [
+            DecodedBody::present([
                 'price' => 25,
                 'tags' => ['a'],
                 'metadata' => ['k1' => 'a', 'k2' => 'b', 'k3' => 'c', 'k4' => 'd', 'k5' => 'e', 'k6' => 'f'],
-            ],
+            ]),
             'application/json',
         );
         $this->assertFalse($tooMany->isValid(), '6 metadata keys should fail maxProperties: 5');
@@ -618,7 +619,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/version',
             200,
-            ['apiVersion' => '1.0'],
+            DecodedBody::present(['apiVersion' => '1.0']),
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
 
@@ -627,7 +628,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/version',
             200,
-            ['apiVersion' => '2.0'],
+            DecodedBody::present(['apiVersion' => '2.0']),
         );
         $this->assertFalse($rejected->isValid(), 'pre-fix, const was silently ignored — this would have passed');
     }
@@ -640,7 +641,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/users/01234567-89ab-cdef-0123-456789abcdef',
             200,
-            ['id' => '01234567-89ab-cdef-0123-456789abcdef', 'name' => 'jane'],
+            DecodedBody::present(['id' => '01234567-89ab-cdef-0123-456789abcdef', 'name' => 'jane']),
         );
         $this->assertTrue($result->isValid(), implode(' | ', $result->errors()));
     }
@@ -654,11 +655,11 @@ class FixtureCoverageTest extends TestCase
             'POST',
             '/v1/v31/users',
             201,
-            [
+            DecodedBody::present([
                 'id' => '01234567-89ab-cdef-0123-456789abcdef',
                 'name' => 'jane',
                 'password' => 's3cret',
-            ],
+            ]),
         );
 
         $this->assertFalse($result->isValid(), 'writeOnly property leaking into response must fail');
@@ -674,10 +675,10 @@ class FixtureCoverageTest extends TestCase
             '/v1/v31/users',
             [],
             [],
-            [
+            DecodedBody::present([
                 'id' => '01234567-89ab-cdef-0123-456789abcdef',
                 'name' => 'jane',
-            ],
+            ]),
             'application/json',
         );
 
@@ -696,10 +697,10 @@ class FixtureCoverageTest extends TestCase
             '/v1/v31/users',
             [],
             [],
-            [
+            DecodedBody::present([
                 'name' => 'jane',
                 'password' => 's3cret',
-            ],
+            ]),
             'application/json',
         );
 
@@ -717,7 +718,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/wildcard-app',
             200,
-            ['ok' => true],
+            DecodedBody::present(['ok' => true]),
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
 
@@ -726,7 +727,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/wildcard-app',
             200,
-            ['ok' => 'not-a-bool'],
+            DecodedBody::present(['ok' => 'not-a-bool']),
         );
         $this->assertFalse($rejected->isValid(), 'application/* schema must enforce types');
     }
@@ -742,7 +743,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/wildcard-any',
             200,
-            'opaque-body',
+            DecodedBody::present('opaque-body'),
         );
 
         $this->assertTrue($result->isValid());
@@ -767,7 +768,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/multi-content',
             200,
-            ['data' => 'hello'],
+            DecodedBody::present(['data' => 'hello']),
             'application/json',
         );
         $this->assertTrue($jsonResp->isValid(), implode(' | ', $jsonResp->errors()));
@@ -780,7 +781,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/multi-content',
             200,
-            ['title' => 'Not Found'],
+            DecodedBody::present(['title' => 'Not Found']),
             'application/problem+json',
         );
         $this->assertTrue($problemResp->isValid(), implode(' | ', $problemResp->errors()));
@@ -794,7 +795,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/multi-content',
             200,
-            ['data' => 'hello'],
+            DecodedBody::present(['data' => 'hello']),
             'application/problem+json',
         );
         $this->assertFalse($wrongShape->isValid(), 'wrong shape under +json must fail');
@@ -807,7 +808,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/multi-content',
             200,
-            'plain text body',
+            DecodedBody::present('plain text body'),
             'text/plain',
         );
         $this->assertTrue($textResp->isValid(), 'text/plain is presence-only, must pass');
@@ -827,7 +828,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/multi-content',
             200,
-            ['data' => 'hello'],
+            DecodedBody::present(['data' => 'hello']),
             'application/vnd.example.v1+json',
         );
 
@@ -845,7 +846,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/range-keys',
             503,
-            ['status' => 503],
+            DecodedBody::present(['status' => 503]),
         );
 
         $this->assertTrue($result->isValid());
@@ -860,7 +861,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/v1/v31/range-keys',
             418, // not declared as literal, not 5XX → falls to `default`
-            ['message' => 'I am a teapot'],
+            DecodedBody::present(['message' => 'I am a teapot']),
         );
 
         $this->assertTrue($result->isValid(), implode(' | ', $result->errors()));
@@ -879,7 +880,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/v31/coords',
             [],
             [],
-            ['point' => ['origin']],
+            DecodedBody::present(['point' => ['origin']]),
             'application/json',
         );
         $this->assertFalse($tooShort->isValid(), 'minItems: 2 must reject 1-element tuple');
@@ -890,7 +891,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/v31/coords',
             [],
             [],
-            ['point' => ['origin', 42.5, 'extra']],
+            DecodedBody::present(['point' => ['origin', 42.5, 'extra']]),
             'application/json',
         );
         $this->assertFalse($tooLong->isValid(), 'maxItems: 2 must reject 3-element tuple');
@@ -912,7 +913,7 @@ class FixtureCoverageTest extends TestCase
             '/v1/v31/coords',
             [],
             [],
-            ['point' => ['origin', 42.5]],
+            DecodedBody::present(['point' => ['origin', 42.5]]),
             'application/json',
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
@@ -924,7 +925,7 @@ class FixtureCoverageTest extends TestCase
             [],
             [],
             // Tuple positions reversed — element 0 must be string, element 1 a number.
-            ['point' => [42.5, 'origin']],
+            DecodedBody::present(['point' => [42.5, 'origin']]),
             'application/json',
         );
         $this->assertFalse($rejected->isValid(), 'prefixItems tuple must reject reversed types');
@@ -946,7 +947,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/things',
             200,
-            ['anything' => 'x', 'whatever' => [1, 2]],
+            DecodedBody::present(['anything' => 'x', 'whatever' => [1, 2]]),
             'application/json',
         );
 
@@ -965,7 +966,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/tuples',
             200,
-            ['a', 2, true],
+            DecodedBody::present(['a', 2, true]),
             'application/json',
         );
 
@@ -980,7 +981,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/empty-maps',
             200,
-            ['count' => 3],
+            DecodedBody::present(['count' => 3]),
             'application/json',
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
@@ -992,7 +993,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/empty-maps',
             200,
-            ['count' => 'three'],
+            DecodedBody::present(['count' => 'three']),
             'application/json',
         );
         $this->assertFalse($rejected->isValid(), 'additionalProperties must still be enforced');
@@ -1010,7 +1011,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/things',
             200,
-            ['owner' => ['id' => 1], 'count' => 'anything', 'tags' => ['a', 2]],
+            DecodedBody::present(['owner' => ['id' => 1], 'count' => 'anything', 'tags' => ['a', 2]]),
             'application/json',
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
@@ -1021,7 +1022,7 @@ class FixtureCoverageTest extends TestCase
             'GET',
             '/things',
             200,
-            ['owner' => ['id' => 'one'], 'count' => 1, 'tags' => []],
+            DecodedBody::present(['owner' => ['id' => 'one'], 'count' => 1, 'tags' => []]),
             'application/json',
         );
         $this->assertFalse($rejected->isValid(), 'Owner.id must still be an integer');
@@ -1037,7 +1038,7 @@ class FixtureCoverageTest extends TestCase
             '/things',
             [],
             [],
-            ['owner' => ['id' => 1], 'count' => null, 'tags' => [true]],
+            DecodedBody::present(['owner' => ['id' => 1], 'count' => null, 'tags' => [true]]),
             'application/json',
         );
         $this->assertTrue($accepted->isValid(), implode(' | ', $accepted->errors()));
@@ -1048,7 +1049,7 @@ class FixtureCoverageTest extends TestCase
             '/things',
             [],
             [],
-            ['owner' => [], 'count' => 1, 'tags' => []],
+            DecodedBody::present(['owner' => [], 'count' => 1, 'tags' => []]),
             'application/json',
         );
         $this->assertFalse($rejected->isValid(), 'Owner.id must still be required');

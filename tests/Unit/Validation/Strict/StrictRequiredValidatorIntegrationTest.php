@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Validation\Strict;
 
 use const E_USER_WARNING;
 
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -60,7 +61,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'PUT',
             '/signed-url',
             200,
-            ['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...'],
+            DecodedBody::present(['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...']),
             'application/json',
         );
 
@@ -80,7 +81,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'PUT',
             '/signed-url',
             200,
-            ['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...'],
+            DecodedBody::present(['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...']),
             'application/json',
         );
 
@@ -104,7 +105,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/users/{id}',
             200,
-            ['name' => 'alice'],
+            DecodedBody::present(['name' => 'alice']),
             'application/json',
         );
 
@@ -120,7 +121,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/projects/{id}',
             200,
-            ['id' => '1', 'name' => 'A', 'created_at' => '2026-01-01T00:00:00Z'],
+            DecodedBody::present(['id' => '1', 'name' => 'A', 'created_at' => '2026-01-01T00:00:00Z']),
             'application/json',
         );
         $this->validator->validate(
@@ -128,7 +129,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/projects/{id}',
             200,
-            ['id' => '2', 'name' => 'B', 'created_at' => '2026-02-01T00:00:00Z'],
+            DecodedBody::present(['id' => '2', 'name' => 'B', 'created_at' => '2026-02-01T00:00:00Z']),
             'application/json',
         );
 
@@ -146,7 +147,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/projects/{id}',
             200,
-            ['id' => '1', 'name' => 'A', 'created_at' => '2026-01-01T00:00:00Z'],
+            DecodedBody::present(['id' => '1', 'name' => 'A', 'created_at' => '2026-01-01T00:00:00Z']),
             'application/json',
         );
         $this->validator->validate(
@@ -154,7 +155,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/projects/{id}',
             200,
-            ['id' => '2', 'name' => 'B'],
+            DecodedBody::present(['id' => '2', 'name' => 'B']),
             'application/json',
         );
 
@@ -175,7 +176,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/scalar',
             200,
-            'hello-world',
+            DecodedBody::present('hello-world'),
             'application/json',
         );
 
@@ -183,6 +184,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
     }
 
     #[Test]
+    #[IgnoreDeprecations]
     public function null_body_is_not_recorded(): void
     {
         // null body skips the body validator entirely (no schema branch for
@@ -325,7 +327,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/items',
             200,
-            [['id' => '1'], ['id' => '2']],
+            DecodedBody::present([['id' => '1'], ['id' => '2']]),
             'application/json',
         );
 
@@ -347,7 +349,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/items',
             200,
-            [['id' => '1', 'name' => 'A'], ['id' => '2', 'name' => 'B']],
+            DecodedBody::present([['id' => '1', 'name' => 'A'], ['id' => '2', 'name' => 'B']]),
             'application/json',
         );
         $this->validator->validate(
@@ -355,7 +357,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/items',
             200,
-            [['id' => '3', 'name' => 'C']],
+            DecodedBody::present([['id' => '3', 'name' => 'C']]),
             'application/json',
         );
 
@@ -376,10 +378,10 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/teams/{id}',
             200,
-            [
+            DecodedBody::present([
                 'id' => '1',
                 'data' => ['name' => 'A', 'created_at' => '2026-01-01T00:00:00Z'],
-            ],
+            ]),
             'application/json',
         );
         $this->validator->validate(
@@ -387,10 +389,10 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/teams/{id}',
             200,
-            [
+            DecodedBody::present([
                 'id' => '2',
                 'data' => ['name' => 'B', 'created_at' => '2026-02-01T00:00:00Z'],
-            ],
+            ]),
             'application/json',
         );
 
@@ -412,12 +414,12 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/catalog',
             200,
-            [
+            DecodedBody::present([
                 'items' => [
                     ['id' => '1', 'name' => 'A', 'created_at' => '2026-01-01T00:00:00Z'],
                     ['id' => '2', 'name' => 'B', 'created_at' => '2026-02-01T00:00:00Z'],
                 ],
-            ],
+            ]),
             'application/json',
         );
 
@@ -438,7 +440,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/catalog',
             200,
-            ['items' => [['id' => '1', 'name' => 'A']]],
+            DecodedBody::present(['items' => [['id' => '1', 'name' => 'A']]]),
             'application/json',
         );
         $this->validator->validate(
@@ -446,7 +448,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'GET',
             '/catalog',
             200,
-            ['items' => []],
+            DecodedBody::present(['items' => []]),
             'application/json',
         );
 
@@ -473,7 +475,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'PUT',
             '/signed-url',
             200,
-            $body,
+            DecodedBody::fromLegacy($body),
             'application/json',
         );
 
@@ -498,7 +500,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'PUT',
                 '/signed-url',
                 200,
-                ['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...'],
+                DecodedBody::present(['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...']),
                 'application/json',
             );
         });
@@ -520,7 +522,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'PUT',
                 '/signed-url',
                 200,
-                ['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...'],
+                DecodedBody::present(['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...']),
                 'application/json',
             );
         });
@@ -542,7 +544,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'GET',
                 '/users/{id}',
                 200,
-                ['name' => 'alice'],
+                DecodedBody::present(['name' => 'alice']),
                 'application/json',
             );
         });
@@ -567,7 +569,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'PUT',
                 '/signed-url',
                 503,
-                ['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...'],
+                DecodedBody::present(['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...']),
                 'application/json',
             );
         });
@@ -592,7 +594,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'GET',
                 '/items',
                 200,
-                [['id' => '1', 'name' => 'A'], ['id' => '2', 'name' => 'B']],
+                DecodedBody::present([['id' => '1', 'name' => 'A'], ['id' => '2', 'name' => 'B']]),
                 'application/json',
             );
         });
@@ -619,10 +621,10 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'GET',
                 '/teams/{id}',
                 200,
-                [
+                DecodedBody::present([
                     'id' => '1',
                     'data' => ['name' => 'A', 'created_at' => '2026-01-01T00:00:00Z'],
-                ],
+                ]),
                 'application/json',
             );
         });
@@ -648,7 +650,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'GET',
                 '/orders/{id}',
                 200,
-                ['id' => '1', 'total' => 4200, 'currency' => 'JPY'],
+                DecodedBody::present(['id' => '1', 'total' => 4200, 'currency' => 'JPY']),
                 'application/json',
             );
         });
@@ -677,7 +679,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'PUT',
                 '/signed-url',
                 200,
-                $body,
+                DecodedBody::fromLegacy($body),
                 'application/json',
             );
         });
@@ -700,7 +702,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'GET',
                 '/scalar',
                 200,
-                'hello-world',
+                DecodedBody::present('hello-world'),
                 'application/json',
             );
         });
@@ -723,7 +725,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
                 'PUT',
                 '/signed-url',
                 200,
-                ['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...'],
+                DecodedBody::present(['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...']),
                 'application/json',
             );
         });
@@ -759,7 +761,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'PUT',
             '/signed-url',
             200,
-            [],
+            DecodedBody::present([]),
             'application/json',
         );
 

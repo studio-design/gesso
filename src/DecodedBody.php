@@ -32,8 +32,8 @@ use function json_decode;
  *
  * The framework adapters build this envelope; the body validators consume it.
  * The public `OpenApiResponseValidator::validate()` /
- * `OpenApiRequestValidator::validate()` still accept a `mixed` body for
- * backward compatibility and normalize it through {@see self::fromLegacy()}.
+ * `OpenApiRequestValidator::validate()` still accept a bare body until 3.0, but
+ * that is deprecated; they normalize it through {@see self::fromLegacy()}.
  */
 final readonly class DecodedBody
 {

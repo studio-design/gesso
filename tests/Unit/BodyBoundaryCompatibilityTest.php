@@ -8,6 +8,7 @@ use const JSON_THROW_ON_ERROR;
 
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
@@ -36,6 +37,7 @@ final class BodyBoundaryCompatibilityTest extends TestCase
     }
 
     #[Test]
+    #[IgnoreDeprecations]
     public function legacy_empty_array_remains_compatible_with_object_schemas(): void
     {
         foreach ([[], DecodedBody::present([])] as $body) {

@@ -263,6 +263,24 @@
                 "removed_in": "3.0"
             }
         },
+        "validator.request.bare_body": {
+            "spelling": "Passing a body that is not a DecodedBody to OpenApiRequestValidator::validate()",
+            "v3_target": "DecodedBody::present($value), DecodedBody::absent(), or DecodedBody::fromLegacy($value)",
+            "notice": {
+                "subject": "Passing a body that is not a DecodedBody to OpenApiRequestValidator::validate()",
+                "replacement": "DecodedBody::present($value), DecodedBody::absent(), or DecodedBody::fromLegacy($value)",
+                "removed_in": "3.0"
+            }
+        },
+        "validator.response.bare_body": {
+            "spelling": "Passing a body that is not a DecodedBody to OpenApiResponseValidator::validate()",
+            "v3_target": "DecodedBody::present($value), DecodedBody::absent(), or DecodedBody::fromLegacy($value)",
+            "notice": {
+                "subject": "Passing a body that is not a DecodedBody to OpenApiResponseValidator::validate()",
+                "replacement": "DecodedBody::present($value), DecodedBody::absent(), or DecodedBody::fromLegacy($value)",
+                "removed_in": "3.0"
+            }
+        },
         "phpunit.enum_spec_base_path": {
             "spelling": "enum_spec_base_path",
             "v3_target": "none",

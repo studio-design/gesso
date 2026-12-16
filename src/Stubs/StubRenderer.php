@@ -297,6 +297,7 @@ final class StubRenderer
     {
         $imports = match ($this->adapter) {
             'phpunit' => [
+                'Studio\Gesso\DecodedBody',
                 'Studio\Gesso\OpenApiResponseValidator',
                 'Studio\Gesso\Validation\Strict\StrictRequiredTracker',
             ],
@@ -551,14 +552,14 @@ final class StubRenderer
         }
 
         if ($noContent) {
-            $body = 'null';
+            $body = 'DecodedBody::absent()';
         } else {
             $lines[] = $tuple['has_example']
                 ? "// Taken from the spec's example; replace it with what your application returns."
                 : '// TODO: replace with the body your application returns.';
             $lines[] = '$body = ' . $this->literal($tuple['example']) . ';';
             $lines[] = '';
-            $body = '$body';
+            $body = 'DecodedBody::present($body)';
         }
 
         $arguments = [

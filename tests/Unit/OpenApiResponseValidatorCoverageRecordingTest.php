@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Unit;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -52,7 +53,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 1, 'name' => 'Fido']]],
+            DecodedBody::present(['data' => [['id' => 1, 'name' => 'Fido']]]),
             'application/json',
         );
 
@@ -71,7 +72,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 'not-an-int', 'name' => 42]]],
+            DecodedBody::present(['data' => [['id' => 'not-an-int', 'name' => 42]]]),
             'application/json',
         );
 
@@ -90,7 +91,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             'GET',
             '/v1/pets',
             418,
-            ['data' => []],
+            DecodedBody::present(['data' => []]),
             'application/json',
         );
 
@@ -109,7 +110,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             'GET',
             '/v1/pets',
             500,
-            null,
+            DecodedBody::absent(),
             'application/json',
         );
 
@@ -128,7 +129,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             'GET',
             '/no/such/path',
             200,
-            null,
+            DecodedBody::absent(),
             'application/json',
         );
 
@@ -145,7 +146,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             '/v1/pets',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertTrue($result->isValid(), $result->errorMessage());
@@ -170,7 +171,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 1, 'name' => 'Fido']]],
+            DecodedBody::present(['data' => [['id' => 1, 'name' => 'Fido']]]),
             'application/json',
         );
 
@@ -196,8 +197,8 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
         // four hits. No pairing is inferred between validator records and
         // later manual records.
         $body = ['data' => [['id' => 1, 'name' => 'Fido']]];
-        $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, $body, 'application/json');
-        $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, $body, 'application/json');
+        $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
+        $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
         OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
         OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
 
@@ -215,7 +216,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 1, 'name' => 'Fido']]],
+            DecodedBody::present(['data' => [['id' => 1, 'name' => 'Fido']]]),
             'application/json',
         );
 
@@ -232,7 +233,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             '/v1/pets',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertTrue($result->isValid(), $result->errorMessage());
@@ -263,8 +264,8 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
     public function two_validations_of_the_same_operation_accumulate_hits(): void
     {
         $body = ['data' => [['id' => 1, 'name' => 'Fido']]];
-        $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, $body, 'application/json');
-        $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, $body, 'application/json');
+        $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
+        $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
 
         $this->assertSame(
             ['200:application/json' => ['state' => 'validated', 'hits' => 2, 'skipReason' => null]],
