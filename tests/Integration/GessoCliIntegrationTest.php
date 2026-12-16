@@ -293,7 +293,7 @@ final class GessoCliIntegrationTest extends TestCase
     }
 
     #[Test]
-    public function fuzz_export_memory_does_not_grow_with_the_number_of_cases(): void
+    public function fuzz_export_memory_does_not_grow_with_the_number_of_operations(): void
     {
         $spec = $this->writeFuzzSpec(300);
         $output = $spec . '.out';

@@ -274,7 +274,8 @@ failed or nothing could be generated, and `2` for invalid usage, an unreadable
 spec, or an unwritable output file. Skipped operations are listed in the
 document and counted on stderr.
 
-Memory does not grow with the number of cases. The document is collected in
+Memory does not grow with the number of operations; one operation's `--cases`
+are held at a time. The document is collected in
 PHP's temporary directory (`sys_temp_dir`) once it passes 2 MiB and is written
 out only when complete, so a run whose case generation fails writes nothing. If
 that directory has no room or cannot be written, the command exits `2`.
