@@ -45,6 +45,23 @@
                     }
                 }
             }
+        },
+        "/ref-max-properties": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Bag",
+                                    "maxProperties": 1
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -61,6 +78,20 @@
                     "nickname": {
                         "type": "string",
                         "nullable": true
+                    }
+                }
+            },
+            "Bag": {
+                "type": "object",
+                "properties": {
+                    "p": {
+                        "type": "string"
+                    },
+                    "q": {
+                        "type": "string"
+                    },
+                    "r": {
+                        "type": "string"
                     }
                 }
             }

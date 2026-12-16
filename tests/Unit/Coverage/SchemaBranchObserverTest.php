@@ -38,6 +38,17 @@ final class SchemaBranchObserverTest extends TestCase
         yield 'items next to prefixItems' => [['type' => 'array', 'prefixItems' => [['type' => 'string']], 'items' => self::NULLABLE_31]];
     }
 
+    /** @return iterable<string, array{mixed}> */
+    public static function provideAn_insertion_is_tried_unless_the_object_is_exactly_at_a_valid_boundCases(): iterable
+    {
+        yield 'room left' => [3];
+        // an accepted body above the bound: the keyword did not apply
+        yield 'already above' => [1];
+        foreach ([2.5, '2', -1, true, ['$data' => '/n'], 1.0e30] as $bound) {
+            yield json_encode($bound, JSON_THROW_ON_ERROR) => [$bound];
+        }
+    }
+
     #[Test]
     public function oas_30_records_nullable_true_next_to_a_type(): void
     {
@@ -174,6 +185,65 @@ final class SchemaBranchObserverTest extends TestCase
     }
 
     #[Test]
+    public function an_insertion_into_an_object_at_its_max_properties_is_not_tried(): void
+    {
+        $child = ['type' => 'string'];
+        foreach ([2, 2.0] as $bound) {
+            $schema = ['type' => 'object', 'maxProperties' => $bound, 'required' => ['id'], 'properties' => ['id' => $child, 'a' => $child, 'b' => $child]];
+            $absent = ['kind' => 'property', 'outcomes' => ['absent' => true]];
+            $judged = ['kind' => 'property', 'outcomes' => ['absent' => true, 'present' => false]];
+
+            $full = ObjectConverter::convert(['id' => 'x', 'tag' => 'y']);
+            $this->assertSame([['/properties/a' => $absent, '/properties/b' => $absent], []], self::tried($full, $schema));
+            $this->assertSame('{"id":"x","tag":"y"}', json_encode($full, JSON_THROW_ON_ERROR));
+
+            // the same locations in a smaller object still have their chance
+            $this->assertSame(
+                [['/properties/a' => $judged, '/properties/b' => $judged], ['{"id":"x","a":""}', '{"id":"x","b":""}']],
+                self::tried(ObjectConverter::convert(['id' => 'x']), $schema),
+            );
+        }
+
+        $this->assertSame([], self::tried(new stdClass(), ['type' => 'object', 'maxProperties' => 0, 'properties' => ['a' => $child]])[1]);
+    }
+
+    #[Test]
+    #[DataProvider('provideAn_insertion_is_tried_unless_the_object_is_exactly_at_a_valid_boundCases')]
+    public function an_insertion_is_tried_unless_the_object_is_exactly_at_a_valid_bound(mixed $bound): void
+    {
+        $schema = ['type' => 'object', 'maxProperties' => $bound, 'properties' => ['a' => ['type' => 'string']]];
+
+        $this->assertSame(['{"x":1,"y":2,"a":""}'], self::tried(ObjectConverter::convert(['x' => 1, 'y' => 2]), $schema)[1]);
+    }
+
+    #[Test]
+    public function only_insertions_into_the_full_object_itself_are_skipped(): void
+    {
+        $child = ['type' => 'string'];
+        $full = ['type' => 'object', 'maxProperties' => 2, 'properties' => ['p' => $child, 'tags' => ['type' => 'array', 'items' => $child], 'r' => $child]];
+        $this->assertSame(
+            ['{"tags":["a"]}', '{"p":"x"}', '{"p":"x","tags":[]}'],
+            self::tried(ObjectConverter::convert(['p' => 'x', 'tags' => ['a']]), $full)[1],
+            'removals and array edits leave the count alone or lower it',
+        );
+
+        $nested = static fn(int $outer, int $inner): array => ['type' => 'object', 'maxProperties' => $outer, 'required' => ['in'], 'properties' => [
+            'in' => ['type' => 'object', 'maxProperties' => $inner, 'properties' => ['a' => $child]],
+            'b' => $child,
+        ]];
+        $body = ObjectConverter::convert(['in' => ['x' => 1]]);
+        $this->assertSame(['{"in":{"x":1,"a":""}}'], self::tried($body, $nested(1, 2))[1]);
+        $this->assertSame(['{"in":{"x":1},"b":""}'], self::tried($body, $nested(2, 1))[1]);
+
+        // only the first instance of a location is ever tried, and it is full
+        $list = ['type' => 'array', 'minItems' => 1, 'items' => ['type' => 'object', 'maxProperties' => 2, 'required' => ['p', 'q'], 'properties' => ['p' => $child, 'q' => $child, 'r' => $child]]];
+        $this->assertSame(
+            [['/items/properties/r' => ['kind' => 'property', 'outcomes' => ['absent' => true]]], []],
+            self::tried(ObjectConverter::convert([['p' => 'x', 'q' => 'y'], ['p' => 'x']]), $list),
+        );
+    }
+
+    #[Test]
     public function a_zero_value_a_keyword_could_reject_is_not_tried(): void
     {
         $calls = 0;
@@ -198,6 +268,25 @@ final class SchemaBranchObserverTest extends TestCase
             $this->assertSame(['absent' => true, 'present' => false], $outcomes($child));
         }
         $this->assertSame(4, $calls);
+    }
+
+    /**
+     * The rows and every changed copy the observer asked to validate, all accepted.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return array{array<string, mixed>, list<string>}
+     */
+    private static function tried(mixed $body, array $schema): array
+    {
+        $tried = [];
+        $rows = SchemaBranchObserver::observe($body, $schema, OpenApiVersion::V3_1, static function (mixed $copy) use (&$tried): bool {
+            $tried[] = json_encode($copy, JSON_THROW_ON_ERROR);
+
+            return true;
+        });
+
+        return [$rows, $tried];
     }
 
     /**

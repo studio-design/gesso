@@ -68,6 +68,40 @@ walk (rows "skipped"). What still pays on every response is a declared
 another keyword keeps on one side (`dependentRequired`, `minProperties`): one
 whole-body validation each.
 
+## Objects at their `maxProperties` (#1012)
+
+Measured on 2026-12-16 with the same PHP, opis and `pcre.jit` settings.
+"main" is 75489923; both sides ran the same script in alternation, and each
+value is the median of seven runs (lists: 30 calls per batch; single objects,
+in a separate run: 400).
+
+"full parent" declares a valid `example: 1` on each optional property, but
+each object holds two properties under `maxProperties: 2`. Adding a third
+fails whatever its value, so the observer no longer tries it. "Proofs" counts
+the whole-body validations one "first" response adds.
+
+| Body | main proofs | #1012 proofs | main off | #1012 off | main on | #1012 on | main first | #1012 first |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Pet, single | 6 | 6 | 25.0 | 25.3 | 40.6 | 41.1 | 133.4 | 135.9 |
+| Pet, list | 7 | 7 | 1,469.0 | 1,474.2 | 1,909.6 | 1,925.7 | 10,906.3 | 10,841.6 |
+| Wide10 skipped, single | 0 | 0 | 11.5 | 11.7 | 21.2 | 21.4 | 20.6 | 20.8 |
+| Wide10 skipped, list | 1 | 1 | 315.7 | 308.5 | 575.5 | 576.3 | 607.5 | 591.7 |
+| Wide100 skipped, single | 0 | 0 | 13.5 | 13.6 | 90.8 | 91.4 | 80.9 | 81.1 |
+| Wide100 skipped, list | 1 | 1 | 507.6 | 517.7 | 2,612.1 | 2,536.2 | 2,653.9 | 2,585.0 |
+| Wide10 bad example, single | 10 | 10 | 11.6 | 11.6 | 96.2 | 95.0 | 94.2 | 95.2 |
+| Wide10 bad example, list | 11 | 11 | 313.7 | 313.5 | 3,752.5 | 3,698.7 | 3,765.2 | 3,692.3 |
+| Wide100 bad example, single | 100 | 100 | 13.4 | 13.5 | 992.3 | 992.2 | 982.5 | 996.0 |
+| Wide100 bad example, list | 101 | 101 | 503.4 | 483.5 | 52,451.6 | 51,832.1 | 52,551.3 | 52,195.8 |
+| Wide10 full parent, single | 10 | 0 | 12.1 | 12.2 | 92.1 | 21.2 | 91.0 | 20.2 |
+| Wide10 full parent, list | 11 | 1 | 340.8 | 342.3 | 4,109.0 | 651.4 | 4,045.2 | 671.1 |
+| Wide100 full parent, single | 100 | 0 | 14.0 | 14.0 | 971.4 | 87.2 | 955.6 | 74.0 |
+| Wide100 full parent, list | 101 | 1 | 544.0 | 531.9 | 56,194.0 | 2,889.3 | 55,883.3 | 2,912.1 |
+
+The proof left in each "Wide" list is the empty list. "bad example" still pays
+for every property: whether a value fits its schema is left to the whole-body
+validation. The other rows match within noise: main against a second run of
+itself differed by up to 3.3% in these rows.
+
 Reproduce with:
 
 ```bash

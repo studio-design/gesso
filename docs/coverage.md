@@ -354,8 +354,9 @@ Recording copies and walks each accepted body. It also validates a changed
 copy of the whole body for each optional property or array whose other
 outcome the response has not shown or proven yet, and again on every response
 while a candidate keeps failing (an invalid `example`, or a constraint from
-elsewhere in the schema). With the setting off the validator does no extra
-work. See the [benchmark](benchmarks/schema-branches.md).
+elsewhere in the schema). A property is never added to an object already at its
+`maxProperties`, which would always fail. With the setting off the validator
+does no extra work. See the [benchmark](benchmarks/schema-branches.md).
 
 ## Coverage threshold gate
 

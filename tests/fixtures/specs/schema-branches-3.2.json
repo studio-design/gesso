@@ -722,6 +722,51 @@
                     }
                 }
             }
+        },
+        "/max-properties": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p": {
+                                            "type": "string"
+                                        },
+                                        "q": {
+                                            "type": "string"
+                                        },
+                                        "r": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "maxProperties": 2
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ref-max-properties": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Bag",
+                                    "maxProperties": 2
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -753,6 +798,21 @@
                         "type": "boolean"
                     }
                 }
+            },
+            "Bag": {
+                "type": "object",
+                "properties": {
+                    "p": {
+                        "type": "string"
+                    },
+                    "q": {
+                        "type": "string"
+                    },
+                    "r": {
+                        "type": "string"
+                    }
+                },
+                "maxProperties": 3
             }
         }
     }
