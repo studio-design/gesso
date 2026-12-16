@@ -17,9 +17,11 @@ use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Request\SecurityValidator;
+use Studio\Gesso\ValidationIssue;
 
 use function array_filter;
 use function array_map;
+use function array_slice;
 use function array_values;
 use function fclose;
 use function fopen;
@@ -185,6 +187,26 @@ class OpenApiRequestValidatorTest extends TestCase
         $legacy = $this->validator->validate('openapi-3.2', 'GET', '/v1/events', [], [], "event: updated\ndata: {}\n\n", null);
         $this->assertTrue($legacy->isSkipped(), 'without a sequential Content-Type the raw stream is not read');
         $this->assertStringContainsString('itemSchema', $legacy->skipReason() ?? '');
+    }
+
+    #[Test]
+    public function a_mixed_sequential_request_reports_parse_errors_first_and_skips_the_array_schema(): void
+    {
+        $validate = fn(string $body, string $contentType): OpenApiValidationResult => $this->validator->validate('item-schema-streams-3.2', 'POST', '/ingest', [], [], $body, $contentType);
+        $issues = static fn(string $body, string $contentType): array => array_map(
+            static fn(ValidationIssue $issue): array => [$issue->instancePath, $issue->keyword],
+            $validate($body, $contentType)->issues(),
+        );
+        $entry = "{\"level\":\"info\",\"message\":\"a\"}\n";
+        $bad = "{\"level\":\"error\",\"code\":\"x\"}\n";
+
+        $valid = $validate($entry . $entry, 'application/x-ndjson');
+        $this->assertTrue($valid->isValid(), $valid->errorMessage());
+        $this->assertFalse($valid->isSkipped());
+        $this->assertSame([['/1', 'parse'], ['/0/code', 'type']], array_slice($issues("{$bad}{bad\n{$entry}", 'application/x-ndjson'), 0, 2));
+        $this->assertSame([['/0', 'parse']], $issues("{$entry}\x1E{$entry}", 'application/json-seq'), 'nothing precedes the first RS');
+        $this->assertSame([['', 'maxItems']], $issues($entry . $entry . $entry, 'application/jsonl'));
+        $this->assertSame([['/1', 'parse']], $issues("{$entry}{bad\n{$entry}", 'application/jsonl'));
     }
 
     #[Test]

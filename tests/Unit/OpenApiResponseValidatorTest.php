@@ -513,6 +513,26 @@ class OpenApiResponseValidatorTest extends TestCase
     }
 
     #[Test]
+    public function a_mixed_sequential_response_reports_parse_errors_first_and_skips_the_array_schema(): void
+    {
+        $issues = fn(string $path, string $body, string $contentType): array => array_map(
+            static fn(ValidationIssue $issue): array => [$issue->instancePath, $issue->keyword],
+            $this->validator->validate('item-schema-streams-3.2', 'GET', $path, 200, $body, $contentType)->issues(),
+        );
+        $entry = "{\"level\":\"info\",\"message\":\"a\"}\n";
+        $bad = "{\"level\":\"error\",\"code\":\"x\"}\n";
+
+        $this->assertSame(
+            [['/1', 'parse'], ['/0/code', 'type']],
+            array_slice($issues('/logs', "\x1E{$bad}\x1E{bad\n\x1E{$entry}", 'application/json-seq'), 0, 2),
+        );
+        $this->assertSame([['', 'maxItems']], $issues('/excerpt', $entry . $entry . $entry, 'application/jsonl'));
+        $this->assertSame([['/1', 'parse']], $issues('/excerpt', "{$entry}{bad\n{$entry}", 'application/jsonl'));
+        $this->assertSame([], $issues('/events', "event: a\r\ndata: x\r\n\r\n", 'text/event-stream'));
+        $this->assertSame([['/1', 'required']], $issues('/events', "event: a\rdata: x\r\rdata: y\r\r", 'text/event-stream'));
+    }
+
+    #[Test]
     public function v30_valid_response_passes(): void
     {
         $result = $this->validator->validate(

@@ -7,24 +7,20 @@ namespace Studio\Gesso\Validation\Support;
 use const JSON_THROW_ON_ERROR;
 
 use Closure;
+use Generator;
 use JsonException;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 
-use function array_pop;
-use function array_shift;
-use function array_values;
 use function ctype_digit;
-use function end;
-use function explode;
 use function is_array;
 use function is_object;
 use function is_string;
 use function json_decode;
-use function preg_split;
 use function rtrim;
 use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
+use function strcspn;
 use function strlen;
 use function strpos;
 use function substr;
@@ -69,18 +65,25 @@ final class SequentialBodyDecoder
      */
     public static function decode(string $raw, string $kind): array
     {
-        return match ($kind) {
-            self::JSONL => self::jsonLines($raw),
-            self::JSON_SEQ => self::jsonSequence($raw),
-            default => ['items' => self::events($raw), 'errors' => []],
-        };
+        $items = [];
+        $errors = [];
+        foreach (self::records($raw, $kind) as $index => [$item, $error]) {
+            if ($error === null) {
+                $items[$index] = $item;
+            } else {
+                $errors[$index] = $error;
+            }
+        }
+
+        return ['items' => $items, 'errors' => $errors];
     }
 
     /**
      * Item violations carry the item index first (`/2/level`); an item that
      * does not decode is a `parse` violation at `/<index>`. A sibling `schema`
      * judges the whole sequence as an array (OAS 3.2 §4.14.3.1), only when
-     * every item decoded.
+     * every item decoded. Records are decoded and judged one at a time, and
+     * the items are kept only for that sibling.
      *
      * @param Closure(): mixed $itemSchema
      * @param null|Closure(): mixed $schema
@@ -96,24 +99,47 @@ final class SequentialBodyDecoder
         ?string $schemaLocation,
         ?Closure $schema,
     ): array {
-        ['items' => $items, 'errors' => $errors] = self::decode($raw, $kind);
+        $parseViolations = [];
         $violations = [];
-        foreach ($errors as $index => $message) {
-            $violations[] = new SchemaViolation('/' . $index, ViolationFingerprint::KEYWORD_PARSE, 'item could not be parsed: ' . $message);
-        }
-        // ponytail: no stream-wide error cap; validation.max_errors applies per keyword, as for any body.
-        foreach ($items as $index => $item) {
-            foreach ($runner->validateAt($itemLocation, $itemSchema, ObjectConverter::convert($item)) as $violation) {
+        $all = $schema === null ? null : [];
+        foreach (self::records($raw, $kind) as $index => [$item, $error]) {
+            if ($error !== null) {
+                $parseViolations[] = new SchemaViolation('/' . $index, ViolationFingerprint::KEYWORD_PARSE, 'item could not be parsed: ' . $error);
+                $all = null;
+
+                continue;
+            }
+            if ($all !== null) {
+                $all[] = $item;
+            }
+            // Not copied: the item was decoded here, and the runner's parser options keep opis from changing it.
+            // ponytail: no stream-wide error cap; validation.max_errors applies per keyword, as for any body.
+            foreach ($runner->validateAt($itemLocation, $itemSchema, $item) as $violation) {
                 $violations[] = $violation->withInstancePath('/' . $index . $violation->instancePath);
             }
         }
-        if ($schema !== null && $errors === []) {
-            foreach ($runner->validateAt($schemaLocation, $schema, ObjectConverter::convert(array_values($items))) as $violation) {
+        if ($schema !== null && $all !== null) {
+            foreach ($runner->validateAt($schemaLocation, $schema, $all) as $violation) {
                 $violations[] = $violation;
             }
         }
 
-        return $violations;
+        return [...$parseViolations, ...$violations];
+    }
+
+    /**
+     * Each record as its item and its decode error, keyed by zero-based item
+     * index. The error alone tells a broken record: JSON `null` is an item.
+     *
+     * @return Generator<int, array{mixed, ?string}>
+     */
+    private static function records(string $raw, string $kind): Generator
+    {
+        return match ($kind) {
+            self::JSONL => self::jsonLines($raw),
+            self::JSON_SEQ => self::jsonSequence($raw),
+            default => self::events($raw),
+        };
     }
 
     /**
@@ -121,32 +147,29 @@ final class SequentialBodyDecoder
      * (jsonlines.org), so it is an error that keeps its index; the line
      * terminator after the last value creates no item.
      *
-     * @return array{items: array<int, mixed>, errors: array<int, string>}
+     * @return Generator<int, array{mixed, ?string}>
      */
-    private static function jsonLines(string $raw): array
+    private static function jsonLines(string $raw): Generator
     {
-        $lines = explode("\n", $raw);
-        if (end($lines) === '') {
-            array_pop($lines);
-        }
-        $items = [];
-        $errors = [];
-        foreach ($lines as $index => $line) {
-            $line = rtrim($line, "\r");
+        $length = strlen($raw);
+        for ($index = 0, $start = 0; $start < $length; $index++) {
+            $end = strpos($raw, "\n", $start);
+            $end = $end === false ? $length : $end;
+            $line = rtrim(substr($raw, $start, $end - $start), "\r");
+            $start = $end + 1;
             if (trim($line, self::JSON_WHITESPACE) === '') {
-                $errors[$index] = 'blank line';
+                yield $index => [null, 'blank line'];
 
                 continue;
             }
 
             try {
-                $items[$index] = json_decode($line, false, flags: JSON_THROW_ON_ERROR);
+                $record = [json_decode($line, false, flags: JSON_THROW_ON_ERROR), null];
             } catch (JsonException $e) {
-                $errors[$index] = $e->getMessage();
+                $record = [null, $e->getMessage()];
             }
+            yield $index => $record;
         }
-
-        return ['items' => $items, 'errors' => $errors];
     }
 
     /**
@@ -155,20 +178,23 @@ final class SequentialBodyDecoder
      * `null` not followed by whitespace may be truncated (§2.4): the RFC
      * drops it, a test-time validator reports it.
      *
-     * @return array{items: array<int, mixed>, errors: array<int, string>}
+     * @return Generator<int, array{mixed, ?string}>
      */
-    private static function jsonSequence(string $raw): array
+    private static function jsonSequence(string $raw): Generator
     {
-        $segments = explode("\x1E", $raw);
-        $head = array_shift($segments);
-        $items = [];
-        $errors = [];
+        $length = strlen($raw);
         $index = 0;
+        $start = strpos($raw, "\x1E");
+        $start = $start === false ? $length : $start;
         // RFC 7464 §2.1: a record starts with RS; nothing may precede the first one.
-        if ($head !== '') {
-            $errors[$index++] = 'a JSON text sequence must start with RS (0x1E)';
+        if ($start > 0) {
+            yield $index++ => [null, 'a JSON text sequence must start with RS (0x1E)'];
         }
-        foreach ($segments as $segment) {
+        while ($start < $length) {
+            $end = strpos($raw, "\x1E", $start + 1);
+            $end = $end === false ? $length : $end;
+            $segment = substr($raw, $start + 1, $end - $start - 1);
+            $start = $end;
             // Only consecutive RS octets are skipped; whitespace alone is a broken record.
             if ($segment === '') {
                 continue;
@@ -176,18 +202,14 @@ final class SequentialBodyDecoder
 
             try {
                 $value = json_decode($segment, false, flags: JSON_THROW_ON_ERROR);
-                if (!is_object($value) && !is_array($value) && !is_string($value) && rtrim($segment, self::JSON_WHITESPACE) === $segment) {
-                    $errors[$index] = 'possibly truncated: a top-level number, true, false or null must be followed by whitespace (RFC 7464 §2.4)';
-                } else {
-                    $items[$index] = $value;
-                }
+                $record = !is_object($value) && !is_array($value) && !is_string($value) && rtrim($segment, self::JSON_WHITESPACE) === $segment
+                    ? [null, 'possibly truncated: a top-level number, true, false or null must be followed by whitespace (RFC 7464 §2.4)']
+                    : [$value, null];
             } catch (JsonException $e) {
-                $errors[$index] = $e->getMessage();
+                $record = [null, $e->getMessage()];
             }
-            $index++;
+            yield $index++ => $record;
         }
-
-        return ['items' => $items, 'errors' => $errors];
     }
 
     /**
@@ -196,26 +218,24 @@ final class SequentialBodyDecoder
      * The `message` default type and the last-event-ID buffer are browser
      * state, not part of an event, so neither is filled in.
      *
-     * @return array<int, object>
+     * @return Generator<int, array{object, null}>
      */
-    private static function events(string $raw): array
+    private static function events(string $raw): Generator
     {
-        if (str_starts_with($raw, "\u{FEFF}")) {
-            $raw = substr($raw, strlen("\u{FEFF}"));
-        }
-        $lines = preg_split('/\r\n|\r|\n/', $raw) ?: [];
-        // The text after the last line terminator is an incomplete line, and
-        // an event without its blank line is discarded at end of file.
-        array_pop($lines);
-
-        $events = [];
+        $length = strlen($raw);
+        $start = str_starts_with($raw, "\u{FEFF}") ? strlen("\u{FEFF}") : 0;
+        $index = 0;
         $data = '';
         $fields = [];
-        foreach ($lines as $line) {
+        // The text after the last line terminator is an incomplete line, and
+        // an event without its blank line is discarded at end of file.
+        while (($end = $start + strcspn($raw, "\r\n", $start)) < $length) {
+            $line = substr($raw, $start, $end - $start);
+            $start = $end + (substr($raw, $end, 2) === "\r\n" ? 2 : 1);
             if ($line === '') {
                 // Dispatch; an empty data buffer dispatches nothing.
                 if ($data !== '') {
-                    $events[] = (object) (['data' => substr($data, 0, -1)] + $fields);
+                    yield $index++ => [(object) (['data' => substr($data, 0, -1)] + $fields), null];
                 }
                 $data = '';
                 $fields = [];
@@ -240,8 +260,6 @@ final class SequentialBodyDecoder
                 default => null,
             };
         }
-
-        return $events;
     }
 
     /**
