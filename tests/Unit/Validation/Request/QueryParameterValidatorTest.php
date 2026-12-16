@@ -401,8 +401,9 @@ class QueryParameterValidatorTest extends TestCase
         }
 
         $this->assertSame([], $errors);
-        $this->assertStringContainsString('[OpenAPI 3.2 querystring]', $warning ?? '');
-        $this->assertStringContainsString('validation was skipped', $warning ?? '');
+        $this->assertNotNull($warning);
+        $this->assertStringContainsString('[OpenAPI 3.2 querystring]', $warning);
+        $this->assertStringContainsString('validation was skipped', $warning);
     }
 
     #[Test]

@@ -193,8 +193,9 @@ class OpenApiSpecLoaderTest extends TestCase
         }
 
         $this->assertSame('3.2.0', $spec['openapi']);
-        $this->assertStringContainsString('[OpenAPI 3.2 $self]', $warning ?? '');
-        $this->assertStringContainsString('pre-bundle', $warning ?? '');
+        $this->assertNotNull($warning);
+        $this->assertStringContainsString('[OpenAPI 3.2 $self]', $warning);
+        $this->assertStringContainsString('pre-bundle', $warning);
     }
 
     #[Test]
