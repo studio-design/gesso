@@ -39,6 +39,9 @@ use function fmod;
 use function gc_collect_cycles;
 use function json_decode;
 use function json_encode;
+use function memory_get_peak_usage;
+use function memory_get_usage;
+use function memory_reset_peak_usage;
 use function preg_match;
 use function range;
 use function restore_error_handler;
@@ -1932,6 +1935,20 @@ class SchemaDataGeneratorTest extends TestCase
             [$faker->url(), $faker->url(), $faker->url()],
             SchemaDataGenerator::generate(['type' => 'string', 'format' => 'uri'], 3, 1),
         );
+    }
+
+    #[Test]
+    public function refuses_an_impossible_format_without_filling_a_large_max_length(): void
+    {
+        memory_reset_peak_usage();
+
+        try {
+            SchemaDataGenerator::generate(['type' => 'string', 'format' => 'uri', 'pattern' => '^ftp://', 'maxLength' => 1_000_000], 1, 1);
+            $this->fail('Expected the generator to give up.');
+        } catch (FuzzGenerationException) {
+            // Filling it would take tens of MiB.
+            $this->assertLessThan(memory_get_usage() + 8 * 1024 * 1024, memory_get_peak_usage());
+        }
     }
 
     /**

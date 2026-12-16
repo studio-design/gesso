@@ -1938,9 +1938,13 @@ final class SchemaDataGenerator
             if (str_starts_with($drawn, 'http://')) {
                 $candidates[] = 'https://' . substr($drawn, strlen('http://'));
             }
-            // Second round only: synthesis can fill the whole `maxLength`.
+            // Second round only, and bounded: synthesis can fill the whole `maxLength`.
             if ($draw === 1 && is_string($schema['pattern'] ?? null)) {
-                $candidates[] = self::generateCommonPattern($schema['pattern'], $schema, $faker, $iteration) ?? $drawn;
+                $bounded = $schema;
+                if (is_int($schema['maxLength'] ?? null)) {
+                    $bounded['maxLength'] = min($schema['maxLength'], self::MAX_SYNTHESIZED_PATTERN_LENGTH);
+                }
+                $candidates[] = self::generateCommonPattern($schema['pattern'], $bounded, $faker, $iteration) ?? $drawn;
             }
             foreach ($candidates as $candidate) {
                 $candidate = self::clampLength($candidate, $schema);
