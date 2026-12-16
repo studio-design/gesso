@@ -1,0 +1,49 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Format beside pattern", "version": "1.0.0" },
+  "paths": {
+    "/links": {
+      "get": {
+        "operationId": "findLink",
+        "parameters": [
+          { "name": "target", "in": "query", "required": true, "schema": { "type": "string", "format": "uri", "pattern": "^https://" } }
+        ],
+        "responses": { "204": { "description": "Found" } }
+      },
+      "post": {
+        "operationId": "createLink",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "target": { "type": "string", "format": "uri", "pattern": "^https://" } },
+                "required": ["target"]
+              }
+            }
+          }
+        },
+        "responses": { "204": { "description": "Saved" } }
+      }
+    },
+    "/any-links": {
+      "post": {
+        "operationId": "createAnyLink",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "target": { "type": "string", "format": "uri" } },
+                "required": ["target"]
+              }
+            }
+          }
+        },
+        "responses": { "204": { "description": "Saved" } }
+      }
+    }
+  }
+}

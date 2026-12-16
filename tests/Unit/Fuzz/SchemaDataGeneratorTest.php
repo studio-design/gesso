@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Fuzz;
 
 use const E_USER_WARNING;
 
+use Faker\Factory;
 use InvalidArgumentException;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -14,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use stdClass;
 use Studio\Gesso\Fuzz\BranchCompleteCaseGenerator;
 use Studio\Gesso\Fuzz\CaseSelectionPlan;
+use Studio\Gesso\Fuzz\FuzzGenerationException;
 use Studio\Gesso\Fuzz\PlannedSchemaCase;
 use Studio\Gesso\Fuzz\SchemaChoicePoint;
 use Studio\Gesso\Fuzz\SchemaDataGenerator;
@@ -37,12 +39,16 @@ use function fmod;
 use function gc_collect_cycles;
 use function json_decode;
 use function json_encode;
+use function memory_get_peak_usage;
+use function memory_get_usage;
+use function memory_reset_peak_usage;
 use function preg_match;
 use function range;
 use function restore_error_handler;
 use function set_error_handler;
 use function str_repeat;
 use function str_split;
+use function str_starts_with;
 use function strlen;
 
 class SchemaDataGeneratorTest extends TestCase
@@ -56,6 +62,52 @@ class SchemaDataGeneratorTest extends TestCase
         yield 'inclusive' => [['type' => 'number', 'minimum' => 0.1, 'maximum' => 0.9]];
         // Rounding can land exactly on an excluded bound.
         yield 'exclusive' => [['type' => 'number', 'exclusiveMinimum' => 0.1, 'exclusiveMaximum' => 0.2]];
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideGenerates_a_format_value_its_sibling_keywords_acceptCases(): iterable
+    {
+        $https = ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'];
+
+        yield 'uri' => [$https];
+        yield 'url' => [['format' => 'url'] + $https];
+        yield 'iri' => [['format' => 'iri'] + $https];
+        yield 'maxLength cuts the uri' => [$https + ['maxLength' => 20]];
+        yield 'maxLength leaves the scheme only' => [$https + ['maxLength' => 8]];
+        yield 'minLength pads the uri' => [$https + ['minLength' => 120]];
+        yield 'object with drawn siblings' => [[
+            'type' => 'object',
+            'required' => ['email', 'target', 'rank'],
+            'properties' => [
+                'email' => ['type' => 'string', 'format' => 'email'],
+                'target' => $https,
+                'rank' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 999],
+            ],
+        ]];
+        yield 'array items' => [['type' => 'array', 'minItems' => 2, 'maxItems' => 4, 'items' => $https]];
+        yield 'anyOf branch' => [['anyOf' => [$https, ['type' => 'integer']]]];
+        yield 'format and pattern from two allOf members' => [['allOf' => [
+            ['type' => 'string', 'format' => 'uri'],
+            ['pattern' => '^https://'],
+        ]]];
+        yield 'hostname synthesized from its pattern' => [[
+            'type' => 'string',
+            'format' => 'hostname',
+            'pattern' => '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+example\\.com$',
+        ]];
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideRefuses_a_format_value_it_cannot_reconcile_with_its_siblingsCases(): iterable
+    {
+        yield 'contradictory pattern' => [['type' => 'string', 'format' => 'uri', 'pattern' => '^[0-9]+$']];
+        yield 'scheme faker never draws' => [['type' => 'string', 'format' => 'uri', 'pattern' => '^ftp://']];
+        yield 'maxLength shorter than the scheme' => [['type' => 'string', 'format' => 'uri', 'pattern' => '^https://', 'maxLength' => 7]];
+        yield 'UTC designator' => [['type' => 'string', 'format' => 'date-time', 'pattern' => 'Z$']];
     }
 
     #[Test]
@@ -1822,5 +1874,92 @@ class SchemaDataGeneratorTest extends TestCase
 
         $this->assertIsArray($value);
         $this->assertIsArray($value['aud']);
+    }
+
+    #[Test]
+    public function keeps_an_https_uri_that_a_seed_already_generated(): void
+    {
+        $schema = ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'];
+
+        // The first two draws of a seed were tried before the repair existed.
+        // Their text depends on the Faker release, so it is drawn here too.
+        $kept = [0, 0];
+        for ($seed = 1; $seed <= 100; $seed++) {
+            $faker = Factory::create();
+            $faker->seed($seed);
+            foreach ([$faker->url(), $faker->url()] as $draw => $uri) {
+                if (str_starts_with($uri, 'https://')) {
+                    $this->assertSame([$uri], SchemaDataGenerator::generate($schema, 1, $seed), "seed {$seed}");
+                    $this->assertSame($uri, BranchCompleteCaseGenerator::generate($schema, $seed)[0]->value, "seed {$seed}");
+                    $kept[$draw]++;
+
+                    break;
+                }
+            }
+        }
+
+        $this->assertGreaterThan(0, $kept[0]);
+        $this->assertGreaterThan(0, $kept[1]);
+    }
+
+    #[Test]
+    public function generates_the_same_https_uri_for_the_same_seed(): void
+    {
+        $schema = ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'];
+        $seeds = range(1, 20);
+        $generate = static fn(int $seed): array => SchemaDataGenerator::generate($schema, 1, $seed);
+
+        $this->assertSame(array_map($generate, $seeds), array_map($generate, $seeds));
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideGenerates_a_format_value_its_sibling_keywords_acceptCases')]
+    public function generates_a_format_value_its_sibling_keywords_accept(array $schema): void
+    {
+        for ($seed = 1; $seed <= 50; $seed++) {
+            foreach (SchemaDataGenerator::generate($schema, 3, $seed) as $value) {
+                $this->assertTrue(SchemaValueValidator::isValid($value, $schema), "seed {$seed}");
+            }
+        }
+    }
+
+    #[Test]
+    public function leaves_a_format_on_its_own_unchanged(): void
+    {
+        $faker = Factory::create();
+        $faker->seed(1);
+        $this->assertSame(
+            [$faker->url(), $faker->url(), $faker->url()],
+            SchemaDataGenerator::generate(['type' => 'string', 'format' => 'uri'], 3, 1),
+        );
+    }
+
+    #[Test]
+    public function refuses_an_impossible_format_without_filling_a_large_max_length(): void
+    {
+        memory_reset_peak_usage();
+
+        try {
+            SchemaDataGenerator::generate(['type' => 'string', 'format' => 'uri', 'pattern' => '^ftp://', 'maxLength' => 1_000_000], 1, 1);
+            $this->fail('Expected the generator to give up.');
+        } catch (FuzzGenerationException) {
+            // Filling it would take tens of MiB.
+            $this->assertLessThan(memory_get_usage() + 8 * 1024 * 1024, memory_get_peak_usage());
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideRefuses_a_format_value_it_cannot_reconcile_with_its_siblingsCases')]
+    public function refuses_a_format_value_it_cannot_reconcile_with_its_siblings(array $schema): void
+    {
+        $this->expectException(FuzzGenerationException::class);
+
+        SchemaDataGenerator::generate($schema, 1, 1);
     }
 }

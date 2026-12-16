@@ -755,6 +755,30 @@ class OpenApiEndpointExplorerTest extends TestCase
         }
     }
 
+    #[Test]
+    public function explores_an_https_only_uri_for_every_seed(): void
+    {
+        for ($seed = 1; $seed <= 50; $seed++) {
+            $body = OpenApiEndpointExplorer::explore('fuzz-format-pattern', 'POST', '/links', cases: 1, seed: $seed)->cases[0]->body;
+            $this->assertStringStartsWith('https://', $body['target'], "seed {$seed}");
+
+            $query = OpenApiEndpointExplorer::explore('fuzz-format-pattern', 'GET', '/links', cases: 1, seed: $seed)->cases[0]->query;
+            $this->assertStringStartsWith('https://', $query['target'], "seed {$seed}");
+        }
+    }
+
+    #[Test]
+    public function explores_invalid_cases_of_an_https_only_uri(): void
+    {
+        $keywords = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-format-pattern', 'POST', '/links', [4], cases: 20, seed: 1) as $case) {
+            $keywords[] = $case->targetKeyword;
+        }
+
+        $this->assertCount(20, $keywords);
+        $this->assertContains('type', $keywords);
+    }
+
     /**
      * Rebuild the request as the server receives it in the case's query
      * syntax and assert it is invalid.

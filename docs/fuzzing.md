@@ -507,6 +507,13 @@ that fallback: the existing one-shot warning is followed by the valid-case
 self-check, so the operation fails locally rather than dispatching a value that
 does not satisfy its format.
 
+A Faker-backed format can sit beside a `pattern` or a length bound that the
+drawn value misses, such as `format: uri` with `pattern: ^https://`. When
+ordinary generation fails, Gesso switches an `http://` URI to `https://`, tries
+the patterns it can synthesize, and draws a bounded number of further values.
+If none satisfies the whole schema, the operation fails locally as before. A
+seed that already generated a case keeps its value.
+
 ```bash
 # Required when explored schemas use Faker-backed formats
 composer require --dev fakerphp/faker

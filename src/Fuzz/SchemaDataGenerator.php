@@ -19,6 +19,7 @@ use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 
 use function array_filter;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_key_first;
 use function array_keys;
@@ -93,6 +94,9 @@ final class SchemaDataGenerator
 
     private const MAX_SYNTHESIZED_PATTERN_LENGTH = 10_000;
 
+    /** Further draws {@see self::repairFormat()} takes before it gives up. Changing it moves seeded output. */
+    private const FORMAT_REPAIR_DRAWS = 16;
+
     /**
      * How many nearby iterations planned `not` generation probes before
      * falling back to scalar alternatives. Finite domains do not rely on
@@ -134,6 +138,13 @@ final class SchemaDataGenerator
      */
     private static bool $lastResort = false;
 
+    /**
+     * Set while {@see self::withFormatRepair()} runs: a format value is
+     * checked against its own string keywords and replaced when it fails
+     * them (#1032). Off by default so seeded output stays what it was.
+     */
+    private static bool $formatRepair = false;
+
     /** Why the last name-aware attempt left an object short of minProperties. */
     private static ?string $nameShortfall = null;
 
@@ -162,7 +173,8 @@ final class SchemaDataGenerator
     /**
      * Generate one value that satisfies `$schema`, or throw. The historical
      * generation runs first and is kept whenever it is valid; only a value
-     * it gets wrong is generated again with {@see self::withNameAwareFill()}.
+     * it gets wrong is generated again with {@see self::withNameAwareFill()},
+     * and only if that fails too with {@see self::withFormatRepair()}.
      *
      * @param array<string, mixed> $schema
      *
@@ -182,7 +194,17 @@ final class SchemaDataGenerator
 
         $value = self::withNameAwareFill(static fn(): mixed => self::generateOne($schema, $faker, $iteration, $plan));
         if (!SchemaValueValidator::isValid($value, $schema)) {
+            // Before the repair: exploreInvalid() catches this one and keeps
+            // drawing from the same faker, so no further draw may precede it.
             self::throwNameShortfall();
+
+            // With a plan, BranchCompleteCaseGenerator::generate() runs the
+            // repair itself, after its own passes.
+            if ($plan === null && $faker !== null && self::formatRepairApplies($schema)) {
+                $value = self::withFormatRepair(static fn(): mixed => self::withNameAwareFill(
+                    static fn(): mixed => self::generateOne($schema, $faker, $iteration),
+                ));
+            }
         }
         SchemaValueValidator::assertValid($value, $schema, $iteration);
 
@@ -234,6 +256,50 @@ final class SchemaDataGenerator
         }
         foreach ($schema as $value) {
             if (self::lastResortApplies($value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Run `$attempt` with format values repaired. Callers use it only after
+     * every other pass failed, so it never changes a value that generated
+     * before.
+     *
+     * @template T
+     *
+     * @param callable(): T $attempt
+     *
+     * @return T
+     */
+    public static function withFormatRepair(callable $attempt): mixed
+    {
+        $previous = self::$formatRepair;
+        self::$formatRepair = true;
+
+        try {
+            return $attempt();
+        } finally {
+            self::$formatRepair = $previous;
+        }
+    }
+
+    /**
+     * Whether the format repair can act on `$schema`: some node holds a
+     * format it draws. Without one the pass would only repeat earlier ones.
+     */
+    public static function formatRepairApplies(mixed $schema): bool
+    {
+        if (!is_array($schema)) {
+            return false;
+        }
+        if (is_string($schema['format'] ?? null) && self::isSupportedFormat($schema['format'])) {
+            return true;
+        }
+        foreach ($schema as $value) {
+            if (self::formatRepairApplies($value)) {
                 return true;
             }
         }
@@ -1795,7 +1861,9 @@ final class SchemaDataGenerator
         if ($faker !== null && $format !== null) {
             $formatted = self::generateStringByFormat($faker, $format);
             if ($formatted !== null) {
-                return self::clampLength($formatted, $schema);
+                return self::$formatRepair
+                    ? self::repairFormat($formatted, $schema, $faker, $format, $iteration)
+                    : self::clampLength($formatted, $schema);
             }
         }
 
@@ -1851,6 +1919,43 @@ final class SchemaDataGenerator
         };
 
         return self::clampLength($base, $schema);
+    }
+
+    /**
+     * The first candidate the node's own format, pattern and lengths accept
+     * together (#1032): the drawn value, its `https` form, then further
+     * draws, the first of them beside the value synthesized from the pattern.
+     * With none, the drawn value, which the caller's check rejects.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private static function repairFormat(string $drawn, array $schema, Generator $faker, string $format, int $iteration): string
+    {
+        $own = ['type' => 'string'] + array_intersect_key($schema, ['format' => 1, 'pattern' => 1, 'minLength' => 1, 'maxLength' => 1]);
+        $fallback = self::clampLength($drawn, $schema);
+        for ($draw = 0; $draw <= self::FORMAT_REPAIR_DRAWS; $draw++) {
+            $candidates = [$drawn];
+            if (str_starts_with($drawn, 'http://')) {
+                $candidates[] = 'https://' . substr($drawn, strlen('http://'));
+            }
+            // Second round only, and bounded: synthesis can fill the whole `maxLength`.
+            if ($draw === 1 && is_string($schema['pattern'] ?? null)) {
+                $bounded = $schema;
+                if (is_int($schema['maxLength'] ?? null)) {
+                    $bounded['maxLength'] = min($schema['maxLength'], self::MAX_SYNTHESIZED_PATTERN_LENGTH);
+                }
+                $candidates[] = self::generateCommonPattern($schema['pattern'], $bounded, $faker, $iteration) ?? $drawn;
+            }
+            foreach ($candidates as $candidate) {
+                $candidate = self::clampLength($candidate, $schema);
+                if (SchemaValueValidator::isValid($candidate, $own)) {
+                    return $candidate;
+                }
+            }
+            $drawn = (string) self::generateStringByFormat($faker, $format);
+        }
+
+        return $fallback;
     }
 
     private static function generateStringByFormat(Generator $faker, string $format): ?string
