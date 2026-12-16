@@ -825,8 +825,8 @@ and the PHPUnit extension prints a single end-of-run STDERR line:
 
 **If your suite prints no such line on the final v2 minor, upgrading to v3.0
 needs no changes for any surface that announces its deprecation at runtime**
-(configuration keys, CLI flags, environment variables, Artisan commands, PHP
-symbols that raise a notice, and wire formats). Work through the table below
+(configuration keys you set, CLI flags, environment variables, Artisan commands,
+PHP symbols that raise a notice, and wire formats). Work through the table below
 until it does.
 
 Rows whose Surface starts with *static only* are outside that guarantee: enum
@@ -837,6 +837,16 @@ silent run. Search your code for the names those rows list, or run a static
 analyser that reports `@deprecated` symbols, and compare your platform with
 the listed Composer floors. See the
 [deprecation policy](docs/versioning.md#deprecation-policy).
+
+Code that only *reads* a flat Laravel key, such as
+`config('gesso.spec_base_path')`, is outside it too: on 2.x, setting a flat key
+raises a notice, but Gesso cannot see a `config()` call it does not make. In 3.0
+the key is gone and the read returns `null`. Search your PHP code for
+`gesso.<flat key>` before bumping and change the reads together with the bump,
+because the new paths are not readable on 2.x. Then run
+`vendor/bin/gesso config:migrate --check`
+([#794](https://github.com/studio-design/gesso/issues/794)). Neither finds a key
+built at runtime, such as `config('gesso.' . $key)`.
 
 The summary line is the signal to trust: it is rendered from recorded
 per-process counts by the PHPUnit extension (and by `gesso coverage:merge` for
