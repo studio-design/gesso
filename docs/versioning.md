@@ -15,6 +15,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
 - Public class names and namespaces (anything not marked `@internal`)
 - Public method signatures (parameters, return types, visibility)
 - Public constants and their values
+- `OpenApiCoverageTracker::current()` (2.12.0+) and the tracker's public
+  instance methods, such as `recordRequestOn()` and `computeCoverageOn()`
 - Every non-`@internal` member composed by a public trait, including protected
   and private methods, properties, and constants
 - Enum cases (additions are minor; removals or renames are major)

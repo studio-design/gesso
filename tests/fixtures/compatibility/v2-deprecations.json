@@ -47,6 +47,42 @@
                 "removed_in": "3.0"
             }
         },
+        "coverage.tracker.record_request": {
+            "spelling": "recordRequest",
+            "v3_target": "OpenApiCoverageTracker::current()->recordRequestOn()",
+            "notice": {
+                "subject": "OpenApiCoverageTracker::recordRequest()",
+                "replacement": "OpenApiCoverageTracker::current()->recordRequestOn()",
+                "removed_in": "3.0"
+            }
+        },
+        "coverage.tracker.record_response": {
+            "spelling": "recordResponse",
+            "v3_target": "OpenApiCoverageTracker::current()->recordResponseOn()",
+            "notice": {
+                "subject": "OpenApiCoverageTracker::recordResponse()",
+                "replacement": "OpenApiCoverageTracker::current()->recordResponseOn()",
+                "removed_in": "3.0"
+            }
+        },
+        "coverage.tracker.get_covered": {
+            "spelling": "getCovered",
+            "v3_target": "OpenApiCoverageTracker::current()->getCoveredOn()",
+            "notice": {
+                "subject": "OpenApiCoverageTracker::getCovered()",
+                "replacement": "OpenApiCoverageTracker::current()->getCoveredOn()",
+                "removed_in": "3.0"
+            }
+        },
+        "coverage.tracker.compute_coverage": {
+            "spelling": "computeCoverage",
+            "v3_target": "OpenApiCoverageTracker::current()->computeCoverageOn()",
+            "notice": {
+                "subject": "OpenApiCoverageTracker::computeCoverage()",
+                "replacement": "OpenApiCoverageTracker::current()->computeCoverageOn()",
+                "removed_in": "3.0"
+            }
+        },
         "phpunit.strict_required": {
             "spelling": "strict_required",
             "v3_target": "strict.required['run']",

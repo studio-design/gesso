@@ -131,7 +131,7 @@ final class OpenApiAssertionsTest extends TestCase
 
         $this->assertOpenApiResponse($response, $request);
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('GET /v1/pets', $covered['openapi-3.2'] ?? []);
     }
 
@@ -197,7 +197,7 @@ final class OpenApiAssertionsTest extends TestCase
 
         $this->assertOpenApiResponse($response, $request);
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }
@@ -421,7 +421,7 @@ final class OpenApiAssertionsTest extends TestCase
 
         $this->assertOpenApiRequest($request);
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }

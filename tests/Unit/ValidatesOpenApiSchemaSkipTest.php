@@ -66,7 +66,7 @@ class ValidatesOpenApiSchemaSkipTest extends TestCase
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
         // Coverage must not be recorded for skipped tests.
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -99,7 +99,7 @@ class ValidatesOpenApiSchemaSkipTest extends TestCase
         $this->assertStringContainsString('assertOpenApiResponse', $this->capturedWarnings[0]);
 
         // And validation actually ran — coverage was recorded despite the skip.
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }

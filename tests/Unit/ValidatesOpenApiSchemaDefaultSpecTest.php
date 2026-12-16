@@ -233,7 +233,7 @@ class ValidatesOpenApiSchemaDefaultSpecTest extends TestCase
         // endpoint was exercised even though the body wasn't schema-checked.
         // Asserting the full "METHOD path" key (not just the spec name) guards
         // against a regression where skipped() stops passing through matchedPath.
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }

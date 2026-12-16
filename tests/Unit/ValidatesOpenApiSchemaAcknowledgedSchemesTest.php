@@ -89,7 +89,7 @@ class ValidatesOpenApiSchemaAcknowledgedSchemesTest extends TestCase
         $this->assertSame([], $warnings);
         $this->assertArrayHasKey(
             'GET /v1/secure/oauth2-only',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
             'silent-pass semantics must be preserved: the endpoint still validates and is covered',
         );
     }

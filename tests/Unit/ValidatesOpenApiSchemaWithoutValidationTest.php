@@ -69,7 +69,7 @@ class ValidatesOpenApiSchemaWithoutValidationTest extends TestCase
         // Flag skipped validation AND coverage recording — matching how
         // #[SkipOpenApi] behaves, so per-request opt-out is consistent with
         // the attribute-level opt-out.
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -81,7 +81,7 @@ class ValidatesOpenApiSchemaWithoutValidationTest extends TestCase
         $this->withoutResponseValidation();
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -101,7 +101,7 @@ class ValidatesOpenApiSchemaWithoutValidationTest extends TestCase
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
         // Response auto-assert ran → coverage recorded.
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }
@@ -179,12 +179,12 @@ class ValidatesOpenApiSchemaWithoutValidationTest extends TestCase
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
         // Coverage not recorded by the skip.
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
 
         // Explicit call runs validation and records coverage.
         $this->assertOpenApiResponse($response, HttpMethod::GET, '/v1/pets');
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }
@@ -205,7 +205,7 @@ class ValidatesOpenApiSchemaWithoutValidationTest extends TestCase
         $this->withoutValidation();
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]

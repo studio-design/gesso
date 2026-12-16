@@ -211,9 +211,9 @@ final class OpenApiPsr7ValidatorTest extends TestCase
         $this->assertSame('/widgets/{id}', $result->requestResult()->matchedPath());
         $this->assertSame('/widgets/{id}', $result->responseResult()->matchedPath());
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('psr7');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('psr7');
         $this->assertSame(1, $coverage['responseCovered']);
-        $this->assertArrayHasKey('POST /widgets/{id}', OpenApiCoverageTracker::getCovered()['psr7']);
+        $this->assertArrayHasKey('POST /widgets/{id}', OpenApiCoverageTracker::current()->getCoveredOn()['psr7']);
     }
 
     #[Test]

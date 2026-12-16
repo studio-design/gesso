@@ -4,10 +4,20 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Coverage;
 
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\Deprecations;
+use Studio\Gesso\OpenApiRequestValidator;
+use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\Psr7\OpenApiPsr7Validator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\SwallowsGessoDeprecations;
+use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
+
+use function restore_error_handler;
 
 /**
  * Issue #229: structural guarantee that two independently-constructed
@@ -21,15 +31,21 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
  */
 final class OpenApiCoverageTrackerInstanceIsolationTest extends TestCase
 {
+    use SwallowsGessoDeprecations;
+
     protected function setUp(): void
     {
         parent::setUp();
+        // The facade tests below call the deprecated statics.
+        $this->swallowGessoDeprecations();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
     }
 
     protected function tearDown(): void
     {
+        restore_error_handler();
+        Deprecations::resetForTesting();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -138,6 +154,38 @@ final class OpenApiCoverageTrackerInstanceIsolationTest extends TestCase
             $this->assertTrue($minted->hasAnyCoverageOn('petstore-3.0'));
         } finally {
             OpenApiCoverageTracker::resetCurrent();
+        }
+    }
+
+    #[Test]
+    public function validators_record_into_the_tracker_current_at_call_time_without_a_notice(): void
+    {
+        $requestValidator = new OpenApiRequestValidator();
+        $responseValidator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
+        $psr7Validator = new OpenApiPsr7Validator('petstore-3.0');
+
+        // Installed after construction, so a validator that captured its
+        // tracker early would record into the wrong one.
+        OpenApiCoverageTracker::resetCurrent();
+        $installed = new OpenApiCoverageTracker();
+        OpenApiCoverageTracker::setCurrent($installed);
+        Deprecations::resetForTesting();
+
+        try {
+            $requestValidator->validate('petstore-3.0', 'GET', '/v1/pets', [], [], null);
+            $responseValidator->validate('petstore-3.0', 'GET', '/v1/pets', 200, ['data' => []], 'application/json');
+            $psr7Validator->validateExchange(
+                new Request('GET', 'https://example.test/v1/pets'),
+                new Response(200, ['Content-Type' => 'application/json'], '{"data":[]}'),
+            );
+
+            $this->assertSame([], Deprecations::counts());
+            $endpoint = $installed->exportStateOn()['specs']['petstore-3.0']['GET /v1/pets'];
+            $this->assertTrue($endpoint['requestReached']);
+            $this->assertSame(2, $endpoint['responses']['200:application/json']['hits']);
+        } finally {
+            OpenApiCoverageTracker::resetCurrent();
+            Deprecations::resetForTesting();
         }
     }
 

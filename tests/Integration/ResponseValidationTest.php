@@ -60,7 +60,7 @@ class ResponseValidationTest extends TestCase
         $this->assertTrue($result2->isValid());
         $this->recordResult('petstore-3.0', 'POST', $result2);
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
         $this->assertSame(24, $coverage['endpointTotal']);
         $this->assertGreaterThanOrEqual(2, $coverage['endpointFullyCovered'] + $coverage['endpointPartial']);
 
@@ -86,7 +86,7 @@ class ResponseValidationTest extends TestCase
 
         $this->recordResult('petstore-3.1', 'GET', $result);
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.1');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.1');
         $this->assertSame(27, $coverage['endpointTotal']);
         $endpoints = $this->indexEndpoints($coverage['endpoints']);
         $this->assertContains($endpoints['GET /v1/pets']['state'], [EndpointCoverageState::Partial, EndpointCoverageState::AllCovered]);
@@ -113,7 +113,7 @@ class ResponseValidationTest extends TestCase
 
         $this->recordResult('petstore-3.0', 'GET', $result);
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
         $endpoints = $this->indexEndpoints($coverage['endpoints']);
         $this->assertSame(EndpointCoverageState::Partial, $endpoints['GET /v1/logout']['state']);
         $this->assertSame(1, $endpoints['GET /v1/logout']['skippedResponseCount']);
@@ -144,7 +144,7 @@ class ResponseValidationTest extends TestCase
 
         $this->recordResult('petstore-3.0', 'GET', $result);
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
         $endpoints = $this->indexEndpoints($coverage['endpoints']);
         $logout = $endpoints['GET /v1/logout'];
         $this->assertSame(EndpointCoverageState::Partial, $logout['state']);
@@ -182,7 +182,7 @@ class ResponseValidationTest extends TestCase
 
         $this->recordResult('petstore-3.0', 'POST', $result);
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
         $endpoints = $this->indexEndpoints($coverage['endpoints']);
         // text/html is one of two declared 409 content-types; it is recorded
         // as skipped (not validated), and the other (application/json)
@@ -214,7 +214,7 @@ class ResponseValidationTest extends TestCase
         $this->assertTrue($result->isValid());
         $this->assertTrue($result->isSkipped());
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
         $endpoints = $this->indexEndpoints($coverage['endpoints']);
         $this->assertSame(EndpointCoverageState::Partial, $endpoints['GET /v1/pets']['state']);
         // petstore-3.0 declares `500: application/json` literally — recording
@@ -252,7 +252,7 @@ class ResponseValidationTest extends TestCase
         );
         $this->recordResult('petstore-3.0', 'GET', $skip);
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
         $endpoints = $this->indexEndpoints($coverage['endpoints']);
         $rowsByKey = [];
         foreach ($endpoints['GET /v1/pets']['responses'] as $row) {
@@ -285,7 +285,7 @@ class ResponseValidationTest extends TestCase
         );
         $this->recordResult('petstore-3.0', 'GET', $ok);
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
         $endpoints = $this->indexEndpoints($coverage['endpoints']);
         $rowsByKey = [];
         foreach ($endpoints['GET /v1/pets']['responses'] as $row) {
@@ -325,7 +325,7 @@ class ResponseValidationTest extends TestCase
             return;
         }
 
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             $specName,
             $method,
             $result->matchedPath(),

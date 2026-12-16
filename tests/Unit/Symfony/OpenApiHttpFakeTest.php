@@ -44,7 +44,7 @@ final class OpenApiHttpFakeTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(7, $response->toArray()['id']);
         $this->assertSame(['req-1'], $response->getHeaders()['x-request-id']);
-        $this->assertArrayHasKey('GET /v1/pets/{id}', OpenApiCoverageTracker::getCovered()['consumer-fake'] ?? []);
+        $this->assertArrayHasKey('GET /v1/pets/{id}', OpenApiCoverageTracker::current()->getCoveredOn()['consumer-fake'] ?? []);
     }
 
     #[Test]

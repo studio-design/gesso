@@ -380,16 +380,18 @@ OpenApiSpecLoader::reset(); // For testing
 
 ## `OpenApiCoverageTracker`
 
-Tracks which endpoints have been exercised, at `(method, path, statusCode, contentType)` granularity. `OpenApiRequestValidator` and `OpenApiResponseValidator` record automatically for every result whose path matched the spec, so every entry point — the framework traits, the PSR-7 adapter, and direct validator calls — feeds the tracker without an explicit call. Manual recording remains available for observations that never went through a validator, and every `recordRequest()` / `recordResponse()` call counts as its own observation: the arguments carry no exchange identity, so the tracker never guesses that a manual call refers to an exchange a validator already recorded. Suites still carrying the pre-2.6 quickstart's manual `recordResponse()` after `validate()` therefore report two hits for that exchange — delete the manual call; `validate()` already records. (`hits` is display-and-export only: covered/skipped states and coverage gates are unaffected either way.)
+Tracks which endpoints have been exercised, at `(method, path, statusCode, contentType)` granularity. `OpenApiRequestValidator` and `OpenApiResponseValidator` record automatically for every result whose path matched the spec, so every entry point — the framework traits, the PSR-7 adapter, and direct validator calls — feeds the tracker without an explicit call. Manual recording remains available for observations that never went through a validator, and every `recordRequestOn()` / `recordResponseOn()` call counts as its own observation: the arguments carry no exchange identity, so the tracker never guesses that a manual call refers to an exchange a validator already recorded. Suites still carrying the pre-2.6 quickstart's manual `recordResponse()` after `validate()` therefore report two hits for that exchange — delete the manual call; `validate()` already records. (`hits` is display-and-export only: covered/skipped states and coverage gates are unaffected either way.)
 
 ```php
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 
+$tracker = OpenApiCoverageTracker::current();
+
 // Request-side: an endpoint was reached without a response assertion
-OpenApiCoverageTracker::recordRequest('front', 'GET', '/v1/pets');
+$tracker->recordRequestOn('front', 'GET', '/v1/pets');
 
 // Response-side: full granularity (status + content-type spec keys)
-OpenApiCoverageTracker::recordResponse(
+$tracker->recordResponseOn(
     specName: 'front',
     method: 'GET',
     path: '/v1/pets',
@@ -399,7 +401,7 @@ OpenApiCoverageTracker::recordResponse(
     skipReason: null,
 );
 
-$coverage = OpenApiCoverageTracker::computeCoverage('front');
+$coverage = $tracker->computeCoverageOn('front');
 // [
 //   'endpoints' => [...per-endpoint EndpointSummary, includes per-response sub-rows...],
 //   'endpointTotal' => 45,
@@ -414,7 +416,18 @@ $coverage = OpenApiCoverageTracker::computeCoverage('front');
 // ]
 ```
 
-`OpenApiCoverageTracker::current()->hasAnyCoverageOn(spec): bool` is a fast presence check; the static `hasAnyCoverage(spec)` wrapper is deprecated since 2.7 and removed in 3.0. `getCovered()` is retained as a diagnostic shim returning `array<spec, array<"METHOD path", true>>`. See [CHANGELOG.md](https://github.com/studio-design/gesso/blob/main/CHANGELOG.md) for the migration from the pre-#111 endpoint-level shape.
+`OpenApiCoverageTracker::current()` returns the tracker the validators record
+into in this process. The PHPUnit extension installs a fresh tracker at
+bootstrap. Without the extension, the first call creates a tracker and later
+calls reuse it.
+
+`hasAnyCoverageOn(spec): bool` returns `true` if the tracker has recorded a
+request or response for the spec. The static `hasAnyCoverage()` wrapper is
+deprecated since 2.7; the static `recordRequest()`, `recordResponse()`,
+`getCovered()` and `computeCoverage()` are deprecated since 2.12. All five are
+removed in 3.0; call the `…On()` method on `current()` instead.
+
+`getCoveredOn()` is a diagnostic accessor returning `array<spec, array<"METHOD path", true>>`. See [CHANGELOG.md](https://github.com/studio-design/gesso/blob/main/CHANGELOG.md) for the migration from the pre-#111 endpoint-level shape.
 
 ## `ValidatesOpenApiSchema::jsonRaw()`
 

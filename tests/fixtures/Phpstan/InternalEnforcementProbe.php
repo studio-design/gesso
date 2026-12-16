@@ -5,17 +5,15 @@ declare(strict_types=1);
 // Phpstan regression probe for the @internal enforcement contract.
 //
 // This file deliberately lives OUTSIDE the `Studio` root namespace
-// (the boundary PHPStan's bleedingEdge `internalTag` rule uses) so each
-// statement below trips a different `*.internalClass` rule. The
-// inline ignore directives suppress those rules, so a healthy PHPStan
-// run stays green.
+// (the boundary PHPStan's bleedingEdge `internalTag` rule uses). The
+// coverage migration must pass without a suppression. The other probes
+// deliberately trigger `*.internalClass` rules and suppress them inline.
 //
 // `reportUnmatchedIgnoredErrors` (on by default under bleedingEdge)
 // flips the script: if the enforcement ever stops firing — someone
 // removes the bleedingEdge include, downgrades phpstan/phpstan past
 // 2.1.13, or adds a too-broad `ignoreErrors` pattern — the suppressions
-// here become "unmatched" and CI fails loudly. That's the only purpose
-// of this file.
+// here become "unmatched" and CI fails loudly.
 //
 // This is a fixture, not autoloaded code. Composer's PSR-4 mapping for
 // `tests/` would resolve to `Studio\Gesso\Tests\...`,
@@ -26,11 +24,17 @@ declare(strict_types=1);
 namespace Acme\PhpstanProbe;
 
 use Studio\Gesso\Coverage\CoverageMergeCommand;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 
 final class InternalEnforcementProbe
 {
+    public function probeCoverageMigration(): bool
+    {
+        return OpenApiCoverageTracker::current()->hasAnyCoverageOn('front');
+    }
+
     /**
      * @return array<string, mixed>
      */

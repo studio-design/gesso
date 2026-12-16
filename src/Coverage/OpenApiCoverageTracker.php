@@ -136,18 +136,9 @@ final class OpenApiCoverageTracker
     public function __construct() {}
 
     /**
-     * The "current" tracker instance — what the static facade methods
-     * delegate to. The PHPUnit extension installs a fresh instance at
-     * bootstrap so each test run starts clean; the lazy default exists for
-     * unit tests and other host-less call sites that hit the static facade
-     * before any setup ran.
-     *
-     * @internal The locator is a refactor seam for the static→instance
-     *           migration in Issue #229. Production code should prefer the
-     *           explicit instance API ({@see self::recordRequestOn()},
-     *           {@see self::recordResponseOn()}, etc.); the facade exists
-     *           only for call sites (the Laravel trait) that cannot receive
-     *           DI.
+     * Return the tracker the validators record into in this process.
+     * The PHPUnit extension installs a fresh tracker at bootstrap. Without
+     * the extension, the first call creates a tracker and later calls reuse it.
      */
     public static function current(): self
     {
@@ -208,6 +199,9 @@ final class OpenApiCoverageTracker
      * a later "clean" recording (no reason) clears any prior reason — once
      * the same endpoint has been validated cleanly, subsequent skips do not
      * demote it.
+     *
+     * @deprecated since 2.12, removed in 3.0. Use
+     *             `OpenApiCoverageTracker::current()->recordRequestOn()` instead.
      */
     public static function recordRequest(
         string $specName,
@@ -215,6 +209,13 @@ final class OpenApiCoverageTracker
         string $path,
         ?string $skipReason = null,
     ): void {
+        Deprecations::notice(
+            id: 'coverage.tracker.record_request',
+            subject: 'OpenApiCoverageTracker::recordRequest()',
+            replacement: 'OpenApiCoverageTracker::current()->recordRequestOn()',
+            removedIn: '3.0',
+        );
+
         self::current()->recordRequestOn($specName, $method, $path, $skipReason);
     }
 
@@ -229,6 +230,9 @@ final class OpenApiCoverageTracker
      *
      * `validated` states win over `skipped` for the same (status, content)
      * pair across multiple recordings; `hits` accumulates.
+     *
+     * @deprecated since 2.12, removed in 3.0. Use
+     *             `OpenApiCoverageTracker::current()->recordResponseOn()` instead.
      */
     public static function recordResponse(
         string $specName,
@@ -239,6 +243,13 @@ final class OpenApiCoverageTracker
         bool $schemaValidated,
         ?string $skipReason = null,
     ): void {
+        Deprecations::notice(
+            id: 'coverage.tracker.record_response',
+            subject: 'OpenApiCoverageTracker::recordResponse()',
+            replacement: 'OpenApiCoverageTracker::current()->recordResponseOn()',
+            removedIn: '3.0',
+        );
+
         self::current()->recordResponseOn(
             $specName,
             $method,
@@ -285,7 +296,7 @@ final class OpenApiCoverageTracker
      * Union-merge an exported state into the live tracker. Used by the
      * merge CLI to combine N paratest worker sidecars into a single report.
      *
-     * Merge rules mirror the single-process {@see self::recordResponse()}
+     * Merge rules mirror the single-process {@see self::recordResponseOn()}
      * promotion semantics — the two paths share
      * {@see self::reconcileResponse()} so they cannot drift:
      *
@@ -336,25 +347,45 @@ final class OpenApiCoverageTracker
      * Diagnostic accessor: which `"METHOD path"` keys have any recorded
      * activity (request reached or any response observation), grouped by spec.
      * Intended for tests and CLI tooling that only need an "endpoint touched"
-     * predicate; richer shape is available via {@see self::computeCoverage()}.
+     * predicate; richer shape is available via {@see self::computeCoverageOn()}.
+     *
+     * @deprecated since 2.12, removed in 3.0. Use
+     *             `OpenApiCoverageTracker::current()->getCoveredOn()` instead.
      *
      * @return array<string, array<string, true>>
      */
     public static function getCovered(): array
     {
+        Deprecations::notice(
+            id: 'coverage.tracker.get_covered',
+            subject: 'OpenApiCoverageTracker::getCovered()',
+            replacement: 'OpenApiCoverageTracker::current()->getCoveredOn()',
+            removedIn: '3.0',
+        );
+
         return self::current()->getCoveredOn();
     }
 
     /**
+     * @deprecated since 2.12, removed in 3.0. Use
+     *             `OpenApiCoverageTracker::current()->computeCoverageOn()` instead.
+     *
      * @return CoverageResult
      */
     public static function computeCoverage(string $specName): array
     {
+        Deprecations::notice(
+            id: 'coverage.tracker.compute_coverage',
+            subject: 'OpenApiCoverageTracker::computeCoverage()',
+            replacement: 'OpenApiCoverageTracker::current()->computeCoverageOn()',
+            removedIn: '3.0',
+        );
+
         return self::current()->computeCoverageOn($specName);
     }
 
     /**
-     * Instance counterpart of {@see self::recordRequest()} (Issue #229).
+     * Instance form of the deprecated {@see self::recordRequest()} (Issue #229).
      */
     public function recordRequestOn(
         string $specName,
@@ -398,7 +429,7 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::recordResponse()} (Issue #229).
+     * Instance form of the deprecated {@see self::recordResponse()} (Issue #229).
      *
      * Every call counts one observation. The tuple carries no exchange
      * identity, so the tracker never infers that a manual record refers to
@@ -536,7 +567,7 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::getCovered()} (Issue #229).
+     * Instance form of the deprecated {@see self::getCovered()} (Issue #229).
      *
      * @return array<string, array<string, true>>
      */
@@ -557,7 +588,7 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::computeCoverage()} (Issue #229).
+     * Instance form of the deprecated {@see self::computeCoverage()} (Issue #229).
      *
      * @return CoverageResult
      */
@@ -648,7 +679,7 @@ final class OpenApiCoverageTracker
      * Apply one (statusKey, contentTypeKey) observation onto an existing
      * recorded entry (or create a new one). The single source of truth for
      * the tracker's promotion semantics — shared between
-     * {@see self::recordResponse()} (single-record path) and the bulk-merge
+     * {@see self::recordResponseOn()} (single-record path) and the bulk-merge
      * path used by {@see self::importState()} so the two cannot drift.
      *
      * Rules:
@@ -1110,7 +1141,7 @@ final class OpenApiCoverageTracker
      *   matching is **symmetric**: spec=`5XX` vs recorded=`503` and the
      *   reverse both succeed. The validator currently records literal statuses
      *   so the reverse-direction branch supports tests and framework-agnostic
-     *   external callers that may pass range keys directly to `recordResponse()`.
+     *   external callers that may pass range keys directly to `recordResponseOn()`.
      */
     private static function statusKeyMatches(string $specKey, string $recordedKey): bool
     {

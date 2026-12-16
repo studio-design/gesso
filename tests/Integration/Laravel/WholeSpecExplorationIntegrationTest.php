@@ -78,7 +78,7 @@ class WholeSpecExplorationIntegrationTest extends TestCase
 
         $this->assertSame(2, $summary->executedOperations);
         $this->assertSame(4, $summary->executedCases);
-        $covered = OpenApiCoverageTracker::getCovered()['whole-spec-exploration'] ?? [];
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn()['whole-spec-exploration'] ?? [];
         $this->assertArrayHasKey('GET /pets', $covered);
         $this->assertArrayHasKey('POST /pets', $covered);
     }

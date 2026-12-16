@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Coverage;
 
 use const E_USER_DEPRECATED;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\ConsoleCoverageRenderer;
@@ -20,6 +21,7 @@ use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_column;
+use function array_values;
 use function implode;
 use function restore_error_handler;
 use function set_error_handler;
@@ -42,6 +44,17 @@ class OpenApiCoverageTrackerTest extends TestCase
     {
         OpenApiSpecLoader::reset();
         parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string, list<mixed>}>
+     */
+    public static function provideStatic_method_is_deprecated_and_still_matches_its_instance_formCases(): iterable
+    {
+        yield 'recordRequest' => ['recordRequest', ['petstore-3.0', 'POST', '/v1/pets']];
+        yield 'recordResponse' => ['recordResponse', ['petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', true]];
+        yield 'getCovered' => ['getCovered', []];
+        yield 'computeCoverage' => ['computeCoverage', ['petstore-3.0']];
     }
 
     #[Test]
@@ -753,7 +766,7 @@ class OpenApiCoverageTrackerTest extends TestCase
 
         try {
             $this->assertFalse(OpenApiCoverageTracker::hasAnyCoverage('petstore-3.0'));
-            OpenApiCoverageTracker::recordRequest('petstore-3.0', 'GET', '/pets');
+            OpenApiCoverageTracker::current()->recordRequestOn('petstore-3.0', 'GET', '/pets');
             $this->assertTrue(OpenApiCoverageTracker::hasAnyCoverage('petstore-3.0'));
         } finally {
             restore_error_handler();
@@ -767,6 +780,47 @@ class OpenApiCoverageTrackerTest extends TestCase
         $this->assertSame(E_USER_DEPRECATED, $captured[0][0]);
         $this->assertStringStartsWith(Deprecations::PREFIX, $captured[0][1]);
         $this->assertStringContainsString('hasAnyCoverageOn()', $captured[0][1]);
+    }
+
+    /**
+     * @param list<mixed> $arguments
+     */
+    #[Test]
+    #[DataProvider('provideStatic_method_is_deprecated_and_still_matches_its_instance_formCases')]
+    public function static_method_is_deprecated_and_still_matches_its_instance_form(string $method, array $arguments): void
+    {
+        OpenApiCoverageTracker::resetCurrent();
+        OpenApiCoverageTracker::current()->recordRequestOn('petstore-3.0', 'GET', '/v1/pets');
+        $this->tracker->recordRequestOn('petstore-3.0', 'GET', '/v1/pets');
+        Deprecations::resetForTesting();
+        $captured = [];
+        set_error_handler(static function (int $errno, string $message) use (&$captured): bool {
+            $captured[] = [$errno, $message];
+
+            return true;
+        });
+
+        try {
+            $this->assertSame(
+                $this->tracker->{$method . 'On'}(...$arguments),
+                OpenApiCoverageTracker::{$method}(...$arguments),
+            );
+            $this->assertSame($this->tracker->exportStateOn(), OpenApiCoverageTracker::current()->exportStateOn());
+            OpenApiCoverageTracker::{$method}(...$arguments);
+            $counts = Deprecations::counts();
+        } finally {
+            restore_error_handler();
+            OpenApiCoverageTracker::resetCurrent();
+            Deprecations::resetForTesting();
+        }
+
+        // Two calls, one notice; each method is counted under its own id.
+        $this->assertSame([2], array_values($counts));
+        $this->assertCount(1, $captured);
+        $this->assertSame(E_USER_DEPRECATED, $captured[0][0]);
+        $this->assertStringStartsWith(Deprecations::PREFIX, $captured[0][1]);
+        $this->assertStringContainsString("OpenApiCoverageTracker::{$method}()", $captured[0][1]);
+        $this->assertStringContainsString("OpenApiCoverageTracker::current()->{$method}On()", $captured[0][1]);
     }
 
     #[Test]

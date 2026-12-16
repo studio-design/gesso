@@ -26,6 +26,7 @@ use Studio\Gesso\Coverage\InvalidThresholdConfigurationException;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\JUnitCoverageRenderer;
 use Studio\Gesso\Coverage\MarkdownCoverageRenderer;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\EnumBindingReason;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
@@ -1963,6 +1964,11 @@ final class PublicApiBaselineTest extends TestCase
         foreach ([OpenApiFakeResponse::class, LaravelOpenApiHttpFake::class, SymfonyOpenApiHttpFake::class] as $fakeType) {
             $expected[$fakeType] = $actual[$fakeType];
         }
+
+        // #878: the replacement for the deprecated static tracker methods goes
+        // through current(), so the accessor is public.
+        $expected[OpenApiCoverageTracker::class]['methods']['current'] = $actual[OpenApiCoverageTracker::class]['methods']['current'];
+        ksort($expected[OpenApiCoverageTracker::class]['methods']);
 
         ksort($expected);
 

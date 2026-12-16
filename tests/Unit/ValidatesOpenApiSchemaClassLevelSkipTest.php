@@ -62,7 +62,7 @@ class ValidatesOpenApiSchemaClassLevelSkipTest extends TestCase
 
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
         // Auto-assert skip does not emit a warning (only explicit calls do).
         $this->assertSame([], $this->capturedWarnings);
     }
@@ -83,6 +83,6 @@ class ValidatesOpenApiSchemaClassLevelSkipTest extends TestCase
         $this->assertStringContainsString("reason: 'entire class is experimental'", $this->capturedWarnings[0]);
 
         // Explicit assert still ran — validation + coverage recorded.
-        $this->assertArrayHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 }

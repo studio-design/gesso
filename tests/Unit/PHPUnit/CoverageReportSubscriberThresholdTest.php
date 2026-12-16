@@ -87,7 +87,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     #[Test]
     public function strict_threshold_miss_invokes_exit_handler_with_one(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -126,7 +126,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     #[Test]
     public function non_strict_threshold_miss_only_warns(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -167,7 +167,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         // In paratest the merge CLI is the gate. Worker subscribers must not
         // double-evaluate — that would short-circuit a worker before its
         // sidecar reaches the merge step.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -305,7 +305,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         // Symmetric coverage: the endpoint-only path is exercised above; pin
         // the response-only path so a future refactor that swaps
         // minEndpoint/minResponse parameters would surface here.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -345,7 +345,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     #[Test]
     public function passing_threshold_does_not_emit_anything(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -634,7 +634,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         // any more than it can prove a strict_required intersection. The
         // gate must skip (with a NOTE naming the selection signal) instead
         // of failing a correct-but-partial run.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -713,7 +713,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     {
         // The warn-only gate skips too: a subset rate compared against a
         // whole-suite threshold is noise, not signal. The NOTE replaces it.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',

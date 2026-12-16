@@ -150,7 +150,7 @@ final class OpenApiRequestValidator
         // response side — the framework adapters no longer record it.
         $matchedPath = $result->matchedPath();
         if ($matchedPath !== null) {
-            OpenApiCoverageTracker::recordRequest(
+            OpenApiCoverageTracker::current()->recordRequestOn(
                 $specName,
                 $method,
                 $matchedPath,

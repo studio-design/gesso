@@ -60,7 +60,7 @@ it('validates a matching response against the default spec', function (string $e
 
     expect($response)->{$expectation}();
 
-    $covered = OpenApiCoverageTracker::getCovered();
+    $covered = OpenApiCoverageTracker::current()->getCoveredOn();
     expect($covered)
         ->toHaveKey('petstore-3.0')
         ->and($covered['petstore-3.0'])
@@ -80,7 +80,7 @@ it('honours the spec: argument as a per-call override', function (string $expect
 
     expect($response)->{$expectation}(spec: 'petstore-3.1');
 
-    $covered = OpenApiCoverageTracker::getCovered();
+    $covered = OpenApiCoverageTracker::current()->getCoveredOn();
     expect($covered)->toHaveKey('petstore-3.1')
         ->and($covered)->not->toHaveKey('petstore-3.0');
 })->with('response expectations');
@@ -91,7 +91,7 @@ it('validates a plain OpenAPI 3.2 response through the Pest adapter', function (
 
     expect($response)->{$expectation}(spec: 'openapi-3.2');
 
-    $covered = OpenApiCoverageTracker::getCovered();
+    $covered = OpenApiCoverageTracker::current()->getCoveredOn();
     expect($covered)
         ->toHaveKey('openapi-3.2')
         ->and($covered['openapi-3.2'])
@@ -111,7 +111,7 @@ it('clears the per-call spec override after a single assertion', function (strin
     $second = $this->get('/v1/pets');
     expect($second)->{$expectation}();
 
-    $covered = OpenApiCoverageTracker::getCovered();
+    $covered = OpenApiCoverageTracker::current()->getCoveredOn();
     expect($covered)
         ->toHaveKey('petstore-3.1')
         ->and($covered)
@@ -135,7 +135,7 @@ it('validates a matching request via the request expectation', function (string 
 
     expect($request)->{$expectation}();
 
-    $covered = OpenApiCoverageTracker::getCovered();
+    $covered = OpenApiCoverageTracker::current()->getCoveredOn();
     expect($covered)
         ->toHaveKey('petstore-3.0')
         ->and($covered['petstore-3.0'])
@@ -152,7 +152,7 @@ it('does not double-record coverage when explicit assert follows auto-assert', f
     // for GET /v1/pets / 200 must remain at 1.
     expect($response)->{$expectation}();
 
-    $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+    $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
     $endpoint = null;
     foreach ($coverage['endpoints'] as $candidate) {
         if ($candidate['endpoint'] === 'GET /v1/pets') {

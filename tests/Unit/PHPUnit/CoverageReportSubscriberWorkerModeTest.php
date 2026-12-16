@@ -112,7 +112,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
     #[Test]
     public function worker_mode_writes_sidecar_and_skips_rendering(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -341,7 +341,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         // the same "one slice per process" position as a paratest worker,
         // but nothing in the environment says so. Naming the shard is the
         // opt-in, and the name is what keeps the uploaded artifacts apart.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -405,7 +405,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
     {
         // `GESSO_SIDECAR_TOKEN=` in a CI matrix that only fills the variable
         // for some jobs must not silently swallow the report of the others.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -435,7 +435,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
     #[Test]
     public function sequential_mode_renders_as_before_when_test_token_unset(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -467,7 +467,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
     #[Test]
     public function sequential_mode_writes_junit_output_when_configured(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -502,7 +502,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
     #[Test]
     public function sequential_mode_writes_json_output_when_configured(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -541,7 +541,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         // emits a WARN and keeps going (no exit). The merge CLI's contract is
         // FATAL+exit-1 (pinned by CoverageMergeCommandTest). This test pins
         // the subscriber half so the asymmetry can't drift unnoticed.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -583,7 +583,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
     #[Test]
     public function sequential_mode_writes_html_output_when_configured(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -619,7 +619,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
     {
         // Parity with the JUnit and JSON WARN tests — the HTML dispatch path
         // must obey the same WARN-and-continue contract.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -661,7 +661,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         // Parity with sequential_mode_warns_and_continues_when_junit_write_fails
         // — the JSON dispatch path must obey the same WARN-and-continue
         // contract so the asymmetry is consistent across all formats.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -703,7 +703,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         // The contract assertion that triggered notify() must never be
         // demoted to a hard failure by a sidecar I/O error — the user's
         // tests already passed; sidecar trouble is a CI artifact concern.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -793,7 +793,7 @@ class CoverageReportSubscriberWorkerModeTest extends TestCase
         // `failed-<token>.json` marker in the sidecar dir so the merge CLI
         // can detect a missing worker and exit non-zero. Without the
         // marker, the merge would silently under-count coverage.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',

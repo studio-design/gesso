@@ -16,7 +16,7 @@ use function strlen;
 /**
  * Pure evaluator that gates a CI run on coverage thresholds. Mirrors PHPUnit's
  * own `--coverage-threshold`: take the per-spec results from
- * {@see OpenApiCoverageTracker::computeCoverage()}, sum the raw covered/total
+ * {@see OpenApiCoverageTracker::computeCoverageOn()}, sum the raw covered/total
  * counts across configured specs (NOT an average of per-spec percentages —
  * that would weight uneven specs incorrectly), recompute a single percentage,
  * and compare against optional `min_endpoint_coverage` / `min_response_coverage`
