@@ -7,6 +7,7 @@ namespace Studio\Gesso\Internal;
 use const E_USER_DEPRECATED;
 
 use InvalidArgumentException;
+use LogicException;
 
 use function array_key_exists;
 use function array_map;
@@ -58,13 +59,42 @@ final class Deprecations
      */
     public const STATE_VERSION = 1;
 
+    /**
+     * Null until the first notice or {@see self::install()}. The static
+     * restore after a test leaves a slot with a null default alone when the
+     * class was first loaded inside that test.
+     */
+    private static ?self $current = null;
+
     /** @var array<string, int<1, max>> */
-    private static array $counts = [];
+    private array $counts = [];
 
     /** @var array<string, string> */
-    private static array $removedIn = [];
+    private array $removedIn = [];
 
     private function __construct() {}
+
+    /**
+     * PHPUnit's `backupStaticProperties` snapshots static properties with
+     * serialize() and writes the copy back after each test, which would drop
+     * that test's notices (issue #875). sebastian/global-state leaves a value
+     * that cannot be serialized out of the snapshot, so the run keeps this
+     * one instance.
+     */
+    public function __serialize(): never
+    {
+        throw new LogicException('Deprecation counts are not serializable (issue #875).');
+    }
+
+    /**
+     * Create the instance the counts live in before the first test starts, so
+     * the static snapshot PHPUnit takes there does not hold an empty slot to
+     * put back. Counts already recorded are kept.
+     */
+    public static function install(): void
+    {
+        self::$current ??= new self();
+    }
 
     /**
      * Record one use of a deprecated surface, emitting the notice on the first
@@ -89,9 +119,10 @@ final class Deprecations
         self::rejectEmpty('replacement', $replacement);
         self::rejectEmpty('removedIn', $removedIn);
 
-        $alreadyNotified = array_key_exists($id, self::$counts);
-        self::$counts[$id] = $alreadyNotified ? self::$counts[$id] + 1 : 1;
-        self::$removedIn[$id] = $removedIn;
+        $current = self::$current ??= new self();
+        $alreadyNotified = array_key_exists($id, $current->counts);
+        $current->counts[$id] = $alreadyNotified ? $current->counts[$id] + 1 : 1;
+        $current->removedIn[$id] = $removedIn;
 
         if ($alreadyNotified) {
             return;
@@ -116,7 +147,7 @@ final class Deprecations
      */
     public static function counts(): array
     {
-        $counts = self::$counts;
+        $counts = self::$current->counts ?? [];
         ksort($counts);
 
         return $counts;
@@ -135,9 +166,10 @@ final class Deprecations
      */
     public static function exportState(): array
     {
+        $removedIn = self::$current->removedIn ?? [];
         $entries = [];
         foreach (self::counts() as $id => $count) {
-            $entries[$id] = ['count' => $count, 'removed_in' => self::$removedIn[$id]];
+            $entries[$id] = ['count' => $count, 'removed_in' => $removedIn[$id]];
         }
 
         return ['version' => self::STATE_VERSION, 'deprecations' => $entries];
@@ -237,8 +269,7 @@ final class Deprecations
      */
     public static function resetForTesting(): void
     {
-        self::$counts = [];
-        self::$removedIn = [];
+        self::$current = null;
     }
 
     /**
