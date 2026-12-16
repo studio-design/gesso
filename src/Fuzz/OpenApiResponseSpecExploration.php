@@ -210,19 +210,13 @@ final class OpenApiResponseSpecExploration
      *
      * @internal for `gesso fuzz:export`.
      *
-     * @return array{
-     *     cases: list<array{operation: ExploredOperation, declaredStatus: string, case: GeneratedResponseCase}>,
-     *     skips: list<ResponseSpecExplorationSkip>
-     * }
+     * @return Generator<int, array{operation: ExploredOperation, declaredStatus: string, case: GeneratedResponseCase}|ResponseSpecExplorationSkip>
      */
-    public function generatedCases(): array
+    public function generatedCases(): Generator
     {
-        $cases = [];
-        $skips = [];
-
         foreach ($this->responseTargets() as $target) {
             if ($target instanceof ResponseSpecExplorationSkip) {
-                $skips[] = $target;
+                yield $target;
 
                 continue;
             }
@@ -240,11 +234,9 @@ final class OpenApiResponseSpecExploration
             // Iterated directly: each() would record SDK exercise coverage
             // for a decoder that never ran.
             foreach ($generated as $case) {
-                $cases[] = ['operation' => $operation, 'declaredStatus' => $declaredStatus, 'case' => $case];
+                yield ['operation' => $operation, 'declaredStatus' => $declaredStatus, 'case' => $case];
             }
         }
-
-        return ['cases' => $cases, 'skips' => $skips];
     }
 
     private static function normalizeStatusSelector(int|string $status): string

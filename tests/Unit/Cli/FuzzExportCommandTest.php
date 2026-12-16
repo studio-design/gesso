@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Cli;
 
+use const JSON_PRESERVE_ZERO_FRACTION;
+use const JSON_PRETTY_PRINT;
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
+
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -19,8 +25,13 @@ use function array_keys;
 use function array_map;
 use function array_unique;
 use function array_values;
+use function count;
 use function dirname;
 use function file_get_contents;
+use function file_put_contents;
+use function get_resources;
+use function json_decode;
+use function json_encode;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -56,6 +67,16 @@ final class FuzzExportCommandTest extends TestCase
         yield 'cases' => [['--spec=' . self::FIXTURE, '--cases=0'], '--cases must be an integer of at least 1.'];
         yield 'unreadable spec' => [['--spec=/nonexistent/openapi.json'], 'Spec is not a readable file'];
         yield 'unwritable output' => [['--spec=' . self::FIXTURE, '--output-file=/nonexistent/out.json'], 'Cannot write --output-file'];
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function provideThe_export_is_one_pretty_printed_json_documentCases(): iterable
+    {
+        foreach (['fuzz-export', 'petstore-3.0', 'petstore-3.1'] as $fixture) {
+            foreach (['both', 'responses', 'requests'] as $side) {
+                yield "{$fixture}, {$side}" => [$fixture, $side];
+            }
+        }
     }
 
     #[Test]
@@ -189,6 +210,55 @@ final class FuzzExportCommandTest extends TestCase
         $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $this->export(['--spec=' . $spec, '--side=requests']));
         $this->assertSame('', $this->stdout);
         $this->assertStringContainsString('Whole-spec input generation failed', $this->stderr);
+    }
+
+    #[Test]
+    public function a_late_generation_failure_still_leaves_no_export_and_no_open_stream(): void
+    {
+        $document = json_decode((string) file_get_contents(__DIR__ . '/../../fixtures/specs/fuzz-generation-failure.json'), true, 512, JSON_THROW_ON_ERROR);
+        $paths = [];
+        for ($i = 0; $i < 120; $i++) {
+            $paths["/r{$i}"] = ['get' => [
+                'parameters' => [['in' => 'query', 'name' => 'limit', 'required' => true, 'schema' => ['type' => 'integer']]],
+                'responses' => ['200' => ['description' => 'ok']],
+            ]];
+        }
+        $document['paths'] = $paths + $document['paths'];
+        $spec = sys_get_temp_dir() . '/gesso-fuzz-late-' . uniqid('', true) . '.json';
+        file_put_contents($spec, json_encode($document, JSON_THROW_ON_ERROR));
+        $streams = count(get_resources('stream'));
+
+        try {
+            // More than 2 MiB of cases are generated before the failure.
+            $exit = $this->export(['--spec=' . $spec, '--side=requests', '--cases=100']);
+        } finally {
+            unlink($spec);
+        }
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
+        $this->assertSame('', $this->stdout);
+        $this->assertStringContainsString('Whole-spec input generation failed', $this->stderr);
+        $this->assertCount($streams, get_resources('stream'));
+    }
+
+    #[Test]
+    #[DataProvider('provideThe_export_is_one_pretty_printed_json_documentCases')]
+    public function the_export_is_one_pretty_printed_json_document(string $fixture, string $side): void
+    {
+        $this->assertSame(
+            FuzzExportCommand::EXIT_OK,
+            $this->export(['--spec=' . __DIR__ . "/../../fixtures/specs/{$fixture}.json", '--cases=3', "--side={$side}"]),
+            $this->stderr,
+        );
+
+        // Decoded as objects, so `{}` and `[]` stay apart.
+        $this->assertSame(
+            json_encode(
+                json_decode($this->stdout, false, 512, JSON_THROW_ON_ERROR),
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR,
+            ) . "\n",
+            $this->stdout,
+        );
     }
 
     #[Test]

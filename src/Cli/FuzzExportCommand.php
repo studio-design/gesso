@@ -28,6 +28,7 @@ use Studio\Gesso\Fuzz\ResponseSpecExplorationSkip;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
+use Studio\Gesso\Internal\JsonReportSpool;
 use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
@@ -37,7 +38,10 @@ use Throwable;
 use function array_keys;
 use function class_exists;
 use function count;
+use function fclose;
 use function filter_var;
+use function fopen;
+use function fread;
 use function implode;
 use function in_array;
 use function ini_get;
@@ -47,6 +51,9 @@ use function pathinfo;
 use function restore_error_handler;
 use function set_error_handler;
 use function sprintf;
+use function str_replace;
+use function stream_copy_to_stream;
+use function substr;
 
 /**
  * Write the cases the whole-spec explorers generate as one JSON document, so
@@ -63,6 +70,7 @@ final class FuzzExportCommand
     public const JSON_SCHEMA_VERSION = 1;
     private const VALUE_OPTIONS = ['spec', 'seed', 'side', 'cases', 'format', 'output_file'];
     private const SIDES = ['both', 'responses', 'requests'];
+    private const JSON_FLAGS = JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR;
 
     /**
      * The INI settings that change generated cases or their bytes: float
@@ -122,7 +130,7 @@ final class FuzzExportCommand
               0  The export was written. Skipped operations are listed in it.
               1  Case generation failed, or the export would contain no case.
               2  Command-line usage is invalid, the spec cannot be read, or the
-                 output file cannot be written.
+                 output file or temporary directory cannot be written.
 
             USAGE;
     }
@@ -186,32 +194,37 @@ final class FuzzExportCommand
             }
 
             $specName = pathinfo($absolute, PATHINFO_FILENAME);
-            $document = [
+            $spool = new JsonReportSpool(self::JSON_FLAGS);
+            // Up to the last member's value; the three lists follow in turn.
+            $spool->write(substr(json_encode([
                 'schema_version' => self::JSON_SCHEMA_VERSION,
                 'tool' => ['name' => ToolVersion::PACKAGE, 'version' => ToolVersion::resolve()],
                 'spec' => $specName,
                 'seed' => $seed,
                 'cases_per_operation' => $cases,
                 'faker' => class_exists(FakerFactory::class),
-                'responses' => [],
-                'requests' => [],
-                'skips' => [],
-            ];
-            OpenApiSpecLoader::using(function () use (&$document, $absolute, $specName, $side, $cases, $seed): void {
+            ], self::JSON_FLAGS), 0, -2) . ",\n    \"responses\": ");
+            [$exported, $skips] = OpenApiSpecLoader::using(function () use ($spool, $absolute, $specName, $side, $cases, $seed): array {
                 OpenApiSpecLoader::configure(pathinfo($absolute, PATHINFO_DIRNAME));
+                $skips = [];
                 if ($side !== 'requests') {
-                    $this->addResponses($document, $specName, $seed);
+                    $skips = $this->addResponses($spool, $specName, $seed);
                 }
+                $exported = $spool->endList();
+                $spool->write(",\n    \"requests\": ");
                 if ($side !== 'responses') {
-                    $this->addRequests($document, $specName, $cases, $seed, ExplorationCaseKind::Valid);
-                    $this->addRequests($document, $specName, $cases, $seed, ExplorationCaseKind::Invalid);
+                    $skips = [
+                        ...$skips,
+                        ...$this->addRequests($spool, $specName, $cases, $seed, ExplorationCaseKind::Valid),
+                        ...$this->addRequests($spool, $specName, $cases, $seed, ExplorationCaseKind::Invalid),
+                    ];
                 }
-            }, clearYamlOverride: true);
+                $exported += $spool->endList();
+                // The list is one level down: its lines get one indent.
+                $spool->write(",\n    \"skips\": " . str_replace("\n", "\n    ", json_encode($skips, self::JSON_FLAGS, 511)) . "\n}\n");
 
-            $report = json_encode(
-                $document,
-                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR,
-            ) . "\n";
+                return [$exported, $skips];
+            }, clearYamlOverride: true);
         } catch (Throwable $e) {
             $this->writeStderr("[Gesso] {$e->getMessage()}\n");
 
@@ -226,9 +239,9 @@ final class FuzzExportCommand
             }
         }
 
-        if ($document['responses'] === [] && $document['requests'] === []) {
+        if ($exported === 0) {
             $this->writeStderr("[Gesso] The spec yields no case to export.\n");
-            foreach ($document['skips'] as $skip) {
+            foreach ($skips as $skip) {
                 $this->writeStderr(sprintf("[Gesso] Skipped %s %s %s: %s\n", $skip['scope'], $skip['method'], $skip['path'], $skip['reason']));
             }
 
@@ -236,15 +249,15 @@ final class FuzzExportCommand
         }
 
         try {
-            $this->writeReport($report, $options['output_file'] ?? null);
+            $this->writeSpool($spool, $options['output_file'] ?? null);
         } catch (RuntimeException $e) {
             return $this->usageError($e->getMessage());
         }
 
-        if ($document['skips'] !== []) {
+        if ($skips !== []) {
             $this->writeStderr(sprintf(
                 "[Gesso] %d declared request or response shape(s) skipped; see \"skips\" in the export.\n",
-                count($document['skips']),
+                count($skips),
             ));
         }
 
@@ -311,13 +324,18 @@ final class FuzzExportCommand
         ];
     }
 
-    /** @param array<string, mixed> $document */
-    private function addResponses(array &$document, string $specName, int $seed): void
+    /** @return list<array<string, mixed>> the skips */
+    private function addResponses(JsonReportSpool $spool, string $specName, int $seed): array
     {
-        $generated = OpenApiResponseExplorer::exploreSpec($specName, $seed)->generatedCases();
+        $skips = [];
+        foreach (OpenApiResponseExplorer::exploreSpec($specName, $seed)->generatedCases() as $generated) {
+            if ($generated instanceof ResponseSpecExplorationSkip) {
+                $skips[] = self::responseSkip($generated);
 
-        foreach ($generated['cases'] as ['operation' => $operation, 'declaredStatus' => $declaredStatus, 'case' => $case]) {
-            $document['responses'][] = [
+                continue;
+            }
+            ['operation' => $operation, 'declaredStatus' => $declaredStatus, 'case' => $case] = $generated;
+            $spool->listItem([
                 'method' => $operation->method,
                 'path' => $operation->path,
                 'operation_id' => $operation->operationId,
@@ -328,25 +346,24 @@ final class FuzzExportCommand
                 'case' => $case->caseIndex,
                 'pinned_branch' => $case->pinnedBranch,
                 'body' => $case->body,
-            ];
+            ]);
         }
-        foreach ($generated['skips'] as $skip) {
-            $document['skips'][] = self::responseSkip($skip);
-        }
+
+        return $skips;
     }
 
-    /** @param array<string, mixed> $document */
-    private function addRequests(array &$document, string $specName, int $cases, int $seed, ExplorationCaseKind $kind): void
+    /** @return list<array<string, mixed>> the skips */
+    private function addRequests(JsonReportSpool $spool, string $specName, int $cases, int $seed, ExplorationCaseKind $kind): array
     {
         // `uri` is the OAS Style Examples spelling, for any HTTP client.
         $plan = OpenApiSpecExplorer::explore($specName, $cases, $seed)
             ->querySyntax(QuerySyntax::OpenApi)
-            ->dispatchUsing(static function (ExploredCase $case, ExploredOperation $operation) use (&$document, $specName): null {
-                $document['requests'][] = self::requestRecord(
+            ->dispatchUsing(static function (ExploredCase $case, ExploredOperation $operation) use ($spool, $specName): null {
+                $spool->listItem(self::requestRecord(
                     $case,
                     $operation,
                     OpenApiEndpointExplorer::generatesRequestBody($specName, $operation->method, $operation->path),
-                );
+                ));
 
                 return null;
             });
@@ -355,8 +372,32 @@ final class FuzzExportCommand
             $plan->negativeCases([4]);
         }
 
+        $skips = [];
         foreach ($plan->assertResponses()->skips as $skip) {
-            $document['skips'][] = self::requestSkip($skip, $kind);
+            $skips[] = self::requestSkip($skip, $kind);
+        }
+
+        return $skips;
+    }
+
+    /**
+     * The export goes to `--output-file`, or to stdout when it is absent.
+     *
+     * @throws RuntimeException when the export cannot be written in full
+     */
+    private function writeSpool(JsonReportSpool $spool, ?string $outputFile): void
+    {
+        $stream = $spool->stream();
+        if ($outputFile === null || $outputFile === '') {
+            while (($chunk = (string) fread($stream, 65536)) !== '') {
+                $this->writeStdout($chunk);
+            }
+
+            return;
+        }
+        $file = @fopen($this->absolutise($outputFile), 'wb');
+        if ($file === false || stream_copy_to_stream($stream, $file) !== $spool->bytes() || !fclose($file)) {
+            throw new RuntimeException("Cannot write --output-file: {$outputFile}");
         }
     }
 }
