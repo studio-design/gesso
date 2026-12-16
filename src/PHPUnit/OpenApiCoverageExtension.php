@@ -382,6 +382,7 @@ final class OpenApiCoverageExtension implements Extension
         StrictRequiredTracker::setCurrent($strictRequiredTracker);
         StrictAdditionalPropertiesTracker::setCurrent($strictAdditionalPropertiesTracker);
         SdkExerciseCoverageTracker::setCurrent($sdkExerciseCoverageTracker);
+        Deprecations::install();
 
         // Issue #224: schema under-description detection mode is read from
         // phpunit.xml here so a misspelled `strict_required=` value
