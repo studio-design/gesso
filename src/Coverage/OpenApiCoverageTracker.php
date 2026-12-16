@@ -13,7 +13,6 @@ use Studio\Gesso\Internal\UnconstrainedSchema;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
-use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 
@@ -24,7 +23,6 @@ use function array_sum;
 use function count;
 use function explode;
 use function get_debug_type;
-use function in_array;
 use function is_array;
 use function is_bool;
 use function is_int;
@@ -1121,9 +1119,7 @@ final class OpenApiCoverageTracker
             foreach (OpenApiOperationResolver::declaredOperations($methods) as $declaredOperation) {
                 $upper = $declaredOperation['method'];
                 $operation = $declaredOperation['operation'];
-                $isBaselineMethod = in_array($upper, StubGenerator::TRACKED_METHODS, true);
-                $isAdditionalOperation = str_starts_with($declaredOperation['location'], 'additionalOperations[');
-                if (!$isBaselineMethod && !$isAdditionalOperation) {
+                if (!OpenApiOperationResolver::isCoverageTracked($upper, $declaredOperation['location'])) {
                     continue;
                 }
                 if (MalformedSpecNode::isMalformed($operation)) {

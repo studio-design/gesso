@@ -9,6 +9,8 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 
 use function array_column;
+use function array_fill_keys;
+use function array_filter;
 
 final class OpenApiOperationResolverTest extends TestCase
 {
@@ -87,5 +89,29 @@ final class OpenApiOperationResolverTest extends TestCase
         ]);
 
         $this->assertSame(['GET', 'QUERY', 'COPY', 'copy'], array_column($result, 'method'));
+    }
+
+    #[Test]
+    public function coverage_tracks_the_six_fixed_methods_and_every_additional_operation(): void
+    {
+        $operation = ['responses' => []];
+        $pathItem = [
+            ...array_fill_keys(OpenApiOperationResolver::FIXED_OPERATION_FIELDS, $operation),
+            // `HEAD` is tracked or not by where it is declared, not by its name.
+            'additionalOperations' => ['COPY' => $operation, 'HEAD' => $operation],
+        ];
+
+        $tracked = array_filter(
+            OpenApiOperationResolver::declaredOperations($pathItem),
+            static fn(array $declared): bool => OpenApiOperationResolver::isCoverageTracked(
+                $declared['method'],
+                $declared['location'],
+            ),
+        );
+
+        $this->assertSame(
+            ['get', 'put', 'post', 'delete', 'patch', 'query', 'additionalOperations["COPY"]', 'additionalOperations["HEAD"]'],
+            array_column($tracked, 'location'),
+        );
     }
 }
