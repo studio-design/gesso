@@ -118,6 +118,13 @@ final class SchemaBranchCoverageTest extends TestCase
         yield 'malformed type list (TypeError)' => ['/type-error'];
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function provideA_property_a_full_object_has_no_room_for_is_judged_once_a_smaller_object_arrivesCases(): iterable
+    {
+        yield 'bound on the schema' => ['/max-properties'];
+        yield 'tighter bound next to a $ref' => ['/ref-max-properties'];
+    }
+
     #[Test]
     #[DataProvider('provideA_nullable_property_only_returned_as_a_string_is_listed_until_a_null_arrivesCases')]
     public function a_nullable_property_only_returned_as_a_string_is_listed_until_a_null_arrives(string $spec, string $pointer): void
@@ -450,6 +457,34 @@ final class SchemaBranchCoverageTest extends TestCase
         $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/min-properties', 'json' => '{"p":"x"}']], self::block(1, 1, [
             self::row('/min-properties', '/properties/q', 'property', ['absent'], ['present']),
         ], unproven: 1));
+    }
+
+    #[Test]
+    #[DataProvider('provideA_property_a_full_object_has_no_room_for_is_judged_once_a_smaller_object_arrivesCases')]
+    public function a_property_a_full_object_has_no_room_for_is_judged_once_a_smaller_object_arrives(string $path): void
+    {
+        $spec = 'schema-branches-3.2';
+        $full = ['spec' => $spec, 'path' => $path, 'json' => '{"p":"x","q":"y"}'];
+        $p = self::row($path, '/properties/p', 'property', ['present'], ['absent']);
+        $q = self::row($path, '/properties/q', 'property', ['present'], ['absent']);
+        $r = self::row($path, '/properties/r', 'property', ['absent'], ['present']);
+
+        $this->assertBlockInEveryMode($spec, [$full], self::block(2, 2, [$p, $q], unproven: 1));
+        $this->assertBlockInEveryMode($spec, [$full, $full], self::block(2, 2, [$p, $q], unproven: 1));
+        // a failed insertion is a fact about that body, not about the location
+        $this->assertBlockInEveryMode($spec, [$full, ['spec' => $spec, 'path' => $path, 'json' => '{"p":"x"}']], self::block(3, 2, [$p, $r]));
+    }
+
+    #[Test]
+    public function a_max_properties_openapi_30_ignores_next_to_a_ref_keeps_no_property_out(): void
+    {
+        $spec = 'schema-branches-3.0';
+        $path = '/ref-max-properties';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => $path, 'json' => '{"p":"x"}']], self::block(3, 3, [
+            self::row($path, '/properties/p', 'property', ['present'], ['absent']),
+            self::row($path, '/properties/q', 'property', ['absent'], ['present']),
+            self::row($path, '/properties/r', 'property', ['absent'], ['present']),
+        ]));
     }
 
     #[Test]

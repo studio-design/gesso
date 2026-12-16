@@ -6,6 +6,7 @@ namespace Studio\Gesso\Coverage;
 
 use Closure;
 use stdClass;
+use Studio\Gesso\Internal\SchemaCount;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Validation\Support\ObjectConverter;
@@ -17,6 +18,7 @@ use function array_is_list;
 use function array_key_exists;
 use function array_key_first;
 use function count;
+use function get_object_vars;
 use function in_array;
 use function is_array;
 use function is_int;
@@ -39,7 +41,8 @@ use function str_starts_with;
  * the body showed, and the other one only when a copy of the body changed to
  * show it passed the same whole-body validation (`$accepts`). No keyword
  * reasoning adds an outcome, so a row with one outcome is reached but not
- * judged. Only the first instance of a location in a body is tried.
+ * judged. Only the first instance of a location in a body is tried, and
+ * a property is never added to an object already at its `maxProperties`.
  *
  * @internal Owned by {@see SchemaBranchTracker}'s recording path.
  *
@@ -143,13 +146,26 @@ final class SchemaBranchObserver
         }
 
         if ($value instanceof stdClass && is_array($node['properties'] ?? null)) {
+            $properties = $node['properties'];
+            // One more property fails here whatever its value (issue #1012),
+            // and `false` has no candidate value to try. Exactly at the bound:
+            // an accepted object above it shows the keyword did not apply.
+            // Decided per instance, never per pointer, because another object
+            // at this location may have room.
+            if (isset($node['maxProperties']) && count(get_object_vars($value)) === SchemaCount::normalize($node['maxProperties'])) {
+                foreach ($properties as $name => $_) {
+                    if (!property_exists($value, (string) $name)) {
+                        $properties[$name] = false;
+                    }
+                }
+            }
             $required = [];
             foreach (is_array($node['required'] ?? null) ? $node['required'] : [] as $name) {
                 if (is_string($name)) {
                     $required[$name] = true;
                 }
             }
-            foreach ($node['properties'] as $name => $child) {
+            foreach ($properties as $name => $child) {
                 $name = (string) $name;
                 $childPointer = $pointer . '/properties/' . OpenApiRefResolver::escapePointerSegment($name);
                 // property_exists: a present `null` is an observation, an absent key is not.

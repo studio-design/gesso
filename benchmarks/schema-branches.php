@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
+use Studio\Gesso\Validation\Support\ObjectConverter;
 
 require \dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -18,7 +21,10 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // again. The "Wide" bodies omit N optional `minimum: 1` integers, so no
 // candidate value is ever accepted: "skipped" declares no example, and the
 // observer does not try a zero value `minimum` could reject; "bad example"
-// declares `example: 0`, which is tried, and fails, on every call.
+// declares `example: 0`, which is tried, and fails, on every call; "full
+// parent" declares a valid `example: 1`, but every object is already at its
+// `maxProperties` (issue #1012).
+// "proofs" counts the whole-body validations one "first" call adds.
 // It only uses the public validators, so on a revision without the feature it
 // prints the "off" rows alone.
 $asJson = \in_array('--json', $argv, true);
@@ -44,13 +50,13 @@ $pet = [
         ],
     ],
 ];
-$wide = static function (int $width, bool $badExample): array {
+$wide = static function (int $width, ?int $example, array $bound = []): array {
     $properties = ['id' => ['type' => 'integer']];
     for ($i = 0; $i < $width; $i++) {
-        $properties["o{$i}"] = ['type' => 'integer', 'minimum' => 1] + ($badExample ? ['example' => 0] : []);
+        $properties["o{$i}"] = ['type' => 'integer', 'minimum' => 1] + ($example !== null ? ['example' => $example] : []);
     }
 
-    return ['type' => 'object', 'required' => ['id'], 'properties' => $properties];
+    return ['type' => 'object', 'required' => ['id'], 'properties' => $properties] + $bound;
 };
 $json = static fn(array $schema): array => ['200' => ['description' => 'OK', 'content' => ['application/json' => ['schema' => $schema]]]];
 
@@ -67,9 +73,9 @@ $dir = \sys_get_temp_dir() . '/gesso-bench-' . \bin2hex(\random_bytes(6));
 ], \JSON_THROW_ON_ERROR));
 $spec = \json_decode((string) \file_get_contents("{$dir}/bench.json"), true, flags: \JSON_THROW_ON_ERROR);
 foreach ([10, 100] as $width) {
-    foreach (['skipped' => false, 'bad' => true] as $variant => $badExample) {
+    foreach (['skipped' => [null], 'bad' => [0], 'full' => [1, ['maxProperties' => 2]]] as $variant => $shape) {
         $name = "Wide{$width}{$variant}";
-        $spec['components']['schemas'][$name] = $wide($width, $badExample);
+        $spec['components']['schemas'][$name] = $wide($width, ...$shape);
         $spec['paths']["/{$name}"] = ['get' => ['responses' => $json(['$ref' => "#/components/schemas/{$name}"])]];
         $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
     }
@@ -93,14 +99,15 @@ $item = static fn(int $id): array => [
     'owner' => ['id' => 7, 'displayName' => 'Ada'],
 ];
 $ids = static fn(int $id): array => ['id' => $id];
+$tagged = static fn(int $id): array => ['id' => $id, 'tag' => 'x'];
 $scenarios = [
     'Single object (Pet)' => ['/pet', $item(1)],
     '100-item list (Pet)' => ['/pets', \array_map($item, \range(1, 100))],
 ];
 foreach ([10, 100] as $width) {
-    foreach (['skipped' => 'skipped', 'bad' => 'bad example'] as $variant => $label) {
-        $scenarios["Single object, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}", $ids(1)];
-        $scenarios["100-item list, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}s", \array_map($ids, \range(1, 100))];
+    foreach (['skipped' => ['skipped', $ids], 'bad' => ['bad example', $ids], 'full' => ['full parent', $tagged]] as $variant => [$label, $make]) {
+        $scenarios["Single object, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}", $make(1)];
+        $scenarios["100-item list, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}s", \array_map($make, \range(1, 100))];
     }
 }
 
@@ -147,6 +154,25 @@ foreach ($scenarios as $label => [$path, $body]) {
         $us = $median($call);
         $metrics["{$label}, {$mode} (µs)"] = $us;
         \printf("%-40s %-5s %10.1f\n", $label, $mode, $us);
+    }
+    if ($hasFeature) {
+        SchemaBranchTracker::current()->setRecording(false);
+        // The observer reads `$ref`-inlined schemas, as the validator hands them over.
+        $name = \ucfirst(\rtrim(\substr($path, 1), 's'));
+        $schema = $spec['components']['schemas'][$name];
+        $proofs = 0;
+        SchemaBranchObserver::observe(
+            ObjectConverter::convert($body),
+            \array_is_list($body) ? ['type' => 'array', 'items' => $schema] : $schema,
+            OpenApiVersion::V3_1,
+            static function (mixed $copy) use (&$proofs, $strictRequired, $path): bool {
+                $proofs++;
+
+                return (new OpenApiResponseValidator($strictRequired))->validateWithoutRecording('bench', 'GET', $path, 200, $copy, 'application/json')->isValid();
+            },
+        );
+        $metrics["{$label}, proofs (count)"] = $proofs;
+        \printf("%-40s %-6s %9d\n", $label, 'proofs', $proofs);
     }
 }
 if ($asJson) {

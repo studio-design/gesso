@@ -6,8 +6,8 @@ declare(strict_types=1);
 // Runs every benchmarks/*.php of the head tree on the base tree and on the
 // head tree, interleaved, and prints a Markdown table of the medians (issue
 // #945). Each script is run with `--json`, which prints one flat object of
-// metric => number, lower is better; a key ending in `(bytes)` is memory,
-// anything else is time. The workflow copies the head's scripts into the base
+// metric => number, lower is better; a key ending in `(bytes)` is memory, in
+// `(count)` a count, anything else is time. The workflow copies the head's scripts into the base
 // tree, so a script that relies on code the base lacks fails there and shows
 // as n/a; a failure on the head fails the job.
 
