@@ -539,6 +539,15 @@ matcher the validator first built for each spec name, so after
 `OpenApiSpecLoader::configure()` changed the base path or strip prefixes it
 could fail with a path-not-found issue on a path a new validator matched.
 
+### Loader configuration under PHPUnit's static backup
+
+With `backupStaticProperties` and no Gesso PHPUnit extension, a loader
+configured in the test that first loads `OpenApiSpecLoader` now keeps its whole
+configuration and its loaded specs in later tests
+([#896](https://github.com/studio-design/gesso/issues/896)). v2 kept the base
+path and HTTP client but reset the strip prefixes and remote-reference
+settings. Call `OpenApiSpecLoader::reset()` in a test that must start clean.
+
 ### Laravel validates HEAD, OPTIONS and TRACE requests
 
 With `auto_validate_request` on (or after `expectInvalidRequest()`), a Laravel
