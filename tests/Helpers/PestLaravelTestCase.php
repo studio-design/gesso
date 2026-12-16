@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Helpers;
 use Illuminate\Support\Facades\Route;
 use Orchestra\Testbench\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -30,6 +31,7 @@ class PestLaravelTestCase extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Deprecations::resetForTesting();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(dirname(__DIR__) . '/fixtures/specs');
         OpenApiCoverageTracker::reset();
@@ -38,6 +40,7 @@ class PestLaravelTestCase extends TestCase
 
     protected function tearDown(): void
     {
+        Deprecations::resetForTesting();
         OpenApiSpecLoader::reset();
         OpenApiCoverageTracker::reset();
         parent::tearDown();

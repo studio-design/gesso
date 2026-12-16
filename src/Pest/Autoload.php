@@ -19,6 +19,7 @@ declare(strict_types=1);
  */
 
 use Pest\Expectation;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Pest\Expectations as PestExpectations;
 
 // Two-symbol guard. We need both the class (used in the closure return
@@ -33,7 +34,7 @@ if (!\function_exists('expect') || !\class_exists(Expectation::class)) {
 }
 
 expect()->extend(
-    'toMatchOpenApiResponseSchema',
+    'toMatchOpenApiResponse',
     /**
      * @param string[] $skipResponseCodes
      */
@@ -49,6 +50,59 @@ expect()->extend(
             $method,
             $path,
             $skipResponseCodes,
+            'toMatchOpenApiResponse',
+        );
+
+        return $this;
+    },
+);
+
+expect()->extend(
+    'toMatchOpenApiRequest',
+    function (
+        ?string $spec = null,
+        ?string $method = null,
+        ?string $path = null,
+    ): Expectation {
+        PestExpectations::matchRequest(
+            $this->value,
+            $spec,
+            $method,
+            $path,
+            'toMatchOpenApiRequest',
+        );
+
+        return $this;
+    },
+);
+
+// The old spellings dispatch on their own rather than through the new ones, so
+// their failures keep naming the method the test called.
+expect()->extend(
+    'toMatchOpenApiResponseSchema',
+    /**
+     * @param string[] $skipResponseCodes
+     */
+    function (
+        ?string $spec = null,
+        ?string $method = null,
+        ?string $path = null,
+        array $skipResponseCodes = [],
+    ): Expectation {
+        Deprecations::notice(
+            id: 'pest.expectation.to_match_open_api_response_schema',
+            subject: 'Pest toMatchOpenApiResponseSchema()',
+            replacement: 'toMatchOpenApiResponse()',
+            removedIn: '3.0',
+        );
+
+        PestExpectations::matchResponse(
+            $this->value,
+            $spec,
+            $method,
+            $path,
+            $skipResponseCodes,
+            'toMatchOpenApiResponseSchema',
         );
 
         return $this;
@@ -62,11 +116,19 @@ expect()->extend(
         ?string $method = null,
         ?string $path = null,
     ): Expectation {
+        Deprecations::notice(
+            id: 'pest.expectation.to_match_open_api_request_schema',
+            subject: 'Pest toMatchOpenApiRequestSchema()',
+            replacement: 'toMatchOpenApiRequest()',
+            removedIn: '3.0',
+        );
+
         PestExpectations::matchRequest(
             $this->value,
             $spec,
             $method,
             $path,
+            'toMatchOpenApiRequestSchema',
         );
 
         return $this;

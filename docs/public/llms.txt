@@ -10,7 +10,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [Core / PHPUnit](https://studio-design.github.io/gesso/quickstarts/core.md): validate a response with plain PHPUnit, no framework adapter.
 - [Laravel](https://studio-design.github.io/gesso/quickstarts/laravel.md): publish the config and assert responses with the `ValidatesOpenApiSchema` trait.
 - [Symfony](https://studio-design.github.io/gesso/quickstarts/symfony.md): register the PHPUnit extension and assert `WebTestCase` responses against a spec.
-- [Pest](https://studio-design.github.io/gesso/quickstarts/pest.md): use the `toMatchOpenApiResponseSchema()` expectation registered by the Pest plugin.
+- [Pest](https://studio-design.github.io/gesso/quickstarts/pest.md): use the `toMatchOpenApiResponse()` expectation registered by the Pest plugin.
 
 ## Guides
 

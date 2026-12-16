@@ -19,7 +19,7 @@ use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
  * giving the chain a fifth slot.
  *
  *   0. Per-call explicit override set via {@see self::withExplicitOpenApiSpec()}.
- *      Used by the Pest plugin (`expect(...)->toMatchOpenApiResponseSchema(spec: 'X')`,
+ *      Used by the Pest plugin (`expect(...)->toMatchOpenApiResponse(spec: 'X')`,
  *      see the README's "Pest plugin (Laravel)" section) to pin a single
  *      assertion at a specific spec without touching attributes or config.
  *      Self-clears after the next `resolveOpenApiSpec()` call so it cannot

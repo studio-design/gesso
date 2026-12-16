@@ -748,6 +748,24 @@
                 "replacement": "assertOpenApiResponse($response)",
                 "removed_in": "3.0"
             }
+        },
+        "pest.expectation.to_match_open_api_response_schema": {
+            "spelling": "toMatchOpenApiResponseSchema()",
+            "v3_target": "toMatchOpenApiResponse()",
+            "notice": {
+                "subject": "Pest toMatchOpenApiResponseSchema()",
+                "replacement": "toMatchOpenApiResponse()",
+                "removed_in": "3.0"
+            }
+        },
+        "pest.expectation.to_match_open_api_request_schema": {
+            "spelling": "toMatchOpenApiRequestSchema()",
+            "v3_target": "toMatchOpenApiRequest()",
+            "notice": {
+                "subject": "Pest toMatchOpenApiRequestSchema()",
+                "replacement": "toMatchOpenApiRequest()",
+                "removed_in": "3.0"
+            }
         }
     }
 }
