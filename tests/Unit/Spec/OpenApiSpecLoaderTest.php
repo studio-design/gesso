@@ -24,6 +24,7 @@ use Studio\Gesso\Tests\Helpers\FakeHttpClient;
 use Studio\Gesso\Validation\Request\SecurityValidator;
 use Symfony\Component\Yaml\Yaml;
 
+use function array_keys;
 use function class_exists;
 use function file_put_contents;
 use function get_object_vars;
@@ -1079,6 +1080,28 @@ class OpenApiSpecLoaderTest extends TestCase
         $this->assertInstanceOf(stdClass::class, $linksAt('/d'));
         $this->assertSame(['0' => ['operationId' => 'getA']], get_object_vars($linksAt('/c')));
         $this->assertSame(['0' => ['operationId' => 'getA']], get_object_vars($linksAt('/d')));
+    }
+
+    #[Test]
+    public function load_keeps_shapes_when_one_schema_is_used_many_times(): void
+    {
+        OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs/shared-normalization');
+        $spec = OpenApiSpecLoader::load('entry');
+
+        $schemas = [$spec['components']['schemas']['Pet']];
+        foreach (['/bundled-a', '/bundled-b', '/split-a', '/split-b'] as $path) {
+            $schemas[] = $spec['paths'][$path]['get']['responses']['200']['content']['application/json']['schema']['items'];
+        }
+        foreach ($schemas as $schema) {
+            $this->assertSame(['id', 'security', 'extension', 'settings', 'default'], array_keys($schema['properties']));
+            $this->assertSame([], $schema['properties']['security']);
+            $this->assertSame([], $schema['properties']['extension']);
+            $this->assertSame([], $schema['properties']['default']);
+            $this->assertInstanceOf(stdClass::class, $schema['properties']['settings']['default']);
+            $this->assertSame([], $schema['properties']['settings']['example']);
+            $this->assertInstanceOf(stdClass::class, $schema['example']['extension']);
+        }
+        $this->assertInstanceOf(stdClass::class, $spec['paths']['/bundled-b']['get']['security'][0]);
     }
 
     #[Test]

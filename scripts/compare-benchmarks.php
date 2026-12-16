@@ -19,6 +19,7 @@ const CI_ARGS = [
     'path-matcher-reuse' => ['276', '200'],
     'schema-branches' => ['10'],
     'sequential-item-streams' => ['1000'],
+    'spec-load-shared-schema' => ['400', '128'],
 ];
 
 // The one metric that fails the job: the peak memory of each validate-response

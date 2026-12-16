@@ -1,0 +1,118 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "One schema used many times",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/bundled-a": {
+      "get": {
+        "operationId": "bundledA",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Pet"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bundled-b": {
+      "get": {
+        "operationId": "bundledB",
+        "security": [
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Pet"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/split-a": {
+      "get": {
+        "operationId": "splitA",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "./schemas/pet.json"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/split-b": {
+      "get": {
+        "operationId": "splitB",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "./schemas/pet.json"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Pet": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "security": {},
+          "extension": {},
+          "settings": {
+            "default": {},
+            "example": []
+          },
+          "default": {}
+        },
+        "example": {
+          "id": 1,
+          "extension": {}
+        }
+      }
+    }
+  }
+}

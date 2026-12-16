@@ -9,6 +9,8 @@ use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 
 use function array_is_list;
+use function array_key_last;
+use function count;
 use function get_object_vars;
 use function in_array;
 use function is_array;
@@ -29,6 +31,17 @@ use function is_string;
  */
 final class OpenApiDocumentShapeNormalizer
 {
+    /**
+     * Named maps the running normalization has finished, as [input, output]
+     * by entry count and last key. The resolver shares one array between the
+     * reference sites of a schema, and `===` returns at once for the same
+     * array, so the map is walked once and its normalized copy stays shared
+     * (issue #1019). Emptied when the call ends.
+     *
+     * @var array<int, array<array-key, array{0: array<array-key, mixed>, 1: array<array-key, mixed>}>>
+     */
+    private static array $namedMaps = [];
+
     private function __construct() {}
 
     /**
@@ -40,13 +53,17 @@ final class OpenApiDocumentShapeNormalizer
     {
         $normalized = [];
 
-        foreach ($document as $key => $value) {
-            $normalized[$key] = match ($key) {
-                'security' => self::normalizeSecurityRequirements($value),
-                'paths', 'webhooks' => self::normalizePathItemMap($value),
-                'components' => self::normalizeComponents($value),
-                default => self::normalizeGeneric($value, $key),
-            };
+        try {
+            foreach ($document as $key => $value) {
+                $normalized[$key] = match ($key) {
+                    'security' => self::normalizeSecurityRequirements($value),
+                    'paths', 'webhooks' => self::normalizePathItemMap($value),
+                    'components' => self::normalizeComponents($value),
+                    default => self::normalizeGeneric($value, $key),
+                };
+            }
+        } finally {
+            self::$namedMaps = [];
         }
 
         return $normalized;
@@ -287,7 +304,10 @@ final class OpenApiDocumentShapeNormalizer
         }
 
         // `encoding` (property names) and server `variables` are named maps too.
-        $named = in_array($key, [...OpenApiRefResolver::USER_NAMED_MAP_KEYS, 'encoding', 'variables'], true);
+        if (in_array($key, [...OpenApiRefResolver::USER_NAMED_MAP_KEYS, 'encoding', 'variables'], true)) {
+            return self::normalizeNamedMap($value);
+        }
+
         // Write only the children that change so untouched subtrees keep
         // sharing their zvals (copy-on-write) with the resolver output.
         foreach ($value as $childKey => $child) {
@@ -296,16 +316,56 @@ final class OpenApiDocumentShapeNormalizer
             }
             // Declared values (`const: {}`, `example: [{}]`, …) keep their
             // JSON types: the decoder left their `{}` an object.
-            if (!$named && (in_array($childKey, SpecDocumentDecoder::DATA_KEYS, true) || ($childKey === 'enum' && is_array($child) && array_is_list($child)))) {
+            if (in_array($childKey, SpecDocumentDecoder::DATA_KEYS, true) || ($childKey === 'enum' && is_array($child) && array_is_list($child))) {
                 continue;
             }
-            $normalizedChild = self::normalizeGeneric($child, $named ? null : $childKey);
+            $normalizedChild = self::normalizeGeneric($child, $childKey);
             if ($normalizedChild !== $child || $child instanceof stdClass) {
                 $value[$childKey] = $normalizedChild;
             }
         }
 
         return $value;
+    }
+
+    /**
+     * The keys are names, so every child is normalized without one.
+     *
+     * @param array<array-key, mixed> $map
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function normalizeNamedMap(array $map): array
+    {
+        $count = count($map);
+        // Looking up a smaller map costs about as much as walking it.
+        $memoize = $count >= 4;
+        if ($memoize) {
+            // Count and last key only find a candidate; `===` decides. One
+            // entry per pair: different maps that share both and alternate
+            // are each walked again.
+            $last = array_key_last($map);
+            $seen = self::$namedMaps[$count][$last] ?? null;
+            if ($seen !== null && $seen[0] === $map) {
+                return $seen[1];
+            }
+        }
+
+        $normalized = $map;
+        foreach ($map as $name => $child) {
+            if (!is_array($child) && !$child instanceof stdClass) {
+                continue;
+            }
+            $normalizedChild = self::normalizeGeneric($child);
+            if ($normalizedChild !== $child || $child instanceof stdClass) {
+                $normalized[$name] = $normalizedChild;
+            }
+        }
+        if ($memoize) {
+            self::$namedMaps[$count][$last] = [$map, $normalized];
+        }
+
+        return $normalized;
     }
 
     private static function isEmptyObject(mixed $value): bool
