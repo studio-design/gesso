@@ -91,8 +91,8 @@ final class BranchCompleteCaseGenerator
         // or a shape the enumeration rejected, is redone from the seed: with
         // dead discriminator routes skipped (#989), then as the last resort
         // (#993, #994), which resolves some shapes the earlier passes
-        // reject. If every pass fails, the historical failure is the one
-        // reported.
+        // reject, then with format values repaired (#1032). If every pass
+        // fails, the historical failure is the one reported.
         // The dead-route pass enumerates like the historical one, so a shape
         // the enumeration rejected goes straight to the last resort.
         $passes = $failure instanceof FuzzGenerationException
@@ -101,6 +101,13 @@ final class BranchCompleteCaseGenerator
         if (SchemaDataGenerator::lastResortApplies($schema)) {
             $passes[] = static fn(): array => SchemaDataGenerator::withLastResort(
                 static fn(): array => self::generateCases($schema, $seed, $extraCases, true),
+            );
+        }
+        if (SchemaDataGenerator::formatRepairApplies($schema)) {
+            $passes[] = static fn(): array => SchemaDataGenerator::withFormatRepair(
+                static fn(): array => SchemaDataGenerator::withLastResort(
+                    static fn(): array => self::generateCases($schema, $seed, $extraCases, true),
+                ),
             );
         }
         foreach ($passes as $pass) {

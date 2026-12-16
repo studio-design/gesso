@@ -1563,6 +1563,32 @@ class BranchCompleteCaseGeneratorTest extends TestCase
         );
     }
 
+    #[Test]
+    public function generates_format_values_their_sibling_pattern_accepts(): void
+    {
+        $uri = ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'];
+        $hostname = ['type' => 'string', 'format' => 'hostname', 'pattern' => '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+example\\.com$'];
+
+        foreach ([$uri, $hostname, ['type' => ['string', 'null']] + $hostname] as $schema) {
+            for ($seed = 1; $seed <= 50; $seed++) {
+                foreach (BranchCompleteCaseGenerator::generate($schema, $seed) as $case) {
+                    $this->assertTrue(SchemaValueValidator::isValid($case->value, $schema), "seed {$seed}");
+                }
+            }
+        }
+
+        // A seed that generated before keeps its value.
+        $this->assertSame('https://borer.com/odit-fugit-ab-eos.html', BranchCompleteCaseGenerator::generate($uri, 17)[0]->value);
+    }
+
+    #[Test]
+    public function refuses_a_format_its_sibling_pattern_contradicts(): void
+    {
+        $this->expectException(FuzzGenerationException::class);
+
+        BranchCompleteCaseGenerator::generate(['type' => ['string', 'null'], 'format' => 'uri', 'pattern' => '^[0-9]+$'], 1);
+    }
+
     /**
      * The converted form of a discriminated `oneOf` whose branches pin the
      * property with `const`: the branches, plus one `if`/`then` route per

@@ -238,6 +238,27 @@ final class FuzzExportCommandTest extends TestCase
         $this->assertStringContainsString('gesso fuzz:export --spec=<path>', $this->stderr);
     }
 
+    #[Test]
+    public function an_https_only_uri_exports_the_same_bytes_every_run(): void
+    {
+        $arguments = ['--spec=' . __DIR__ . '/../../fixtures/specs/fuzz-format-pattern.json', '--side=requests', '--cases=1', '--seed=1'];
+
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export($arguments), $this->stderr);
+        $first = $this->stdout;
+        $valid = array_column(
+            array_filter($this->document()['requests'], static fn(array $record): bool => $record['kind'] === 'valid'),
+            null,
+            'operation_id',
+        );
+        $this->assertStringStartsWith('https://', $valid['createLink']['body']['target']);
+        // The control without a pattern keeps the value it was drawn.
+        $this->assertSame('http://mitchell.com/sapiente-enim-illo-occaecati-autem-aut-laboriosam-rerum-commodi.html', $valid['createAnyLink']['body']['target']);
+
+        $this->stdout = '';
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export($arguments));
+        $this->assertSame($first, $this->stdout);
+    }
+
     /** @param list<string> $argv */
     private function export(array $argv): int
     {

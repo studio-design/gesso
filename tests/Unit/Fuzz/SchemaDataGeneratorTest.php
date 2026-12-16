@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 use stdClass;
 use Studio\Gesso\Fuzz\BranchCompleteCaseGenerator;
 use Studio\Gesso\Fuzz\CaseSelectionPlan;
+use Studio\Gesso\Fuzz\FuzzGenerationException;
 use Studio\Gesso\Fuzz\PlannedSchemaCase;
 use Studio\Gesso\Fuzz\SchemaChoicePoint;
 use Studio\Gesso\Fuzz\SchemaDataGenerator;
@@ -56,6 +57,68 @@ class SchemaDataGeneratorTest extends TestCase
         yield 'inclusive' => [['type' => 'number', 'minimum' => 0.1, 'maximum' => 0.9]];
         // Rounding can land exactly on an excluded bound.
         yield 'exclusive' => [['type' => 'number', 'exclusiveMinimum' => 0.1, 'exclusiveMaximum' => 0.2]];
+    }
+
+    /**
+     * Values these seeds already generated before format values were repaired.
+     *
+     * @return iterable<string, array{int, string}>
+     */
+    public static function provideKeeps_an_https_uri_that_a_seed_already_generatedCases(): iterable
+    {
+        yield 'first draw, seed 17' => [17, 'https://borer.com/odit-fugit-ab-eos.html'];
+        yield 'first draw, seed 22' => [22, 'https://ruecker.biz/qui-in-maiores-voluptatibus-dignissimos-cum.html'];
+        yield 'second draw, seed 25' => [25, 'https://www.mills.net/quos-perferendis-totam-et-provident-nihil-commodi-ut'];
+        yield 'second draw, seed 29' => [29, 'https://www.mcdermott.info/possimus-enim-fugiat-quam-neque-pariatur'];
+        yield 'second draw, seed 42' => [42, 'https://www.lind.com/nisi-veritatis-quia-ut-est'];
+        yield 'second draw, seed 43' => [43, 'https://www.lesch.com/officia-dicta-iste-iusto-qui'];
+        yield 'second draw, seed 46' => [46, 'https://www.stamm.net/porro-quasi-odio-omnis-veniam-voluptas-fuga'];
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideGenerates_a_format_value_its_sibling_keywords_acceptCases(): iterable
+    {
+        $https = ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'];
+
+        yield 'uri' => [$https];
+        yield 'url' => [['format' => 'url'] + $https];
+        yield 'iri' => [['format' => 'iri'] + $https];
+        yield 'maxLength cuts the uri' => [$https + ['maxLength' => 20]];
+        yield 'maxLength leaves the scheme only' => [$https + ['maxLength' => 8]];
+        yield 'minLength pads the uri' => [$https + ['minLength' => 120]];
+        yield 'object with drawn siblings' => [[
+            'type' => 'object',
+            'required' => ['email', 'target', 'rank'],
+            'properties' => [
+                'email' => ['type' => 'string', 'format' => 'email'],
+                'target' => $https,
+                'rank' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 999],
+            ],
+        ]];
+        yield 'array items' => [['type' => 'array', 'minItems' => 2, 'maxItems' => 4, 'items' => $https]];
+        yield 'anyOf branch' => [['anyOf' => [$https, ['type' => 'integer']]]];
+        yield 'format and pattern from two allOf members' => [['allOf' => [
+            ['type' => 'string', 'format' => 'uri'],
+            ['pattern' => '^https://'],
+        ]]];
+        yield 'hostname synthesized from its pattern' => [[
+            'type' => 'string',
+            'format' => 'hostname',
+            'pattern' => '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+example\\.com$',
+        ]];
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideRefuses_a_format_value_it_cannot_reconcile_with_its_siblingsCases(): iterable
+    {
+        yield 'contradictory pattern' => [['type' => 'string', 'format' => 'uri', 'pattern' => '^[0-9]+$']];
+        yield 'scheme faker never draws' => [['type' => 'string', 'format' => 'uri', 'pattern' => '^ftp://']];
+        yield 'maxLength shorter than the scheme' => [['type' => 'string', 'format' => 'uri', 'pattern' => '^https://', 'maxLength' => 7]];
+        yield 'UTC designator' => [['type' => 'string', 'format' => 'date-time', 'pattern' => 'Z$']];
     }
 
     #[Test]
@@ -1822,5 +1885,72 @@ class SchemaDataGeneratorTest extends TestCase
 
         $this->assertIsArray($value);
         $this->assertIsArray($value['aud']);
+    }
+
+    #[Test]
+    #[DataProvider('provideKeeps_an_https_uri_that_a_seed_already_generatedCases')]
+    public function keeps_an_https_uri_that_a_seed_already_generated(int $seed, string $expected): void
+    {
+        $schema = ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'];
+
+        $this->assertSame([$expected], SchemaDataGenerator::generate($schema, 1, $seed));
+    }
+
+    #[Test]
+    public function generates_the_same_https_uri_for_a_seed_that_only_drew_http(): void
+    {
+        $schema = ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'];
+
+        // Seed 1 draws an https URI third; seed 2 only http ones, so its scheme is replaced.
+        $drawn = 'https://www.kihn.biz/qui-itaque-voluptatem-quis-numquam-dicta-accusamus';
+        $replaced = 'https://www.erdman.org/in-rem-esse-reiciendis-exercitationem.html';
+
+        $this->assertSame(
+            [[$drawn], [$replaced], [$drawn], [$replaced]],
+            array_map(static fn(int $seed): array => SchemaDataGenerator::generate($schema, 1, $seed), [1, 2, 1, 2]),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideGenerates_a_format_value_its_sibling_keywords_acceptCases')]
+    public function generates_a_format_value_its_sibling_keywords_accept(array $schema): void
+    {
+        for ($seed = 1; $seed <= 50; $seed++) {
+            foreach (SchemaDataGenerator::generate($schema, 3, $seed) as $value) {
+                $this->assertTrue(SchemaValueValidator::isValid($value, $schema), "seed {$seed}");
+            }
+        }
+    }
+
+    #[Test]
+    public function leaves_a_format_or_a_pattern_on_its_own_unchanged(): void
+    {
+        $this->assertSame(
+            [
+                'http://www.kassulke.com/rerum-quaerat-ut-fuga-non-quibusdam-itaque-ut.html',
+                'http://vonrueden.com/commodi-fugiat-debitis-voluptatum-occaecati-nihil-quam',
+                'https://www.kihn.biz/qui-itaque-voluptatem-quis-numquam-dicta-accusamus',
+            ],
+            SchemaDataGenerator::generate(['type' => 'string', 'format' => 'uri'], 3, 1),
+        );
+        $this->assertSame(
+            ['aaaaa', 'tjqot', 'bhpzw'],
+            SchemaDataGenerator::generate(['type' => 'string', 'pattern' => '^[a-z]{5}$'], 3, 1),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     */
+    #[Test]
+    #[DataProvider('provideRefuses_a_format_value_it_cannot_reconcile_with_its_siblingsCases')]
+    public function refuses_a_format_value_it_cannot_reconcile_with_its_siblings(array $schema): void
+    {
+        $this->expectException(FuzzGenerationException::class);
+
+        SchemaDataGenerator::generate($schema, 1, 1);
     }
 }
