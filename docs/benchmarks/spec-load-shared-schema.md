@@ -27,7 +27,7 @@ revision, interleaved.
 | 1,000 × 2 | bundled, `{}` | 16.16 | 16.22 | 9.80 | 9.80 | 3.72 | 3.72 |
 | 1,000 × 2 | split, `{}` | 13.06 | 13.17 | 9.78 | 9.78 | 3.72 | 3.72 |
 | 1,000 × 8 | distinct | 23.83 | 22.38 | 18.24 | 18.49 | 8.92 | 8.92 |
-| 5 × 2 | small | 0.10 | 0.10 | 0.08 | 0.08 | 0.02 | 0.02 |
+| 5 × 2 | small | 0.10 | 0.10 | 0.06 | 0.06 | 0.02 | 0.02 |
 
 After resolving references, the loader walks the document once more to settle
 which empty objects stay objects. It walked a schema again at every use, and a

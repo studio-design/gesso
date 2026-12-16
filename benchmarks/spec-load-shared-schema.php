@@ -89,6 +89,7 @@ foreach ($rows as $name => [$label, $loads]) {
         $start = \hrtime(true);
         $spec = OpenApiSpecLoader::load($name);
         for ($load = 1; $load < $loads; $load++) {
+            unset($spec);
             OpenApiSpecLoader::clearCache();
             $spec = OpenApiSpecLoader::load($name);
         }
