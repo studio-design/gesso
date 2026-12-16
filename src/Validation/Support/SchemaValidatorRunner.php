@@ -168,6 +168,9 @@ final class SchemaValidatorRunner
      * is one or more labels of at least one character (RFC 1034 §3.5, as
      * RFC 1123 §2.1 amends it), so `""` is not one, as `hostname` already
      * answers and the JSON Schema Test Suite's `idn-hostname.json` expects.
+     *
+     * A JSON body is validated without a copy (issue #1009), so no option that
+     * lets opis write to the data, such as `allowDefaults`, may be enabled.
      */
     public static function newParser(): SchemaParser
     {

@@ -94,7 +94,8 @@ final class SchemaBranchObserver
     private function __construct() {}
 
     /**
-     * @param mixed $body the value the validator accepted: objects as `stdClass`, lists as arrays
+     * @param mixed $body the value the validator accepted: objects as `stdClass`, lists as arrays.
+     *                    It may be the caller's own, so only copies are edited
      * @param array<array-key, mixed> $schema the `$ref`-inlined media-type schema
      * @param null|Closure(mixed): bool $accepts whole-body validation of a changed copy; null proves nothing
      * @param array<string, SchemaBranchRow> $known rows already held for this response: an outcome

@@ -318,7 +318,7 @@ final class RequestBodyValidator
         $violations = $this->runner->validateAt(
             self::schemaLocation($scope, $jsonContentType, $version, $discriminatorContext, $jsonSchemaDialect),
             static fn(): mixed => ObjectConverter::convert(OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Request, $discriminatorContext, $jsonSchemaDialect)),
-            ObjectConverter::convert($bodyValue),
+            ObjectConverter::forReading($bodyValue),
         );
 
         $errors = [];

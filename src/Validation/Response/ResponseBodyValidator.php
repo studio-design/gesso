@@ -108,7 +108,9 @@ final class ResponseBodyValidator
             $bodyValue = new stdClass();
         }
 
-        $data = ObjectConverter::convert($bodyValue);
+        // May be the caller's own value: opis only reads it, and the
+        // schema-branch observer edits copies.
+        $data = ObjectConverter::forReading($bodyValue);
         $violations = $this->validateResolved($resolution, $data, $scope);
 
         $errors = [];
