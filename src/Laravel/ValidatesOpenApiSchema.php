@@ -1108,7 +1108,7 @@ trait ValidatesOpenApiSchema
             return [];
         }
 
-        $matchedOperation = $this->findOperationForRequest($paths, $method, $path, OpenApiSpecLoader::serverBasePaths($specName))['operation'] ?? null;
+        $matchedOperation = $this->matchOperation(OpenApiSpecLoader::pathMatcher($specName), $paths, $method, $path)['operation'] ?? null;
         if ($matchedOperation === null) {
             return [];
         }
@@ -1151,11 +1151,11 @@ trait ValidatesOpenApiSchema
     }
 
     /**
-     * Locate the spec operation for (method, path). The validator matches
-     * again when it runs; both use the process-wide compiled matcher, so
-     * this costs a lookup, not a compile. Only spec-declared paths are
-     * consulted; prefix stripping matches the validator's behavior via
-     * OpenApiSpecLoader.
+     * Locate the spec operation for (method, path) in a path map. Only
+     * spec-declared paths are consulted; prefix stripping matches the
+     * validator's behavior via OpenApiSpecLoader. Gesso itself looks loaded
+     * specs up by name, which does not rebuild the matcher's cache key from
+     * every path (issue #1010).
      *
      * @param array<string, mixed> $paths
      * @param array<string, list<string>> $serverBasePaths
@@ -1176,6 +1176,19 @@ trait ValidatesOpenApiSchema
             OpenApiSpecLoader::getStripPrefixes(),
             $serverBasePaths,
         );
+
+        return $this->matchOperation($matcher, $paths, $method, $path);
+    }
+
+    /**
+     * @internal Laravel dispatch plumbing.
+     *
+     * @param array<string, mixed> $paths
+     *
+     * @return null|array{operation: array<string, mixed>, path: string} the operation and its path template
+     */
+    private function matchOperation(OpenApiPathMatcher $matcher, array $paths, string $method, string $path): ?array
+    {
         $matched = $matcher->match($path);
         if ($matched === null) {
             return null;
@@ -1264,7 +1277,7 @@ trait ValidatesOpenApiSchema
 
         try {
             $matched = $method !== null && $path !== null && is_array($paths)
-                ? $this->findOperationForRequest($paths, $method, $path, OpenApiSpecLoader::serverBasePaths($specName))
+                ? $this->matchOperation(OpenApiSpecLoader::pathMatcher($specName), $paths, $method, $path)
                 : null;
         } catch (InvalidArgumentException) {
             // A path template the matcher cannot compile. The validator

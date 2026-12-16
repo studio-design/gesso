@@ -17,6 +17,7 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\CreatesTestResponse;
 use Symfony\Component\HttpFoundation\Request;
 
+use function array_keys;
 use function array_values;
 use function json_encode;
 
@@ -84,6 +85,51 @@ class ValidatesOpenApiSchemaSharedPathMatcherTest extends TestCase
         $this->assertSame($afterLookup, self::sharedMatchers());
     }
 
+    /** Issue #1010: both lookups name the spec, so neither rebuilds the shared pool's key from every path. */
+    #[Test]
+    public function the_trait_lookups_use_the_loaders_matcher_for_the_spec(): void
+    {
+        OpenApiSpecLoader::pathMatcher('petstore-3.0');
+        OpenApiPathMatcher::clearShared();
+
+        $this->assertSame([['kind' => 'bearer']], $this->credentialsFor('GET', '/v1/secure/bearer'));
+        $this->recordAttributeSkip('reason', 'GET', '/v1/pets');
+
+        $this->assertSame([], self::sharedMatchers());
+        $this->assertSame(['GET /v1/pets'], $this->skippedOperations());
+    }
+
+    #[Test]
+    public function the_trait_lookups_follow_every_change_of_the_loaders_configuration(): void
+    {
+        $this->assertSame([], $this->credentialsFor('GET', '/api/v1/secure/bearer'));
+
+        OpenApiSpecLoader::setStripPrefixes(['/api']);
+        $this->assertSame([['kind' => 'bearer']], $this->credentialsFor('GET', '/api/v1/secure/bearer'));
+        $this->recordAttributeSkip('reason', 'GET', '/api/v1/pets');
+        $this->assertSame(['GET /v1/pets'], $this->skippedOperations());
+
+        OpenApiSpecLoader::clearCache();
+        $this->assertSame([['kind' => 'bearer']], $this->credentialsFor('GET', '/api/v1/secure/bearer'));
+
+        OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
+        $this->assertSame([], $this->credentialsFor('GET', '/api/v1/secure/bearer'));
+        $this->assertSame([['kind' => 'bearer']], $this->credentialsFor('GET', '/v1/secure/bearer'));
+    }
+
+    #[Test]
+    public function a_call_outside_the_spec_gets_no_credentials_and_an_unmatched_skip(): void
+    {
+        $this->assertSame([], $this->credentialsFor('GET', '/v1/no-such-path'));
+        $this->assertSame([], $this->credentialsFor('PURGE', '/v1/secure/bearer'));
+
+        $this->recordAttributeSkip('reason', 'GET', '/v1/no-such-path');
+        $this->recordAttributeSkip('reason', 'PURGE', '/v1/pets');
+
+        $this->assertSame([], $this->skippedOperations());
+        $this->assertCount(1, OpenApiCoverageTracker::current()->exportStateOn()['attributeSkips']['petstore-3.0']['unmatched']);
+    }
+
     #[Test]
     public function changed_strip_prefixes_get_their_own_matcher(): void
     {
@@ -109,6 +155,18 @@ class ValidatesOpenApiSchemaSharedPathMatcherTest extends TestCase
         $shared = (new ReflectionProperty(OpenApiPathMatcher::class, 'shared'))->getValue();
 
         return array_values($shared);
+    }
+
+    /** @return list<array<string, string>> */
+    private function credentialsFor(string $method, string $path): array
+    {
+        return $this->resolveAutoInjectCredentials('petstore-3.0', $method, $path, [], [], []);
+    }
+
+    /** @return list<string> */
+    private function skippedOperations(): array
+    {
+        return array_keys(OpenApiCoverageTracker::current()->exportStateOn()['attributeSkips']['petstore-3.0']['operations'] ?? []);
     }
 
     private function exerciseAllHooks(string $prefix = ''): void
