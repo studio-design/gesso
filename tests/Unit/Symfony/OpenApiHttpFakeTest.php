@@ -8,6 +8,7 @@ use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Symfony\OpenApiHttpFake;
@@ -114,6 +115,7 @@ final class OpenApiHttpFakeTest extends TestCase
     #[Test]
     public function unparseable_json_body_uses_the_json_failure_output(): void
     {
+        Deprecations::resetForTesting();
         $client = new MockHttpClient(OpenApiHttpFake::respond('consumer-fake'));
         ValidationOutput::use(ValidationOutputFormat::Json);
 
@@ -126,6 +128,9 @@ final class OpenApiHttpFakeTest extends TestCase
         } catch (AssertionFailedError $e) {
             $this->assertStringContainsString('OpenAPI fake rejected outgoing request POST /v1/pets', $e->getMessage());
             $this->assertStringContainsString('"reproduce_command"', $e->getMessage());
+            $this->assertStringContainsString('"category": "unknown"', $e->getMessage());
+            $this->assertStringContainsString('"message": "Request body could not be parsed as JSON: Syntax error"', $e->getMessage());
+            $this->assertSame([], Deprecations::counts());
         } finally {
             ValidationOutput::reset();
         }

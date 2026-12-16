@@ -115,6 +115,7 @@ nothing there.
 | --- | --- | --- | --- |
 | 2.6.0 | `auto_inject_dummy_bearer` (Laravel config) | `laravel.auto_inject_dummy_credentials` = `'bearer'` (2.7.0+) | 3.0 |
 | 2.7.0 | `EnumBindingException::forBinding()` | `new EnumBindingException($reason, $message, $enumFqcn, $specPath, $previous)` | 3.0 |
+| 2.12.0 | `OpenApiValidationResult::failure()` without `issues` | `OpenApiValidationResult::failure($errors, issues: $issues)`, with one `ValidationIssue` per error and the same messages; `new ValidationIssue('unknown', $message)` keeps today's category | 3.0 |
 | 2.7.0 | `shouldSkipOpenApi()` (private, via `ValidatesOpenApiSchema`) | `$this->findSkipOpenApiAttribute() !== null` | 3.0 |
 | 2.7.0 | `OpenApiCoverageTracker::hasAnyCoverage()` (static) | `OpenApiCoverageTracker::current()->hasAnyCoverageOn()` | 3.0 |
 | 2.8.0 | `strict_required` (PHPUnit parameter) | `strict.required['run']` in `gesso.php` | 3.0 |

@@ -89,8 +89,9 @@ required parameter, header, or security credential is missing, `format`
 when a credential is present but not usable, and `parse` when the PSR-7
 adapter could not read or JSON-decode a body. Both stay `null` for
 structural and spec-malformation errors, including non-schema body errors
-such as a missing required body. Results built by code that predates the
-structured API derive issues with category `unknown`.
+such as a missing required body. `OpenApiValidationResult::failure()` called
+without `issues` derives issues with category `unknown`; that call is
+deprecated since 2.12.0. Pass one `ValidationIssue` per error instead.
 
 To hand the full result to machine consumers (CI ingestion, IDE annotations),
 render it as a versioned JSON document:

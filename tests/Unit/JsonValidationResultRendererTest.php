@@ -9,17 +9,22 @@ use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\JsonValidationResultRenderer;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\SwallowsGessoDeprecations;
 use Studio\Gesso\ValidationIssue;
 
 use function file_get_contents;
 use function json_decode;
+use function restore_error_handler;
 
 class JsonValidationResultRendererTest extends TestCase
 {
+    use SwallowsGessoDeprecations;
+
     #[Test]
     public function failure_serialises_issues_with_all_fields(): void
     {
@@ -122,7 +127,14 @@ class JsonValidationResultRendererTest extends TestCase
     {
         // Results built without tagged issues derive one `unknown` issue per
         // error string; the JSON view must serialise those the same way.
-        $result = OpenApiValidationResult::failure(['some error'], '/v1/pets', '404');
+        $this->swallowGessoDeprecations();
+
+        try {
+            $result = OpenApiValidationResult::failure(['some error'], '/v1/pets', '404');
+        } finally {
+            restore_error_handler();
+            Deprecations::resetForTesting();
+        }
 
         $decoded = self::decode(JsonValidationResultRenderer::render($result));
 
@@ -135,7 +147,7 @@ class JsonValidationResultRendererTest extends TestCase
     #[Test]
     public function reproduce_command_is_embedded_verbatim(): void
     {
-        $result = OpenApiValidationResult::failure(['boom']);
+        $result = OpenApiValidationResult::failure(['boom'], issues: [new ValidationIssue('unknown', 'boom')]);
         $command = "curl -X POST 'https://api.test/v1/pets' -H 'Authorization: <redacted>'";
 
         $decoded = self::decode(JsonValidationResultRenderer::render($result, $command));
