@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration;
 
+use const JSON_THROW_ON_ERROR;
 use const PHP_BINARY;
 
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,15 +22,18 @@ use function fclose;
 use function file_get_contents;
 use function file_put_contents;
 use function is_resource;
+use function json_encode;
 use function proc_close;
 use function proc_open;
 use function realpath;
 use function sprintf;
 use function str_replace;
 use function stream_get_contents;
+use function substr_count;
 use function sys_get_temp_dir;
 use function tempnam;
 use function trim;
+use function uniqid;
 use function unlink;
 
 final class GessoCliIntegrationTest extends TestCase
@@ -289,6 +293,43 @@ final class GessoCliIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function fuzz_export_memory_does_not_grow_with_the_number_of_cases(): void
+    {
+        $spec = $this->writeFuzzSpec(300);
+        $output = $spec . '.out';
+
+        try {
+            // Holding the 18,000 rows takes more than 32M.
+            [$exit, $stdout, $stderr] = $this->runCli(['fuzz:export', '--spec=' . $spec, '--side=requests'], ['memory_limit=24M']);
+            $this->assertSame(0, $exit, $stderr);
+            $this->assertSame(18_000, substr_count($stdout, "\n            \"operation_id\": "));
+
+            [$exit, , $stderr] = $this->runCli(['fuzz:export', '--spec=' . $spec, '--side=requests', '--output-file=' . $output], ['memory_limit=24M']);
+            $this->assertSame(0, $exit, $stderr);
+            $this->assertTrue($stdout === file_get_contents($output), 'The output file differs from stdout.');
+        } finally {
+            unlink($spec);
+            @unlink($output);
+        }
+    }
+
+    #[Test]
+    public function fuzz_export_writes_nothing_when_the_temporary_directory_is_unusable(): void
+    {
+        $spec = $this->writeFuzzSpec(100);
+
+        try {
+            [$exit, $stdout, $stderr] = $this->runCli(['fuzz:export', '--spec=' . $spec, '--side=requests'], ['sys_temp_dir=/nonexistent/gesso']);
+        } finally {
+            unlink($spec);
+        }
+
+        $this->assertSame(2, $exit);
+        $this->assertSame('', $stdout);
+        $this->assertStringContainsString('/nonexistent/gesso', $stderr);
+    }
+
+    #[Test]
     #[DataProvider('provideEvery_subcommand_help_lists_the_shared_output_flags_and_exit_codesCases')]
     public function every_subcommand_help_lists_the_shared_output_flags_and_exit_codes(string $command): void
     {
@@ -316,12 +357,17 @@ final class GessoCliIntegrationTest extends TestCase
 
     /**
      * @param list<string> $args
+     * @param list<string> $ini `name=value` settings for the child
      *
      * @return array{0: int, 1: string, 2: string}
      */
-    private function runCli(array $args): array
+    private function runCli(array $args, array $ini = []): array
     {
-        $command = sprintf('php %s', escapeshellarg($this->repoRoot . '/bin/gesso'));
+        $command = 'php';
+        foreach ($ini as $setting) {
+            $command .= ' -d ' . escapeshellarg($setting);
+        }
+        $command .= ' ' . escapeshellarg($this->repoRoot . '/bin/gesso');
         foreach ($args as $arg) {
             $command .= ' ' . escapeshellarg($arg);
         }
@@ -337,5 +383,25 @@ final class GessoCliIntegrationTest extends TestCase
         }
 
         return [proc_close($process), $stdout, $stderr];
+    }
+
+    /** A spec with this many operations, each with one query parameter (issue #1011). */
+    private function writeFuzzSpec(int $operations): string
+    {
+        $paths = [];
+        for ($i = 0; $i < $operations; $i++) {
+            $paths["/r{$i}"] = ['get' => [
+                'operationId' => "get{$i}",
+                'parameters' => [['in' => 'query', 'name' => 'limit', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 30]]],
+                'responses' => ['200' => ['description' => 'ok', 'content' => ['application/json' => ['schema' => ['type' => 'integer']]]]],
+            ]];
+        }
+        $spec = sys_get_temp_dir() . '/gesso-fuzz-' . uniqid('', true) . '.json';
+        file_put_contents($spec, json_encode(
+            ['openapi' => '3.1.0', 'info' => ['title' => 'fuzz', 'version' => '1'], 'paths' => $paths],
+            JSON_THROW_ON_ERROR,
+        ));
+
+        return $spec;
     }
 }
