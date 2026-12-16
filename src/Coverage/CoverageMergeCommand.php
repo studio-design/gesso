@@ -1647,32 +1647,15 @@ final class CoverageMergeCommand
             return false;
         }
 
-        $verdict = CoverageBaselineEvaluator::evaluate($baseline, $results);
+        $verdict = CoverageBaselineEvaluator::renderVerdict(
+            $baseline,
+            $results,
+            $staleMode,
+            'GESSO_BASELINE_GENERATE=1 ' . $this->invocation,
+        );
+        $this->writeStderr($verdict['message']);
 
-        $this->writeStderr(sprintf(
-            "[Gesso] coverage baseline: %d entries, %d uncovered response(s) in this run, %d covered now.\n",
-            $baseline->count(),
-            $verdict['uncovered'],
-            count($verdict['stale']),
-        ));
-
-        if ($verdict['regressions'] !== []) {
-            $this->writeStderr(CoverageBaselineEvaluator::renderRegressionMessage(
-                $verdict['regressions'],
-                'GESSO_BASELINE_GENERATE=1 ' . $this->invocation,
-            ));
-
-            return false;
-        }
-
-        if ($verdict['stale'] === [] || $staleMode === BaselineStaleMode::Off) {
-            return true;
-        }
-
-        $isFatal = $staleMode === BaselineStaleMode::Fail;
-        $this->writeStderr(CoverageBaselineEvaluator::renderStaleMessage($verdict['stale'], $isFatal));
-
-        return !$isFatal;
+        return !$verdict['failed'];
     }
 
     /**

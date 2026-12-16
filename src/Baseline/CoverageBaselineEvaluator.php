@@ -112,6 +112,49 @@ final class CoverageBaselineEvaluator
     }
 
     /**
+     * The summary line and, below it, the regressions or the stale entries.
+     * Regressions fail the gate by themselves, so stale entries are listed
+     * only when there are none.
+     *
+     * @param array<string, CoverageResult> $results
+     * @param string $generateHint command that regenerates the baseline from the calling shell
+     *
+     * @return array{message: string, failed: bool}
+     */
+    public static function renderVerdict(
+        CoverageBaseline $baseline,
+        array $results,
+        BaselineStaleMode $staleMode,
+        string $generateHint,
+    ): array {
+        $verdict = self::evaluate($baseline, $results);
+        $message = sprintf(
+            "[Gesso] coverage baseline: %d entries, %d uncovered response(s) in this run, %d covered now.\n",
+            $baseline->count(),
+            $verdict['uncovered'],
+            count($verdict['stale']),
+        );
+
+        if ($verdict['regressions'] !== []) {
+            return [
+                'message' => $message . self::renderRegressionMessage($verdict['regressions'], $generateHint),
+                'failed' => true,
+            ];
+        }
+
+        if ($verdict['stale'] === [] || $staleMode === BaselineStaleMode::Off) {
+            return ['message' => $message, 'failed' => false];
+        }
+
+        $isFatal = $staleMode === BaselineStaleMode::Fail;
+
+        return [
+            'message' => $message . self::renderStaleMessage($verdict['stale'], $isFatal),
+            'failed' => $isFatal,
+        ];
+    }
+
+    /**
      * @param list<CoverageBaselineEntry> $regressions
      */
     public static function renderRegressionMessage(array $regressions, string $generateHint): string
