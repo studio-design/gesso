@@ -212,20 +212,10 @@ final class OpenApiPsr7Validator
             contentType: $result->matchedContentType(),
         );
 
-        if ($result->matchedPath() !== null) {
-            OpenApiCoverageTracker::current()->recordResponseOn(
-                $this->specName,
-                $method,
-                $result->matchedPath(),
-                $result->matchedStatusCode() ?? (string) $response->getStatusCode(),
-                $result->matchedContentType(),
-                schemaValidated: !$result->isSkipped(),
-                skipReason: $result->skipReason(),
-            );
-            // Issue #779: an undecodable body has no value to replay.
-            if ($target === null && $decoded['errors'] === []) {
-                $this->traffic?->response($this->specName, $method, $requestPath, $response->getStatusCode(), $contentType, $response->getHeaders(), $decoded['body'], $result->matchedPath(), $this->opaqueBodyPresence($response->getBody(), $contentType, 'Response'));
-            }
+        $this->responseValidator->recordResult($this->specName, $method, $response->getStatusCode(), $result);
+        // Issue #779: an undecodable body has no value to replay.
+        if ($result->matchedPath() !== null && $target === null && $decoded['errors'] === []) {
+            $this->traffic?->response($this->specName, $method, $requestPath, $response->getStatusCode(), $contentType, $response->getHeaders(), $decoded['body'], $result->matchedPath(), $this->opaqueBodyPresence($response->getBody(), $contentType, 'Response'));
         }
 
         return $result;

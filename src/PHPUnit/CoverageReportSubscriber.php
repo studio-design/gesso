@@ -27,6 +27,7 @@ use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageReportBuilder;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Coverage\StrictFindings;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Internal\CoverageReportWriter;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Internal\Diagnostics;
@@ -72,6 +73,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
     private StrictRequiredTracker $strictRequiredTracker;
     private SdkExerciseCoverageTracker $sdkExerciseCoverageTracker;
     private SchemaBranchTracker $schemaBranchTracker;
+    private TestIndexTracker $testIndexTracker;
 
     /** @var null|array<string, mixed> */
     private ?array $loaderConfiguration;
@@ -177,6 +179,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         private ?float $minConstrainedResponseCoverage = null,
         private bool $specDigest = false,
         private ?string $childSidecarDir = null,
+        ?TestIndexTracker $testIndexTracker = null,
     ) {
         // Eager resolution at construction time keeps the readonly invariant
         // honest: by the time any other method runs, $coverageTracker and
@@ -190,6 +193,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $this->strictAdditionalPropertiesTracker = $strictAdditionalPropertiesTracker ?? StrictAdditionalPropertiesTracker::current();
         $this->sdkExerciseCoverageTracker = $sdkExerciseCoverageTracker ?? SdkExerciseCoverageTracker::current();
         $this->schemaBranchTracker = $schemaBranchTracker ?? SchemaBranchTracker::current();
+        $this->testIndexTracker = $testIndexTracker ?? TestIndexTracker::current();
 
         $this->loaderConfiguration = OpenApiSpecLoader::exportConfiguration();
     }
@@ -349,6 +353,12 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             $this->strictRequiredTracker->recordedSpecsOn() === [] ? null : $strictRequiredAnalysis['reports'] ?? null,
             $this->strictAdditionalPropertiesTracker->evaluationsOn() === 0 ? null : $strictAdditionalPropertiesReports,
         );
+
+        // Issue #1015: the opt-in test index rides the same way.
+        if ($this->testIndexTracker->isRecording()) {
+            $reportResults = $this->testIndexTracker->attachTo($reportResults, 0);
+            $sdkResults = $this->testIndexTracker->attachToSdk($sdkResults, $reportResults, 0);
+        }
 
         // Free cached spec data now that coverage has been computed. The
         // strict-required gate reads the specs again, so when it will run
@@ -814,6 +824,9 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
                 ? $this->schemaBranchTracker->exportStateOn()
                 : null,
             specDigestsState: $this->specDigest ? $this->specDigestsState($coverageState['specs']) : null,
+            testIndexState: $this->testIndexTracker->isRecording()
+                ? $this->testIndexTracker->exportStateOn()
+                : null,
         );
 
         try {

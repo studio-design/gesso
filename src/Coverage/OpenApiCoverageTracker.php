@@ -44,6 +44,7 @@ use function usort;
 /**
  * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
  * @phpstan-import-type SpecDigestBlock from SpecDigest
+ * @phpstan-import-type TestIndexReport from TestIndexTracker
  *
  * @phpstan-type RecordedResponseCoverage array{
  *     state: ResponseCoverageState,
@@ -102,6 +103,7 @@ use function usort;
  *     specDigest?: SpecDigestBlock,
  *     strictRequired?: list<StrictRequiredReport>,
  *     strictAdditionalProperties?: list<StrictAdditionalPropertiesReport>,
+ *     testIndex?: TestIndexReport,
  * }
  * @phpstan-type CoverageStatePayload array{
  *     version: int,

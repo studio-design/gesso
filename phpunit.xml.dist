@@ -34,6 +34,8 @@
             <exclude>tests/Integration/Fixture/JsonStdout</exclude>
             <!-- Run by CoverageTrackerStaticBackupTest's subprocesses. -->
             <exclude>tests/Integration/Fixture/TrackerStaticBackup</exclude>
+            <!-- Run by TestIndexIntegrationTest's subprocesses. -->
+            <exclude>tests/Integration/Fixture/TestIndex</exclude>
             <!--
                 Pest tests are dispatched by the Pest CLI (`composer test:pest`),
                 which runs them through its own pipeline. Excluding them here

@@ -101,7 +101,8 @@
         "schema_branches": { "$ref": "#/$defs/schemaBranches" },
         "spec_digest": { "$ref": "#/$defs/specDigest" },
         "strict_required": { "$ref": "#/$defs/strictRequired" },
-        "strict_additional_properties": { "$ref": "#/$defs/strictAdditionalProperties" }
+        "strict_additional_properties": { "$ref": "#/$defs/strictAdditionalProperties" },
+        "test_index": { "$ref": "#/$defs/testIndex" }
       },
       "required": ["aggregates", "endpoints", "sdk_exercise"]
     },
@@ -287,6 +288,41 @@
         }
       },
       "required": ["findings"]
+    },
+    "testIndex": {
+      "type": "object",
+      "description": "Present only when the run recorded the test index: the test methods that validated each selected response declaration.",
+      "properties": {
+        "truncated": { "type": "boolean", "description": "Whether any entry dropped tests past the per-response cap." },
+        "workers_missing": { "type": "integer", "description": "Merged worker sidecars that carried no test index." },
+        "observations_without_test": { "type": "integer", "description": "Indexed observations made outside a PHPUnit test method." },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "endpoint": { "type": "string" },
+              "status_key": { "type": "string" },
+              "content_type_key": { "type": "string" },
+              "truncated": { "type": "boolean" },
+              "tests": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "class": { "type": "string" },
+                    "method": { "type": "string" },
+                    "data_provider": { "type": "boolean" }
+                  },
+                  "required": ["class", "method", "data_provider"]
+                }
+              }
+            },
+            "required": ["endpoint", "status_key", "content_type_key", "truncated", "tests"]
+          }
+        }
+      },
+      "required": ["truncated", "workers_missing", "observations_without_test", "entries"]
     }
   }
 }

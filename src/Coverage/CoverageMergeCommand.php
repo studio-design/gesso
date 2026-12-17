@@ -994,6 +994,7 @@ final class CoverageMergeCommand
         $strictAdditionalPropertiesTracker = new StrictAdditionalPropertiesTracker();
         $sdkExerciseCoverageTracker = new SdkExerciseCoverageTracker();
         $schemaBranchTracker = new SchemaBranchTracker();
+        $testIndexTracker = new TestIndexTracker();
         OpenApiCoverageTracker::resetCurrent();
         StrictRequiredTracker::resetCurrent();
         StrictAdditionalPropertiesTracker::resetCurrent();
@@ -1015,6 +1016,7 @@ final class CoverageMergeCommand
         $specDigests = [];
         $specDigestsMissing = [];
         $anySpecDigests = false;
+        $sidecarsWithoutTestIndex = 0;
         $deprecationStates = [];
         $hitUnion = new ViolationBaselineHitUnion();
         // Each sidecar is read and folded in turn, so peak memory is the
@@ -1058,6 +1060,11 @@ final class CoverageMergeCommand
                     } else {
                         $specDigestsMissing[$spec] = ($specDigestsMissing[$spec] ?? 0) + 1;
                     }
+                }
+                if ($parsed['testIndex'] !== null) {
+                    $testIndexTracker->importStateOn($parsed['testIndex']);
+                } else {
+                    $sidecarsWithoutTestIndex++;
                 }
                 if ($parsed['deprecations'] !== null) {
                     $deprecationStates[] = $parsed['deprecations'];
@@ -1177,6 +1184,17 @@ final class CoverageMergeCommand
                     $result['specDigest'] = SpecDigest::block([], 0);
                     $sdkResults[$spec] = $result;
                 }
+            }
+        }
+        // Issue #1015: the same rule for the test index.
+        if ($sidecarsWithoutTestIndex < $sidecarCount) {
+            $reportResults = $testIndexTracker->attachTo($reportResults, $sidecarsWithoutTestIndex);
+            $sdkResults = $testIndexTracker->attachToSdk($sdkResults, $reportResults, $sidecarsWithoutTestIndex);
+            if ($sidecarsWithoutTestIndex > 0) {
+                $this->writeStderr(sprintf(
+                    "[Gesso] NOTE: %d worker sidecar(s) carry no test index; the test index covers the other workers only.\n",
+                    $sidecarsWithoutTestIndex,
+                ));
             }
         }
         if ($results === [] && $sdkResults === []) {

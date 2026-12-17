@@ -19,6 +19,7 @@ use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesReport;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredReport;
@@ -39,8 +40,103 @@ final class MachineReadableFormatsBaselineTest extends TestCase
     #[Test]
     public function coverage_json_matches_the_v3_fixture(): void
     {
-        /** @var array<string, CoverageResult> $results */
-        $results = [
+        $this->assertSame($this->fixture('v3-coverage-report.json'), self::renderPinned(self::v3Results()));
+    }
+
+    /** Issue #1015: the opt-in `test_index` block. */
+    #[Test]
+    public function coverage_json_with_a_test_index_matches_the_v3_fixture(): void
+    {
+        $this->assertSame(
+            $this->fixture('v3-coverage-report-test-index.json'),
+            self::renderPinned(self::indexedRun()->attachTo(self::v3Results(), 1)),
+        );
+    }
+
+    /** Issue #1015: the `testIndex` half, and what a merge reads back from it. */
+    #[Test]
+    public function sidecar_envelope_with_a_test_index_matches_the_v3_fixture(): void
+    {
+        $envelope = CoverageSidecarEnvelope::build(
+            (new OpenApiCoverageTracker())->exportStateOn(),
+            null,
+            testIndexState: self::indexedRun()->exportStateOn(),
+        );
+        $fixture = $this->fixture('v3-coverage-sidecar-envelope-test-index.json');
+
+        $this->assertSame($fixture, json_encode($envelope, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+
+        /** @var array<string, mixed> $decoded */
+        $decoded = json_decode($fixture, true, flags: JSON_THROW_ON_ERROR);
+        $half = CoverageSidecarEnvelope::parse($decoded)['testIndex'];
+        $this->assertNotNull($half);
+        $merged = new TestIndexTracker();
+        $merged->importStateOn($half);
+        $this->assertSame(self::indexedRun()->reportOn('front'), $merged->reportOn('front'));
+    }
+
+    #[Test]
+    public function sidecar_envelope_matches_the_v2_fixture(): void
+    {
+        $envelope = $this->buildSidecarEnvelope();
+
+        $this->assertSame(
+            $this->fixture('v2-coverage-sidecar-envelope.json'),
+            json_encode(
+                $envelope,
+                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+            ) . "\n",
+        );
+    }
+
+    /**
+     * Issue #741: a sidecar from a worker that predates `attributeSkips` (the
+     * frozen copy of the earlier writer shape) still imports, and is counted
+     * so the merge can call the skip counts a lower bound.
+     */
+    #[Test]
+    public function a_pre_741_sidecar_imports_and_is_counted_as_carrying_no_skip_record(): void
+    {
+        /** @var array<string, mixed> $fixture */
+        $fixture = json_decode(
+            $this->fixture('v2-coverage-sidecar-envelope-pre-741.json'),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+        $tracker = new OpenApiCoverageTracker();
+
+        $tracker->importStateOn(CoverageSidecarEnvelope::parse($fixture)['coverage']);
+
+        $this->assertSame(1, $tracker->importedStatesWithoutAttributeSkips());
+        $this->assertArrayHasKey('GET /v1/pets', $tracker->getCoveredOn()['front']);
+    }
+
+    #[Test]
+    public function v1_9_sidecar_fixture_and_its_bare_coverage_state_are_rejected(): void
+    {
+        // Issue #505: the v3 wire floor is envelope 10. The 1.9 envelope and
+        // the bare coverage state it embeds were 2.x-only inputs.
+        /** @var array{coverage: array<string, mixed>} $fixture */
+        $fixture = json_decode(
+            $this->fixture('v1.9-coverage-sidecar-envelope.json'),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+
+        foreach ([$fixture, $fixture['coverage']] as $payload) {
+            try {
+                CoverageSidecarEnvelope::parse($payload);
+                $this->fail('expected the v1.9 sidecar to be rejected');
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('Gesso 3 reads envelopeVersion 10 only.', $e->getMessage());
+            }
+        }
+    }
+
+    /** @return array<string, CoverageResult> */
+    private static function v3Results(): array
+    {
+        return [
             'front' => [
                 'endpoints' => [
                     [
@@ -130,7 +226,24 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                 ],
             ],
         ];
+    }
 
+    private static function indexedRun(): TestIndexTracker
+    {
+        $tracker = new TestIndexTracker();
+        $tracker->enterTest('App\\Tests\\PetTest', 'test_lists_pets', true);
+        $tracker->recordOn('front', 'GET', '/v1/pets', '200', 'application/json');
+        $tracker->enterTest('App\\Tests\\AdminTest', 'test_lists_pets_as_admin', false);
+        $tracker->recordOn('front', 'GET', '/v1/pets', '200', 'application/json');
+        $tracker->leaveTest();
+        $tracker->recordOn('front', 'GET', '/v1/pets', '200', 'application/json');
+
+        return $tracker;
+    }
+
+    /** @param array<string, CoverageResult> $results */
+    private static function renderPinned(array $results): string
+    {
         $rendered = JsonCoverageRenderer::render(
             $results,
             new DateTimeImmutable('2026-07-14T00:00:00+00:00'),
@@ -142,71 +255,10 @@ final class MachineReadableFormatsBaselineTest extends TestCase
         $tool['version'] = '<runtime-version>';
         $payload['tool'] = $tool;
 
-        $this->assertSame(
-            $this->fixture('v3-coverage-report.json'),
-            json_encode(
-                $payload,
-                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-            ) . "\n",
-        );
-    }
-
-    #[Test]
-    public function sidecar_envelope_matches_the_v2_fixture(): void
-    {
-        $envelope = $this->buildSidecarEnvelope();
-
-        $this->assertSame(
-            $this->fixture('v2-coverage-sidecar-envelope.json'),
-            json_encode(
-                $envelope,
-                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
-            ) . "\n",
-        );
-    }
-
-    /**
-     * Issue #741: a sidecar from a worker that predates `attributeSkips` (the
-     * frozen copy of the earlier writer shape) still imports, and is counted
-     * so the merge can call the skip counts a lower bound.
-     */
-    #[Test]
-    public function a_pre_741_sidecar_imports_and_is_counted_as_carrying_no_skip_record(): void
-    {
-        /** @var array<string, mixed> $fixture */
-        $fixture = json_decode(
-            $this->fixture('v2-coverage-sidecar-envelope-pre-741.json'),
-            true,
-            flags: JSON_THROW_ON_ERROR,
-        );
-        $tracker = new OpenApiCoverageTracker();
-
-        $tracker->importStateOn(CoverageSidecarEnvelope::parse($fixture)['coverage']);
-
-        $this->assertSame(1, $tracker->importedStatesWithoutAttributeSkips());
-        $this->assertArrayHasKey('GET /v1/pets', $tracker->getCoveredOn()['front']);
-    }
-
-    #[Test]
-    public function v1_9_sidecar_fixture_and_its_bare_coverage_state_are_rejected(): void
-    {
-        // Issue #505: the v3 wire floor is envelope 10. The 1.9 envelope and
-        // the bare coverage state it embeds were 2.x-only inputs.
-        /** @var array{coverage: array<string, mixed>} $fixture */
-        $fixture = json_decode(
-            $this->fixture('v1.9-coverage-sidecar-envelope.json'),
-            true,
-            flags: JSON_THROW_ON_ERROR,
-        );
-
-        foreach ([$fixture, $fixture['coverage']] as $payload) {
-            try {
-                CoverageSidecarEnvelope::parse($payload);
-                $this->fail('expected the v1.9 sidecar to be rejected');
-            } catch (InvalidArgumentException $e) {
-                $this->assertStringContainsString('Gesso 3 reads envelopeVersion 10 only.', $e->getMessage());
-            }
-        }
+        return json_encode(
+            $payload,
+            JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        ) . "\n";
     }
 
     /** @return array<string, mixed> */

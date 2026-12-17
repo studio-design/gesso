@@ -1,0 +1,35 @@
+{
+    "envelopeVersion": 10,
+    "coverage": {
+        "version": 1,
+        "specs": {},
+        "attributeSkips": {}
+    },
+    "testIndex": {
+        "version": 1,
+        "specs": {
+            "front": {
+                "withoutTest": 1,
+                "responses": {
+                    "GET /v1/pets": {
+                        "200:application/json": {
+                            "truncated": false,
+                            "tests": [
+                                {
+                                    "class": "App\\Tests\\AdminTest",
+                                    "method": "test_lists_pets_as_admin",
+                                    "dataProvider": false
+                                },
+                                {
+                                    "class": "App\\Tests\\PetTest",
+                                    "method": "test_lists_pets",
+                                    "dataProvider": true
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
