@@ -10,6 +10,41 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [3.0.0-beta.5](https://github.com/studio-design/gesso/compare/v3.0.0-beta.4...v3.0.0-beta.5) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **coverage:** remove the static OpenApiCoverageTracker record and query methods ([#1067](https://github.com/studio-design/gesso/issues/1067))
+* **validation:** type the validators' body parameter as DecodedBody ([#1065](https://github.com/studio-design/gesso/issues/1065))
+* **pest:** remove toMatchOpenApiResponseSchema and toMatchOpenApiRequestSchema ([#1064](https://github.com/studio-design/gesso/issues/1064))
+* **validation:** require issues in OpenApiValidationResult::failure() ([#1063](https://github.com/studio-design/gesso/issues/1063))
+
+### Bug Fixes
+
+* **cli:** leave the suite's spec loader as it was after an in-process CLI or Artisan command ([#1046](https://github.com/studio-design/gesso/issues/1046)) ([08affe6](https://github.com/studio-design/gesso/commit/08affe6f38f53c67e2d703882ee669a635d4e580))
+* **coverage:** keep tracker observations and deprecation counts under static backup ([#1068](https://github.com/studio-design/gesso/issues/1068)) ([6368771](https://github.com/studio-design/gesso/commit/63687716b1852b5b99b4234aa948ae52947fab0b))
+* **fuzz:** honor an https-only pattern when generating uri values ([#1042](https://github.com/studio-design/gesso/issues/1042)) ([45e6f59](https://github.com/studio-design/gesso/commit/45e6f59936e7c5a0a48ee648c85ecd26a69a28de))
+* **stubs:** leave the Laravel trait out when the base test class already uses it ([#1041](https://github.com/studio-design/gesso/issues/1041)) ([f3d6fb2](https://github.com/studio-design/gesso/commit/f3d6fb2dac7742b38c37f03c9b7f7c34e867a680))
+
+
+### Performance Improvements
+
+* **coverage:** skip branch probes that insert into an object at its maxProperties ([#1045](https://github.com/studio-design/gesso/issues/1045)) ([dc3754a](https://github.com/studio-design/gesso/commit/dc3754adc2ff7ff419f6d2be2a57986b7ce97b06))
+* **fuzz:** keep fuzz:export memory bounded by writing cases as they are generated ([#1050](https://github.com/studio-design/gesso/issues/1050)) ([7990793](https://github.com/studio-design/gesso/commit/79907931194d9e7610e372cba6de205c8dc6d787))
+* **laravel:** reuse the named matcher without rebuilding its cache key on each lookup ([#1048](https://github.com/studio-design/gesso/issues/1048)) ([0eb8d1f](https://github.com/studio-design/gesso/commit/0eb8d1f4572756bc20a9d9c17acc38c01672f743))
+* **spec:** keep shared schemas shared through shape normalization ([#1049](https://github.com/studio-design/gesso/issues/1049)) ([abee9c8](https://github.com/studio-design/gesso/commit/abee9c8d3d62f8e471cd71ab3a282ea9288ce156))
+* **validation:** validate a decoded json body without copying it ([#1047](https://github.com/studio-design/gesso/issues/1047)) ([59858e7](https://github.com/studio-design/gesso/commit/59858e778dd5ffa7474660332d2e3b2531e1f9ca))
+* **validation:** validate sequential itemSchema bodies one record at a time ([#1043](https://github.com/studio-design/gesso/issues/1043)) ([eba4a0d](https://github.com/studio-design/gesso/commit/eba4a0dc514e2f2c3774d375eb5a62bca573660b))
+
+
+### Code Refactoring
+
+* **coverage:** remove the static OpenApiCoverageTracker record and query methods ([#1067](https://github.com/studio-design/gesso/issues/1067)) ([92f2edb](https://github.com/studio-design/gesso/commit/92f2edb8f749a631e7d0b28c63104ce570ab2b2e))
+* **pest:** remove toMatchOpenApiResponseSchema and toMatchOpenApiRequestSchema ([#1064](https://github.com/studio-design/gesso/issues/1064)) ([21dc0b5](https://github.com/studio-design/gesso/commit/21dc0b5788c50db2081864c1ff6594190e1c4495))
+* **validation:** require issues in OpenApiValidationResult::failure() ([#1063](https://github.com/studio-design/gesso/issues/1063)) ([18dc7f0](https://github.com/studio-design/gesso/commit/18dc7f0c819619cd45969ffed7865fc38b11b49e))
+* **validation:** type the validators' body parameter as DecodedBody ([#1065](https://github.com/studio-design/gesso/issues/1065)) ([5c84d11](https://github.com/studio-design/gesso/commit/5c84d1102d8db4c84e24b1cedf49102785d56bc1))
+
 ## [3.0.0-beta.4](https://github.com/studio-design/gesso/compare/v3.0.0-beta.3...v3.0.0-beta.4) (2026-12-15)
 
 
