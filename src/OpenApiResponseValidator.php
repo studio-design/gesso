@@ -636,7 +636,8 @@ final class OpenApiResponseValidator
      * body took. Reads the body as the body validator judged it, so the
      * legacy root `[]` counts as the `{}` it was validated as. An outcome
      * the body did not show is added only when a changed copy passes the
-     * same body validation (issue #857).
+     * same body validation (issue #857). A union branch is decided by
+     * validating the instance against that branch alone (issue #867).
      */
     private function maybeRecordSchemaBranches(
         ResponseSchemaResolution $resolution,
@@ -665,6 +666,7 @@ final class OpenApiResponseValidator
                 $version,
                 fn(mixed $body): bool => $this->bodyValidator->accepts($resolution, $body, $scope),
                 $this->schemaBranchTracker->rowsOn($specName, $method, $matchedPath, $statusKey, $bodyResult->matchedContentType),
+                fn(string $key, array $branch, mixed $value): bool => $this->bodyValidator->acceptsBranch($resolution, $key, $branch, $value, $scope),
             ),
         );
     }

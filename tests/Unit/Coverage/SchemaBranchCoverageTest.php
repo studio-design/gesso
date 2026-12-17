@@ -16,6 +16,7 @@ use Studio\Gesso\Coverage\ConsoleCoverageRenderer;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\DecodedBody;
@@ -40,6 +41,7 @@ use function file_get_contents;
 use function file_put_contents;
 use function getenv;
 use function glob;
+use function implode;
 use function in_array;
 use function is_array;
 use function json_decode;
@@ -790,7 +792,192 @@ final class SchemaBranchCoverageTest extends TestCase
                 self::incomplete('/enum-typed', '/properties/v/enum', 'enum', [$seen]),
             ]), $json[$spec]['schema_branches']);
             $this->assertStringContainsString(
-                "[Gesso] NOTE: 1 worker sidecar(s) do not record the schema-branch kind(s) enum; those locations are reported as incomplete.\n",
+                "[Gesso] NOTE: 1 worker sidecar(s) do not record the schema-branch kind(s) anyOf, enum, oneOf; those locations are reported as incomplete.\n",
+                $stderr,
+            );
+        }
+    }
+
+    #[Test]
+    public function a_union_lists_each_branch_matched_alone_and_each_one_a_value_proved(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // the integer branch is proven by its zero value, the boolean one by its `example`
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-one', 'json' => '{"v":"a"}']], self::block(2, 2, [
+            self::row('/union-one', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/union-one', '/properties/v/oneOf', 'oneOf', ['0'], ['1', '2']),
+        ]));
+    }
+
+    #[Test]
+    public function a_branch_no_value_can_match_alone_is_never_listed(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // `oneOf: [number, integer]`: every integer matches both branches
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-unreachable', 'json' => '{"v":1.5}']], self::block(1, 1, [
+            self::row('/union-unreachable', '/properties/c', 'property', ['absent'], ['present']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function an_instance_several_branches_match_records_none_of_them(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // `anyOf: [number, integer]`: `1` matches both, and so does the zero value tried for `1`
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-overlap', 'json' => '{"v":1}'], ['spec' => $spec, 'path' => '/union-overlap', 'json' => '{"v":1.5}']], self::block(1, 1, [
+            self::row('/union-overlap', '/properties/c', 'property', ['absent'], ['present']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function boolean_branches_are_decided_without_a_probe(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-boolean', 'json' => '{"v":"a"}']], self::block(2, 2, [
+            self::row('/union-boolean', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/union-boolean', '/properties/v/anyOf', 'anyOf', ['1'], ['2']),
+        ]));
+    }
+
+    #[Test]
+    public function an_openapi_30_empty_branch_matches_everything(): void
+    {
+        $spec = 'schema-branches-3.0';
+        // `oneOf: [{type: string}, {}]`: a string matches both, so `0` is never proven
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-empty-branch', 'json' => '{"v":1}']], self::block(1, 1, [
+            self::row('/union-empty-branch', '/properties/c', 'property', ['absent'], ['present']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function a_branch_is_probed_in_the_dialect_declared_above_it(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // Draft 07 ignores `prefixItems`, so `[1]` matches the array branch
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-dialect', 'json' => '{"v":[1]}']], self::block(2, 2, [
+            self::row('/union-dialect', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/union-dialect', '/properties/v/oneOf', 'oneOf', ['0'], ['1']),
+        ]));
+    }
+
+    #[Test]
+    public function unions_a_branch_probe_cannot_decide_record_nothing(): void
+    {
+        $spec = 'schema-branches-3.2';
+        foreach (['/union-anchor' => '{"v":"a"}', '/union-discriminated' => '{"v":{"kind":"cat"}}'] as $path => $json) {
+            $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => $path, 'json' => $json]], self::block(1, 1, [
+                self::row($path, '/properties/c', 'property', ['absent'], ['present']),
+            ]));
+        }
+    }
+
+    #[Test]
+    public function the_null_openapi_30_adds_for_nullable_is_not_a_union_branch(): void
+    {
+        $spec = 'schema-branches-3.0';
+        $null = ['spec' => $spec, 'path' => '/union-nullable', 'json' => '{"v":null}'];
+        $this->assertBlockInEveryMode($spec, [$null], self::block(1, 1, [
+            self::row('/union-nullable', '/properties/c', 'property', ['absent'], ['present']),
+        ]));
+        // the string branch also allows null, but null is no candidate for proving it
+        $this->assertBlockInEveryMode($spec, [$null, ['spec' => $spec, 'path' => '/union-nullable', 'json' => '{"v":1}']], self::block(2, 2, [
+            self::row('/union-nullable', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/union-nullable', '/properties/v/anyOf', 'anyOf', ['1'], ['0']),
+        ]));
+    }
+
+    #[Test]
+    public function an_openapi_30_null_a_typed_nullable_union_lets_through_is_a_branch_match(): void
+    {
+        $spec = 'schema-branches-3.0';
+        // next to `type: string`, `nullable` widens the type and adds no branch
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-typed-nullable', 'json' => '{"v":null}']], self::block(2, 2, [
+            self::row('/union-typed-nullable', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/union-typed-nullable', '/properties/v/anyOf', 'anyOf', ['0'], ['1']),
+        ]));
+    }
+
+    #[Test]
+    public function the_null_openapi_30_adds_for_nullable_proves_no_union_branch(): void
+    {
+        $spec = 'schema-branches-3.0';
+        // the string branch's only candidate is its `example: null`
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-null-example', 'json' => '{"v":1}']], self::block(1, 1, [
+            self::row('/union-null-example', '/properties/c', 'property', ['absent'], ['present']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function a_union_whose_probe_throws_is_incomplete(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // only the `example` of the object branch reaches `x`, whose `pattern` opis parses on first use
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-throws', 'json' => '{"v":1}']], self::block(1, 1, [
+            self::row('/union-throws', '/properties/c', 'property', ['absent'], ['present']),
+        ], incomplete: [
+            self::incomplete('/union-throws', '/properties/v/oneOf', 'oneOf', ['0']),
+        ]));
+    }
+
+    #[Test]
+    public function union_branches_of_every_list_item_are_seen(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-items', 'json' => '["a",1]']], self::block(2, 2, [
+            self::row('/union-items', '/items', 'array', ['non_empty'], ['empty']),
+            self::row('/union-items', '/items/anyOf', 'anyOf', ['0', '1'], ['2']),
+        ]));
+    }
+
+    #[Test]
+    public function a_union_the_probe_budget_cuts_short_is_incomplete_and_never_listed_as_never(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // two probes per item: the 257th item finds the budget spent
+        $items = '[' . implode(',', array_fill(0, SchemaBranchObserver::PROBE_BUDGET / 2, '"a"')) . ',"a"]';
+        $exchanges = [['spec' => $spec, 'path' => '/union-wide', 'json' => $items], ['spec' => $spec, 'path' => '/union-wide', 'json' => '[]']];
+        foreach ($this->everyMode($spec, $exchanges) as $mode => [$console, $block]) {
+            $this->assertSame(self::block(1, 0, [], incomplete: [
+                self::incomplete('/union-wide', '/items/oneOf', 'oneOf', ['0']),
+            ]), $block, $mode);
+            $this->assertStringNotContainsString('oneOf: never', $console, $mode);
+        }
+    }
+
+    #[Test]
+    public function the_console_names_never_matched_branches_by_index(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $exchanges = [['spec' => $spec, 'path' => '/union-console', 'json' => '{"v":"a"}']];
+        foreach ($this->everyMode($spec, $exchanges) as $mode => [$console]) {
+            $this->assertStringContainsString("    /properties/v/oneOf  oneOf: never 1, 2\n", $console, $mode);
+        }
+    }
+
+    #[Test]
+    public function a_merge_with_a_sidecar_that_does_not_record_unions_reports_union_rows_as_incomplete(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $exchanges = [['spec' => $spec, 'path' => '/union-one', 'json' => '{"v":"a"}'], ['spec' => $spec, 'path' => '/union-one', 'json' => '{"v":1,"c":"x"}']];
+        // worker 1 as the first Gesso with `kinds` writes it: no union kinds, no union rows
+        $downgrade = static function (array $sidecar, string $file): array {
+            if (str_contains($file, 'w1')) {
+                $state = json_decode((string) json_encode($sidecar['schemaBranches']), false, flags: JSON_THROW_ON_ERROR);
+                unset($state->observations->{'schema-branches-3.2'}->{'GET /union-one'}->{'200:application/json'}->{'/properties/v/oneOf'});
+                $state->kinds = ['array', 'enum', 'nullable', 'property'];
+                $sidecar['schemaBranches'] = $state;
+            }
+
+            return $sidecar;
+        };
+        foreach ([[$exchanges, '0'], [array_reverse($exchanges), '1']] as [$list, $seen]) {
+            [, $json, $stderr] = $this->merge($spec, $list, edit: $downgrade);
+
+            $this->assertSame(self::block(1, 0, [], incomplete: [
+                self::incomplete('/union-one', '/properties/v/oneOf', 'oneOf', [$seen]),
+            ]), $json[$spec]['schema_branches']);
+            $this->assertStringContainsString(
+                "[Gesso] NOTE: 1 worker sidecar(s) do not record the schema-branch kind(s) anyOf, oneOf; those locations are reported as incomplete.\n",
                 $stderr,
             );
         }
