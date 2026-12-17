@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use const SORT_REGULAR;
+
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -17,6 +19,7 @@ use Throwable;
 use UnexpectedValueException;
 
 use function array_count_values;
+use function array_diff;
 use function array_filter;
 use function array_flip;
 use function array_intersect_key;
@@ -25,6 +28,7 @@ use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_unique;
+use function array_values;
 use function count;
 use function floor;
 use function implode;
@@ -356,11 +360,78 @@ final class PhpstanTypeAliases
         if ($types !== null) {
             return in_array('null', $types, true);
         }
-        if (is_array($schema['allOf'] ?? null) && count($schema['allOf']) === 1 && array_is_list($schema['allOf'])) {
-            return self::mayBeNull($schema['allOf'][0]);
+        if (is_array($schema['allOf'] ?? null) && $schema['allOf'] !== []) {
+            // Every branch must accept null for the conjunction to.
+            return array_filter($schema['allOf'], static fn(mixed $branch): bool => !self::mayBeNull($branch)) === [];
         }
 
         return true;
+    }
+
+    /**
+     * The structural keywords of `$schema`, after rejecting any keyword whose meaning an alias would drop.
+     *
+     * @param array<array-key, mixed> $schema
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function structural(array $schema, string $pointer): array
+    {
+        foreach (array_keys($schema) as $keyword) {
+            $keyword = (string) $keyword;
+            if (!in_array($keyword, self::STRUCTURAL, true) && !in_array($keyword, self::IGNORED, true) && !str_starts_with($keyword, 'x-')) {
+                throw new UnexpectedValueException(sprintf('unsupported keyword "%s" at %s', $keyword, $pointer));
+            }
+        }
+
+        return array_intersect_key($schema, array_flip(self::STRUCTURAL));
+    }
+
+    /**
+     * One open object schema equal to the conjunction of `$branches`. Only open
+     * objects whose shared property names carry the same schema merge exactly:
+     * a closed branch forbids the others' keys, and differing schemas for one
+     * key would need an intersection type.
+     *
+     * @param list<mixed> $branches
+     *
+     * @return array{array<string, mixed>, string, array<array-key, string>} arguments for objectType()
+     */
+    private static function mergeAllOf(array $branches, string $pointer): array
+    {
+        $properties = [];
+        $origins = [];
+        $required = [];
+        foreach ($branches as $i => $branch) {
+            $branchPointer = $pointer . '/allOf/' . $i;
+            $structural = is_array($branch) ? self::structural($branch, $branchPointer) : [];
+            $open = in_array($structural['type'] ?? null, ['object', ['object']], true) &&
+                ($structural['additionalProperties'] ?? true) === true &&
+                array_diff(array_keys($structural), ['type', 'properties', 'required', 'additionalProperties']) === [];
+            if (!$open) {
+                throw new UnexpectedValueException('allOf branch that is not an open object at ' . $branchPointer);
+            }
+            $branchProperties = $structural['properties'] ?? [];
+            $branchRequired = $structural['required'] ?? [];
+            if (!is_array($branchProperties) || !is_array($branchRequired) || !array_is_list($branchRequired)) {
+                throw new UnexpectedValueException('malformed object at ' . $branchPointer);
+            }
+            foreach ($branchProperties as $name => $property) {
+                if (array_key_exists($name, $properties) && $properties[$name] !== $property) {
+                    throw new UnexpectedValueException(sprintf(
+                        'allOf branches give property "%s" different schemas at %s/properties/%s',
+                        $name,
+                        $branchPointer,
+                        OpenApiRefResolver::escapePointerSegment((string) $name),
+                    ));
+                }
+                $properties[$name] = $property;
+                $origins[$name] ??= $branchPointer;
+            }
+            $required = [...$required, ...$branchRequired];
+        }
+
+        return [['type' => 'object', 'properties' => $properties, 'required' => array_values(array_unique($required, SORT_REGULAR))], $pointer, $origins];
     }
 
     /** @return array{reason: string}|array{type: string} */
@@ -410,36 +481,43 @@ final class PhpstanTypeAliases
             throw new UnexpectedValueException(($schema === false ? 'false schema' : 'not a schema') . ' at ' . $pointer);
         }
 
-        foreach (array_keys($schema) as $keyword) {
-            $keyword = (string) $keyword;
-            if (!in_array($keyword, self::STRUCTURAL, true) && !in_array($keyword, self::IGNORED, true) && !str_starts_with($keyword, 'x-')) {
-                throw new UnexpectedValueException(sprintf('unsupported keyword "%s" at %s', $keyword, $pointer));
-            }
-        }
-        $structural = array_intersect_key($schema, array_flip(self::STRUCTURAL));
+        $structural = self::structural($schema, $pointer);
 
         if (array_key_exists('allOf', $structural)) {
             $branches = $schema['allOf'];
-            if (!is_array($branches) || !array_is_list($branches) || count($branches) !== 1 || count($structural) !== 1) {
+            if (!is_array($branches) || $branches === [] || !array_is_list($branches) || count($structural) !== 1) {
                 throw new UnexpectedValueException('allOf at ' . $pointer);
             }
 
-            return $this->type($branches[0], $pointer . '/allOf/0');
+            return count($branches) === 1
+                ? $this->type($branches[0], $pointer . '/allOf/0')
+                : $this->objectType(...self::mergeAllOf($branches, $pointer));
         }
         foreach (['oneOf', 'anyOf'] as $combiner) {
             if (!array_key_exists($combiner, $structural)) {
                 continue;
             }
             $branches = $schema[$combiner];
-            if (is_array($branches) && array_is_list($branches) && count($branches) === 2 && count($structural) === 1) {
+            if (!is_array($branches) || $branches === [] || !array_is_list($branches) || count($structural) !== 1) {
+                throw new UnexpectedValueException($combiner . ' at ' . $pointer);
+            }
+            if (count($branches) === 2) {
                 foreach ([0, 1] as $i) {
                     if (self::isNullOnly($branches[$i]) && !self::mayBeNull($branches[1 - $i])) {
                         return $this->type($branches[1 - $i], $pointer . '/' . $combiner . '/' . (1 - $i)) . '|null';
                     }
                 }
             }
+            // oneOf also excludes values matching two branches, which a union cannot say.
+            if ($combiner === 'oneOf') {
+                throw new UnexpectedValueException('oneOf at ' . $pointer);
+            }
+            $types = [];
+            foreach ($branches as $i => $branch) {
+                $types[] = $this->type($branch, $pointer . '/anyOf/' . $i);
+            }
 
-            throw new UnexpectedValueException($combiner . ' at ' . $pointer);
+            return implode('|', array_unique($types));
         }
 
         $types = null;
@@ -494,8 +572,11 @@ final class PhpstanTypeAliases
         return 'list<' . $this->type($schema['items'], $pointer . '/items') . '>';
     }
 
-    /** @param array<array-key, mixed> $schema */
-    private function objectType(array $schema, string $pointer): string
+    /**
+     * @param array<array-key, mixed> $schema
+     * @param array<array-key, string> $origins property name => pointer of the schema that declares it, when not `$pointer`
+     */
+    private function objectType(array $schema, string $pointer, array $origins = []): string
     {
         $properties = $schema['properties'] ?? [];
         $required = $schema['required'] ?? [];
@@ -514,7 +595,7 @@ final class PhpstanTypeAliases
         foreach ($properties as $name => $property) {
             $name = (string) $name;
             $declared[$name] = true;
-            $propertyPointer = $pointer . '/properties/' . OpenApiRefResolver::escapePointerSegment($name);
+            $propertyPointer = ($origins[$name] ?? $pointer) . '/properties/' . OpenApiRefResolver::escapePointerSegment($name);
             // `false` is a key this response must not carry (writeOnly, or forbidden outright). Only a
             // closed shape can leave it out; `...` would let it back in.
             if ($property === false) {
