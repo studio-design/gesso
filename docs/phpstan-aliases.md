@@ -105,7 +105,8 @@ is capitalised; the case inside a word is kept. When two sources produce the
 same name, both are listed as not generated, and schemas that reference the
 component inline its type instead of the name.
 
-A response alias is written for every operation and status whose JSON content
+A response alias is written for every operation, `HEAD`, `OPTIONS` and `TRACE`
+included, and every status whose JSON content
 declares a schema; webhooks are not included. A part of a schema that equals a
 component is written as that component's alias, unless the component is a bare
 builtin such as `int`.
@@ -127,7 +128,8 @@ builtin such as `int`.
 | `allOf` with one branch | that branch's type |
 | `oneOf` / `anyOf` of a schema and `{type: null}` | `T\|null` |
 
-A `writeOnly` property is left out of response types.
+A `writeOnly` property is left out of a closed object's type. An open object
+with one is not generated: its `...` would let the property back in.
 
 ## Not generated
 
@@ -144,8 +146,10 @@ and an alias that references it is not generated either. The listed cases are:
 - a schema with `properties`, `required`, `additionalProperties` or `items` but
   no `type` (`untyped-structure`: add `type: object` or `type: array`);
 - an `enum` with an array or object value, a property name or enum value with a
-  control character, and a closed object that requires a property it does not
-  declare;
+  control character, a `required` that is not a list of names, and a closed
+  object that requires a property it does not declare;
+- a property the response must not carry (`writeOnly`, or the `false` schema)
+  on an open object, or one that `required` lists;
 - a response whose schemas are all on non-JSON media types (`not-json`), or
   whose JSON media types declare different schemas (`multiple-json-schemas`).
 

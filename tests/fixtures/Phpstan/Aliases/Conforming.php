@@ -47,6 +47,12 @@ final class Conforming
         return ['primary' => 'a', 'secondary' => 'b'];
     }
 
+    /** @return OpenApiPlaceholder */
+    public function placeholder(): string
+    {
+        return '%unknown%';
+    }
+
     /** @return OpenApiGetPetsPetIdTags200 */
     public function tags(): array
     {

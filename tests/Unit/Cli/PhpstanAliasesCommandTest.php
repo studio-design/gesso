@@ -104,6 +104,9 @@ final class PhpstanAliasesCommandTest extends TestCase
         yield 'control character in a key' => ['3.1.0', ['T' => ['type' => 'object', 'properties' => ["a\nb" => ['type' => 'string']]]], 'components.schemas.T: property name with a control character at #/components/schemas/T/properties/a\nb'];
         yield 'oneOf null idiom whose other branch accepts null' => ['3.1.0', ['T' => ['oneOf' => [['type' => ['string', 'null']], ['type' => 'null']]]], 'components.schemas.T: oneOf at #/components/schemas/T'];
         yield 'multi-branch allOf (PR 2)' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object'], ['type' => 'object', 'properties' => ['a' => ['type' => 'string']]]]]], 'components.schemas.T: allOf at #/components/schemas/T'];
+        yield 'writeOnly property on an open object' => ['3.1.0', ['T' => ['type' => 'object', 'properties' => ['a' => ['type' => 'integer'], 'secret' => ['type' => 'string', 'writeOnly' => true]]]], 'components.schemas.T: forbidden property "secret" on an open object at #/components/schemas/T/properties/secret'];
+        yield 'forbidden property required by a closed object' => ['3.1.0', ['T' => ['type' => 'object', 'properties' => ['a' => false], 'required' => ['a'], 'additionalProperties' => false]], 'components.schemas.T: forbidden property "a" is required at #/components/schemas/T/properties/a'];
+        yield 'required that is not a list of names' => ['3.1.0', ['T' => ['type' => 'object', 'required' => [123]]], 'components.schemas.T: malformed required at #/components/schemas/T/required'];
         yield 'general anyOf (PR 2)' => ['3.1.0', ['T' => ['anyOf' => [['type' => 'string'], ['type' => 'integer']]]], 'components.schemas.T: anyOf at #/components/schemas/T'];
     }
 
@@ -249,6 +252,34 @@ final class PhpstanAliasesCommandTest extends TestCase
             . "\t\tApiGetOther200: 'list<string>'\n",
             $stdout,
         );
+    }
+
+    #[Test]
+    public function responses_of_every_declared_method_are_typed(): void
+    {
+        $spec = self::spec([
+            '/x' => [
+                'options' => ['responses' => ['200' => self::json(['type' => 'string'])]],
+                'head' => ['responses' => ['200' => self::json(['type' => 'string'])]],
+                'trace' => ['responses' => ['200' => self::json(['type' => 'string'])]],
+            ],
+        ], []);
+
+        [, $stdout] = $this->runCommand($spec);
+
+        $this->assertStringContainsString("\t\tOpenApiOptionsX200: 'string'\n", $stdout);
+        $this->assertStringContainsString("\t\tOpenApiHeadX200: 'string'\n", $stdout);
+        $this->assertStringContainsString("\t\tOpenApiTraceX200: 'string'\n", $stdout);
+    }
+
+    #[Test]
+    public function percent_signs_are_escaped_from_neon_parameter_expansion(): void
+    {
+        $spec = self::spec(['/a%b%' => ['get' => ['responses' => ['200' => self::json(['type' => 'string', 'enum' => ['%unknown%']])]]]], []);
+
+        [, $stdout] = $this->runCommand($spec);
+
+        $this->assertStringContainsString("\t\t# GET /a%%b%% 200 application/json\n\t\tOpenApiGetAB200: '''%%unknown%%'''\n", $stdout);
     }
 
     #[Test]

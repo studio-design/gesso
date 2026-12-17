@@ -48,8 +48,7 @@
                     "tag": { "type": ["string", "null"] },
                     "owner-name": { "type": "string" },
                     "weight": { "type": "number" },
-                    "photos": { "type": "array", "items": { "type": "string" } },
-                    "password": { "type": "string", "writeOnly": true }
+                    "photos": { "type": "array", "items": { "type": "string" } }
                 }
             },
             "Error": {
@@ -68,6 +67,7 @@
                 "properties": { "primary": { "type": "string" } },
                 "additionalProperties": { "type": "string" }
             },
+            "Placeholder": { "type": "string", "enum": ["%unknown%", "100%"] },
             "Shape": {
                 "type": "object",
                 "properties": { "kind": { "type": "string" } },

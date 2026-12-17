@@ -17,6 +17,7 @@ use Throwable;
 use UnexpectedValueException;
 
 use function array_count_values;
+use function array_filter;
 use function array_flip;
 use function array_intersect_key;
 use function array_is_list;
@@ -24,7 +25,6 @@ use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_unique;
-use function array_values;
 use function count;
 use function floor;
 use function implode;
@@ -203,7 +203,7 @@ final class PhpstanTypeAliases
             foreach (OpenApiOperationResolver::declaredOperations($pathItem) as $declared) {
                 $operation = $declared['operation'];
                 $method = $declared['method'];
-                if (!is_array($operation) || !OpenApiOperationResolver::isCoverageTracked($method, $declared['location'])) {
+                if (!is_array($operation)) {
                     continue;
                 }
                 $operationPointer = '#/paths/' . OpenApiRefResolver::escapePointerSegment($path) . '/'
@@ -499,10 +499,12 @@ final class PhpstanTypeAliases
     {
         $properties = $schema['properties'] ?? [];
         $required = $schema['required'] ?? [];
-        if (!is_array($properties) || !is_array($required)) {
-            throw new UnexpectedValueException('malformed properties or required at ' . $pointer);
+        if (!is_array($properties)) {
+            throw new UnexpectedValueException('malformed properties at ' . $pointer);
         }
-        $required = array_values(array_map(static fn(mixed $name): string => is_string($name) ? $name : '', $required));
+        if (!is_array($required) || !array_is_list($required) || array_filter($required, is_string(...)) !== $required) {
+            throw new UnexpectedValueException('malformed required at ' . $pointer . '/required');
+        }
         $additional = array_key_exists('additionalProperties', $schema) ? $schema['additionalProperties'] : true;
         $closed = $additional === false;
         $rest = $closed || $additional === true ? null : $this->type($additional, $pointer . '/additionalProperties');
@@ -512,11 +514,19 @@ final class PhpstanTypeAliases
         foreach ($properties as $name => $property) {
             $name = (string) $name;
             $declared[$name] = true;
-            // `false` is a property this response must not carry: writeOnly, or forbidden outright.
+            $propertyPointer = $pointer . '/properties/' . OpenApiRefResolver::escapePointerSegment($name);
+            // `false` is a key this response must not carry (writeOnly, or forbidden outright). Only a
+            // closed shape can leave it out; `...` would let it back in.
             if ($property === false) {
+                if (!$closed) {
+                    throw new UnexpectedValueException(sprintf('forbidden property "%s" on an open object at %s', $name, $propertyPointer));
+                }
+                if (in_array($name, $required, true)) {
+                    throw new UnexpectedValueException(sprintf('forbidden property "%s" is required at %s', $name, $propertyPointer));
+                }
+
                 continue;
             }
-            $propertyPointer = $pointer . '/properties/' . OpenApiRefResolver::escapePointerSegment($name);
             $entries[] = self::key($name, $propertyPointer) . (in_array($name, $required, true) ? '' : '?')
                 . ': ' . $this->type($property, $propertyPointer);
         }
