@@ -9,6 +9,7 @@ use const PATHINFO_DIRNAME;
 use const PATHINFO_EXTENSION;
 use const PATHINFO_FILENAME;
 
+use Closure;
 use JsonException;
 use RuntimeException;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
@@ -51,6 +52,24 @@ final class CliDocuments
      */
     public static function loadSpec(string $path, string $inputPath): array
     {
+        return self::withSpec($path, $inputPath, [], static fn(string $name, array $spec): array => $spec);
+    }
+
+    /**
+     * Run `$work` while the runtime loader serves the document under its
+     * file name, as the validators see it, then restore the caller's loader.
+     *
+     * @template T
+     *
+     * @param string $path absolute path
+     * @param string $inputPath the path as the user typed it, for messages
+     * @param list<string> $stripPrefixes `spec.strip_prefixes`, for request path matching
+     * @param Closure(string, array<string, mixed>): T $work receives the spec name and the loaded document
+     *
+     * @return T
+     */
+    public static function withSpec(string $path, string $inputPath, array $stripPrefixes, Closure $work): mixed
+    {
         if (!is_file($path) || !is_readable($path)) {
             throw new RuntimeException("Spec is not a readable file: {$inputPath}");
         }
@@ -72,18 +91,19 @@ final class CliDocuments
             ));
         }
 
-        try {
-            // The loader caches by spec name, so two documents sharing a
-            // filename (the common `openapi.json` case) would otherwise
-            // collide on the second load().
-            return OpenApiSpecLoader::using(static function () use ($directory, $name): array {
-                OpenApiSpecLoader::configure($directory);
+        // The loader caches by spec name, so two documents sharing a
+        // filename (the common `openapi.json` case) would otherwise
+        // collide on the second load().
+        return OpenApiSpecLoader::using(static function () use ($directory, $name, $inputPath, $stripPrefixes, $work): mixed {
+            try {
+                OpenApiSpecLoader::configure($directory, $stripPrefixes);
+                $spec = OpenApiSpecLoader::load($name);
+            } catch (Throwable $e) {
+                throw new RuntimeException("Cannot load {$inputPath}: " . $e->getMessage(), previous: $e);
+            }
 
-                return OpenApiSpecLoader::load($name);
-            }, clearYamlOverride: true);
-        } catch (Throwable $e) {
-            throw new RuntimeException("Cannot load {$inputPath}: " . $e->getMessage(), previous: $e);
-        }
+            return $work($name, $spec);
+        }, clearYamlOverride: true);
     }
 
     /**

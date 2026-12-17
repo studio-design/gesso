@@ -11,6 +11,7 @@ subcommands share. Each command's own page has its full option list.
 | `gesso coverage:merge` | Combine parallel-runner sidecars into one coverage report. | [Parallel runners](parallel.md) |
 | `gesso coverage:gate` | Fail when a spec change touches an operation that no test covers. | [Coverage gate](coverage-gate.md) |
 | `gesso baseline:diff` | Fail when a baseline file gained entries against the base branch. | [Violation baseline](baseline.md#stopping-the-baseline-from-growing), [coverage baseline](coverage-baseline.md#stopping-the-baseline-from-growing) |
+| `gesso traffic:check` | Fail when an exchange the suite recorded and the base spec accepted no longer holds. | [Recorded traffic check](traffic-check.md) |
 | `gesso stubs` | Write test stubs for the responses that no test covers. | [Stubs](stubs.md) |
 | `gesso config:migrate` | Move a v2 or competitor validator setup to `gesso.php`. | [below](#migrate-a-configuration-configmigrate) |
 | `gesso explain` | Explain a failure code such as `GSO212`. | [Failure codes](failure-codes.md) |
@@ -46,6 +47,7 @@ It also takes `--output-file` to write that report to a file instead of stdout.
 | `doctor` | `text`, `json` | `text` | the doctor report |
 | `coverage:gate` | `text`, `markdown`, `json` | `text` | the gate report |
 | `baseline:diff` | `text`, `json` | `text` | the diff report |
+| `traffic:check` | `text`, `json` | `text` | the check report |
 | `stubs` | `text`, `json` | `text` | the run summary (written, skipped, and not-stubbed files) |
 | `explain` | `text`, `json` | `text` | the explanation, or the list of codes |
 | `fuzz:export` | `json` | `json` | the exported cases |
@@ -63,8 +65,8 @@ but no `--output-file`: its file output is `gesso.php` itself, written by
 - The parent directory of `--output-file` must already exist. Gesso does not
   create it, and the other report sinks work the same way.
 - An `--output-file` that cannot be written exits `2`. On `doctor`,
-  `coverage:gate`, `baseline:diff`, `stubs` and `phpstan:aliases` the message is
-  `Cannot write --output-file: <path>`, then the usage text. On
+  `coverage:gate`, `baseline:diff`, `traffic:check`, `stubs` and `phpstan:aliases`
+  the message is `Cannot write --output-file: <path>`, then the usage text. On
   `coverage:merge` the failure is reported as
   `[OpenAPI Coverage] FATAL: Failed to write … report to …`, the same as its
   other report files.
@@ -154,6 +156,32 @@ shortened here. `summary` counts entries after duplicates collapse. `code` and
 `docs_url` are set exactly when the command exits `1`, and are `null` otherwise,
 including when `allow_growth` is `true`.
 
+### traffic:check JSON
+
+```json
+{
+    "schema_version": 1,
+    "tool": { "name": "studio-design/gesso", "version": "3.0.0" },
+    "spec": "pets",
+    "summary": {
+        "records": 3, "checked": 3, "findings": 1, "failing": 1, "skipped_redacted": 0,
+        "not_checked": { "body_not_recorded": 0, "added_in_head": 0 }
+    },
+    "findings": [
+        { "endpoint": "GET /pets/{id}", "kind": "response", "status": "200", "content_type": "application/json", "change": "undeclared_in_head", "fails": true, "exchanges": 1, "pointer": "/name", "messages": [], "code": null, "docs_url": null }
+    ]
+}
+```
+
+`change` is `rejected_by_head`, `rejected_by_base`, or `undeclared_in_head`;
+`fails` says whether the finding fails the command. `status` of a request
+finding is the status the request was answered with. `pointer` is set on
+`undeclared_in_head`, and `messages` holds up to three validation errors from
+the spec that rejected the exchange. `code` and `docs_url` are `null`.
+`summary.skipped_redacted` counts exchanges with a failure at a redacted value,
+which is ignored; `not_checked` counts exchanges not compared. See
+[Recorded traffic check](traffic-check.md#what-is-not-checked).
+
 ### explain JSON
 
 `gesso explain GSO212 --format=json` prints one entry. Without a code, the
@@ -198,7 +226,7 @@ An unknown code exits `2` and prints the closest known codes on stderr.
 In these documents, `tool` follows the same `unknown` rule as the
 [doctor](doctor.md#machine-readable-output) and
 [coverage](coverage-json-schema.md) JSON. Each document has its own
-`schema_version`: `2` for gate and stubs, `1` for `baseline:diff`, explain,
+`schema_version`: `2` for gate and stubs, `1` for `baseline:diff`, `traffic:check`, explain,
 `config:migrate` and `fuzz:export`. Additive changes keep it. Removals, renames and type
 changes increase it.
 
@@ -216,6 +244,7 @@ schema's `$id`. The file name carries the `schema_version` it describes.
 | Doctor | [`doctor.v2.schema.json`](schemas/doctor.v2.schema.json) | `doctor --format=json` |
 | Gate | [`coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) | `coverage:gate --format=json` |
 | Baseline diff | [`baseline-diff.v1.schema.json`](schemas/baseline-diff.v1.schema.json) | `baseline:diff --format=json` |
+| Traffic check | [`traffic-check.v1.schema.json`](schemas/traffic-check.v1.schema.json) | `traffic:check --format=json` |
 | Stubs | [`stubs.v2.schema.json`](schemas/stubs.v2.schema.json) | `stubs --format=json` |
 | Explain | [`explain.v1.schema.json`](schemas/explain.v1.schema.json) | `explain [<code>] --format=json` |
 | Config migration | [`config-migrate.v1.schema.json`](schemas/config-migrate.v1.schema.json) | `config:migrate --format=json`, `php artisan gesso:config-migrate --format=json` |
@@ -401,6 +430,7 @@ usage error. What counts as `1` differs by command:
 | `coverage:merge` | The merge completed. Warnings may be on stderr. | A gate failed (threshold, strict mode, baseline, or expected shard count), or a worker wrote a failure marker. | Invalid usage, or an I/O failure (see below). |
 | `coverage:gate` | Every changed operation is covered. | A changed operation has a response that no test validated, or a --require-* check failed. | Invalid usage, an unreadable spec or coverage file, or an unwritable `--output-file`. |
 | `baseline:diff` | The head baseline has no entry the base lacks, or `--allow-growth` was given. | The head baseline gained entries; each is listed. | Invalid usage, a baseline file that cannot be read or is not a valid baseline, two files of different kinds, or an unwritable `--output-file`. |
+| `traffic:check` | No finding fails. | A recorded exchange the base spec accepted is rejected by this spec, a recorded response carries a property this spec no longer declares, or a recorded response the base spec rejects is accepted. | Invalid usage, an unreadable spec, a missing or empty traffic directory, no exchange recorded for the spec, an unreadable or other-version line, or an unwritable `--output-file`. |
 | `stubs` | Stubs were written, or there was nothing left to stub. | Reserved; not returned. | Invalid usage, an unreadable input, or an output file that cannot be written. |
 | `config:migrate` | Done. With `--check`, nothing is left to migrate. | With `--check`: a legacy setting, flag, test runner, or competitor package remains. | Invalid usage, a non-empty `gesso.php` without `--force`, a proposal that does not validate, or a `gesso.php` that cannot be written. |
 | `explain` | The code was explained, or every code was listed. | Reserved; not returned. | An unknown code, invalid usage, or an unwritable `--output-file`. |

@@ -110,6 +110,14 @@ and fails when entries were added. The step is in
 [Violation baseline](baseline.md#stopping-the-baseline-from-growing) and
 [Coverage baseline](coverage-baseline.md#stopping-the-baseline-from-growing).
 
+## Recorded traffic check
+
+`gesso traffic:check` replays the exchanges the suite recorded under
+`coverage.traffic_dir` against the base branch's spec and fails when one it
+accepted no longer holds. [Recorded traffic check](traffic-check.md#in-ci)
+has both workflows: record and check in the same job, or replay the traffic
+`main` recorded.
+
 ## Spec patch coverage gate
 
 `gesso coverage:gate` fails the build when a pull request changes an operation
