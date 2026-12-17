@@ -301,6 +301,9 @@ final class SchemaBranchObserver
             }
 
             foreach ($retryAt === [] ? [] : $firsts as $pointer => [, $name]) {
+                if ($budget === 0) {
+                    break;
+                }
                 $outcomes = $rows[$pointer]['outcomes'];
                 // one outcome after the walk; a `false` is one the first instance proved
                 if ($name === null || (count($outcomes) !== 1 && !in_array(false, $outcomes, true))) {
@@ -311,12 +314,8 @@ final class SchemaBranchObserver
                 if (!isset($retryAt[$parent])) {
                     continue;
                 }
-                [$node, $path, $object] = $retryAt[$parent];
-                $child = $node['properties'][$name] ?? null;
-                if (isset($node['maxProperties']) && count(get_object_vars($object)) === SchemaCount::normalize($node['maxProperties'])) {
-                    $child = false;
-                }
-                $candidates = $other === self::PRESENT ? self::candidates($child) : [null];
+                [$node, $path, $full] = $retryAt[$parent];
+                $candidates = $other === self::PRESENT ? self::candidates($full ? false : $node['properties'][$name] ?? null) : [null];
                 if ($candidates === [] || count($candidates) > $budget) {
                     continue;
                 }
@@ -699,12 +698,13 @@ final class SchemaBranchObserver
     }
 
     /**
-     * Object location pointer => its schema node and the first later object
-     * whose keys differ from the first object's, with its path.
+     * Object location pointer => its schema node, the path of the first later
+     * object whose keys differ from the first object's, and whether that
+     * object is at its `maxProperties`, decided once rather than per property.
      *
      * @param array<string, array{array<array-key, mixed>, list<list<int|string>>}> $objects
      *
-     * @return array<string, array{array<array-key, mixed>, list<int|string>, stdClass}>
+     * @return array<string, array{array<array-key, mixed>, list<int|string>, bool}>
      */
     private static function retryObjects(mixed $body, array $objects): array
     {
@@ -716,8 +716,9 @@ final class SchemaBranchObserver
             $keys = self::keysOf(self::objectAt($body, $paths[0]));
             for ($i = 1; isset($paths[$i]); $i++) {
                 $object = self::objectAt($body, $paths[$i]);
-                if ($object !== null && self::keysOf($object) !== $keys) {
-                    $retryAt[$pointer] = [$node, $paths[$i], $object];
+                $later = self::keysOf($object);
+                if ($object !== null && $later !== $keys) {
+                    $retryAt[$pointer] = [$node, $paths[$i], isset($node['maxProperties']) && count($later) === SchemaCount::normalize($node['maxProperties'])];
 
                     break;
                 }
