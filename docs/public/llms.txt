@@ -56,6 +56,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [Scramble + Laravel](https://studio-design.github.io/gesso/recipes/scramble.md): validate Laravel test responses against a Scramble-generated OpenAPI document.
 - [API Platform](https://studio-design.github.io/gesso/recipes/api-platform.md): validate every API Platform functional-test request and response against its generated OpenAPI document.
 - [Fuzzing and drift checks](https://studio-design.github.io/gesso/recipes/advanced-validation.md): wire fuzzing, enum drift, and strict-required detection into CI jobs.
+- [Rerun the tests behind a change](https://studio-design.github.io/gesso/recipes/focused-rerun.md): turn `coverage:gate` and the test index into a PHPUnit `--filter` for the changed responses.
 
 ## Concepts
 
