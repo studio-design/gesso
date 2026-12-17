@@ -223,6 +223,38 @@ against even rounds, differed by -3.4% to +3.8% and -5.0% to +6.3%.
 `benchmarks/validate-response.php` differed by -1.7% to +0.7% (union against
 itself: -4.6% to +3.3%).
 
+## Later instances (#869)
+
+Measured on 2026-12-18 with the same PHP, opis and `pcre.jit` settings.
+"budget" is 722c7190, the previous section. budget and the retry ran in
+alternation seven times; each value is the median (lists: 30 calls per batch;
+single objects, in a separate run: 400).
+
+A property the first object of a location could not prove is now retried once,
+on the first of the next three objects there whose keys differ. "WideN
+dependent" is a 10-item list whose items have two key shapes and a `tag` that
+requires every one of N optional integers (`dependentRequired`), so neither
+the first item nor the retried second one can lose any of them.
+
+| Body | budget proofs | retry proofs | budget off | retry off | budget on | retry on | budget first | retry first |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Wide10 dependent, 10-item list | 12 | 22 | 128.8 | 130.8 | 1,392.1 | 2,624.4 | 1,514.9 | 2,730.8 |
+| Wide100 dependent, 10-item list | 100 | 100 | 825.8 | 824.0 | 83,198.2 | 83,244.3 | 83,169.9 | 83,291.1 |
+
+A retry that keeps failing costs one more whole-body validation per property
+and response, within `STRUCTURE_PROOF_BUDGET`: Wide100 dependent spends the
+whole budget on first instances, so it pays the same 100 validations either
+way. Its 83 ms comes from the body: each item carries 102 properties, so one
+validation takes about 0.8 ms. The objects to retry are recorded once per
+object, not once per property, and their keys compared once per location:
+recording them per property slowed the walk of the Wide100 lists by about 14%.
+
+Every other row, in every mode, differed from budget by -1.6% to +2.3%
+(lists) and -2.8% to +2.9% (single objects); budget against itself, odd
+against even rounds, differed by -5.1% to +4.2% and -4.0% to +5.4%.
+`benchmarks/validate-response.php` differed by -2.5% to +1.2% (budget against
+itself: -2.8% to +1.6%).
+
 Reproduce with:
 
 ```bash

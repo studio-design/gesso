@@ -309,12 +309,18 @@ a sample only when it fits `maxLength`, because a proof that fails is retried
 on every response. So a property that `not: {}`, `writeOnly`,
 `dependentRequired` or `minProperties` keeps present or absent is never
 reported as a gap. A location whose other outcome was never shown or proven is
-counted as "not judged" instead. Only the first instance of a location in a
-body is tried, and a proof that throws proves nothing.
+counted as "not judged" instead. The first instance of a location in a body
+is tried, and a proof that throws proves nothing. When the first instance of
+a property cannot be proven, it is tried once more on the first of the next
+three instances (list items, say) whose object has a different set of keys:
+with `dependentRequired: {a: [b]}` on list items,
+`[{"a": 1, "b": 1}, {"b": 2}]` proves `b` absent on the second item. A
+property whose other instances have the same keys as the first, or differ only
+after the fourth instance, is not retried, and arrays are never retried.
 
 These proofs share a budget of 100 whole-body validations per body
-(`STRUCTURE_PROOF_BUDGET`), one per candidate value, charged in walk order
-whatever earlier responses showed, so a sequential run and the same work
+(`STRUCTURE_PROOF_BUDGET`), one per candidate value, charged in walk order,
+first instances before retries, whatever earlier responses showed, so a sequential run and the same work
 split across workers try the same locations. A location the budget cannot pay
 for is not judged by that body. So in a body with more than 100 optional
 properties and arrays whose other outcome it does not show, the ones past the

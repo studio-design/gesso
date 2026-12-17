@@ -456,6 +456,25 @@ final class SchemaBranchCoverageTest extends TestCase
     }
 
     #[Test]
+    public function a_later_list_item_with_other_keys_proves_what_the_first_could_not(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $exchange = static fn(string $json): array => ['spec' => $spec, 'path' => '/dependent-list', 'json' => $json];
+        $b = self::row('/dependent-list', '/items/properties/b', 'property', ['present'], ['absent']);
+
+        // `b` cannot leave the first item, which has `a`, but can leave the second
+        $this->assertBlockInEveryMode($spec, [$exchange('[{"a":1,"b":1},{"b":2}]')], self::block(2, 1, [$b]));
+        $this->assertBlockInEveryMode($spec, [$exchange('[{"a":1,"b":1},{"a":1,"b":1},{"b":2}]')], self::block(2, 1, [$b]));
+        // the same items from two workers
+        $this->assertBlockInEveryMode($spec, [$exchange('[{"a":1,"b":1}]'), $exchange('[{"b":2}]')], self::block(2, 1, [$b]));
+
+        // items of one shape have nothing to retry: `a` is the control
+        $this->assertBlockInEveryMode($spec, [$exchange('[{"a":1,"b":1},{"a":2,"b":2}]')], self::block(1, 1, [
+            self::row('/dependent-list', '/items/properties/a', 'property', ['present'], ['absent']),
+        ], unproven: 1));
+    }
+
+    #[Test]
     public function a_side_one_worker_could_not_prove_is_still_cleared_by_another_worker(): void
     {
         $spec = 'schema-branches-3.2';

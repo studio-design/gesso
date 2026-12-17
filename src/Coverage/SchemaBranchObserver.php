@@ -7,6 +7,7 @@ namespace Studio\Gesso\Coverage;
 use const JSON_PRESERVE_ZERO_FRACTION;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
+use const SORT_STRING;
 
 use Closure;
 use Opis\JsonSchema\Helper;
@@ -22,6 +23,8 @@ use function array_intersect_key;
 use function array_is_list;
 use function array_key_exists;
 use function array_key_first;
+use function array_keys;
+use function array_search;
 use function count;
 use function explode;
 use function get_object_vars;
@@ -33,6 +36,7 @@ use function is_int;
 use function is_string;
 use function json_encode;
 use function property_exists;
+use function sort;
 use function sprintf;
 use function str_replace;
 use function str_starts_with;
@@ -56,8 +60,10 @@ use function substr;
  * the body showed, and the other one only when a copy of the body changed to
  * show it passed the same whole-body validation (`$accepts`). No keyword
  * reasoning adds an outcome, so a row with one outcome is reached but not
- * judged. Only the first instance of a location in a body is tried, and
- * a property is never added to an object already at its `maxProperties`.
+ * judged. The first instance of a location in a body is tried, and a
+ * property it could not prove is retried once on a later object with other
+ * keys ({@see self::LATER_INSTANCES}); arrays are not retried. A property is
+ * never added to an object already at its `maxProperties`.
  * These proofs share {@see self::STRUCTURE_PROOF_BUDGET} per body; a
  * location the budget cannot pay for stays unjudged.
  *
@@ -118,6 +124,13 @@ final class SchemaBranchObserver
      * reason; a location it cannot pay for stays unjudged.
      */
     public const STRUCTURE_PROOF_BUDGET = 100;
+
+    /**
+     * Objects kept per object location after the first in a body. A property
+     * the first object could not prove is retried once, on the first of them
+     * with other keys.
+     */
+    public const LATER_INSTANCES = 3;
 
     /**
      * A value each `format` accepts, tried where opis rejects the empty
@@ -215,6 +228,16 @@ final class SchemaBranchObserver
      */
     private static array $unions = [];
 
+    /**
+     * The object locations of the body being observed, as {@see self::$enums}:
+     * pointer => the schema node, and the paths of its first object and up
+     * to {@see self::LATER_INSTANCES} more. Kept per object rather than per
+     * property, which would slow the walk of every list.
+     *
+     * @var array<string, array{array<array-key, mixed>, list<list<int|string>>}>
+     */
+    private static array $objects = [];
+
     /** @var array<array-key, mixed> the media-type schema being walked */
     private static array $root = [];
 
@@ -243,6 +266,7 @@ final class SchemaBranchObserver
         $isOas30 = $version === OpenApiVersion::V3_0;
         self::$enums = [];
         self::$unions = [];
+        self::$objects = [];
         self::$root = $isOas30 ? [] : $schema;
         self::$acceptsBranch = $acceptsBranch;
         self::$probes = self::PROBE_BUDGET;
@@ -250,12 +274,17 @@ final class SchemaBranchObserver
         self::visit($schema, '', $body, [], $isOas30, $rows, $firsts);
         $enums = self::$enums;
         $unions = self::$unions;
+        $objects = self::$objects;
         self::$enums = [];
         self::$unions = [];
+        self::$objects = [];
         self::$root = [];
 
         if ($accepts !== null) {
             $budget = self::STRUCTURE_PROOF_BUDGET;
+            // Which object is retried, and what it costs, depends on the body
+            // alone; an outcome already held only skips the validation.
+            $retryAt = self::retryObjects($body, $objects);
             foreach ($firsts as $pointer => [$path, $name, $child]) {
                 if (count($rows[$pointer]['outcomes']) !== 1) {
                     continue;
@@ -267,6 +296,33 @@ final class SchemaBranchObserver
                 }
                 $budget -= count($candidates);
                 if (!isset($known[$pointer]['outcomes'][$other]) && self::proves($accepts, $body, $path, $name, $other, $candidates)) {
+                    $rows[$pointer]['outcomes'][$other] = false;
+                }
+            }
+
+            foreach ($retryAt === [] ? [] : $firsts as $pointer => [, $name]) {
+                $outcomes = $rows[$pointer]['outcomes'];
+                // one outcome after the walk; a `false` is one the first instance proved
+                if ($name === null || (count($outcomes) !== 1 && !in_array(false, $outcomes, true))) {
+                    continue;
+                }
+                $other = self::OTHER[(string) array_search(true, $outcomes, true)];
+                $parent = substr($pointer, 0, -strlen('/properties/' . OpenApiRefResolver::escapePointerSegment($name)));
+                if (!isset($retryAt[$parent])) {
+                    continue;
+                }
+                [$node, $path, $object] = $retryAt[$parent];
+                $child = $node['properties'][$name] ?? null;
+                if (isset($node['maxProperties']) && count(get_object_vars($object)) === SchemaCount::normalize($node['maxProperties'])) {
+                    $child = false;
+                }
+                $candidates = $other === self::PRESENT ? self::candidates($child) : [null];
+                if ($candidates === [] || count($candidates) > $budget) {
+                    continue;
+                }
+                $budget -= count($candidates);
+                if (!isset($rows[$pointer]['outcomes'][$other]) && !isset($known[$pointer]['outcomes'][$other]) &&
+                    self::proves($accepts, $body, $path, $name, $other, $candidates)) {
                     $rows[$pointer]['outcomes'][$other] = false;
                 }
             }
@@ -390,6 +446,11 @@ final class SchemaBranchObserver
         }
 
         if ($value instanceof stdClass && is_array($node['properties'] ?? null)) {
+            if (!isset(self::$objects[$pointer])) {
+                self::$objects[$pointer] = [$node, [$path]];
+            } elseif (!isset(self::$objects[$pointer][1][self::LATER_INSTANCES])) {
+                self::$objects[$pointer][1][] = $path;
+            }
             $properties = $node['properties'];
             // One more property fails here whatever its value (issue #1012),
             // and `false` has no candidate value to try. Exactly at the bound:
@@ -635,6 +696,64 @@ final class SchemaBranchObserver
         $rows[$pointer] ??= ['kind' => $kind, 'outcomes' => []];
         $rows[$pointer]['outcomes'][$token] = true;
         $firsts[$pointer] ??= $instance;
+    }
+
+    /**
+     * Object location pointer => its schema node and the first later object
+     * whose keys differ from the first object's, with its path.
+     *
+     * @param array<string, array{array<array-key, mixed>, list<list<int|string>>}> $objects
+     *
+     * @return array<string, array{array<array-key, mixed>, list<int|string>, stdClass}>
+     */
+    private static function retryObjects(mixed $body, array $objects): array
+    {
+        $retryAt = [];
+        foreach ($objects as $pointer => [$node, $paths]) {
+            if (!isset($paths[1])) {
+                continue;
+            }
+            $keys = self::keysOf(self::objectAt($body, $paths[0]));
+            for ($i = 1; isset($paths[$i]); $i++) {
+                $object = self::objectAt($body, $paths[$i]);
+                if ($object !== null && self::keysOf($object) !== $keys) {
+                    $retryAt[$pointer] = [$node, $paths[$i], $object];
+
+                    break;
+                }
+            }
+        }
+
+        return $retryAt;
+    }
+
+    /**
+     * @param list<int|string> $path a path the walk reached an object at
+     */
+    private static function objectAt(mixed $body, array $path): ?stdClass
+    {
+        foreach ($path as $segment) {
+            $body = match (true) {
+                $body instanceof stdClass => $body->{$segment} ?? null,
+                is_array($body) => $body[$segment] ?? null,
+                default => null,
+            };
+        }
+
+        return $body instanceof stdClass ? $body : null;
+    }
+
+    /**
+     * The property names of `$object`, sorted so key order does not count.
+     *
+     * @return list<int|string>
+     */
+    private static function keysOf(?stdClass $object): array
+    {
+        $keys = $object === null ? [] : array_keys(get_object_vars($object));
+        sort($keys, SORT_STRING);
+
+        return $keys;
     }
 
     /**
