@@ -202,17 +202,7 @@ final class OpenApiPsr7Validator
             contentType: $result->matchedContentType(),
         );
 
-        if ($result->matchedPath() !== null) {
-            OpenApiCoverageTracker::current()->recordResponseOn(
-                $this->specName,
-                $method,
-                $result->matchedPath(),
-                $result->matchedStatusCode() ?? (string) $response->getStatusCode(),
-                $result->matchedContentType(),
-                schemaValidated: !$result->isSkipped(),
-                skipReason: $result->skipReason(),
-            );
-        }
+        $this->responseValidator->recordResult($this->specName, $method, $response->getStatusCode(), $result);
 
         return $result;
     }

@@ -63,6 +63,7 @@ final class ConfigurationBridge
         'enum_binding_baseline_file' => ['baseline.enum_bindings', 'string'],
         'enum_binding_baseline_stale' => ['baseline_stale.enum_bindings', 'string'],
         'schema_branches' => ['coverage.schema_branches', 'bool'],
+        'test_index' => ['coverage.test_index', 'bool'],
     ];
 
     /**

@@ -952,6 +952,7 @@ final class CoverageMergeCommand
         $strictAdditionalPropertiesTracker = new StrictAdditionalPropertiesTracker();
         $sdkExerciseCoverageTracker = new SdkExerciseCoverageTracker();
         $schemaBranchTracker = new SchemaBranchTracker();
+        $testIndexTracker = new TestIndexTracker();
         OpenApiCoverageTracker::resetCurrent();
         StrictRequiredTracker::resetCurrent();
         StrictAdditionalPropertiesTracker::resetCurrent();
@@ -969,6 +970,7 @@ final class CoverageMergeCommand
         $sidecarsWithoutSdkExercise = 0;
         $sidecarsWithoutDeprecations = 0;
         $sidecarsWithoutSchemaBranches = 0;
+        $sidecarsWithoutTestIndex = 0;
         $deprecationStates = [];
         $hitUnion = new ViolationBaselineHitUnion();
         // Each sidecar is read and folded in turn, so peak memory is the
@@ -1002,6 +1004,11 @@ final class CoverageMergeCommand
                     $schemaBranchTracker->importStateOn($parsed['schemaBranches']);
                 } else {
                     $sidecarsWithoutSchemaBranches++;
+                }
+                if ($parsed['testIndex'] !== null) {
+                    $testIndexTracker->importStateOn($parsed['testIndex']);
+                } else {
+                    $sidecarsWithoutTestIndex++;
                 }
                 if ($parsed['deprecations'] !== null) {
                     $deprecationStates[] = $parsed['deprecations'];
@@ -1105,6 +1112,17 @@ final class CoverageMergeCommand
                 $this->writeStderr(sprintf(
                     "[Gesso] NOTE: %d worker sidecar(s) carry no schema-branch observations; the schema-branch report covers the other workers only.\n",
                     $sidecarsWithoutSchemaBranches,
+                ));
+            }
+        }
+        // Issue #1015: the same rule for the test index.
+        if ($sidecarsWithoutTestIndex < $sidecarCount) {
+            $reportResults = $testIndexTracker->attachTo($reportResults, $sidecarsWithoutTestIndex);
+            $sdkResults = $testIndexTracker->attachToSdk($sdkResults, $reportResults, $sidecarsWithoutTestIndex);
+            if ($sidecarsWithoutTestIndex > 0) {
+                $this->writeStderr(sprintf(
+                    "[Gesso] NOTE: %d worker sidecar(s) carry no test index; the test index covers the other workers only.\n",
+                    $sidecarsWithoutTestIndex,
                 ));
             }
         }

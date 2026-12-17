@@ -40,6 +40,7 @@ use function usort;
 
 /**
  * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
+ * @phpstan-import-type TestIndexReport from TestIndexTracker
  *
  * @phpstan-type RecordedResponseCoverage array{
  *     state: ResponseCoverageState,
@@ -94,6 +95,7 @@ use function usort;
  *     unmatchedAttributeSkips: list<AttributeSkipEntry>,
  *     attributeSkippedRequests: int,
  *     schemaBranches?: SchemaBranchReport,
+ *     testIndex?: TestIndexReport,
  * }
  * @phpstan-type CoverageStatePayload array{
  *     version: int,

@@ -22,6 +22,7 @@ use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -48,9 +49,9 @@ use function unlink;
 
 /**
  * Characterization (issue #904, item A1 of the 2026-12-07 v3 design note):
- * the seven process-wide tracker slots, which items B3 (X3) and B6 (the
+ * the eight process-wide tracker slots, which items B3 (X3) and B6 (the
  * `RunState` holder) rebuild and must keep as recorded here: per-slot
- * reset, the overwrite warnings (three of seven slots), what `coverage:merge` installs, and
+ * reset, the overwrite warnings (three of eight slots), what `coverage:merge` installs, and
  * what a callable or validator taken before a `setCurrent()` swap records
  * into.
  */
@@ -62,6 +63,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
         'strictAdditionalProperties',
         'sdkExercise',
         'schemaBranches',
+        'testIndex',
         'baselineCollector',
         'baselineEnforcer',
     ];
@@ -104,6 +106,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
         yield 'sdkExercise' => ['sdkExercise', '[OpenAPI SDK Exercise]'];
         yield 'strictAdditionalProperties' => ['strictAdditionalProperties', null];
         yield 'schemaBranches' => ['schemaBranches', null];
+        yield 'testIndex' => ['testIndex', null];
         yield 'baselineCollector' => ['baselineCollector', null];
         yield 'baselineEnforcer' => ['baselineEnforcer', null];
     }
@@ -123,7 +126,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
                 $this->assertSame($sentinels[$name], $current, $name);
             }
         }
-        // The five ordinary slots mint a fresh tracker on demand; the two baseline slots stay empty.
+        // The six ordinary slots mint a fresh tracker on demand; the two baseline slots stay empty.
         $expectNull = $slot === 'baselineCollector' || $slot === 'baselineEnforcer';
         $this->assertSame($expectNull, self::currentSlots()[$slot] === null);
     }
@@ -199,6 +202,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             'strictAdditionalProperties' => true,
             'sdkExercise' => true,
             'schemaBranches' => false,
+            'testIndex' => false,
             'baselineCollector' => false,
             'baselineEnforcer' => false,
         ], $replaced);
@@ -286,6 +290,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             'strictAdditionalProperties' => new StrictAdditionalPropertiesTracker(),
             'sdkExercise' => new SdkExerciseCoverageTracker(),
             'schemaBranches' => new SchemaBranchTracker(),
+            'testIndex' => new TestIndexTracker(),
             'baselineCollector' => new ViolationBaselineCollector(),
             'baselineEnforcer' => new ViolationBaselineEnforcer(self::baselineOfOne()),
         ];
@@ -311,6 +316,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             'strictAdditionalProperties' => StrictAdditionalPropertiesTracker::current(),
             'sdkExercise' => SdkExerciseCoverageTracker::current(),
             'schemaBranches' => SchemaBranchTracker::current(),
+            'testIndex' => TestIndexTracker::current(),
             'baselineCollector' => ViolationBaselineCollector::current(),
             'baselineEnforcer' => ViolationBaselineEnforcer::current(),
         ];
@@ -324,6 +330,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             $instance instanceof StrictAdditionalPropertiesTracker => StrictAdditionalPropertiesTracker::setCurrent($instance),
             $instance instanceof SdkExerciseCoverageTracker => SdkExerciseCoverageTracker::setCurrent($instance),
             $instance instanceof SchemaBranchTracker => SchemaBranchTracker::setCurrent($instance),
+            $instance instanceof TestIndexTracker => TestIndexTracker::setCurrent($instance),
             $instance instanceof ViolationBaselineCollector => ViolationBaselineCollector::setCurrent($instance),
             $instance instanceof ViolationBaselineEnforcer => ViolationBaselineEnforcer::setCurrent($instance),
             default => self::fail('Unknown slot ' . $slot),
@@ -338,6 +345,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             'strictAdditionalProperties' => StrictAdditionalPropertiesTracker::resetCurrent(),
             'sdkExercise' => SdkExerciseCoverageTracker::resetCurrent(),
             'schemaBranches' => SchemaBranchTracker::resetCurrent(),
+            'testIndex' => TestIndexTracker::resetCurrent(),
             'baselineCollector' => ViolationBaselineCollector::resetCurrent(),
             'baselineEnforcer' => ViolationBaselineEnforcer::resetCurrent(),
             default => self::fail('Unknown slot ' . $slot),
@@ -352,6 +360,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             $tracker instanceof StrictAdditionalPropertiesTracker => $tracker->recordOn('api', 'GET', '/x', '200', 'application/json', ['/trace_id' => 'trace_id']),
             $tracker instanceof SdkExerciseCoverageTracker => $tracker->recordOn('api', 'GET', '/x', '200', 'application/json'),
             $tracker instanceof SchemaBranchTracker => $tracker->recordOn('api', 'GET', '/x', '200', 'application/json', ['/properties/p' => ['kind' => 'property', 'outcomes' => ['present' => true]]]),
+            $tracker instanceof TestIndexTracker => $tracker->recordOn('api', 'GET', '/x', '200', 'application/json'),
             $tracker instanceof ViolationBaselineCollector => $tracker->record(self::fingerprint()),
             $tracker instanceof ViolationBaselineEnforcer => $tracker->markHits($tracker->baseline()),
             default => self::fail('No recording for ' . $tracker::class),

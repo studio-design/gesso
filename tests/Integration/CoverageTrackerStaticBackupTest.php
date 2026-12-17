@@ -117,6 +117,7 @@ final class CoverageTrackerStaticBackupTest extends TestCase
                 'strictAdditionalProperties' => true,
                 'schemaBranches' => true,
                 'sdkExercise' => true,
+                'testIndex' => true,
             ],
         ], json_decode((string) file_get_contents($this->dir . '/state.json'), true, flags: JSON_THROW_ON_ERROR));
     }
@@ -148,6 +149,7 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         foreach (['strictRequired', 'strictAdditionalProperties', 'schemaBranches'] as $half) {
             $this->assertSame(['GET /body/null', 'GET /body/scalar'], array_keys($envelope[$half]['observations']['psr7']), $half);
         }
+        $this->assertSame(['GET /body/null', 'GET /body/scalar'], array_keys($envelope['testIndex']['specs']['psr7']['responses']));
 
         [$mergeExit, $mergeOutput] = $this->spawn([
             PHP_BINARY,

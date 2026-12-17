@@ -10,6 +10,7 @@ use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Validation\Response\ResponseBodyValidationResult;
@@ -54,6 +55,7 @@ final class OpenApiResponseValidator
     private readonly StrictAdditionalPropertiesTracker $strictAdditionalPropertiesTracker;
     private readonly StrictRequiredTracker $strictRequiredTracker;
     private readonly SchemaBranchTracker $schemaBranchTracker;
+    private readonly TestIndexTracker $testIndexTracker;
 
     /**
      * @param null|int $maxErrors Maximum number of reported errors (0 =
@@ -89,6 +91,7 @@ final class OpenApiResponseValidator
         $this->strictRequiredTracker = $strictRequiredTracker ?? StrictRequiredTracker::current();
         $this->strictAdditionalPropertiesTracker = StrictAdditionalPropertiesTracker::current();
         $this->schemaBranchTracker = SchemaBranchTracker::current();
+        $this->testIndexTracker = TestIndexTracker::current();
     }
 
     /**
@@ -129,25 +132,49 @@ final class OpenApiResponseValidator
         // recording site: adapters that post-process results before returning
         // them (PSR-7) call validateWithoutRecording() and record their final
         // result themselves; everything else records here.
+        $this->recordResult($specName, $method, $statusCode, $result);
+
+        return $result;
+    }
+
+    /**
+     * Record one final result: the coverage observation and, when on, the
+     * test index (issue #1015).
+     *
+     * @internal adapter wiring, not a consumer API
+     */
+    public function recordResult(string $specName, string $method, int $statusCode, OpenApiValidationResult $result): void
+    {
         // Recording follows the result, not the outcome: any result whose
         // path matched the spec is an observation, including failures
         // (schemaValidated means "the body was actually checked", which a
         // schema-violating response still satisfies). The literal wire status
         // stands in when status resolution never produced a spec key.
         $matchedPath = $result->matchedPath();
-        if ($matchedPath !== null) {
-            OpenApiCoverageTracker::current()->recordResponseOn(
+        if ($matchedPath === null) {
+            return;
+        }
+        $matchedStatus = $result->matchedStatusCode();
+        OpenApiCoverageTracker::current()->recordResponseOn(
+            $specName,
+            $method,
+            $matchedPath,
+            $matchedStatus ?? (string) $statusCode,
+            $result->matchedContentType(),
+            schemaValidated: !$result->isSkipped(),
+            skipReason: $result->skipReason(),
+        );
+        // Only a declaration the response was checked against: a skipped
+        // body or an unresolved status names no contract to rerun for.
+        if ($this->testIndexTracker->isRecording() && $matchedStatus !== null && !$result->isSkipped()) {
+            $this->testIndexTracker->recordOn(
                 $specName,
                 $method,
                 $matchedPath,
-                $result->matchedStatusCode() ?? (string) $statusCode,
-                $result->matchedContentType(),
-                schemaValidated: !$result->isSkipped(),
-                skipReason: $result->skipReason(),
+                $matchedStatus,
+                $result->matchedContentType() ?? OpenApiCoverageTracker::ANY_CONTENT_TYPE,
             );
         }
-
-        return $result;
     }
 
     /**
