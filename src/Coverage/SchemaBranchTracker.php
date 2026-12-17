@@ -8,6 +8,7 @@ use const SORT_STRING;
 
 use InvalidArgumentException;
 use stdClass;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 
@@ -64,7 +65,6 @@ use function substr;
 final class SchemaBranchTracker
 {
     public const STATE_FORMAT_VERSION = 1;
-    private static ?self $current = null;
 
     /**
      * spec => "METHOD path" => "statusKey:contentTypeKey" => schema pointer => row
@@ -76,17 +76,17 @@ final class SchemaBranchTracker
 
     public static function current(): self
     {
-        return self::$current ??= new self();
+        return RunState::slots()->schemaBranches ??= new self();
     }
 
     public static function setCurrent(self $tracker): void
     {
-        self::$current = $tracker;
+        RunState::slots()->schemaBranches = $tracker;
     }
 
     public static function resetCurrent(): void
     {
-        self::$current = null;
+        RunState::slots()->schemaBranches = null;
     }
 
     /**

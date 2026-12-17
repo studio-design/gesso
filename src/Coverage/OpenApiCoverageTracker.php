@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 use const SORT_STRING;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\Internal\UnconstrainedSchema;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -126,16 +127,6 @@ final class OpenApiCoverageTracker
     public const STATE_FORMAT_VERSION = 1;
 
     /**
-     * Service-locator slot (Issue #229). The Laravel `ValidatesOpenApiSchema`
-     * trait cannot receive a tracker via DI (traits have no constructor), so
-     * recording call sites read whichever instance the host installed via
-     * {@see self::setCurrent()} at the moment they record. PHPUnit's
-     * extension wires this up at bootstrap; outside of a PHPUnit-managed run
-     * the locator lazily mints a default instance on first access.
-     */
-    private static ?self $current = null;
-
-    /**
      * Per-(spec, endpoint) coverage state. Endpoint key is `"{METHOD} {path}"`.
      *
      * Each (statusKey, contentTypeKey) pair is stored under
@@ -175,7 +166,7 @@ final class OpenApiCoverageTracker
      */
     public static function current(): self
     {
-        return self::$current ??= new self();
+        return RunState::slots()->coverage ??= new self();
     }
 
     /**
@@ -196,7 +187,7 @@ final class OpenApiCoverageTracker
      */
     public static function setCurrent(self $instance): void
     {
-        if (self::$current !== null && self::$current->getCoveredOn() !== []) {
+        if (RunState::slots()->coverage !== null && RunState::slots()->coverage->getCoveredOn() !== []) {
             trigger_error(
                 '[OpenAPI Coverage] setCurrent() called while the previous '
                 . 'instance still holds recorded coverage; observations on '
@@ -205,7 +196,7 @@ final class OpenApiCoverageTracker
                 E_USER_WARNING,
             );
         }
-        self::$current = $instance;
+        RunState::slots()->coverage = $instance;
     }
 
     /**
@@ -219,7 +210,7 @@ final class OpenApiCoverageTracker
      */
     public static function resetCurrent(): void
     {
-        self::$current = null;
+        RunState::slots()->coverage = null;
     }
 
     /**

@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 
 use InvalidArgumentException;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\OpenApiResponseValidator;
 
@@ -86,15 +87,6 @@ final class StrictRequiredTracker
     public const STATE_FORMAT_VERSION = 2;
 
     /**
-     * Service-locator slot for the framework adapters (Issue #229).
-     * Symmetric with {@see OpenApiCoverageTracker::$current}: adapters resolve
-     * whichever run-level instance the host installed via
-     * {@see self::setCurrent()}, then inject it into
-     * {@see OpenApiResponseValidator}.
-     */
-    private static ?self $current = null;
-
-    /**
      * Per-(spec, endpoint, response key) observations.
      *
      * Endpoint key is `"{METHOD} {path}"` (method upper-cased). Response key
@@ -118,7 +110,7 @@ final class StrictRequiredTracker
      */
     public static function current(): self
     {
-        return self::$current ??= new self();
+        return RunState::slots()->strictRequired ??= new self();
     }
 
     /**
@@ -137,7 +129,7 @@ final class StrictRequiredTracker
      */
     public static function setCurrent(self $instance): void
     {
-        if (self::$current !== null && self::$current->recordedSpecsOn() !== []) {
+        if (RunState::slots()->strictRequired !== null && RunState::slots()->strictRequired->recordedSpecsOn() !== []) {
             trigger_error(
                 '[OpenAPI Strict Required] setCurrent() called while the '
                 . 'previous instance still holds recorded observations; '
@@ -146,7 +138,7 @@ final class StrictRequiredTracker
                 E_USER_WARNING,
             );
         }
-        self::$current = $instance;
+        RunState::slots()->strictRequired = $instance;
     }
 
     /**
@@ -158,7 +150,7 @@ final class StrictRequiredTracker
      */
     public static function resetCurrent(): void
     {
-        self::$current = null;
+        RunState::slots()->strictRequired = null;
     }
 
     /**

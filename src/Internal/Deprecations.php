@@ -58,12 +58,6 @@ final class Deprecations
      */
     public const STATE_VERSION = 1;
 
-    /** @var array<string, int<1, max>> */
-    private static array $counts = [];
-
-    /** @var array<string, string> */
-    private static array $removedIn = [];
-
     private function __construct() {}
 
     /**
@@ -89,9 +83,10 @@ final class Deprecations
         self::rejectEmpty('replacement', $replacement);
         self::rejectEmpty('removedIn', $removedIn);
 
-        $alreadyNotified = array_key_exists($id, self::$counts);
-        self::$counts[$id] = $alreadyNotified ? self::$counts[$id] + 1 : 1;
-        self::$removedIn[$id] = $removedIn;
+        $state = RunState::slots();
+        $alreadyNotified = array_key_exists($id, $state->deprecationCounts);
+        $state->deprecationCounts[$id] = $alreadyNotified ? $state->deprecationCounts[$id] + 1 : 1;
+        $state->deprecationRemovedIn[$id] = $removedIn;
 
         if ($alreadyNotified) {
             return;
@@ -116,7 +111,7 @@ final class Deprecations
      */
     public static function counts(): array
     {
-        $counts = self::$counts;
+        $counts = RunState::slots()->deprecationCounts;
         ksort($counts);
 
         return $counts;
@@ -137,7 +132,7 @@ final class Deprecations
     {
         $entries = [];
         foreach (self::counts() as $id => $count) {
-            $entries[$id] = ['count' => $count, 'removed_in' => self::$removedIn[$id]];
+            $entries[$id] = ['count' => $count, 'removed_in' => RunState::slots()->deprecationRemovedIn[$id]];
         }
 
         return ['version' => self::STATE_VERSION, 'deprecations' => $entries];
@@ -237,8 +232,8 @@ final class Deprecations
      */
     public static function resetForTesting(): void
     {
-        self::$counts = [];
-        self::$removedIn = [];
+        RunState::slots()->deprecationCounts = [];
+        RunState::slots()->deprecationRemovedIn = [];
     }
 
     /**

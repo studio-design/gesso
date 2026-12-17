@@ -7,6 +7,7 @@ namespace Studio\Gesso\Validation\Strict;
 use const PHP_INT_MAX;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -39,7 +40,6 @@ final class StrictAdditionalPropertiesTracker
 {
     public const STATE_FORMAT_VERSION = 1;
     public const ANY_CONTENT_TYPE = '*';
-    private static ?self $current = null;
 
     /**
      * @var array<string, array<string, array<string, array<string, array{property: string, hits: int}>>>>
@@ -50,17 +50,17 @@ final class StrictAdditionalPropertiesTracker
 
     public static function current(): self
     {
-        return self::$current ??= new self();
+        return RunState::slots()->strictAdditionalProperties ??= new self();
     }
 
     public static function setCurrent(self $tracker): void
     {
-        self::$current = $tracker;
+        RunState::slots()->strictAdditionalProperties = $tracker;
     }
 
     public static function resetCurrent(): void
     {
-        self::$current = null;
+        RunState::slots()->strictAdditionalProperties = null;
     }
 
     /**
