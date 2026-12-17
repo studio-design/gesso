@@ -1,0 +1,387 @@
+{
+    "openapi": "3.2.0",
+    "info": {
+        "title": "Schema branch proof budget fixture (3.2)",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/wide": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "p000": {
+                                            "type": "string"
+                                        },
+                                        "p001": {
+                                            "type": "string"
+                                        },
+                                        "p002": {
+                                            "type": "string"
+                                        },
+                                        "p003": {
+                                            "type": "string"
+                                        },
+                                        "p004": {
+                                            "type": "string"
+                                        },
+                                        "p005": {
+                                            "type": "string"
+                                        },
+                                        "p006": {
+                                            "type": "string"
+                                        },
+                                        "p007": {
+                                            "type": "string"
+                                        },
+                                        "p008": {
+                                            "type": "string"
+                                        },
+                                        "p009": {
+                                            "type": "string"
+                                        },
+                                        "p010": {
+                                            "type": "string"
+                                        },
+                                        "p011": {
+                                            "type": "string"
+                                        },
+                                        "p012": {
+                                            "type": "string"
+                                        },
+                                        "p013": {
+                                            "type": "string"
+                                        },
+                                        "p014": {
+                                            "type": "string"
+                                        },
+                                        "p015": {
+                                            "type": "string"
+                                        },
+                                        "p016": {
+                                            "type": "string"
+                                        },
+                                        "p017": {
+                                            "type": "string"
+                                        },
+                                        "p018": {
+                                            "type": "string"
+                                        },
+                                        "p019": {
+                                            "type": "string"
+                                        },
+                                        "p020": {
+                                            "type": "string"
+                                        },
+                                        "p021": {
+                                            "type": "string"
+                                        },
+                                        "p022": {
+                                            "type": "string"
+                                        },
+                                        "p023": {
+                                            "type": "string"
+                                        },
+                                        "p024": {
+                                            "type": "string"
+                                        },
+                                        "p025": {
+                                            "type": "string"
+                                        },
+                                        "p026": {
+                                            "type": "string"
+                                        },
+                                        "p027": {
+                                            "type": "string"
+                                        },
+                                        "p028": {
+                                            "type": "string"
+                                        },
+                                        "p029": {
+                                            "type": "string"
+                                        },
+                                        "p030": {
+                                            "type": "string"
+                                        },
+                                        "p031": {
+                                            "type": "string"
+                                        },
+                                        "p032": {
+                                            "type": "string"
+                                        },
+                                        "p033": {
+                                            "type": "string"
+                                        },
+                                        "p034": {
+                                            "type": "string"
+                                        },
+                                        "p035": {
+                                            "type": "string"
+                                        },
+                                        "p036": {
+                                            "type": "string"
+                                        },
+                                        "p037": {
+                                            "type": "string"
+                                        },
+                                        "p038": {
+                                            "type": "string"
+                                        },
+                                        "p039": {
+                                            "type": "string"
+                                        },
+                                        "p040": {
+                                            "type": "string"
+                                        },
+                                        "p041": {
+                                            "type": "string"
+                                        },
+                                        "p042": {
+                                            "type": "string"
+                                        },
+                                        "p043": {
+                                            "type": "string"
+                                        },
+                                        "p044": {
+                                            "type": "string"
+                                        },
+                                        "p045": {
+                                            "type": "string"
+                                        },
+                                        "p046": {
+                                            "type": "string"
+                                        },
+                                        "p047": {
+                                            "type": "string"
+                                        },
+                                        "p048": {
+                                            "type": "string"
+                                        },
+                                        "p049": {
+                                            "type": "string"
+                                        },
+                                        "p050": {
+                                            "type": "string"
+                                        },
+                                        "p051": {
+                                            "type": "string"
+                                        },
+                                        "p052": {
+                                            "type": "string"
+                                        },
+                                        "p053": {
+                                            "type": "string"
+                                        },
+                                        "p054": {
+                                            "type": "string"
+                                        },
+                                        "p055": {
+                                            "type": "string"
+                                        },
+                                        "p056": {
+                                            "type": "string"
+                                        },
+                                        "p057": {
+                                            "type": "string"
+                                        },
+                                        "p058": {
+                                            "type": "string"
+                                        },
+                                        "p059": {
+                                            "type": "string"
+                                        },
+                                        "p060": {
+                                            "type": "string"
+                                        },
+                                        "p061": {
+                                            "type": "string"
+                                        },
+                                        "p062": {
+                                            "type": "string"
+                                        },
+                                        "p063": {
+                                            "type": "string"
+                                        },
+                                        "p064": {
+                                            "type": "string"
+                                        },
+                                        "p065": {
+                                            "type": "string"
+                                        },
+                                        "p066": {
+                                            "type": "string"
+                                        },
+                                        "p067": {
+                                            "type": "string"
+                                        },
+                                        "p068": {
+                                            "type": "string"
+                                        },
+                                        "p069": {
+                                            "type": "string"
+                                        },
+                                        "p070": {
+                                            "type": "string"
+                                        },
+                                        "p071": {
+                                            "type": "string"
+                                        },
+                                        "p072": {
+                                            "type": "string"
+                                        },
+                                        "p073": {
+                                            "type": "string"
+                                        },
+                                        "p074": {
+                                            "type": "string"
+                                        },
+                                        "p075": {
+                                            "type": "string"
+                                        },
+                                        "p076": {
+                                            "type": "string"
+                                        },
+                                        "p077": {
+                                            "type": "string"
+                                        },
+                                        "p078": {
+                                            "type": "string"
+                                        },
+                                        "p079": {
+                                            "type": "string"
+                                        },
+                                        "p080": {
+                                            "type": "string"
+                                        },
+                                        "p081": {
+                                            "type": "string"
+                                        },
+                                        "p082": {
+                                            "type": "string"
+                                        },
+                                        "p083": {
+                                            "type": "string"
+                                        },
+                                        "p084": {
+                                            "type": "string"
+                                        },
+                                        "p085": {
+                                            "type": "string"
+                                        },
+                                        "p086": {
+                                            "type": "string"
+                                        },
+                                        "p087": {
+                                            "type": "string"
+                                        },
+                                        "p088": {
+                                            "type": "string"
+                                        },
+                                        "p089": {
+                                            "type": "string"
+                                        },
+                                        "p090": {
+                                            "type": "string"
+                                        },
+                                        "p091": {
+                                            "type": "string"
+                                        },
+                                        "p092": {
+                                            "type": "string"
+                                        },
+                                        "p093": {
+                                            "type": "string"
+                                        },
+                                        "p094": {
+                                            "type": "string"
+                                        },
+                                        "p095": {
+                                            "type": "string"
+                                        },
+                                        "p096": {
+                                            "type": "string"
+                                        },
+                                        "p097": {
+                                            "type": "string"
+                                        },
+                                        "p098": {
+                                            "type": "string"
+                                        },
+                                        "p099": {
+                                            "type": "string"
+                                        },
+                                        "p100": {
+                                            "type": "string"
+                                        },
+                                        "p101": {
+                                            "type": "string"
+                                        },
+                                        "p102": {
+                                            "type": "string"
+                                        },
+                                        "p103": {
+                                            "type": "string"
+                                        },
+                                        "p104": {
+                                            "type": "string"
+                                        },
+                                        "p105": {
+                                            "type": "string"
+                                        },
+                                        "p106": {
+                                            "type": "string"
+                                        },
+                                        "p107": {
+                                            "type": "string"
+                                        },
+                                        "p108": {
+                                            "type": "string"
+                                        },
+                                        "p109": {
+                                            "type": "string"
+                                        },
+                                        "p110": {
+                                            "type": "string"
+                                        },
+                                        "p111": {
+                                            "type": "string"
+                                        },
+                                        "p112": {
+                                            "type": "string"
+                                        },
+                                        "p113": {
+                                            "type": "string"
+                                        },
+                                        "p114": {
+                                            "type": "string"
+                                        },
+                                        "p115": {
+                                            "type": "string"
+                                        },
+                                        "p116": {
+                                            "type": "string"
+                                        },
+                                        "p117": {
+                                            "type": "string"
+                                        },
+                                        "p118": {
+                                            "type": "string"
+                                        },
+                                        "p119": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
