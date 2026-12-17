@@ -42,8 +42,11 @@ use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use function count;
 use function function_exists;
 use function getenv;
+use function glob;
 use function implode;
+use function is_array;
 use function is_dir;
+use function is_string;
 use function posix_getppid;
 use function register_shutdown_function;
 use function rmdir;
@@ -213,48 +216,6 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         return null;
     }
 
-    /**
-     * The sidecar envelope of this process's observations — a paratest
-     * worker's, or a process-isolated test's child process's (issue #865).
-     * A tracker that did not record leaves its half out: an empty half would
-     * read as "recorded, saw nothing" (issue #725).
-     *
-     * @param null|array<string, mixed> $baselineDocument
-     * @param null|array<string, mixed> $baselineHitsState
-     *
-     * @return array<string, mixed>
-     */
-    public static function buildEnvelope(
-        OpenApiCoverageTracker $coverageTracker,
-        StrictRequiredTracker $strictRequiredTracker,
-        StrictAdditionalPropertiesTracker $strictAdditionalPropertiesTracker,
-        SdkExerciseCoverageTracker $sdkExerciseCoverageTracker,
-        SchemaBranchTracker $schemaBranchTracker,
-        ?array $baselineDocument,
-        ?array $baselineHitsState,
-    ): array {
-        // Issue #499: the deprecation half travels the same way. A worker
-        // returns before the end-of-run report, so without this the residual
-        // count would be empty for every parallel run — and an empty count is
-        // exactly the "ready for the next major" signal.
-        return CoverageSidecarEnvelope::build(
-            coverageState: $coverageTracker->exportStateOn(),
-            strictRequiredState: $strictRequiredTracker->isRecording()
-                ? $strictRequiredTracker->exportStateOn()
-                : null,
-            baselineDocument: $baselineDocument,
-            strictAdditionalPropertiesState: $strictAdditionalPropertiesTracker->isRecording()
-                ? $strictAdditionalPropertiesTracker->exportStateOn()
-                : null,
-            sdkExerciseState: $sdkExerciseCoverageTracker->exportStateOn(),
-            deprecationsState: Deprecations::exportState(),
-            baselineHitsState: $baselineHitsState,
-            schemaBranchesState: $schemaBranchTracker->isRecording()
-                ? $schemaBranchTracker->exportStateOn()
-                : null,
-        );
-    }
-
     /** @phpcsSuppress SlevomatCodingStandard.Functions.UnusedParameter.UnusedParameter */
     public function notify(ExecutionFinished $event): void
     {
@@ -288,6 +249,20 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         }
 
         return (string) posix_getppid();
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array<mixed>
+     */
+    private static function childHalf(array $payload, string $half): array
+    {
+        if (!is_array($payload[$half])) {
+            throw new InvalidArgumentException(sprintf('Child sidecar "%s" must be an array.', $half));
+        }
+
+        return $payload[$half];
     }
 
     private function finishRun(): void
@@ -649,11 +624,9 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
     /**
      * Issue #865: fold in what process-isolated tests' child processes
-     * recorded, the way `gesso coverage:merge` folds in a worker's sidecar.
+     * recorded (written by {@see OpenApiCoverageExtension::shutdownChildProcess()}).
      * A file that cannot be read is not counted, so the tracer still sees a
      * child that did not report and the baseline keeps the #858 fallback.
-     * The deprecation half is not folded in: nothing in the package records
-     * one at the moment.
      */
     private function importChildSidecars(): void
     {
@@ -662,31 +635,13 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         }
 
         $reported = 0;
+        foreach (glob($this->childSidecarDir . '/' . OpenApiCoverageExtension::CHILD_UNUSED_PREFIX . '*') ?: [] as $path) {
+            $reported++;
+            @unlink($path);
+        }
         foreach (CoverageSidecarReader::listPaths($this->childSidecarDir) as $path) {
             try {
-                $parsed = CoverageSidecarEnvelope::parse(CoverageSidecarReader::read($path));
-                $this->coverageTracker->importStateOn($parsed['coverage']);
-                if ($parsed['strictRequired'] !== null) {
-                    $this->strictRequiredTracker->importStateOn($parsed['strictRequired']);
-                }
-                if ($parsed['strictAdditionalProperties'] !== null) {
-                    $this->strictAdditionalPropertiesTracker->importStateOn($parsed['strictAdditionalProperties']);
-                }
-                if ($parsed['sdkExercise'] !== null) {
-                    $this->sdkExerciseCoverageTracker->importStateOn($parsed['sdkExercise']);
-                }
-                if ($parsed['schemaBranches'] !== null) {
-                    $this->schemaBranchTracker->importStateOn($parsed['schemaBranches']);
-                }
-                $collector = ViolationBaselineCollector::current();
-                if ($parsed['baseline'] !== null && $collector !== null) {
-                    foreach (ViolationBaselineFile::parseDocument($parsed['baseline'])->sorted() as $fingerprint) {
-                        $collector->record($fingerprint);
-                    }
-                }
-                if ($parsed['baselineHits'] !== null) {
-                    ViolationBaselineEnforcer::current()?->markHits(ViolationBaselineEnforcer::parseState($parsed['baselineHits'])['hits']);
-                }
+                $this->importChildSidecar(CoverageSidecarReader::read($path));
                 $reported++;
             } catch (InvalidArgumentException|RuntimeException) {
                 // Left uncounted: the run falls back as for a child that died.
@@ -696,6 +651,42 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         @rmdir($this->childSidecarDir);
 
         $this->baselineCompletionTracer?->childProcessesReported($reported);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @throws InvalidArgumentException on a malformed half
+     */
+    private function importChildSidecar(array $payload): void
+    {
+        foreach ([
+            'coverage' => $this->coverageTracker,
+            'strictRequired' => $this->strictRequiredTracker,
+            'strictAdditionalProperties' => $this->strictAdditionalPropertiesTracker,
+            'sdkExercise' => $this->sdkExerciseCoverageTracker,
+            'schemaBranches' => $this->schemaBranchTracker,
+        ] as $half => $tracker) {
+            if (isset($payload[$half])) {
+                $tracker->importStateOn(self::childHalf($payload, $half));
+            }
+        }
+        $collector = ViolationBaselineCollector::current();
+        if (isset($payload['violations']) && $collector !== null) {
+            foreach (ViolationBaselineFile::parseDocument(self::childHalf($payload, 'violations'))->sorted() as $fingerprint) {
+                $collector->record($fingerprint);
+            }
+        }
+        if (isset($payload['hits'])) {
+            $keys = [];
+            foreach (self::childHalf($payload, 'hits') as $key) {
+                if (!is_string($key)) {
+                    throw new InvalidArgumentException('Child sidecar "hits" must list fingerprint keys.');
+                }
+                $keys[] = $key;
+            }
+            ViolationBaselineEnforcer::current()?->markHitKeys($keys);
+        }
     }
 
     private function writeWorkerSidecar(string $token, ?string $runId): void
@@ -724,15 +715,28 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
         // Sidecar envelope carries coverage and the strict observations so
         // the merge CLI can aggregate the gates across all paratest workers
-        // (Issue #226).
-        $envelope = self::buildEnvelope(
-            $this->coverageTracker,
-            $this->strictRequiredTracker,
-            $this->strictAdditionalPropertiesTracker,
-            $this->sdkExerciseCoverageTracker,
-            $this->schemaBranchTracker,
-            $baselineDocument,
-            $this->baselineHitsState(),
+        // (Issue #226). A tracker that did not record leaves its half out:
+        // an empty half would read as "recorded, saw nothing" (Issue #725).
+        //
+        // Issue #499: the deprecation half travels the same way. A worker
+        // returns before the end-of-run report, so without this the residual
+        // count would be empty for every parallel run — and an empty count is
+        // exactly the "ready for the next major" signal.
+        $envelope = CoverageSidecarEnvelope::build(
+            coverageState: $this->coverageTracker->exportStateOn(),
+            strictRequiredState: $this->strictRequiredTracker->isRecording()
+                ? $this->strictRequiredTracker->exportStateOn()
+                : null,
+            baselineDocument: $baselineDocument,
+            strictAdditionalPropertiesState: $this->strictAdditionalPropertiesTracker->isRecording()
+                ? $this->strictAdditionalPropertiesTracker->exportStateOn()
+                : null,
+            sdkExerciseState: $this->sdkExerciseCoverageTracker->exportStateOn(),
+            deprecationsState: Deprecations::exportState(),
+            baselineHitsState: $this->baselineHitsState(),
+            schemaBranchesState: $this->schemaBranchTracker->isRecording()
+                ? $this->schemaBranchTracker->exportStateOn()
+                : null,
         );
 
         try {

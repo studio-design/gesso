@@ -265,6 +265,28 @@ final class ViolationBaselineIsolationIntegrationTest extends TestCase
         );
     }
 
+    /**
+     * Issue #865: a child that never loads Gesso has nothing to hand back,
+     * and must not read as a child that did not report.
+     */
+    #[Test]
+    public function an_isolated_test_without_gesso_does_not_skip_stale_evaluation(): void
+    {
+        $this->commitBaseline();
+        $this->configure(['ShardATest', 'ShardBTest', 'IsolatedWithoutGessoTest']);
+
+        [$exit, $output] = $this->phpunit([]);
+
+        if (self::childProcessesReport()) {
+            $this->assertSame(1, $exit, $output);
+            $this->assertStringContainsString('[Gesso] baseline: 3 entries, 2 hit, 1 stale (removable).', $output);
+
+            return;
+        }
+        $this->assertSame(0, $exit, $output);
+        $this->assertStringContainsString(self::STALE_SKIPPED_FOR_ISOLATION, $output);
+    }
+
     /** A PHPT test's child process never bootstraps the extension. */
     #[Test]
     public function a_child_process_that_does_not_report_back_keeps_the_fallback(): void
