@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Internal\Deprecations;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Tests\Integration\Fixture\TrackerStaticBackup\RecordingTest;
 
 use function array_column;
@@ -46,10 +47,11 @@ use function var_export;
  * and without the extension, with both classes first loaded inside the
  * first test or already loaded by the bootstrap.
  *
- * Today the restore after each test puts a serialized copy of the snapshot
- * back into the slots: the subscriber's pinned tracker keeps only what the
- * first test recorded, and the deprecation counts end empty. Named fix F2
- * (item B6, #864) keeps both; the assertions marked F2 flip with it.
+ * The slots live in {@see RunState}, which static backup cannot copy, so
+ * both tests' observations and deprecation counts reach the report and the
+ * sidecar in every case (named fix F2, issue #864). Before it, the restore
+ * put a serialized copy back into the slots: the report kept only the first
+ * test and the deprecation counts ended empty.
  */
 final class CoverageTrackerStaticBackupTest extends TestCase
 {
@@ -81,37 +83,13 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         parent::tearDown();
     }
 
-    /** @return iterable<string, array{bool, string, array<string, mixed>}> */
+    /** @return iterable<string, array{bool, string, bool, bool}> */
     public static function provideThe_state_seen_by_the_next_testCases(): iterable
     {
-        // F2: the extension's slot holds an empty copy after the first test.
-        yield 'extension, first loaded in the test' => [true, 'first-load', [
-            'tracker loaded before the first test' => true,
-            'deprecations loaded before the first test' => false,
-            'covered seen by the next test' => [],
-            'deprecations seen by the next test' => [],
-        ]];
-        yield 'extension, already loaded' => [true, 'already-loaded', [
-            'tracker loaded before the first test' => true,
-            'deprecations loaded before the first test' => true,
-            'covered seen by the next test' => [],
-            'deprecations seen by the next test' => [],
-        ]];
-        // A class first loaded in the test keeps its `null`-default tracker
-        // slot but has its `[]`-default deprecation arrays reset; F2 keeps
-        // `fixture.first` as well.
-        yield 'no extension, first loaded in the test' => [false, 'first-load', [
-            'tracker loaded before the first test' => false,
-            'deprecations loaded before the first test' => false,
-            'covered seen by the next test' => ['GET /body/null'],
-            'deprecations seen by the next test' => [],
-        ]];
-        yield 'no extension, already loaded' => [false, 'already-loaded', [
-            'tracker loaded before the first test' => true,
-            'deprecations loaded before the first test' => true,
-            'covered seen by the next test' => [],
-            'deprecations seen by the next test' => [],
-        ]];
+        yield 'extension, first loaded in the test' => [true, 'first-load', true, false];
+        yield 'extension, already loaded' => [true, 'already-loaded', true, true];
+        yield 'no extension, first loaded in the test' => [false, 'first-load', false, false];
+        yield 'no extension, already loaded' => [false, 'already-loaded', true, true];
     }
 
     /** @return iterable<string, array{string}> */
@@ -121,20 +99,31 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         yield 'already loaded' => ['already-loaded'];
     }
 
-    /** @param array<string, mixed> $expected */
     #[Test]
     #[DataProvider('provideThe_state_seen_by_the_next_testCases')]
-    public function the_state_seen_by_the_next_test(bool $extension, string $load, array $expected): void
+    public function the_state_seen_by_the_next_test(bool $extension, string $load, bool $trackerLoaded, bool $deprecationsLoaded): void
     {
         [$exit, $output] = $this->phpunit($extension, $load, []);
 
         $this->assertSame(0, $exit, $output);
-        $this->assertSame($expected, json_decode((string) file_get_contents($this->dir . '/state.json'), true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame([
+            'tracker loaded before the first test' => $trackerLoaded,
+            'deprecations loaded before the first test' => $deprecationsLoaded,
+            'covered seen by the next test' => ['GET /body/null'],
+            'deprecations seen by the next test' => ['fixture.first' => 1],
+            'tracker slots kept' => [
+                'coverage' => true,
+                'strictRequired' => true,
+                'strictAdditionalProperties' => true,
+                'schemaBranches' => true,
+                'sdkExercise' => true,
+            ],
+        ], json_decode((string) file_get_contents($this->dir . '/state.json'), true, flags: JSON_THROW_ON_ERROR));
     }
 
     #[Test]
     #[DataProvider('provideLoadCases')]
-    public function the_final_report_keeps_only_the_first_test(string $load): void
+    public function the_final_report_keeps_both_tests(string $load): void
     {
         [$exit, $output] = $this->phpunit(true, $load, []);
 
@@ -144,16 +133,14 @@ final class CoverageTrackerStaticBackupTest extends TestCase
             $report['specs']['psr7']['endpoints'],
             static fn(array $endpoint): bool => $endpoint['endpoint_state'] !== 'uncovered',
         ));
-        // F2: `GET /body/scalar`, recorded by the second test, is lost.
-        $this->assertSame(['GET /body/null'], array_column($covered, 'endpoint'), $output);
-        // F2: both deprecation ids are lost, so no end-of-run line is printed.
+        $this->assertSame(['GET /body/null', 'GET /body/scalar'], array_column($covered, 'endpoint'), $output);
         // Each notice also carries the prefix (a printer such as Collision shows it), so match the summary itself.
-        $this->assertStringNotContainsString('deprecated surface(s) still in use', $output);
+        $this->assertStringContainsString('2 deprecated surface(s) still in use', $output);
     }
 
     #[Test]
     #[DataProvider('provideLoadCases')]
-    public function the_sidecar_keeps_only_the_first_test(string $load): void
+    public function the_sidecar_keeps_both_tests(string $load): void
     {
         [$exit, $output] = $this->phpunit(true, $load, ['GESSO_SIDECAR_TOKEN' => 'a']);
 
@@ -161,10 +148,8 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         $sidecars = glob($this->dir . '/sidecars/*.json') ?: [];
         $this->assertCount(1, $sidecars, $output);
         $envelope = json_decode((string) file_get_contents($sidecars[0]), true, flags: JSON_THROW_ON_ERROR);
-        // F2: the coverage half lacks `GET /body/scalar`.
-        $this->assertSame(['GET /body/null'], array_keys($envelope['coverage']['specs']['psr7']));
-        // F2: the deprecations half is empty.
-        $this->assertSame([], $envelope['deprecations']['deprecations']);
+        $this->assertSame(['GET /body/null', 'GET /body/scalar'], array_keys($envelope['coverage']['specs']['psr7']));
+        $this->assertSame(['fixture.first', 'fixture.second'], array_keys($envelope['deprecations']['deprecations']));
     }
 
     /**

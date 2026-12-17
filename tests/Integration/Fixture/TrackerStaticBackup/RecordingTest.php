@@ -11,8 +11,12 @@ use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Tests\Integration\CoverageTrackerStaticBackupTest;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
+use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function array_keys;
 use function class_exists;
@@ -24,7 +28,9 @@ use function json_encode;
  * Two consecutive tests under static backup, run by
  * {@see CoverageTrackerStaticBackupTest}: each records a different path and
  * a different deprecation id; the second first writes what survived the
- * first to `state.json`.
+ * first to `state.json`, including whether each tracker slot still holds the
+ * instance the first test saw (kept in `$GLOBALS`, which is not backed up,
+ * so an id cannot be reused).
  */
 #[BackupStaticProperties(true)]
 final class RecordingTest extends TestCase
@@ -34,6 +40,7 @@ final class RecordingTest extends TestCase
     {
         $GLOBALS['gesso_tracker_loaded_before_first_test'] = class_exists(OpenApiCoverageTracker::class, false);
         $GLOBALS['gesso_deprecations_loaded_before_first_test'] = class_exists(Deprecations::class, false);
+        $GLOBALS['gesso_slots_in_first_test'] = self::slots();
         $this->record('/body/null', 'fixture.first');
     }
 
@@ -50,8 +57,36 @@ final class RecordingTest extends TestCase
             'deprecations loaded before the first test' => $GLOBALS['gesso_deprecations_loaded_before_first_test'],
             'covered seen by the next test' => array_keys(OpenApiCoverageTracker::current()->getCoveredOn()['psr7'] ?? []),
             'deprecations seen by the next test' => Deprecations::counts(),
+            'tracker slots kept' => self::kept($GLOBALS['gesso_slots_in_first_test']),
         ], JSON_THROW_ON_ERROR));
         $this->record('/body/scalar', 'fixture.second');
+    }
+
+    /** @return array<string, object> */
+    private static function slots(): array
+    {
+        return [
+            'coverage' => OpenApiCoverageTracker::current(),
+            'strictRequired' => StrictRequiredTracker::current(),
+            'strictAdditionalProperties' => StrictAdditionalPropertiesTracker::current(),
+            'schemaBranches' => SchemaBranchTracker::current(),
+            'sdkExercise' => SdkExerciseCoverageTracker::current(),
+        ];
+    }
+
+    /**
+     * @param array<string, object> $first
+     *
+     * @return array<string, bool>
+     */
+    private static function kept(array $first): array
+    {
+        $kept = [];
+        foreach (self::slots() as $slot => $now) {
+            $kept[$slot] = $first[$slot] === $now;
+        }
+
+        return $kept;
     }
 
     /** Record, and check it was recorded, so a loss seen later is the restore's. */

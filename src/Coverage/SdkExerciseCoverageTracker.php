@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 use const PHP_INT_MAX;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 
@@ -34,19 +35,18 @@ use function trigger_error;
 final class SdkExerciseCoverageTracker
 {
     public const STATE_FORMAT_VERSION = 1;
-    private static ?self $current = null;
 
     /** @var SdkExerciseObservations */
     private array $observations = [];
 
     public static function current(): self
     {
-        return self::$current ??= new self();
+        return RunState::slots()->sdkExercise ??= new self();
     }
 
     public static function setCurrent(self $instance): void
     {
-        if (self::$current !== null && self::$current->observations !== []) {
+        if (RunState::slots()->sdkExercise !== null && RunState::slots()->sdkExercise->observations !== []) {
             trigger_error(
                 '[OpenAPI SDK Exercise] setCurrent() called while the previous '
                 . 'instance still holds recorded observations; observations on '
@@ -56,12 +56,12 @@ final class SdkExerciseCoverageTracker
             );
         }
 
-        self::$current = $instance;
+        RunState::slots()->sdkExercise = $instance;
     }
 
     public static function resetCurrent(): void
     {
-        self::$current = null;
+        RunState::slots()->sdkExercise = null;
     }
 
     public function recordOn(

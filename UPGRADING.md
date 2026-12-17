@@ -560,6 +560,18 @@ configuration and its loaded specs in later tests
 path and HTTP client but reset the strip prefixes and remote-reference
 settings. Call `OpenApiSpecLoader::reset()` in a test that must start clean.
 
+### Coverage and deprecations under PHPUnit's static backup
+
+With `backupStaticProperties`, every test's coverage, strict-check,
+schema-branch and SDK observations and deprecation counts now reach the report
+and the sidecar ([#864](https://github.com/studio-design/gesso/issues/864)).
+v2 restored a copy of the trackers after each test, so the report kept only
+what the first such test recorded, and the end-of-run deprecation line could be
+missing. The same holds without the extension once a test has recorded
+anything. A tracker installed with `setCurrent()`, or switched with
+`setRecording()`, inside such a test now stays in place for later tests; put
+the previous tracker or value back at the end of the test.
+
 ### Commands run inside a test keep the suite's loader
 
 `gesso doctor`, `stubs`, `coverage:gate` and `fuzz:export`, and the Artisan
