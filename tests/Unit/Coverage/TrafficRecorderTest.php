@@ -10,6 +10,7 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
@@ -20,9 +21,12 @@ use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Psr7\OpenApiPsr7Validator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Support\DeferredBodyPresence;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 
 use function array_map;
+use function array_unique;
+use function array_values;
 use function bin2hex;
 use function count;
 use function explode;
@@ -193,6 +197,66 @@ final class TrafficRecorderTest extends TestCase
             new Response(200, ['Content-Type' => 'application/json'], '{"ok":true}'),
         );
         $this->assertCount(1, $this->lines());
+    }
+
+    #[Test]
+    public function credentials_in_a_raw_form_body_never_reach_the_file(): void
+    {
+        $psr7 = new OpenApiPsr7Validator('traffic-recorder');
+        $form = ['Content-Type' => 'application/x-www-form-urlencoded'];
+        $psr7->validateRequest(new Request('POST', '/login', $form, 'user=alice&password=pwSECRET1'));
+        $psr7->validateResponse(new Request('GET', '/items'), new Response(200, $form, 'ok=1&access_token=tokSECRET2'));
+
+        $raw = $this->raw();
+        $this->assertStringNotContainsString('pwSECRET1', $raw);
+        $this->assertStringNotContainsString('tokSECRET2', $raw);
+        $this->assertStringContainsString('"value":"user=alice&password=<redacted>"', $raw);
+        $this->assertStringContainsString('"value":"ok=1&access_token=<redacted>"', $raw);
+    }
+
+    #[Test]
+    public function credentials_in_path_parameters_never_reach_the_file(): void
+    {
+        foreach (['/reset/tokSECRET1', '/vault/codeSECRET2/items/42'] as $path) {
+            (new OpenApiRequestValidator())->validate('traffic-recorder', 'GET', $path, [], [], DecodedBody::absent());
+            (new OpenApiResponseValidator())->validate('traffic-recorder', 'GET', $path, 200, DecodedBody::fromJsonValue(1), 'application/json');
+        }
+
+        $raw = $this->raw();
+        $this->assertStringNotContainsString('tokSECRET1', $raw);
+        $this->assertStringNotContainsString('codeSECRET2', $raw);
+        $paths = array_map(static fn(array $line): string => $line['record']['path'], $this->lines());
+        $this->assertSame(['/reset/<redacted>', '/vault/<redacted>/items/42'], array_values(array_unique($paths)));
+    }
+
+    #[Test]
+    public function credentials_in_deep_object_query_parameters_never_reach_the_file(): void
+    {
+        (new OpenApiPsr7Validator('traffic-recorder'))->validateRequest(
+            new Request('POST', '/login?user%5Bpin%5D=pinSECRET1&user[name]=bob&filter[api_key]=keySECRET2'),
+        );
+
+        $raw = $this->raw();
+        $this->assertStringNotContainsString('pinSECRET1', $raw);
+        $this->assertStringNotContainsString('keySECRET2', $raw);
+        $this->assertStringContainsString('bob', $raw);
+    }
+
+    #[Test]
+    public function an_opaque_body_is_recorded_as_present_or_unknown_not_absent(): void
+    {
+        $psr7 = new OpenApiPsr7Validator('traffic-recorder');
+        $text = ['Content-Type' => 'text/plain'];
+        $psr7->validateRequest(new Request('POST', '/login', $text, 'hello'));
+        $psr7->validateResponse(new Request('GET', '/items'), new Response(200, $text, 'hi'));
+        TrafficRecorder::current()?->request('traffic-recorder', 'POST', '/login', [], null, [], [], 'text/plain', null, DecodedBody::absent(), null, new DeferredBodyPresence(static fn(): bool => throw new RuntimeException('unreadable')));
+
+        $bodies = array_map(static fn(array $line): mixed => $line['record']['body'], $this->lines());
+        $this->assertSame([
+            ['present' => true, 'omitted' => 'media_type'],
+            ['present' => true, 'omitted' => 'media_type'],
+            ['present' => null, 'omitted' => 'presence_unknown'],
+        ], $bodies);
     }
 
     /**

@@ -214,13 +214,15 @@ exchanges are written once per process. The line format is internal to gesso.
 
 A body is kept only for JSON (`application/json`, `+json`) and
 `application/x-www-form-urlencoded` content; other bodies, and a line that
-would exceed 64 KiB, keep only the fact that a body was present.
+would exceed 64 KiB, keep only the fact that a body was present, or that it
+could not be told.
 
 > **Warning:** The files contain the JSON bodies your tests sent and received. Values under
 > a name that matches `validation.redact_names` or the default list above
 > (always applied here, even when `redact_names` is `[]`), values of a
 > property or parameter whose name is declared `format: password` anywhere in
-> the spec, the credentials in `Authorization` headers (the scheme is kept),
+> the spec, in headers, path parameters, query and form fields (each name of a
+> bracketed key such as `user[pin]` counts) and JSON bodies, the credentials in `Authorization` headers (the scheme is kept),
 > and every cookie value are replaced by `<redacted>`. Everything else, such as
 > email addresses and names, is kept as is. Treat the files as confidential and
 > do not turn recording on in a suite that uses production data or real
