@@ -736,6 +736,26 @@ OpenApiCoverageTracker::current()->hasAnyCoverageOn('front');
 $this->findSkipOpenApiAttribute() !== null;
 ```
 
+### Failure results need issues
+
+`OpenApiValidationResult::failure()` without `issues:` throws
+`InvalidArgumentException`; it was deprecated in 2.12.0. v2 filled in one
+issue with the category `unknown` per error. Pass one `ValidationIssue` per
+error, with the same message. Only code that builds results itself, such as a
+custom adapter, is affected.
+
+```php
+// Before (v2)
+OpenApiValidationResult::failure([$message], $path);
+// After (v3)
+OpenApiValidationResult::failure([$message], $path, issues: [
+    new ValidationIssue('response.body', $message, path: $path),
+]);
+```
+
+`new ValidationIssue('unknown', $message)` is still valid and keeps the v2
+category and failure code (`GSO001`).
+
 ### Laravel validator cache leftovers
 
 `ValidatesOpenApiSchema::resetValidatorCache()` (`@internal`) and the trait's

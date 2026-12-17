@@ -130,9 +130,9 @@ final class FailureCatalogue
     private const CODES = [
         'GSO001' => [
             'title' => 'Unclassified validation failure',
-            'summary' => 'The result was built by code that only passed error strings, so Gesso cannot say which validator produced it.',
-            'causes' => ['A custom integration calls `OpenApiValidationResult::failure()` without `issues:`.'],
-            'fix' => ['Read the message for the actual problem.', 'If you own the integration, pass `ValidationIssue` objects so the failure gets a specific code.'],
+            'summary' => 'The result was built by code that gave its issue the category `unknown`, so Gesso cannot say which validator produced it.',
+            'causes' => ['A custom integration passes an issue with the category `unknown` to `OpenApiValidationResult::failure()`.'],
+            'fix' => ['Read the message for the actual problem.', 'If you own the integration, give the `ValidationIssue` the category of the check that failed, so the failure gets a specific code.'],
             'do_not' => 'Do not match on the message text in CI; it is not a compatibility surface.',
         ],
         'GSO002' => [

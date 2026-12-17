@@ -32,9 +32,8 @@ final readonly class OpenApiValidationResult
      * only for the issue #254 case — a non-JSON media type whose declared
      * `schema` this JSON-Schema engine cannot evaluate.
      *
-     * `issues` mirrors `errors` one-to-one when provided (guarded in
-     * {@see self::failure()}); an empty list means the caller predates the
-     * structured API and {@see self::issues()} derives untagged issues.
+     * `issues` mirrors `errors` one-to-one (guarded in
+     * {@see self::failure()}).
      *
      * @param string[] $errors
      * @param list<ValidationIssue> $issues
@@ -82,9 +81,10 @@ final readonly class OpenApiValidationResult
      * observed to emit whitespace-only errors in practice, tightening
      * this guard (e.g. rejecting all-blank arrays) can be reconsidered.
      *
-     * When `$issues` is provided it must mirror `$errors` exactly — same
-     * count, and `issues[$i]->message === errors[$i]` — so the two views can
-     * never drift apart. Callers either tag every error or none.
+     * `$issues` is required in practice and must mirror `$errors` exactly —
+     * same count, and `issues[$i]->message === errors[$i]` — so the two views
+     * can never drift apart. It keeps its default so the signature stays the
+     * one 2.x callers use; leaving it out throws.
      *
      * `$truncated` says `max_errors` may have kept the validator from
      * collecting every schema violation; see {@see self::isTruncated()}.
@@ -92,7 +92,7 @@ final readonly class OpenApiValidationResult
      * @param non-empty-array<string> $errors
      * @param list<ValidationIssue> $issues
      *
-     * @throws InvalidArgumentException when $errors is empty or $issues does not mirror $errors
+     * @throws InvalidArgumentException when $errors or $issues is empty, or $issues does not mirror $errors
      */
     public static function failure(
         array $errors,
@@ -109,19 +109,23 @@ final readonly class OpenApiValidationResult
             );
         }
 
-        if ($issues !== []) {
-            $errorList = array_values($errors);
-            if (count($issues) !== count($errorList)) {
+        if ($issues === []) {
+            throw new InvalidArgumentException(
+                'OpenApiValidationResult::failure() requires `issues:`, one ValidationIssue per error with the same message.',
+            );
+        }
+
+        $errorList = array_values($errors);
+        if (count($issues) !== count($errorList)) {
+            throw new InvalidArgumentException(
+                'OpenApiValidationResult::failure() issues must mirror errors one-to-one (count mismatch).',
+            );
+        }
+        foreach ($issues as $index => $issue) {
+            if ($issue->message !== $errorList[$index]) {
                 throw new InvalidArgumentException(
-                    'OpenApiValidationResult::failure() issues must mirror errors one-to-one (count mismatch).',
+                    'OpenApiValidationResult::failure() issues must mirror errors one-to-one (message mismatch at index ' . $index . ').',
                 );
-            }
-            foreach ($issues as $index => $issue) {
-                if ($issue->message !== $errorList[$index]) {
-                    throw new InvalidArgumentException(
-                        'OpenApiValidationResult::failure() issues must mirror errors one-to-one (message mismatch at index ' . $index . ').',
-                    );
-                }
             }
         }
 
@@ -208,32 +212,13 @@ final readonly class OpenApiValidationResult
     }
 
     /**
-     * Structured view of {@see self::errors()}. Results built by the current
-     * orchestrators carry tagged issues; results built by legacy callers of
-     * `failure()` derive one issue per error string with category `unknown`
-     * and this result's matched operation context, so consumers can rely on
-     * `count(issues()) === count(errors())` either way.
+     * Structured view of {@see self::errors()}, one issue per error string.
      *
      * @return list<ValidationIssue>
      */
     public function issues(): array
     {
-        if ($this->issues !== []) {
-            return $this->issues;
-        }
-
-        $derived = [];
-        foreach (array_values($this->errors) as $message) {
-            $derived[] = new ValidationIssue(
-                'unknown',
-                $message,
-                path: $this->matchedPath,
-                statusCode: $this->matchedStatusCode,
-                contentType: $this->matchedContentType,
-            );
-        }
-
-        return $derived;
+        return $this->issues;
     }
 
     /**
