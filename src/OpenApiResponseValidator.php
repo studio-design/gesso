@@ -10,6 +10,7 @@ use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Validation\Response\ResponseBodyValidationResult;
@@ -54,6 +55,7 @@ final class OpenApiResponseValidator
     private readonly StrictAdditionalPropertiesTracker $strictAdditionalPropertiesTracker;
     private readonly StrictRequiredTracker $strictRequiredTracker;
     private readonly SchemaBranchTracker $schemaBranchTracker;
+    private readonly ?TrafficRecorder $traffic;
 
     /**
      * @param null|int $maxErrors Maximum number of reported errors (0 =
@@ -89,6 +91,7 @@ final class OpenApiResponseValidator
         $this->strictRequiredTracker = $strictRequiredTracker ?? StrictRequiredTracker::current();
         $this->strictAdditionalPropertiesTracker = StrictAdditionalPropertiesTracker::current();
         $this->schemaBranchTracker = SchemaBranchTracker::current();
+        $this->traffic = TrafficRecorder::current();
     }
 
     /**
@@ -145,6 +148,10 @@ final class OpenApiResponseValidator
                 schemaValidated: !$result->isSkipped(),
                 skipReason: $result->skipReason(),
             );
+            // Issue #779: webhooks and callbacks have no path to replay against another spec.
+            if ($target === null) {
+                $this->traffic?->response($specName, $method, $requestPath, $statusCode, $responseContentType, $responseHeaders, $responseBody);
+            }
         }
 
         return $result;

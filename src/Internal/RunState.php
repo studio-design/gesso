@@ -10,6 +10,7 @@ use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
@@ -45,6 +46,7 @@ final class RunState
     public ?SdkExerciseCoverageTracker $sdkExercise = null;
     public ?ViolationBaselineCollector $baselineCollector = null;
     public ?ViolationBaselineEnforcer $baselineEnforcer = null;
+    public ?TrafficRecorder $traffic = null;
 
     /** @var array<string, int<1, max>> */
     public array $deprecationCounts = [];

@@ -18,7 +18,9 @@ use Studio\Gesso\Tests\Integration\Fixture\TrackerStaticBackup\RecordingTest;
 use function array_column;
 use function array_filter;
 use function array_keys;
+use function array_map;
 use function array_values;
+use function explode;
 use function fclose;
 use function file_get_contents;
 use function file_put_contents;
@@ -35,6 +37,7 @@ use function rmdir;
 use function sprintf;
 use function stream_get_contents;
 use function sys_get_temp_dir;
+use function trim;
 use function uniqid;
 use function unlink;
 use function var_export;
@@ -66,16 +69,16 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         mkdir($this->dir . '/sidecars', 0o755, recursive: true);
         file_put_contents($this->dir . '/gesso.php', '<?php return ' . var_export([
             'spec' => ['base_path' => $this->repoRoot . '/tests/fixtures/specs', 'names' => ['psr7'], 'default' => 'psr7'],
-            'coverage' => ['sidecar_dir' => 'sidecars', 'report_output' => ['json' => 'coverage.json']],
+            'coverage' => ['sidecar_dir' => 'sidecars', 'traffic_dir' => 'traffic', 'report_output' => ['json' => 'coverage.json']],
         ], true) . ';');
     }
 
     protected function tearDown(): void
     {
-        foreach ([...(glob($this->dir . '/sidecars/*') ?: []), ...(glob($this->dir . '/.phpunit.cache/*') ?: []), ...(glob($this->dir . '/*.*') ?: [])] as $path) {
+        foreach ([...(glob($this->dir . '/sidecars/*') ?: []), ...(glob($this->dir . '/traffic/*') ?: []), ...(glob($this->dir . '/.phpunit.cache/*') ?: []), ...(glob($this->dir . '/*.*') ?: [])] as $path) {
             @unlink($path);
         }
-        foreach ([$this->dir . '/sidecars', $this->dir . '/.phpunit.cache', $this->dir] as $path) {
+        foreach ([$this->dir . '/sidecars', $this->dir . '/traffic', $this->dir . '/.phpunit.cache', $this->dir] as $path) {
             if (is_dir($path)) {
                 @rmdir($path);
             }
@@ -131,6 +134,23 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         $this->assertSame(['GET /body/null', 'GET /body/scalar'], $this->coveredEndpoints('coverage.json'), $output);
         // Each notice also carries the prefix (a printer such as Collision shows it), so match the summary itself.
         $this->assertStringContainsString('2 deprecated surface(s) still in use', $output);
+    }
+
+    /** Issue #779: the recorder lives in {@see RunState} too, so its file handle and dedup survive the restore. */
+    #[Test]
+    #[DataProvider('provideLoadCases')]
+    public function the_traffic_file_keeps_both_tests(string $load): void
+    {
+        [$exit, $output] = $this->phpunit(true, $load, []);
+
+        $this->assertSame(0, $exit, $output);
+        $files = glob($this->dir . '/traffic/traffic-*.jsonl') ?: [];
+        $this->assertCount(1, $files, $output);
+        $paths = array_map(
+            static fn(string $line): string => json_decode($line, true, flags: JSON_THROW_ON_ERROR)['path'],
+            explode("\n", trim((string) file_get_contents($files[0]))),
+        );
+        $this->assertSame(['/body/null', '/body/scalar'], $paths);
     }
 
     #[Test]

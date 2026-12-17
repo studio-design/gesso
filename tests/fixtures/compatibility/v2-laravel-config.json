@@ -57,7 +57,8 @@
         "console_report": "default",
         "sidecar_dir": null,
         "schema_branches": false,
-        "spec_digest": false
+        "spec_digest": false,
+        "traffic_dir": null
     },
     "baseline": {
         "violations": null,

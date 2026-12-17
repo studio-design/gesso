@@ -156,6 +156,8 @@ final class GessoConfig
             'sidecar_dir' => ['type' => 'path', 'default' => null],
             'schema_branches' => ['type' => 'bool', 'default' => false],
             'spec_digest' => ['type' => 'bool', 'default' => false],
+
+            'traffic_dir' => ['type' => 'path', 'default' => null],
         ],
         'baseline' => [
             'violations' => ['type' => 'path', 'default' => null],
