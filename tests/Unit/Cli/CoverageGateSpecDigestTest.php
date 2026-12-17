@@ -325,6 +325,24 @@ final class CoverageGateSpecDigestTest extends TestCase
     }
 
     #[Test]
+    public function a_run_that_only_exercised_an_sdk_is_not_missing_evidence(): void
+    {
+        // No HTTP observation at all: the report lists the spec from its SDK result.
+        $this->writeSplitSpec('head', self::PET_INTEGER);
+
+        $this->collectSequentially('head', [], sdkOnly: 'api');
+        [$exit, $json] = $this->gate(requireSpecDigest: true, format: 'json', base: 'head');
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $exit, 'sequential');
+        $this->assertSame('match', self::assertMatchesPublishedSchema('coverage-gate', $json)['report']['spec_digest']['status'], 'sequential');
+
+        $this->collectInWorkers([['head', null, true]], mergeFrom: 'head', sdkOnly: 'api');
+        $this->assertSame(['version' => 1, 'digests' => [], 'workers_missing' => 0], $this->readJson('coverage.json')['specs']['api']['spec_digest']);
+        [$exit, $json] = $this->gate(requireSpecDigest: true, format: 'json', base: 'head');
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $exit, 'merge');
+        $this->assertSame('unobserved', self::assertMatchesPublishedSchema('coverage-gate', $json)['report']['spec_digest']['status'], 'merge');
+    }
+
+    #[Test]
     public function an_empty_digest_list_with_validated_rows_is_missing(): void
     {
         $this->writeSplitSpec('base', self::PET_STRING);
@@ -443,10 +461,11 @@ final class CoverageGateSpecDigestTest extends TestCase
      * @param list<Exchange> $exchanges
      * @param list<string> $specs
      */
-    private function collectSequentially(string $tree, array $exchanges, bool $specDigest = true, array $specs = ['api']): void
+    private function collectSequentially(string $tree, array $exchanges, bool $specDigest = true, array $specs = ['api'], ?string $sdkOnly = null): void
     {
         $this->resetProcessState();
         $this->validate($tree, $exchanges);
+        $this->recordSdk($sdkOnly);
         $subscriber = new CoverageReportSubscriber(
             specs: $specs,
             outputFile: null,
@@ -466,17 +485,18 @@ final class CoverageGateSpecDigestTest extends TestCase
     /**
      * One worker per entry, then a merge that loads the specs from `$mergeFrom`.
      *
-     * @param list<array{string, Exchange, bool}> $workers tree, exchange, `coverage.spec_digest`
+     * @param list<array{string, ?Exchange, bool}> $workers tree, exchange, `coverage.spec_digest`
      * @param list<string> $specs
      * @param null|callable(array<string, mixed>): array<string, mixed> $editSidecar applied to each sidecar before the merge
      *
      * @return list<array<string, mixed>> the sidecars
      */
-    private function collectInWorkers(array $workers, string $mergeFrom, array $specs = ['api'], ?callable $editSidecar = null, int $mergeExit = CoverageMergeCommand::EXIT_OK): array
+    private function collectInWorkers(array $workers, string $mergeFrom, array $specs = ['api'], ?callable $editSidecar = null, int $mergeExit = CoverageMergeCommand::EXIT_OK, ?string $sdkOnly = null): array
     {
         foreach ($workers as $i => [$tree, $exchange, $specDigest]) {
             $this->resetProcessState();
-            $this->validate($tree, [$exchange]);
+            $this->validate($tree, $exchange === null ? [] : [$exchange]);
+            $this->recordSdk($sdkOnly);
             putenv('GESSO_SIDECAR_TOKEN=w' . $i);
             (new CoverageReportSubscriber(
                 specs: $specs,
@@ -551,6 +571,14 @@ final class CoverageGateSpecDigestTest extends TestCase
         ))->run($options);
 
         return [$exit, $out];
+    }
+
+    /** An SDK round-trip on `$spec`, which then has no HTTP observation. */
+    private function recordSdk(?string $spec): void
+    {
+        if ($spec !== null) {
+            SdkExerciseCoverageTracker::current()->recordOn($spec, 'GET', '/pets', '200', 'application/json');
+        }
     }
 
     private function resetProcessState(): void

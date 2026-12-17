@@ -1169,6 +1169,13 @@ final class CoverageMergeCommand
                 $result['specDigest'] = SpecDigest::block($specDigests[(string) $spec] ?? [], $specDigestsMissing[(string) $spec] ?? 0);
                 $reportResults[$spec] = $result;
             }
+            // A spec with no HTTP result: no worker recorded HTTP coverage on it.
+            foreach ($sdkResults as $spec => $result) {
+                if (!isset($reportResults[$spec])) {
+                    $result['specDigest'] = SpecDigest::block([], 0);
+                    $sdkResults[$spec] = $result;
+                }
+            }
         }
         if ($results === [] && $sdkResults === []) {
             // No report is rendered here, so skips are listed on STDERR.

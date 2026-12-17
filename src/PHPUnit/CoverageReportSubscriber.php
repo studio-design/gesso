@@ -282,12 +282,24 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             $sdkResults = $this->schemaBranchTracker->attachToSdk($sdkResults, $reportResults, 0);
         }
         // Issue #1014: only the JSON report carries the digest. The specs
-        // are still cached from computing the results above.
+        // are still cached from computing the results above. Like the
+        // schema-branch block, a spec with no HTTP result carries it on its
+        // SDK result.
         if ($this->specDigest && $this->jsonOutput !== null && $this->partialRun === null) {
+            $block = static function (string $spec): array {
+                $digest = SpecDigest::forLoaded($spec);
+
+                return $digest === null ? SpecDigest::block([], 1) : SpecDigest::block([$digest], 0);
+            };
             foreach ($reportResults as $spec => $result) {
-                $digest = SpecDigest::forLoaded((string) $spec);
-                $result['specDigest'] = $digest === null ? SpecDigest::block([], 1) : SpecDigest::block([$digest], 0);
+                $result['specDigest'] = $block((string) $spec);
                 $reportResults[$spec] = $result;
+            }
+            foreach ($sdkResults as $spec => $result) {
+                if (!isset($reportResults[$spec])) {
+                    $result['specDigest'] = $block((string) $spec);
+                    $sdkResults[$spec] = $result;
+                }
             }
         }
 

@@ -232,8 +232,9 @@ final class JsonCoverageRenderer
                 $specs[$specName]['schema_branches'] = self::serialiseSchemaBranches($schemaBranches);
             }
             // Issue #1014: present only when the run recorded spec digests.
-            if (isset($result['specDigest'])) {
-                $specs[$specName]['spec_digest'] = $result['specDigest'];
+            $specDigest = $result['specDigest'] ?? $sdkResults[$specName]['specDigest'] ?? null;
+            if ($specDigest !== null) {
+                $specs[$specName]['spec_digest'] = $specDigest;
             }
         }
 
