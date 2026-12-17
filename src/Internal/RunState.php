@@ -32,7 +32,12 @@ use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
  */
 final class RunState
 {
-    private static ?self $instance = null;
+    /**
+     * Left uninitialised: sebastian/global-state skips an uninitialised
+     * property, so even a holder class loaded before the first snapshot is
+     * never reset to an empty default.
+     */
+    private static self $instance;
     public ?OpenApiCoverageTracker $coverage = null;
     public ?StrictRequiredTracker $strictRequired = null;
     public ?StrictAdditionalPropertiesTracker $strictAdditionalProperties = null;
