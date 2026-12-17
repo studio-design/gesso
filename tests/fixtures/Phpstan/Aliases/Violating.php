@@ -34,6 +34,12 @@ final class Violating
         return ['id' => 1, 'name' => 'Rex', 'status' => $status]; // reported
     }
 
+    /** @return OpenApiMeta */
+    public function listForAnOpenObject(): array
+    {
+        return ['unexpected']; // reported
+    }
+
     /** @return OpenApiError */
     public function keySetOnlyInABranch(bool $found): array
     {

@@ -548,6 +548,7 @@ final class PhpstanTypeAliases
             return 'array<string, ' . ($rest ?? 'mixed') . '>';
         }
 
-        return 'array{' . implode(', ', $entries) . ', ...' . ($rest === null ? '' : '<string, ' . $rest . '>') . '}';
+        // A bare `...` admits integer keys too, so a list would pass for a JSON object.
+        return 'array{' . implode(', ', $entries) . ', ...<string, ' . ($rest ?? 'mixed') . '>}';
     }
 }

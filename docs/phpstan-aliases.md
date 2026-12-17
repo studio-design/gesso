@@ -18,7 +18,7 @@ vendor/bin/gesso phpstan:aliases --spec=openapi.json --output-file=phpstan-opena
 #   GET /pets/{id} 200 application/json: oneOf at #/paths/~1pets~1{id}/get/responses/200/content/application~1json/schema/properties/owner
 parameters:
 	typeAliases:
-		OpenApiPet: 'array{id: int, name: string, status: ''available''|''sold'', tag?: string|null, ...}'
+		OpenApiPet: 'array{id: int, name: string, status: ''available''|''sold'', tag?: string|null, ...<string, mixed>}'
 		# GET /pets 200 application/json
 		OpenApiListPets200: 'list<OpenApiPet>'
 ```
@@ -62,7 +62,7 @@ vendor/bin/gesso phpstan:aliases --spec=openapi.json --output-file=phpstan-opena
 ## Requirements
 
 - **PHPStan 2.2 or newer.** An open object is written with the unsealed
-  array shape syntax (`array{a: int, ...}`) that
+  array shape syntax (`array{a: int, ...<string, mixed>}`) that
   [PHPStan 2.2 added](https://phpstan.org/blog/phpstan-2-2-unsealed-array-shapes-safer-array-keys).
   PHPStan stays your development dependency; Gesso does not require or run it.
 - **Bleeding edge.** Without it, PHPStan 2.x lets an `array{...}` shape carry
@@ -119,7 +119,7 @@ builtin such as `int`.
 | a list of types, or 3.0 `nullable: true` | a union, such as `string\|null` |
 | `enum` / `const` | a union of literals: `'a'\|'b'`, `1`, `1.5`, `true`, `null` |
 | `object` with `additionalProperties: false` | `array{a: int, b?: string}` |
-| `object` with `properties` | `array{a: int, b?: string, ...}` |
+| `object` with `properties` | `array{a: int, b?: string, ...<string, mixed>}` |
 | `object` with `properties` and `additionalProperties: {schema}` | `array{a: int, ...<string, T>}` |
 | `object` with only `additionalProperties: {schema}` | `array<string, T>` |
 | `object` with neither | `array<string, mixed>` |
