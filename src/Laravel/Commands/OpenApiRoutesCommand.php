@@ -53,7 +53,8 @@ final class OpenApiRoutesCommand extends Command
         {--exclude-openapi-path=* : Classify unmatched OpenAPI paths as external; * wildcards are supported}
         {--format=text : Output format: text or json}
         {--fail-on-undocumented : Fail when a Laravel route is absent from OpenAPI}
-        {--fail-on-unimplemented : Fail when an OpenAPI operation has no Laravel route}';
+        {--fail-on-unimplemented : Fail when an OpenAPI operation has no Laravel route}
+        {--fail-on-ambiguous : Fail when a Laravel route cannot be matched to exactly one OpenAPI operation}';
     protected $description = 'Compare registered Laravel routes with OpenAPI operations';
 
     public function handle(
@@ -133,6 +134,10 @@ final class OpenApiRoutesCommand extends Command
         }
 
         if ($this->option('fail-on-unimplemented') && $result->documentedButNotRegistered !== []) {
+            return self::FAILURE;
+        }
+
+        if ($this->option('fail-on-ambiguous') && $result->ambiguous !== []) {
             return self::FAILURE;
         }
 
