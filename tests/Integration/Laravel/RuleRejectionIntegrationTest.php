@@ -222,6 +222,18 @@ class RuleRejectionIntegrationTest extends TestCase
         $this->assertSame('', $this->stderrOutput());
     }
 
+    /** `Rule::requiredIf()` resolves to `required` before validation; an empty value is not a missing key. */
+    #[Test]
+    public function a_resolved_required_if_is_reported_with_the_keywords_for_an_empty_value(): void
+    {
+        config()->set('gesso.laravel.rule_rejections', 'fail');
+        $this->validatingRoute(['tag' => Rule::requiredIf(static fn(): bool => true)]);
+
+        $message = $this->failureOf(fn() => $this->postJson('/v1/pets', ['name' => 'Buddy', 'tag' => '']));
+
+        $this->assertStringContainsString('tag: rejected by Laravel rule required, but the request is valid against the spec. Schema keywords that can express it: required, minLength, minItems, type.', $message);
+    }
+
     #[Test]
     public function an_enum_rule_is_reported_as_enum(): void
     {

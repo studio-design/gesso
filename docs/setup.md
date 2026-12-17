@@ -829,15 +829,19 @@ Only rules with a schema equivalent are reported:
 
 | Laravel rule | Schema keyword |
 | --- | --- |
-| `required`, `present` | `required` |
-| `string`, `array`, `integer`, `numeric`, `boolean` | `type` |
+| `required` | `required`; `minLength`, `minItems` or a non-null `type` when the value was empty |
+| `present` | `required` |
+| `string`, `integer`, `numeric`, `boolean` | `type` |
+| `array` | `type`; `properties` and `additionalProperties` for `array:keys` |
 | `in`, `Rule::enum()` | `enum` |
 | `min`, `max`, `size`, `between` | `minLength` / `maxLength`, `minimum` / `maximum`, `minItems` / `maxItems` |
 
 `unique`, `exists`, custom rules and closures, conditional rules
 (`required_if`, ...), rules that compare fields (`gt`, `same`, ...), and
 format rules (`email`, `uuid`, `regex`, ...) are ignored, as is any rule on an
-uploaded file.
+uploaded file. A conditional rule built with `Rule::requiredIf()` resolves to
+`required` before validation, so when its condition holds it is reported as
+`required`.
 
 Notes:
 
