@@ -9,7 +9,7 @@ use ReflectionMethod;
 use Studio\Gesso\Attribute\SkipOpenApi;
 
 /**
- * @internal Implementation detail shared by the public Laravel test trait.
+ * @internal Implementation detail shared by the public Laravel and Symfony test traits.
  */
 trait SkipOpenApiResolver
 {
