@@ -131,24 +131,22 @@ class JsonValidationResultRendererTest extends TestCase
     }
 
     #[Test]
-    public function legacy_failure_serialises_derived_unknown_issues(): void
+    public function an_explicit_unknown_issue_keeps_its_category_and_code(): void
     {
-        // Results built without tagged issues derive one `unknown` issue per
-        // error string; the JSON view must serialise those the same way.
-        $result = OpenApiValidationResult::failure(['some error'], '/v1/pets', '404');
+        $result = OpenApiValidationResult::failure(['some error'], issues: [new ValidationIssue('unknown', 'some error')]);
 
         $decoded = self::decode(JsonValidationResultRenderer::render($result));
 
         $this->assertCount(1, $decoded['issues']);
         $this->assertSame('unknown', $decoded['issues'][0]['category']);
+        $this->assertSame('GSO001', $decoded['issues'][0]['code']);
         $this->assertSame('some error', $decoded['issues'][0]['message']);
-        $this->assertSame('404', $decoded['issues'][0]['status_code']);
     }
 
     #[Test]
     public function reproduce_command_is_embedded_verbatim(): void
     {
-        $result = OpenApiValidationResult::failure(['boom']);
+        $result = OpenApiValidationResult::failure(['boom'], issues: [new ValidationIssue('unknown', 'boom')]);
         $command = "curl -X POST 'https://api.test/v1/pets' -H 'Authorization: <redacted>'";
 
         $decoded = self::decode(JsonValidationResultRenderer::render($result, $command));

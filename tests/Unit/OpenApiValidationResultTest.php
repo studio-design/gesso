@@ -11,6 +11,9 @@ use Studio\Gesso\OpenApiValidationOutcome;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\ValidationIssue;
 
+use function array_map;
+use function array_values;
+
 class OpenApiValidationResultTest extends TestCase
 {
     #[Test]
@@ -41,7 +44,7 @@ class OpenApiValidationResultTest extends TestCase
     public function failure_creates_invalid_result(): void
     {
         $errors = ['Error 1', 'Error 2'];
-        $result = OpenApiValidationResult::failure($errors);
+        $result = OpenApiValidationResult::failure($errors, issues: self::issues(...$errors));
 
         $this->assertSame(OpenApiValidationOutcome::Failure, $result->outcome());
         $this->assertFalse($result->isValid());
@@ -63,24 +66,12 @@ class OpenApiValidationResultTest extends TestCase
     }
 
     #[Test]
-    public function failure_without_issues_derives_unknown_issues_with_result_context(): void
+    public function failure_without_issues_throws(): void
     {
-        $result = OpenApiValidationResult::failure(
-            ['Error 1', 'Error 2'],
-            '/v1/pets',
-            '200',
-            'application/json',
-        );
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('requires `issues:`');
 
-        $issues = $result->issues();
-        $this->assertCount(2, $issues);
-        $this->assertSame('unknown', $issues[0]->category);
-        $this->assertSame('Error 1', $issues[0]->message);
-        $this->assertSame('/v1/pets', $issues[0]->path);
-        $this->assertSame('200', $issues[0]->statusCode);
-        $this->assertSame('application/json', $issues[0]->contentType);
-        $this->assertNull($issues[0]->method);
-        $this->assertSame('Error 2', $issues[1]->message);
+        OpenApiValidationResult::failure(['Error 1']);
     }
 
     #[Test]
@@ -127,7 +118,7 @@ class OpenApiValidationResultTest extends TestCase
     #[Test]
     public function error_message_joins_errors_with_newline(): void
     {
-        $result = OpenApiValidationResult::failure(['Error 1', 'Error 2']);
+        $result = OpenApiValidationResult::failure(['Error 1', 'Error 2'], issues: self::issues('Error 1', 'Error 2'));
 
         $this->assertSame("Error 1\nError 2", $result->errorMessage());
     }
@@ -178,7 +169,7 @@ class OpenApiValidationResultTest extends TestCase
         // Coverage tracking depends on the absence of these being explicit
         // null rather than missing — pin the defaults across all three factories.
         $success = OpenApiValidationResult::success();
-        $failure = OpenApiValidationResult::failure(['err']);
+        $failure = OpenApiValidationResult::failure(['err'], issues: self::issues('err'));
         $skipped = OpenApiValidationResult::skipped();
 
         foreach ([$success, $failure, $skipped] as $result) {
@@ -202,7 +193,7 @@ class OpenApiValidationResultTest extends TestCase
         // Failures still carry matched-status/content when the validator got far
         // enough to pick them — coverage records the (status, contentType) pair
         // even on schema mismatches so partial coverage shows up correctly.
-        $result = OpenApiValidationResult::failure(['err'], '/v1/pets', '422', 'application/problem+json');
+        $result = OpenApiValidationResult::failure(['err'], '/v1/pets', '422', 'application/problem+json', self::issues('err'));
 
         $this->assertSame('422', $result->matchedStatusCode());
         $this->assertSame('application/problem+json', $result->matchedContentType());
@@ -224,7 +215,7 @@ class OpenApiValidationResultTest extends TestCase
     {
         $results = [
             OpenApiValidationResult::success(),
-            OpenApiValidationResult::failure(['err']),
+            OpenApiValidationResult::failure(['err'], issues: self::issues('err')),
             OpenApiValidationResult::skipped(reason: 'reason'),
         ];
 
@@ -238,5 +229,11 @@ class OpenApiValidationResultTest extends TestCase
         }
 
         $this->assertSame(['success', 'failure', 'skipped'], $labels);
+    }
+
+    /** @return list<ValidationIssue> */
+    private static function issues(string ...$messages): array
+    {
+        return array_map(static fn(string $message): ValidationIssue => new ValidationIssue('unknown', $message), array_values($messages));
     }
 }

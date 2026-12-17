@@ -91,6 +91,8 @@ Not rewritten, because the replacement needs a decision:
   [Enum binding](v3.md#enum-binding).
 - `OpenApiSpecLoader::getEnumBasePath()` and the removed `EnumBindingReason`
   cases: there is no replacement. Delete the code that uses them.
+- `OpenApiValidationResult::failure()` without `issues:`: each issue needs a
+  category. See [Failure results need issues](v3.md#failure-results-need-issues).
 
 ## kirschbaum-development/laravel-openapi-validator
 

@@ -19,18 +19,18 @@ Usage errors (exit code `2`) have no code: the message and the usage text say wh
 
 ### GSO001
 
-**Unclassified validation failure.** The result was built by code that only passed error strings, so Gesso cannot say which validator produced it.
+**Unclassified validation failure.** The result was built by code that gave its issue the category `unknown`, so Gesso cannot say which validator produced it.
 
 Validator issue category `unknown`.
 
 Common causes:
 
-- A custom integration calls `OpenApiValidationResult::failure()` without `issues:`.
+- A custom integration passes an issue with the category `unknown` to `OpenApiValidationResult::failure()`.
 
 How to fix:
 
 - Read the message for the actual problem.
-- If you own the integration, pass `ValidationIssue` objects so the failure gets a specific code.
+- If you own the integration, give the `ValidationIssue` the category of the check that failed, so the failure gets a specific code.
 
 Do not match on the message text in CI; it is not a compatibility surface.
 
