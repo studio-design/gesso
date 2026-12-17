@@ -221,7 +221,7 @@ final class OpenApiPsr7Validator
             );
             // Issue #779: an undecodable body has no value to replay.
             if ($target === null && $decoded['errors'] === []) {
-                $this->traffic?->response($this->specName, $method, $requestPath, $response->getStatusCode(), $contentType, $response->getHeaders(), $decoded['body'], $result->matchedPath(), $decoded['presence'] ?? null);
+                $this->traffic?->response($this->specName, $method, $requestPath, $response->getStatusCode(), $contentType, $response->getHeaders(), $decoded['body'], $result->matchedPath(), $this->opaqueBodyPresence($response->getBody(), $contentType, 'Response'));
             }
         }
 
@@ -525,10 +525,28 @@ final class OpenApiPsr7Validator
     }
 
     /**
-     * An opaque response body carries a presence probe for the traffic
-     * recorder (issue #779); the response validator does not read it.
-     *
-     * @return array{body: DecodedBody, errors: list<string>, presence?: DeferredBodyPresence}
+     * Issue #779: a presence probe for an opaque response body, which
+     * {@see self::decodeBody()} passes as absent. Built only as an argument of
+     * `$this->traffic?->`, so a run that records nothing never builds it.
+     */
+    private function opaqueBodyPresence(StreamInterface $stream, ?string $contentType, string $subject): ?DeferredBodyPresence
+    {
+        $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType ?? '');
+        if (ContentTypeMatcher::isJsonOrUnspecified($contentType) || $normalizedType === FormBodyDecoder::URLENCODED || SequentialBodyDecoder::kind($normalizedType) !== null) {
+            return null;
+        }
+
+        return new DeferredBodyPresence(function () use ($stream, $subject): bool {
+            try {
+                return $this->streamHasContent($stream, $subject);
+            } catch (Throwable $e) {
+                throw new RuntimeException($e->getMessage(), previous: $e);
+            }
+        });
+    }
+
+    /**
+     * @return array{body: DecodedBody, errors: list<string>}
      */
     private function decodeBody(
         StreamInterface $stream,
@@ -541,13 +559,7 @@ final class OpenApiPsr7Validator
         $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType ?? '');
         $isForm = $normalizedType === FormBodyDecoder::URLENCODED || SequentialBodyDecoder::kind($normalizedType) !== null;
         if (!$isForm && !ContentTypeMatcher::isJsonOrUnspecified($contentType)) {
-            return ['body' => DecodedBody::absent(), 'errors' => [], 'presence' => new DeferredBodyPresence(function () use ($stream, $subject): bool {
-                try {
-                    return $this->streamHasContent($stream, $subject);
-                } catch (Throwable $e) {
-                    throw new RuntimeException($e->getMessage(), previous: $e);
-                }
-            })];
+            return ['body' => DecodedBody::absent(), 'errors' => []];
         }
 
         $read = $this->readBody($stream, $subject);
