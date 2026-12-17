@@ -180,8 +180,9 @@ reads it; see
 [`strict.additional_properties.run`](strict-additional-properties.md) (not
 `off`). A present key with `"findings": []` means the check ran and found
 nothing; a missing key means it did not run. A partial run writes no JSON
-report, and a merge leaves a key out when any worker sidecar carried no
-observations for that check. Each block is `{ "findings": [...] }`, sorted by
+report. The key is also left out when the check observed no response at
+all, and, for a merge, when any worker sidecar carried no observations for
+that check. Each block is `{ "findings": [...] }`, sorted by
 `endpoint`, `status_key`, `content_type_key`, then the pointer. The findings
 are the ones the run's GSO501 / GSO502 message lists.
 

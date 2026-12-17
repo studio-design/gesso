@@ -14,6 +14,7 @@ use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function copy;
@@ -318,6 +319,26 @@ class CoverageMergeCliIntegrationTest extends TestCase
             'hits' => 2,
         ]]], $specs['under-described']['strict_required']);
         // Neither worker carried the additional-properties half.
+        $this->assertArrayNotHasKey('strict_additional_properties', $specs['under-described']);
+    }
+
+    /** Workers that carry the halves but observed nothing did not evaluate the run either. */
+    #[Test]
+    public function bin_leaves_strict_findings_out_of_the_json_report_when_no_worker_observed_anything(): void
+    {
+        foreach (['1', '2'] as $token) {
+            $worker = new OpenApiCoverageTracker();
+            $worker->recordResponseOn('under-described', 'PUT', '/signed-url', '200', 'application/json', schemaValidated: true);
+            CoverageSidecarWriter::write($this->sidecarDir, $token, CoverageSidecarEnvelope::build(
+                $worker->exportStateOn(),
+                (new StrictRequiredTracker())->exportStateOn(),
+                strictAdditionalPropertiesState: (new StrictAdditionalPropertiesTracker())->exportStateOn(),
+            ));
+        }
+
+        $specs = $this->mergeStrictRequiredToJson();
+
+        $this->assertArrayNotHasKey('strict_required', $specs['under-described']);
         $this->assertArrayNotHasKey('strict_additional_properties', $specs['under-described']);
     }
 

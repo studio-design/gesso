@@ -1231,11 +1231,16 @@ final class CoverageMergeCommand
         }
 
         // Issue #783: the JSON report lists strict findings only when every
-        // worker recorded them; a partial union would read as "none found".
-        $strictRequiredAnalysis = $strictRequiredMode !== StrictRequiredMode::Off && $sidecarsWithoutStrictRequired === 0
+        // worker recorded them and something was observed; a partial union or
+        // an empty one (the gates' "cannot be evaluated") would read as "none found".
+        $strictRequiredAnalysis = $strictRequiredMode !== StrictRequiredMode::Off &&
+            $sidecarsWithoutStrictRequired === 0 &&
+            $strictRequiredTracker->recordedSpecsOn() !== []
             ? StrictRequiredAsserter::analyse($strictRequiredMode, $strictRequiredTracker)
             : null;
-        $strictAdditionalPropertiesReports = $strictAdditionalPropertiesMode !== StrictAdditionalPropertiesMode::Off && $sidecarsWithoutStrictAdditionalProperties === 0
+        $strictAdditionalPropertiesReports = $strictAdditionalPropertiesMode !== StrictAdditionalPropertiesMode::Off &&
+            $sidecarsWithoutStrictAdditionalProperties === 0 &&
+            $strictAdditionalPropertiesTracker->evaluationsOn() > 0
             ? StrictAdditionalPropertiesAsserter::detectAll($strictAdditionalPropertiesTracker)
             : null;
         [$reportResults, $sdkResults] = StrictFindings::attach(

@@ -313,11 +313,13 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $strictAdditionalPropertiesReports = $this->strictAdditionalPropertiesMode !== StrictAdditionalPropertiesMode::Off
             ? StrictAdditionalPropertiesAsserter::detectAll($this->strictAdditionalPropertiesTracker)
             : null;
+        // With nothing observed the check did not evaluate the run, so the
+        // report says nothing rather than "no findings".
         [$reportResults, $sdkResults] = StrictFindings::attach(
             $reportResults,
             $sdkResults,
-            $strictRequiredAnalysis['reports'] ?? null,
-            $strictAdditionalPropertiesReports,
+            $this->strictRequiredTracker->recordedSpecsOn() === [] ? null : $strictRequiredAnalysis['reports'] ?? null,
+            $this->strictAdditionalPropertiesTracker->evaluationsOn() === 0 ? null : $strictAdditionalPropertiesReports,
         );
 
         // Free cached spec data now that coverage has been computed. The
