@@ -12,6 +12,7 @@ use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Validation\Response\ResponseBodyValidationResult;
 use Studio\Gesso\Validation\Response\ResponseBodyValidator;
@@ -55,7 +56,7 @@ final class OpenApiResponseValidator
     private readonly StrictAdditionalPropertiesTracker $strictAdditionalPropertiesTracker;
     private readonly StrictRequiredTracker $strictRequiredTracker;
     private readonly SchemaBranchTracker $schemaBranchTracker;
-    private readonly TestIndexTracker $testIndexTracker;
+    private readonly ?TestIndexTracker $testIndexTracker;
 
     /**
      * @param null|int $maxErrors Maximum number of reported errors (0 =
@@ -90,8 +91,11 @@ final class OpenApiResponseValidator
         $this->headerValidator = new ResponseHeaderValidator($runner);
         $this->strictRequiredTracker = $strictRequiredTracker ?? StrictRequiredTracker::current();
         $this->strictAdditionalPropertiesTracker = StrictAdditionalPropertiesTracker::current();
-        $this->schemaBranchTracker = SchemaBranchTracker::current();
-        $this->testIndexTracker = TestIndexTracker::current();
+        // One slot lookup serves both: the test index, empty unless the
+        // extension turned it on, adds no call to the default path.
+        $slots = RunState::slots();
+        $this->schemaBranchTracker = $slots->schemaBranches ??= new SchemaBranchTracker();
+        $this->testIndexTracker = $slots->testIndex;
     }
 
     /**
@@ -132,49 +136,29 @@ final class OpenApiResponseValidator
         // recording site: adapters that post-process results before returning
         // them (PSR-7) call validateWithoutRecording() and record their final
         // result themselves; everything else records here.
-        $this->recordResult($specName, $method, $statusCode, $result);
-
-        return $result;
-    }
-
-    /**
-     * Record one final result: the coverage observation and, when on, the
-     * test index (issue #1015).
-     *
-     * @internal adapter wiring, not a consumer API
-     */
-    public function recordResult(string $specName, string $method, int $statusCode, OpenApiValidationResult $result): void
-    {
         // Recording follows the result, not the outcome: any result whose
         // path matched the spec is an observation, including failures
         // (schemaValidated means "the body was actually checked", which a
         // schema-violating response still satisfies). The literal wire status
         // stands in when status resolution never produced a spec key.
         $matchedPath = $result->matchedPath();
-        if ($matchedPath === null) {
-            return;
-        }
-        $matchedStatus = $result->matchedStatusCode();
-        OpenApiCoverageTracker::current()->recordResponseOn(
-            $specName,
-            $method,
-            $matchedPath,
-            $matchedStatus ?? (string) $statusCode,
-            $result->matchedContentType(),
-            schemaValidated: !$result->isSkipped(),
-            skipReason: $result->skipReason(),
-        );
-        // Only a declaration the response was checked against: a skipped
-        // body or an unresolved status names no contract to rerun for.
-        if ($this->testIndexTracker->isRecording() && $matchedStatus !== null && !$result->isSkipped()) {
-            $this->testIndexTracker->recordOn(
+        if ($matchedPath !== null) {
+            OpenApiCoverageTracker::current()->recordResponseOn(
                 $specName,
                 $method,
                 $matchedPath,
-                $matchedStatus,
-                $result->matchedContentType() ?? OpenApiCoverageTracker::ANY_CONTENT_TYPE,
+                $result->matchedStatusCode() ?? (string) $statusCode,
+                $result->matchedContentType(),
+                schemaValidated: !$result->isSkipped(),
+                skipReason: $result->skipReason(),
             );
+            // Issue #1015: null unless the test index is on.
+            if ($this->testIndexTracker !== null) {
+                $this->testIndexTracker->recordResult($specName, $method, $result);
+            }
         }
+
+        return $result;
     }
 
     /**

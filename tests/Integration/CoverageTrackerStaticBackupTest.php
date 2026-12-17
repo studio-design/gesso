@@ -66,7 +66,8 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         mkdir($this->dir . '/sidecars', 0o755, recursive: true);
         file_put_contents($this->dir . '/gesso.php', '<?php return ' . var_export([
             'spec' => ['base_path' => $this->repoRoot . '/tests/fixtures/specs', 'names' => ['psr7'], 'default' => 'psr7'],
-            'coverage' => ['sidecar_dir' => 'sidecars', 'report_output' => ['json' => 'coverage.json']],
+            // test_index on: the extension installs that tracker only when it records.
+            'coverage' => ['sidecar_dir' => 'sidecars', 'report_output' => ['json' => 'coverage.json'], 'test_index' => true],
         ], true) . ';');
     }
 
