@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -109,10 +110,10 @@ $mustPass = static function (bool $valid, string $what): void {
 // The adapters build their validators per test case, so every call does too.
 $listResponse = static function (int $i) use ($tracker, $item, $mustPass): void {
     $body = ['data' => \array_map(static fn(int $id): array => $item($i, $id), \range(1, 10)), 'total' => 10];
-    $mustPass((new OpenApiResponseValidator($tracker))->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}", 200, $body, 'application/json')->isValid(), 'list response');
+    $mustPass((new OpenApiResponseValidator($tracker))->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}", 200, DecodedBody::fromLegacy($body), 'application/json')->isValid(), 'list response');
 };
 $itemResponse = static function (int $i) use ($tracker, $item, $mustPass): void {
-    $mustPass((new OpenApiResponseValidator($tracker))->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}/5", 200, ['data' => $item($i, 5)], 'application/json')->isValid(), 'item response');
+    $mustPass((new OpenApiResponseValidator($tracker))->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}/5", 200, DecodedBody::present(['data' => $item($i, 5)]), 'application/json')->isValid(), 'item response');
 };
 $parameterRequest = static function (int $i) use ($mustPass): void {
     $mustPass((new OpenApiRequestValidator())->validateWithoutRecording(
@@ -121,11 +122,11 @@ $parameterRequest = static function (int $i) use ($mustPass): void {
         "/v1/resource{$i}",
         ['limit' => '10', 'offset' => '0', 'status' => 'active', 'sort' => '-id'],
         ['X-Request-Id' => '0b0e6b1c-6f3a-4a52-9d5e-2a7d0c1f4e11', 'X-Tenant' => 'acme'],
-        null,
+        DecodedBody::absent(),
     )->isValid(), 'parameter request');
 };
 $bodyRequest = static function (int $i) use ($item, $mustPass): void {
-    $mustPass((new OpenApiRequestValidator())->validateWithoutRecording('bench', 'POST', "/v1/resource{$i}", [], [], $item($i, 5), 'application/json')->isValid(), 'body request');
+    $mustPass((new OpenApiRequestValidator())->validateWithoutRecording('bench', 'POST', "/v1/resource{$i}", [], [], DecodedBody::fromLegacy($item($i, 5)), 'application/json')->isValid(), 'body request');
 };
 
 \printf(

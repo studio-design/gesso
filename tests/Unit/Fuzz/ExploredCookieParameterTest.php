@@ -87,7 +87,7 @@ class ExploredCookieParameterTest extends TestCase
         foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-cookie-parameters', 'GET', '/c', [4], 3, seed: 7) as $case) {
             $this->assertStringStartsWith('cookie', (string) $case->targetPointer, (string) $case->targetPointer);
             $this->assertArrayHasKey('n', $case->cookies);
-            $result = $validator->validate('fuzz-cookie-parameters', 'GET', $case->uri(), [], [], null, cookies: $case->cookies);
+            $result = $validator->validate('fuzz-cookie-parameters', 'GET', $case->uri(), [], [], DecodedBody::absent(), cookies: $case->cookies);
             $this->assertFalse($result->isValid(), "{$case->targetPointer} {$case->targetKeyword}");
         }
     }
@@ -314,7 +314,7 @@ class ExploredCookieParameterTest extends TestCase
             (string) parse_url($uri, PHP_URL_PATH),
             ParameterWireCheck::readQuery($queryString, $syntax),
             $headers,
-            $body,
+            DecodedBody::fromLegacy($body),
             $case->body === null ? null : $case->contentType,
             cookies: $cookies,
             rawQueryString: $queryString === '' ? null : $queryString,

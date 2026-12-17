@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -106,15 +107,15 @@ $mustPass = static function (bool $valid, string $what): void {
 $response = static function (OpenApiResponseValidator $validator, int $k) use ($resources, $item, $mustPass): void {
     $i = \intdiv($k, 2) % $resources;
     $result = $k % 2 === 0
-        ? $validator->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}", 200, ['data' => \array_map(static fn(int $id): array => $item($i, $id), \range(1, 10)), 'total' => 10], 'application/json')
-        : $validator->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}/5", 200, ['data' => $item($i, 5)], 'application/json');
+        ? $validator->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}", 200, DecodedBody::present(['data' => \array_map(static fn(int $id): array => $item($i, $id), \range(1, 10)), 'total' => 10]), 'application/json')
+        : $validator->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}/5", 200, DecodedBody::present(['data' => $item($i, 5)]), 'application/json');
     $mustPass($result->isValid(), 'response');
 };
 $request = static function (OpenApiRequestValidator $validator, int $k) use ($resources, $item, $mustPass): void {
     $i = \intdiv($k, 2) % $resources;
     $result = $k % 2 === 0
-        ? $validator->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}", ['limit' => '10', 'offset' => '0'], [], null)
-        : $validator->validateWithoutRecording('bench', 'POST', "/v1/resource{$i}", [], [], $item($i, 5), 'application/json');
+        ? $validator->validateWithoutRecording('bench', 'GET', "/v1/resource{$i}", ['limit' => '10', 'offset' => '0'], [], DecodedBody::absent())
+        : $validator->validateWithoutRecording('bench', 'POST', "/v1/resource{$i}", [], [], DecodedBody::fromLegacy($item($i, 5)), 'application/json');
     $mustPass($result->isValid(), 'request');
 };
 

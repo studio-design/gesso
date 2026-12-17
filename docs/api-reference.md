@@ -11,9 +11,8 @@
 
 ## `DecodedBody`
 
-Both core validators accept a `DecodedBody` as their body argument. Use it
-when decoding wire JSON yourself so `{}`, `[]`, literal `null`, and an absent
-body remain distinct:
+Both core validators take a `DecodedBody` as their body argument. Build it from
+the wire JSON so `{}`, `[]`, literal `null`, and an absent body remain distinct:
 
 ```php
 use Studio\Gesso\DecodedBody;
@@ -28,11 +27,15 @@ Decode with `associative: false`, including nested objects. The validators then
 know that an empty array is genuinely `[]`, so it fails `type: object`.
 Framework and PSR-7 adapters do this for you; decoder provenance is internal.
 
-Existing bare PHP arrays and `DecodedBody::present($value)` retain their legacy
-behavior: a top-level empty array is interpreted as an empty object when the
-schema explicitly accepts objects. Bare `null` still means an absent body;
-`DecodedBody::present(null)` and `DecodedBody::fromJsonValue(null)` mean present
-literal null. `DecodedBody::fromLegacy()` preserves an existing envelope.
+`DecodedBody::present($value)` wraps a PHP array you already have. It keeps the
+legacy behavior: a top-level empty array is interpreted as an empty object when
+the schema explicitly accepts objects. `DecodedBody::present(null)` and
+`DecodedBody::fromJsonValue(null)` mean present literal null.
+
+Since 3.0 a bare value in place of a `DecodedBody` is a `TypeError`.
+`DecodedBody::fromLegacy($value)` converts one the way v2 read it: `null` means
+an absent body, an existing envelope is preserved, and anything else is
+`DecodedBody::present($value)`.
 
 ## `OpenApiResponseValidator`
 
@@ -54,7 +57,7 @@ $result = $validator->validate(
     method: 'GET',
     requestPath: '/api/v1/pets/123',
     statusCode: 200,
-    responseBody: ['id' => 123, 'name' => 'Fido'],
+    responseBody: DecodedBody::present(['id' => 123, 'name' => 'Fido']),
     responseContentType: 'application/json',
 );
 

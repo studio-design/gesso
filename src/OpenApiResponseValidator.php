@@ -92,13 +92,9 @@ final class OpenApiResponseValidator
     }
 
     /**
-     * @param mixed $responseBody the decoded response body. Accepts either a
-     *                            {@see DecodedBody} envelope (what the framework
-     *                            adapters pass) or a bare decoded value for
-     *                            backward compatibility. A bare `null` is read
-     *                            as an absent body; a caller that needs to
-     *                            assert a literal JSON `null` body must pass
-     *                            `DecodedBody::present(null)` explicitly.
+     * @param DecodedBody $responseBody the decoded response body: `DecodedBody::absent()` when
+     *                                  none was sent, `DecodedBody::present(null)` for a
+     *                                  literal JSON `null`
      * @param null|array<array-key, mixed> $responseHeaders the response's actual headers
      *                                                      (as returned by HeaderBag::all() — a map of name to list-of-values
      *                                                      or to a single string). When null, header validation is skipped
@@ -111,7 +107,7 @@ final class OpenApiResponseValidator
         string $method,
         string $requestPath,
         int $statusCode,
-        mixed $responseBody,
+        DecodedBody $responseBody,
         ?string $responseContentType = null,
         ?array $responseHeaders = null,
         ?OpenApiPathItem $target = null,
@@ -160,7 +156,6 @@ final class OpenApiResponseValidator
      *
      * @internal adapter wiring, not a consumer API
      *
-     * @param mixed $responseBody see {@see self::validate()}
      * @param null|array<array-key, mixed> $responseHeaders see {@see self::validate()}
      * @param bool $bodyDecodeFailed the adapter has a parse/read error to append; do not validate its placeholder body
      */
@@ -169,18 +164,12 @@ final class OpenApiResponseValidator
         string $method,
         string $requestPath,
         int $statusCode,
-        mixed $responseBody,
+        DecodedBody $responseBody,
         ?string $responseContentType = null,
         ?array $responseHeaders = null,
         bool $bodyDecodeFailed = false,
         ?OpenApiPathItem $target = null,
     ): OpenApiValidationResult {
-        // The `mixed` body parameter is kept for backward compatibility.
-        // Framework adapters now pass a DecodedBody envelope directly; legacy
-        // direct callers pass a bare value, which fromLegacy() normalizes
-        // (a plain `null` becomes an absent body — see {@see DecodedBody}).
-        $body = DecodedBody::fromLegacy($responseBody);
-
         // Spec traversal — the `paths` guard, path matching, operation
         // lookup, and the `responses`-map guard — is shared with every other
         // response-schema consumer through {@see ResponseSchemaResolver}
@@ -282,7 +271,7 @@ final class OpenApiResponseValidator
             $matchedPath,
             $statusCode,
             $resolution,
-            $body,
+            $responseBody,
             $bodyDecodeFailed,
         );
 
@@ -417,7 +406,7 @@ final class OpenApiResponseValidator
                 // trackers observe the parsed fields the schema judged instead.
                 $observedBody = $resolution->outcome === ResponseSchemaResolutionOutcome::FormSchema
                     ? $bodyResult->formData
-                    : $body->value;
+                    : $responseBody->value;
 
                 // Strict-required recording happens on the validated success path
                 // so that conformance-failing or skipped responses do not

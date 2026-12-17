@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Integration;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -145,7 +146,7 @@ final class ResponseHeaderContentTest extends TestCase
     private static function validate(string $spec, string $path, array $headers): OpenApiValidationResult
     {
         return (new OpenApiResponseValidator(new StrictRequiredTracker()))
-            ->validateWithoutRecording($spec, 'GET', $path, 200, ['id' => 1], 'application/json', $headers);
+            ->validateWithoutRecording($spec, 'GET', $path, 200, DecodedBody::present(['id' => 1]), 'application/json', $headers);
     }
 
     /**

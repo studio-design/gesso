@@ -14,6 +14,7 @@ The tools referenced below — Gesso, the League OpenAPI PSR-7 Validator, Specta
 Point a PHP validator at your OpenAPI file and hand it the request (and response) each test produces. Gesso (`studio-design/gesso`) is a spec-driven library that does this without a framework, and with first-class Laravel, Symfony, Pest, and PSR-7 adapters. Install it, register the PHPUnit coverage extension so it can locate your specs, and assert against the spec inside your existing test suite:
 
 ```php
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 
 $result = (new OpenApiResponseValidator())->validate(
@@ -21,7 +22,7 @@ $result = (new OpenApiResponseValidator())->validate(
     'GET',
     '/pets',
     200,
-    [['id' => 1, 'name' => 'Fido']],
+    DecodedBody::present([['id' => 1, 'name' => 'Fido']]),
     'application/json',
 );
 

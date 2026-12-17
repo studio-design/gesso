@@ -182,9 +182,9 @@ final class UnevaluatedMembersTest extends TestCase
             'Base' => ['properties' => ['field' => ['type' => 'object']], 'unevaluatedProperties' => false],
         ]);
         $request = new OpenApiRequestValidator();
-        $valid = $request->validateWithoutRecording('spec', 'POST', '/form', [], [], 'field=%7B%22x%22%3A1%7D', $type);
+        $valid = $request->validateWithoutRecording('spec', 'POST', '/form', [], [], DecodedBody::present('field=%7B%22x%22%3A1%7D'), $type);
         $this->assertSame(OpenApiValidationOutcome::Success, $valid->outcome(), $valid->errorMessage());
-        $empty = $request->validateWithoutRecording('spec', 'POST', '/form', [], [], 'field=%7B%7D', $type);
+        $empty = $request->validateWithoutRecording('spec', 'POST', '/form', [], [], DecodedBody::present('field=%7B%7D'), $type);
         $this->assertSame(OpenApiValidationOutcome::Failure, $empty->outcome());
         $this->assertSame('minProperties', $empty->issues()[0]->keyword);
     }
@@ -208,7 +208,7 @@ final class UnevaluatedMembersTest extends TestCase
             [['id' => '5', 'new' => '2'], 'id=5', OpenApiValidationOutcome::Failure],
             [['id' => '5'], 'id=5&new=2', OpenApiValidationOutcome::Failure],
         ] as [$query, $form, $outcome]) {
-            $result = $request->validateWithoutRecording('spec', 'POST', '/form', $query, [], $form, $type);
+            $result = $request->validateWithoutRecording('spec', 'POST', '/form', $query, [], DecodedBody::fromLegacy($form), $type);
             $this->assertSame($outcome, $result->outcome(), $result->errorMessage());
             if ($outcome === OpenApiValidationOutcome::Failure) {
                 $this->assertSame('unevaluatedProperties', $result->issues()[0]->keyword);

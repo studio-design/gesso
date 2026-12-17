@@ -9,6 +9,7 @@ use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -61,7 +62,7 @@ final class OpenApiHttpFakeTest extends TestCase
             'POST',
             '/v1/pets',
             201,
-            $response->toArray(),
+            DecodedBody::fromLegacy($response->toArray()),
             $response->getHeaders()['content-type'][0],
         );
         $this->assertTrue($result->isValid(), $result->errorMessage());

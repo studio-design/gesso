@@ -118,13 +118,9 @@ final class OpenApiRequestValidator
      * @param array<string, mixed> $queryParams parsed query string (string|array<string> per key)
      * @param array<array-key, mixed> $headers request headers (string|array<string> per key, case-insensitive name match; non-string keys are silently dropped)
      * @param array<string, mixed> $cookies request cookies (decoded string values per key), validated against `in: cookie` parameters and apiKey security schemes with `in: cookie`. Caller is expected to pass framework-parsed cookies (e.g. Laravel's `$request->cookies->all()`) — this validator does not parse a `Cookie` header.
-     * @param mixed $requestBody the decoded request body. Accepts either a
-     *                           {@see DecodedBody} envelope (what the framework
-     *                           adapters pass) or a bare decoded value for
-     *                           backward compatibility. A bare `null` is read
-     *                           as an absent body; a caller that needs to
-     *                           assert a literal JSON `null` body must pass
-     *                           `DecodedBody::present(null)` explicitly.
+     * @param DecodedBody $requestBody the decoded request body: `DecodedBody::absent()` when
+     *                                 none was sent, `DecodedBody::present(null)` for a
+     *                                 literal JSON `null`
      * @param null|int $responseStatusCode optional response status the request produced; enables the documented-4xx downgrade when set
      * @param null|string $rawQueryString the request's percent-encoded query string as sent on the wire (e.g. `role=owner%2Cadmin,member`). Optional: when supplied, non-exploded query styles (`form` + `explode: false`, `pipeDelimited`, `spaceDelimited`) are split before percent-decoding. For `form` this keeps a `%2C` inside a value data; the `pipeDelimited` / `spaceDelimited` delimiters cannot be represented inside a value (OAS Appendix E leaves that undefined) — both their encoded and literal forms split. The raw value is only consulted when it decodes to the parsed value in `$queryParams`. Without it the decoded value is split as a best effort.
      * @param null|OpenApiPathItem $target validate against this webhook or callback Path Item instead of matching `$requestPath`; the result's matched path is {@see OpenApiPathItem::address()}
@@ -135,7 +131,7 @@ final class OpenApiRequestValidator
         string $requestPath,
         array $queryParams,
         array $headers,
-        mixed $requestBody,
+        DecodedBody $requestBody,
         ?string $contentType = null,
         array $cookies = [],
         ?int $responseStatusCode = null,
@@ -179,7 +175,6 @@ final class OpenApiRequestValidator
      *
      * @param array<string, mixed> $queryParams see {@see self::validate()}
      * @param array<array-key, mixed> $headers see {@see self::validate()}
-     * @param mixed $requestBody see {@see self::validate()}
      * @param array<string, mixed> $cookies see {@see self::validate()}
      * @param bool $bodyDecodeFailed the adapter has a parse/read error to append; do not validate its placeholder body
      * @param null|DeferredBodyPresence $bodyPresence opaque transport metadata, kept outside the public decoded-value DTO
@@ -190,7 +185,7 @@ final class OpenApiRequestValidator
         string $requestPath,
         array $queryParams,
         array $headers,
-        mixed $requestBody,
+        DecodedBody $requestBody,
         ?string $contentType = null,
         array $cookies = [],
         ?int $responseStatusCode = null,
@@ -199,12 +194,6 @@ final class OpenApiRequestValidator
         ?DeferredBodyPresence $bodyPresence = null,
         ?OpenApiPathItem $target = null,
     ): OpenApiValidationResult {
-        // The `mixed` body parameter is kept for backward compatibility.
-        // Framework adapters now pass a DecodedBody envelope directly; legacy
-        // direct callers pass a bare value, which fromLegacy() normalizes
-        // (a plain `null` becomes an absent body — see {@see DecodedBody}).
-        $body = DecodedBody::fromLegacy($requestBody);
-
         $resolution = $this->operationResolver->locateOperation($specName, $method, $requestPath, $target);
 
         if ($resolution->outcome !== ResponseSchemaResolutionOutcome::Resolved) {
@@ -271,7 +260,7 @@ final class OpenApiRequestValidator
         // and do not downgrade them on the strength of a documented 4xx.
         $bodyResult = $bodyDecodeFailed
             ? new RequestBodyValidationResult([], matchedContentType: self::thrownBodyContentType($operation, $contentType), bodyReadFailed: true)
-            : $this->validateBody($specName, $method, $matchedPath, $operation, $body, $contentType, $version, $discriminatorContext, $jsonSchemaDialect, $bodyPresence, $scope);
+            : $this->validateBody($specName, $method, $matchedPath, $operation, $requestBody, $contentType, $version, $discriminatorContext, $jsonSchemaDialect, $bodyPresence, $scope);
 
         // Category tags mirror the sub-validator that produced each message so
         // issues() can expose a structured view without touching the

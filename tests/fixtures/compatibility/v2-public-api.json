@@ -9072,7 +9072,7 @@
                     },
                     {
                         "name": "requestBody",
-                        "type": "mixed",
+                        "type": "Studio\\Gesso\\DecodedBody",
                         "optional": false,
                         "variadic": false,
                         "by_reference": false,
@@ -9244,7 +9244,7 @@
                     },
                     {
                         "name": "responseBody",
-                        "type": "mixed",
+                        "type": "Studio\\Gesso\\DecodedBody",
                         "optional": false,
                         "variadic": false,
                         "by_reference": false,

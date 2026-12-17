@@ -175,7 +175,7 @@ final class SharedConfigurationTest extends TestCase
                     self::assertSame('remote', OpenApiSpecLoader::load('api')['info']['title']);
                     self::assertCount(BOOT_FETCHES + 1, $GLOBALS['sharedConfigHttpClient']->sentUrls());
                     $result = (new OpenApiRequestValidator())->validate(
-                        'api', 'GET', ($expected[0] ?? '') . '/v1/pets', [], [], null,
+                        'api', 'GET', ($expected[0] ?? '') . '/v1/pets', [], [], \Studio\Gesso\DecodedBody::absent(),
                     );
                     self::assertTrue($result->isValid());
                     self::assertSame('/v1/pets', $result->matchedPath());

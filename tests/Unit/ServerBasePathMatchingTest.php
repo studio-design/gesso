@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Unit;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -40,9 +41,9 @@ final class ServerBasePathMatchingTest extends TestCase
     {
         $response = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
 
-        $this->assertTrue($response->validate('server-base-paths', 'GET', '/api/pets', 200, [], 'application/json')->isValid());
-        $this->assertFalse($response->validate('server-base-paths', 'GET', '/api/pets', 200, 'not an array', 'application/json')->isValid());
-        $this->assertTrue((new OpenApiRequestValidator())->validate('server-base-paths', 'GET', '/api/pets', [], [], null)->isValid());
+        $this->assertTrue($response->validate('server-base-paths', 'GET', '/api/pets', 200, DecodedBody::present([]), 'application/json')->isValid());
+        $this->assertFalse($response->validate('server-base-paths', 'GET', '/api/pets', 200, DecodedBody::present('not an array'), 'application/json')->isValid());
+        $this->assertTrue((new OpenApiRequestValidator())->validate('server-base-paths', 'GET', '/api/pets', [], [], DecodedBody::absent())->isValid());
         $this->assertSame(['GET /pets'], array_keys(OpenApiCoverageTracker::getCovered()['server-base-paths'] ?? []));
     }
 
@@ -51,7 +52,7 @@ final class ServerBasePathMatchingTest extends TestCase
     {
         $response = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
 
-        $this->assertTrue($response->validate('server-base-paths', 'GET', '/pets', 200, [], 'application/json')->isValid());
+        $this->assertTrue($response->validate('server-base-paths', 'GET', '/pets', 200, DecodedBody::present([]), 'application/json')->isValid());
     }
 
     #[Test]
@@ -59,8 +60,8 @@ final class ServerBasePathMatchingTest extends TestCase
     {
         $response = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
 
-        $this->assertTrue($response->validate('server-base-paths', 'GET', '/internal/admin/stats', 200, null)->isValid());
-        $result = $response->validate('server-base-paths', 'GET', '/api/admin/stats', 200, null);
+        $this->assertTrue($response->validate('server-base-paths', 'GET', '/internal/admin/stats', 200, DecodedBody::absent())->isValid());
+        $result = $response->validate('server-base-paths', 'GET', '/api/admin/stats', 200, DecodedBody::absent());
         $this->assertFalse($result->isValid());
         $this->assertStringContainsString('but the servers of /admin/stats do not declare it', $result->errors()[0]);
     }
@@ -71,8 +72,8 @@ final class ServerBasePathMatchingTest extends TestCase
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs', ['/gateway']);
         $response = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
 
-        $this->assertTrue($response->validate('server-base-paths', 'GET', '/gateway/pets', 200, [], 'application/json')->isValid());
-        $result = $response->validate('server-base-paths', 'GET', '/api/pets', 200, [], 'application/json');
+        $this->assertTrue($response->validate('server-base-paths', 'GET', '/gateway/pets', 200, DecodedBody::present([]), 'application/json')->isValid());
+        $result = $response->validate('server-base-paths', 'GET', '/api/pets', 200, DecodedBody::present([]), 'application/json');
         $this->assertFalse($result->isValid());
         $this->assertStringContainsString("add '/api' to it in gesso.php", $result->errors()[0]);
     }

@@ -15,6 +15,7 @@ use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\MarkdownCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -103,7 +104,7 @@ final class UnconstrainedResponseCoverageTest extends TestCase
     #[Test]
     public function a_range_or_default_row_validated_only_through_another_status_is_not_unconstrained(): void
     {
-        $this->validator->validate(self::SPEC, 'GET', '/fallback', 200, ['id' => 1], 'application/json');
+        $this->validator->validate(self::SPEC, 'GET', '/fallback', 200, DecodedBody::present(['id' => 1]), 'application/json');
 
         $flags = $this->unconstrainedFlags($this->tracker->computeCoverageOn(self::SPEC), only: 'GET /fallback');
 
@@ -118,8 +119,8 @@ final class UnconstrainedResponseCoverageTest extends TestCase
     #[Test]
     public function a_response_that_selects_the_range_or_default_row_makes_it_unconstrained(): void
     {
-        $this->validator->validate(self::SPEC, 'GET', '/fallback', 201, 'anything', 'application/json');
-        $this->validator->validate(self::SPEC, 'GET', '/fallback', 404, 'anything', 'application/json');
+        $this->validator->validate(self::SPEC, 'GET', '/fallback', 201, DecodedBody::present('anything'), 'application/json');
+        $this->validator->validate(self::SPEC, 'GET', '/fallback', 404, DecodedBody::present('anything'), 'application/json');
 
         $this->assertSame([
             'GET /fallback 200 application/json' => false,
@@ -131,7 +132,7 @@ final class UnconstrainedResponseCoverageTest extends TestCase
     #[Test]
     public function validating_one_key_does_not_flag_an_empty_key_that_differs_only_in_case(): void
     {
-        $this->assertTrue($this->validator->validate('unconstrained-case-keys', 'GET', '/case', 200, ['id' => 1], 'application/json')->isValid());
+        $this->assertTrue($this->validator->validate('unconstrained-case-keys', 'GET', '/case', 200, DecodedBody::present(['id' => 1]), 'application/json')->isValid());
 
         $this->assertSame(
             ['GET /case 200 application/json' => false, 'GET /case 200 Application/JSON' => false],
@@ -226,7 +227,7 @@ final class UnconstrainedResponseCoverageTest extends TestCase
     #[Test]
     public function renderers_print_no_unconstrained_text_when_no_row_is_unconstrained(): void
     {
-        $this->validator->validate(self::SPEC, 'GET', '/typed', 200, ['id' => 1], 'application/json');
+        $this->validator->validate(self::SPEC, 'GET', '/typed', 200, DecodedBody::present(['id' => 1]), 'application/json');
         $results = [self::SPEC => $this->tracker->computeCoverageOn(self::SPEC)];
 
         foreach ([
@@ -292,7 +293,7 @@ final class UnconstrainedResponseCoverageTest extends TestCase
             foreach (array_keys($paths) as $path) {
                 foreach ([0, 'x', true, [1, 'a'], ['other' => 'shape']] as $body) {
                     $this->assertTrue(
-                        $this->validator->validate($spec, 'GET', $path, 200, $body, 'application/json')->isValid(),
+                        $this->validator->validate($spec, 'GET', $path, 200, DecodedBody::fromLegacy($body), 'application/json')->isValid(),
                         $path . ' ' . json_encode($body),
                     );
                 }
@@ -313,12 +314,12 @@ final class UnconstrainedResponseCoverageTest extends TestCase
     {
         foreach (['/empty', '/missing', '/ref', '/untyped', '/annotated', '/typed'] as $path) {
             $this->assertTrue(
-                $this->validator->validate(self::SPEC, 'GET', $path, 200, ['id' => 1], 'application/json')->isValid(),
+                $this->validator->validate(self::SPEC, 'GET', $path, 200, DecodedBody::present(['id' => 1]), 'application/json')->isValid(),
                 $path,
             );
         }
-        $this->assertTrue($this->validator->validate(self::SPEC, 'GET', '/none', 204, null)->isValid());
-        $this->assertTrue($this->validator->validate(self::SPEC, 'GET', '/text', 200, 'hello', 'text/plain')->isValid());
+        $this->assertTrue($this->validator->validate(self::SPEC, 'GET', '/none', 204, DecodedBody::absent())->isValid());
+        $this->assertTrue($this->validator->validate(self::SPEC, 'GET', '/text', 200, DecodedBody::present('hello'), 'text/plain')->isValid());
     }
 
     /**

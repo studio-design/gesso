@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
@@ -66,7 +67,7 @@ final class ReadWriteOnlyThroughCombinersTest extends TestCase
             '/users',
             [],
             [],
-            [...self::VALID_REQUEST, $property => $value],
+            DecodedBody::present([...self::VALID_REQUEST, $property => $value]),
             'application/json',
         );
 
@@ -79,7 +80,7 @@ final class ReadWriteOnlyThroughCombinersTest extends TestCase
     public function request_omitting_required_read_only_properties_passes(string $spec): void
     {
         // `label` is anyOf [read-only Id, string]: one unmarked branch keeps it writable.
-        $result = (new OpenApiRequestValidator())->validate($spec, 'POST', '/users', [], [], self::VALID_REQUEST, 'application/json');
+        $result = (new OpenApiRequestValidator())->validate($spec, 'POST', '/users', [], [], DecodedBody::fromLegacy(self::VALID_REQUEST), 'application/json');
 
         $this->assertTrue($result->isValid(), $result->errorMessage());
     }
@@ -106,6 +107,6 @@ final class ReadWriteOnlyThroughCombinersTest extends TestCase
     /** @param array<string, mixed> $body */
     private static function validateResponse(string $spec, array $body): OpenApiValidationResult
     {
-        return (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate($spec, 'POST', '/users', 201, $body);
+        return (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate($spec, 'POST', '/users', 201, DecodedBody::fromLegacy($body));
     }
 }

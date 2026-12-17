@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Fuzz\GeneratedResponseCase;
 use Studio\Gesso\Fuzz\GeneratedResponseCases;
@@ -595,7 +596,7 @@ class OpenApiResponseExplorerTest extends TestCase
         $validator = new OpenApiResponseValidator();
         $kinds = [];
         foreach ($cases as $case) {
-            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, $case->body, 'application/json');
+            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, DecodedBody::fromLegacy($case->body), 'application/json');
             $this->assertTrue($result->isValid(), $result->errorMessage());
             $encoded = (string) json_encode($case->body);
             foreach (['cat', 'dog'] as $kind) {
@@ -643,7 +644,7 @@ class OpenApiResponseExplorerTest extends TestCase
             }
         };
         foreach ($cases as $case) {
-            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, $case->body, 'application/json');
+            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, DecodedBody::fromLegacy($case->body), 'application/json');
             $this->assertTrue($result->isValid(), $result->errorMessage());
             $walk(json_decode((string) json_encode($case->body), true));
         }
@@ -674,7 +675,7 @@ class OpenApiResponseExplorerTest extends TestCase
         $withoutKind = 0;
         $unmappedKind = 0;
         foreach ($cases as $case) {
-            $result = $validator->validateWithoutRecording('openapi-3.2', 'GET', '/v1/pets/{petId}', 200, $case->body, 'application/json');
+            $result = $validator->validateWithoutRecording('openapi-3.2', 'GET', '/v1/pets/{petId}', 200, DecodedBody::fromLegacy($case->body), 'application/json');
             $this->assertTrue($result->isValid(), $result->errorMessage());
             $body = json_decode((string) json_encode($case->body), true);
             $this->assertIsArray($body);
@@ -752,7 +753,7 @@ class OpenApiResponseExplorerTest extends TestCase
         $validator = new OpenApiResponseValidator();
         $kinds = [];
         foreach ($cases as $case) {
-            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, $case->body, 'application/json');
+            $result = $validator->validateWithoutRecording($spec, 'GET', $path, 200, DecodedBody::fromLegacy($case->body), 'application/json');
             $this->assertTrue($result->isValid(), $result->errorMessage());
             $encoded = (string) json_encode($case->body);
             if ($path === '/unique') {

@@ -19,6 +19,7 @@ use Studio\Gesso\Contract\ContractCheck;
 use Studio\Gesso\Contract\ContractCheckSkip;
 use Studio\Gesso\Contract\OpenApiContractChecks;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Fuzz\ExplorationSkip;
 use Studio\Gesso\Fuzz\ExploredCase;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
@@ -574,7 +575,7 @@ final class ParameterSerializationTest extends TestCase
             (string) parse_url($uri, PHP_URL_PATH),
             ParameterWireCheck::readQuery($queryString, QuerySyntax::Php),
             $case->wireHeaders(),
-            null,
+            DecodedBody::absent(),
             rawQueryString: $queryString === '' ? null : $queryString,
         );
     }

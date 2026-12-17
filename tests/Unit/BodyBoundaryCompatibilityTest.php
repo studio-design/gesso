@@ -101,7 +101,7 @@ final class BodyBoundaryCompatibilityTest extends TestCase
     public function request_validation_leaves_the_callers_body_without_schema_defaults(): void
     {
         foreach (self::bodiesMissingDefaultedProperties() as $label => [$value, $body]) {
-            $result = (new OpenApiRequestValidator())->validate('body-defaults', 'POST', '/profiles', [], [], $body, 'application/json');
+            $result = (new OpenApiRequestValidator())->validate('body-defaults', 'POST', '/profiles', [], [], DecodedBody::fromLegacy($body), 'application/json');
 
             $this->assertTrue($result->isValid(), $result->errorMessage());
             $this->assertSame('{"items":[{}]}', json_encode($value), $label);
@@ -112,7 +112,7 @@ final class BodyBoundaryCompatibilityTest extends TestCase
     public function response_validation_leaves_the_callers_body_without_schema_defaults(): void
     {
         foreach (self::bodiesMissingDefaultedProperties() as $label => [$value, $body]) {
-            $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate('body-defaults', 'POST', '/profiles', 200, $body, 'application/json');
+            $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate('body-defaults', 'POST', '/profiles', 200, DecodedBody::fromLegacy($body), 'application/json');
 
             $this->assertTrue($result->isValid(), $result->errorMessage());
             $this->assertSame('{"items":[{}]}', json_encode($value), $label);
@@ -224,8 +224,8 @@ final class BodyBoundaryCompatibilityTest extends TestCase
 
     private function assertBody(string $path, mixed $body, bool $valid): void
     {
-        $request = (new OpenApiRequestValidator())->validate('body-boundaries', 'POST', $path, [], [], $body, 'application/json');
-        $response = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate('body-boundaries', 'POST', $path, 200, $body, 'application/json');
+        $request = (new OpenApiRequestValidator())->validate('body-boundaries', 'POST', $path, [], [], DecodedBody::fromLegacy($body), 'application/json');
+        $response = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validate('body-boundaries', 'POST', $path, 200, DecodedBody::fromLegacy($body), 'application/json');
 
         $this->assertSame($valid, $request->isValid(), $request->errorMessage());
         $this->assertSame($valid, $response->isValid(), $response->errorMessage());

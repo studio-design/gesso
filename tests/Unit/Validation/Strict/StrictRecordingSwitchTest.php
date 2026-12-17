@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Validation\Strict;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesPerCallChecker;
@@ -83,7 +84,7 @@ final class StrictRecordingSwitchTest extends TestCase
             'PUT',
             '/signed-url',
             200,
-            ['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...'],
+            DecodedBody::present(['expires' => 3600, 'signed_url' => 's3://...', 'url' => 'https://...']),
             'application/json',
         )->isValid());
         $this->assertTrue($validator->validate(
@@ -91,7 +92,7 @@ final class StrictRecordingSwitchTest extends TestCase
             'GET',
             '/users',
             200,
-            ['id' => '1', 'profile' => ['name' => 'A', 'secret' => true], 'trace_id' => 't'],
+            DecodedBody::present(['id' => '1', 'profile' => ['name' => 'A', 'secret' => true], 'trace_id' => 't']),
             'application/json',
         )->isValid());
 

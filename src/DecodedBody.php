@@ -32,8 +32,8 @@ use function json_decode;
  *
  * The framework adapters build this envelope; the body validators consume it.
  * The public `OpenApiResponseValidator::validate()` /
- * `OpenApiRequestValidator::validate()` still accept a `mixed` body for
- * backward compatibility and normalize it through {@see self::fromLegacy()}.
+ * `OpenApiRequestValidator::validate()` accept nothing else. A caller holding
+ * a bare value from v2 converts it with {@see self::fromLegacy()}.
  */
 final readonly class DecodedBody
 {
@@ -45,8 +45,8 @@ final readonly class DecodedBody
      *                     `[]`; a legacy assoc-array caller may still hand this
      *                     an `array` for an object body. Always `null` when
      *                     `$present` is false. Typed `mixed` rather than a
-     *                     union because the public validators accept a bare
-     *                     legacy body of any shape via {@see self::fromLegacy()}.
+     *                     union because {@see self::fromLegacy()} takes a bare
+     *                     legacy body of any shape.
      * @param bool $preservesJsonTypes true only for object-preserving JSON values
      */
     private function __construct(
@@ -103,14 +103,12 @@ final readonly class DecodedBody
     }
 
     /**
-     * Normalize a legacy `mixed` body argument into a {@see DecodedBody}.
+     * Convert a body the way the v2 validators read it.
      *
-     * An existing {@see DecodedBody} passes through unchanged. Otherwise the
-     * historical convention is preserved: a plain PHP `null` means "no body
-     * was present", any other value means "this body was present". This keeps
-     * the `mixed` body parameter of the public validators backward compatible
-     * — callers that never pass `null` for "present" lose nothing, and the
-     * marker that previously expressed "present null" was internal-only.
+     * An existing {@see DecodedBody} passes through unchanged. Otherwise a
+     * plain PHP `null` means "no body was present" and any other value means
+     * "this body was present". The v3 Rector set wraps the body expressions it
+     * cannot classify in this call.
      */
     public static function fromLegacy(mixed $body): self
     {

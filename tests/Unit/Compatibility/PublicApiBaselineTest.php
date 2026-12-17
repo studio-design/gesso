@@ -2147,6 +2147,13 @@ final class PublicApiBaselineTest extends TestCase
             $expected[ExploresOpenApiEndpoint::class]['methods'][$method]['parameters'][] = $syntax('Php');
         }
 
+        // v3.0: the validators take the body as a DecodedBody only
+        // (UPGRADING.md, "Validator body argument").
+        $this->assertSame('requestBody', $expected[OpenApiRequestValidator::class]['methods']['validate']['parameters'][5]['name']);
+        $expected[OpenApiRequestValidator::class]['methods']['validate']['parameters'][5]['type'] = DecodedBody::class;
+        $this->assertSame('responseBody', $expected[OpenApiResponseValidator::class]['methods']['validate']['parameters'][4]['name']);
+        $expected[OpenApiResponseValidator::class]['methods']['validate']['parameters'][4]['type'] = DecodedBody::class;
+
         ksort($expected);
 
         foreach ([
