@@ -716,6 +716,18 @@ final class SchemaBranchCoverageTest extends TestCase
     }
 
     #[Test]
+    public function an_enum_whose_proof_throws_is_incomplete(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // only the object value reaches `x`, whose `pattern` opis parses on first use
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/enum-throws', 'json' => '{"v":1}']], self::block(1, 1, [
+            self::row('/enum-throws', '/properties/c', 'property', ['absent'], ['present']),
+        ], incomplete: [
+            self::incomplete('/enum-throws', '/properties/v/enum', 'enum', ['1']),
+        ]));
+    }
+
+    #[Test]
     public function enum_values_of_every_list_item_are_seen(): void
     {
         $spec = 'schema-branches-3.2';

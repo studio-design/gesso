@@ -1010,6 +1010,44 @@
                     }
                 }
             }
+        },
+        "/enum-throws": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "v"
+                                    ],
+                                    "properties": {
+                                        "v": {
+                                            "enum": [
+                                                1,
+                                                {
+                                                    "x": "b"
+                                                }
+                                            ],
+                                            "properties": {
+                                                "x": {
+                                                    "type": "string",
+                                                    "pattern": "("
+                                                }
+                                            }
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
