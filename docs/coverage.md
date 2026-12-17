@@ -245,7 +245,8 @@ To fix an unconstrained row, declare the response's shape in the spec. The
 [coverage baseline](baseline.md) ignores the flag: it lists only responses the
 run did not validate. To fail CI on an unconstrained row, set the
 `constrained_response` member of the
-[threshold gate](#coverage-threshold-gate) to `100`.
+[threshold gate](#coverage-threshold-gate) to `100` and turn on `strict`;
+without `strict` the gate only warns and the run still exits 0.
 
 ## Schema branches
 
