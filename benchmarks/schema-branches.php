@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -113,7 +114,7 @@ foreach ([10, 100] as $width) {
 
 // The adapters build their validators per test case, so every call does too.
 $run = static function (string $path, array $body) use ($strictRequired): void {
-    if (!(new OpenApiResponseValidator($strictRequired))->validateWithoutRecording('bench', 'GET', $path, 200, $body, 'application/json')->isValid()) {
+    if (!(new OpenApiResponseValidator($strictRequired))->validateWithoutRecording('bench', 'GET', $path, 200, DecodedBody::fromLegacy($body), 'application/json')->isValid()) {
         throw new RuntimeException("The benchmark body for {$path} did not validate.");
     }
 };
@@ -168,7 +169,7 @@ foreach ($scenarios as $label => [$path, $body]) {
             static function (mixed $copy) use (&$proofs, $strictRequired, $path): bool {
                 $proofs++;
 
-                return (new OpenApiResponseValidator($strictRequired))->validateWithoutRecording('bench', 'GET', $path, 200, $copy, 'application/json')->isValid();
+                return (new OpenApiResponseValidator($strictRequired))->validateWithoutRecording('bench', 'GET', $path, 200, DecodedBody::fromLegacy($copy), 'application/json')->isValid();
             },
         );
         $metrics["{$label}, proofs (count)"] = $proofs;

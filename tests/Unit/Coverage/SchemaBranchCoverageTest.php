@@ -716,7 +716,7 @@ final class SchemaBranchCoverageTest extends TestCase
                 $exchange['path'],
                 $exchange['status'] ?? 200,
                 // decoded afresh for every run: opis writes `default` values into the body it validates
-                isset($exchange['json']) ? DecodedBody::decodeJson($exchange['json']) : $exchange['body'] ?? null,
+                DecodedBody::fromLegacy(isset($exchange['json']) ? DecodedBody::decodeJson($exchange['json']) : $exchange['body'] ?? null),
                 $exchange['contentType'] ?? 'application/json',
             )->outcome();
         }

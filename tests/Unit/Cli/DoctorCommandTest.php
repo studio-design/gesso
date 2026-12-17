@@ -696,7 +696,7 @@ class DoctorCommandTest extends TestCase
         try {
             $report = $this->runJsonDoctor($spec, $exit);
             OpenApiSpecLoader::configure($this->workDir);
-            $result = (new OpenApiRequestValidator())->validate('reserved-headers', 'GET', '/pets', [], [], null, null);
+            $result = (new OpenApiRequestValidator())->validate('reserved-headers', 'GET', '/pets', [], [], DecodedBody::absent(), null);
         } finally {
             OpenApiSpecLoader::reset();
         }
@@ -1533,7 +1533,7 @@ class DoctorCommandTest extends TestCase
 
         // Runtime rejects the request without the required cookie.
         OpenApiSpecLoader::configure($this->workDir);
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', [], [], null);
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', [], [], DecodedBody::absent());
         $this->assertSame(['request.parameter.cookie'], array_map(static fn(ValidationIssue $issue): string => $issue->category, $result->issues()));
     }
 
@@ -1547,7 +1547,7 @@ class DoctorCommandTest extends TestCase
             ['query.filter', 'GET /pets', '`text/plain`'],
         );
 
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', ['filter' => 'x'], [], null);
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', ['filter' => 'x'], [], DecodedBody::absent());
         $this->assertTrue($result->isSkipped());
     }
 
@@ -1560,7 +1560,7 @@ class DoctorCommandTest extends TestCase
 
         $this->assertSame(DoctorCommand::EXIT_OK, $exit);
         $this->assertSame([], $report['issues']);
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', ['filter' => 'not-json'], [], null);
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', ['filter' => 'not-json'], [], DecodedBody::absent());
         $this->assertFalse($result->isValid());
     }
 
@@ -1574,7 +1574,7 @@ class DoctorCommandTest extends TestCase
         $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
         $this->assertSame([['error', 'structure']], array_map(static fn(array $issue): array => [$issue['severity'], $issue['category']], $report['issues']));
         $this->assertStringContainsString("'query.filter'", $report['issues'][0]['message']);
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', [], [], null);
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', [], [], DecodedBody::absent());
         $this->assertFalse($result->isValid());
     }
 
@@ -1606,7 +1606,7 @@ class DoctorCommandTest extends TestCase
                     $expected[] = ['error', 'structure', $path];
                 }
 
-                $result = (new OpenApiRequestValidator())->validateWithoutRecording('matrix', 'GET', $path, [], [], null);
+                $result = (new OpenApiRequestValidator())->validateWithoutRecording('matrix', 'GET', $path, [], [], DecodedBody::absent());
                 $this->assertSame(!$invalid, $result->isValid(), "{$openapi} {$path}: {$result->errorMessage()}");
                 if ($invalid) {
                     $this->assertSame(['request.spec'], array_map(static fn(ValidationIssue $issue): string => $issue->category, $result->issues()), "{$openapi} {$path}");
@@ -1653,7 +1653,7 @@ class DoctorCommandTest extends TestCase
                     $expected[] = ['error', 'structure', $path];
                 }
 
-                $result = (new OpenApiRequestValidator())->validateWithoutRecording('styles', 'GET', $requestPaths[$path] ?? $path, [], [], null);
+                $result = (new OpenApiRequestValidator())->validateWithoutRecording('styles', 'GET', $requestPaths[$path] ?? $path, [], [], DecodedBody::absent());
                 $this->assertSame(!$invalid, $result->isValid(), "{$openapi} {$path}: {$result->errorMessage()}");
                 if ($invalid) {
                     // A dropped path parameter also leaves its placeholder undeclared.
@@ -1700,7 +1700,7 @@ class DoctorCommandTest extends TestCase
                     $expected[] = ['skipped', 'feature', $path];
                 }
 
-                $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording('headers', 'GET', $path, 200, null, null, ['X-V' => 'a', 'Content-Type' => 'text/plain']);
+                $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording('headers', 'GET', $path, 200, DecodedBody::absent(), null, ['X-V' => 'a', 'Content-Type' => 'text/plain']);
                 $this->assertSame(!$invalid, $result->isValid(), "{$openapi} {$path}: {$result->errorMessage()}");
                 if ($invalid) {
                     $this->assertSame(['response.header'], array_map(static fn(ValidationIssue $issue): string => $issue->category, $result->issues()), "{$openapi} {$path}");
@@ -1749,14 +1749,14 @@ class DoctorCommandTest extends TestCase
                     $expected[] = ['skipped', 'feature', $path];
                 }
 
-                $result = $validator->validateWithoutRecording('headers', 'GET', $path, 200, null, null, $headers);
+                $result = $validator->validateWithoutRecording('headers', 'GET', $path, 200, DecodedBody::absent(), null, $headers);
                 $this->assertSame(!$invalid, $result->isValid(), "{$openapi} {$path}: {$result->errorMessage()}");
                 if ($invalid) {
                     $this->assertSame(['response.header'], array_map(static fn(ValidationIssue $issue): string => $issue->category, $result->issues()), "{$openapi} {$path}");
                 }
             }
 
-            $missing = $validator->validateWithoutRecording('headers', 'GET', '/numeric-name', 200, null, null, ['123' => 'b']);
+            $missing = $validator->validateWithoutRecording('headers', 'GET', '/numeric-name', 200, DecodedBody::absent(), null, ['123' => 'b']);
             $this->assertStringContainsString('[response-header.123]', $missing->errorMessage(), $openapi);
             OpenApiSpecLoader::reset();
 
@@ -1816,7 +1816,7 @@ class DoctorCommandTest extends TestCase
 
         $operation = ['requestBody' => ['content' => ['application/json' => ['itemSchema' => ['type' => 'object']]]]];
         $this->assertSkippedFeature($this->operationSpec($operation, '3.2.0', 'post'), ['application/json', 'POST /pets request body', 'itemSchema']);
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], '1', 'application/json');
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('1'), 'application/json');
         $this->assertTrue($result->isSkipped());
     }
 
@@ -1874,7 +1874,7 @@ class DoctorCommandTest extends TestCase
             $this->operationSpec($operation, method: 'post'),
             ['application/json; charset=utf-8', 'POST /pets request body', 'media-type parameters'],
         );
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], '{}', 'application/json');
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('{}'), 'application/json');
         $this->assertTrue($result->isValid());
     }
 
@@ -1907,7 +1907,7 @@ class DoctorCommandTest extends TestCase
         $operation = ['requestBody' => ['content' => ['text/plain' => ['schema' => ['type' => 'string']]]]];
         $this->assertSkippedFeature($this->operationSpec($operation, method: 'post'), ['text/plain', 'POST /pets request body', 'non-JSON schema']);
 
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], 'hello', 'text/plain');
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('hello'), 'text/plain');
         $this->assertTrue($result->isSkipped());
     }
 
@@ -1961,7 +1961,7 @@ class DoctorCommandTest extends TestCase
         $this->assertStringContainsString('#/webhooks/w', $report['issues'][0]['message']);
 
         OpenApiSpecLoader::configure($this->workDir);
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'COPY', '/', [], [], null, target: OpenApiPathItem::webhook('w'));
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'COPY', '/', [], [], DecodedBody::absent(), target: OpenApiPathItem::webhook('w'));
         $this->assertSame('request.spec', $result->issues()[0]->category);
     }
 
@@ -2018,7 +2018,7 @@ class DoctorCommandTest extends TestCase
         $this->assertStringContainsString('POST #/webhooks/nested', $skipped[0]['message']);
 
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('webhooks-callbacks-3.1', 'POST', '/', [], [], null, target: OpenApiPathItem::webhook('withPathParameter'));
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('webhooks-callbacks-3.1', 'POST', '/', [], [], DecodedBody::absent(), target: OpenApiPathItem::webhook('withPathParameter'));
         $this->assertSame('request.parameter.path', $result->issues()[0]->category);
     }
 
@@ -2040,7 +2040,7 @@ class DoctorCommandTest extends TestCase
             'paths["/scalar-expression"].post.callbacks["onEvent"]["{$request.body#/url}"]' => OpenApiPathItem::callback('POST', '/scalar-expression', 'onEvent', '{$request.body#/url}'),
         ] as $fragment => $target) {
             $this->assertCount(1, array_filter($messages, static fn(string $message): bool => str_contains($message, $fragment)), $fragment);
-            $result = $validator->validateWithoutRecording('webhooks-callbacks-malformed', 'POST', '/', [], [], null, target: $target);
+            $result = $validator->validateWithoutRecording('webhooks-callbacks-malformed', 'POST', '/', [], [], DecodedBody::absent(), target: $target);
             $this->assertSame('request.spec', $result->issues()[0]->category, $fragment);
         }
         $this->assertCount(5, $messages);
@@ -2049,7 +2049,7 @@ class DoctorCommandTest extends TestCase
         $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
         $this->assertSame('`webhooks` must be an object, got list.', $list['issues'][0]['message']);
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
-        $this->assertSame('request.spec', $validator->validateWithoutRecording('webhooks-list-malformed', 'POST', '/', [], [], null, target: OpenApiPathItem::webhook('0'))->issues()[0]->category);
+        $this->assertSame('request.spec', $validator->validateWithoutRecording('webhooks-list-malformed', 'POST', '/', [], [], DecodedBody::absent(), target: OpenApiPathItem::webhook('0'))->issues()[0]->category);
     }
 
     #[Test]
@@ -2162,12 +2162,12 @@ class DoctorCommandTest extends TestCase
             $generated = [];
             foreach (OpenApiEndpointExplorer::explore($name, 'POST', '/pets', cases: 3, seed: 42) as $case) {
                 $generated[] = $case->body;
-                $this->assertTrue((new OpenApiResponseValidator())->validateWithoutRecording($name, 'POST', '/pets', 200, $case->body, 'application/json')->isValid());
+                $this->assertTrue((new OpenApiResponseValidator())->validateWithoutRecording($name, 'POST', '/pets', 200, DecodedBody::fromLegacy($case->body), 'application/json')->isValid());
             }
             $this->assertCount(3, $generated);
             $expected ??= $generated;
             $this->assertSame($expected, $generated);
-            $this->assertFalse((new OpenApiRequestValidator())->validateWithoutRecording($name, 'POST', '/pets', [], [], ['maxLength' => 'foo'], 'application/json')->isValid());
+            $this->assertFalse((new OpenApiRequestValidator())->validateWithoutRecording($name, 'POST', '/pets', [], [], DecodedBody::present(['maxLength' => 'foo']), 'application/json')->isValid());
         }
     }
 
@@ -2225,7 +2225,7 @@ class DoctorCommandTest extends TestCase
             $report = $this->runJsonDoctor($this->writeSpec($name . '.json', $json), $exit);
             $this->assertSame(DoctorCommand::EXIT_OK, $exit, json_encode($report['issues'], JSON_THROW_ON_ERROR));
             OpenApiSpecLoader::configure($this->workDir);
-            $result = (new OpenApiResponseValidator())->validateWithoutRecording($name, 'GET', '/pets', 200, 'f', 'application/json');
+            $result = (new OpenApiResponseValidator())->validateWithoutRecording($name, 'GET', '/pets', 200, DecodedBody::present('f'), 'application/json');
             $this->assertTrue($result->isValid(), $bound);
         }
     }
@@ -2240,7 +2240,7 @@ class DoctorCommandTest extends TestCase
             $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit, $bound);
             $this->assertContains('GSO306', array_column($report['issues'], 'code'), $bound);
             OpenApiSpecLoader::configure($this->workDir);
-            $result = (new OpenApiResponseValidator())->validateWithoutRecording($name, 'GET', '/pets', 200, 'f', 'application/json');
+            $result = (new OpenApiResponseValidator())->validateWithoutRecording($name, 'GET', '/pets', 200, DecodedBody::present('f'), 'application/json');
             $this->assertFalse($result->isValid(), $bound);
         }
     }
@@ -2426,7 +2426,7 @@ class DoctorCommandTest extends TestCase
         }
 
         OpenApiSpecLoader::configure($this->workDir);
-        $result = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, $body, 'application/json');
+        $result = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
         $this->assertFalse($result->isValid());
     }
 
@@ -2463,7 +2463,7 @@ class DoctorCommandTest extends TestCase
         set_error_handler(static fn(): bool => true, E_USER_WARNING);
 
         try {
-            $result = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, $body, 'application/json');
+            $result = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
         } finally {
             restore_error_handler();
         }
@@ -2490,7 +2490,7 @@ class DoctorCommandTest extends TestCase
         $this->assertSame([['error', 'structure']], array_map(static fn(array $issue): array => [$issue['severity'], $issue['category']], $report['issues']));
 
         OpenApiSpecLoader::configure($this->workDir);
-        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, ['a' => ['k' => 1], 'price' => 1], 'application/json')->isValid());
+        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, DecodedBody::present(['a' => ['k' => 1], 'price' => 1]), 'application/json')->isValid());
     }
 
     #[Test]
@@ -2520,8 +2520,8 @@ class DoctorCommandTest extends TestCase
         ], array_column($report['issues'], 'pointer'));
         OpenApiSpecLoader::configure($this->workDir);
         foreach ([[[5], true], [['x'], false]] as [$body, $valid]) {
-            $request = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], $body, 'application/json');
-            $response = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'POST', '/pets', 200, $body, 'application/json');
+            $request = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::fromLegacy($body), 'application/json');
+            $response = (new OpenApiResponseValidator())->validateWithoutRecording('parity', 'POST', '/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
             $this->assertSame($valid, $request->isValid(), $request->errorMessage());
             $this->assertSame($valid, $response->isValid(), $response->errorMessage());
         }
@@ -2544,7 +2544,7 @@ class DoctorCommandTest extends TestCase
         ], array_column($report['issues'], 'pointer'));
 
         OpenApiSpecLoader::configure($this->workDir);
-        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, ['child' => ['x']], 'application/json')->isValid());
+        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, DecodedBody::present(['child' => ['x']]), 'application/json')->isValid());
     }
 
     #[Test]
@@ -2566,7 +2566,7 @@ class DoctorCommandTest extends TestCase
         OpenApiSpecLoader::configure($this->workDir);
         $validator = new OpenApiResponseValidator();
         foreach ([[[5], true], [['x'], false], [[], false]] as [$body, $valid]) {
-            $result = $validator->validateWithoutRecording('parity', 'GET', '/pets', 200, $body, 'application/json');
+            $result = $validator->validateWithoutRecording('parity', 'GET', '/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
             $this->assertSame($valid, $result->isValid(), $result->errorMessage());
         }
 
@@ -2589,8 +2589,8 @@ class DoctorCommandTest extends TestCase
         }
 
         OpenApiSpecLoader::configure($this->workDir);
-        $this->assertTrue((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, 6, 'application/json')->isValid());
-        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, 5, 'application/json')->isValid());
+        $this->assertTrue((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, DecodedBody::present(6), 'application/json')->isValid());
+        $this->assertFalse((new OpenApiResponseValidator())->validateWithoutRecording('parity', 'GET', '/pets', 200, DecodedBody::present(5), 'application/json')->isValid());
     }
 
     #[Test]
@@ -2720,7 +2720,7 @@ class DoctorCommandTest extends TestCase
 
     private function runtimeResponse(string $body, string $contentType): OpenApiValidationResult
     {
-        return (new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording('parity', 'GET', '/pets', 200, $body, $contentType);
+        return (new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording('parity', 'GET', '/pets', 200, DecodedBody::fromLegacy($body), $contentType);
     }
 
     /**

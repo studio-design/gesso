@@ -19,6 +19,7 @@ use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
@@ -249,7 +250,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
         $after = new OpenApiCoverageTracker();
         OpenApiCoverageTracker::setCurrent($after);
 
-        $this->assertTrue($validator->validate('psr7', 'GET', '/body/scalar', 200, 1, 'application/json')->isValid());
+        $this->assertTrue($validator->validate('psr7', 'GET', '/body/scalar', 200, DecodedBody::present(1), 'application/json')->isValid());
 
         $this->assertSame(['GET /body/scalar'], array_keys($after->getCoveredOn()['psr7'] ?? []));
         $this->assertSame([], $before->getCoveredOn());

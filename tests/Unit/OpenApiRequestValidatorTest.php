@@ -9,6 +9,7 @@ use const E_USER_WARNING;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use Studio\Gesso\DecodedBody;
@@ -18,6 +19,7 @@ use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Request\SecurityValidator;
 use Studio\Gesso\ValidationIssue;
+use TypeError;
 
 use function array_filter;
 use function array_map;
@@ -104,7 +106,7 @@ class OpenApiRequestValidatorTest extends TestCase
         $this->expectException(InvalidOpenApiSpecException::class);
         $this->expectExceptionMessage("Unsupported OpenAPI version: '3.3.0' (string)");
 
-        $this->validator->validate('unsupported-version', 'GET', '/v1/pets', [], [], null);
+        $this->validator->validate('unsupported-version', 'GET', '/v1/pets', [], [], DecodedBody::absent());
     }
 
     #[Test]
@@ -116,7 +118,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/search',
             [],
             [],
-            ['term' => 'cat'],
+            DecodedBody::present(['term' => 'cat']),
             'application/json',
         );
         $invalid = $this->validator->validate(
@@ -125,7 +127,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/search',
             [],
             [],
-            [],
+            DecodedBody::present([]),
             'application/json',
         );
 
@@ -136,7 +138,7 @@ class OpenApiRequestValidatorTest extends TestCase
     #[Test]
     public function openapi_32_custom_operation_is_resolved(): void
     {
-        $result = $this->validator->validate('openapi-3.2', 'COPY', '/v1/pets/7', [], [], null);
+        $result = $this->validator->validate('openapi-3.2', 'COPY', '/v1/pets/7', [], [], DecodedBody::absent());
 
         $this->assertTrue($result->isValid(), $result->errorMessage());
         $this->assertSame('/v1/pets/{petId}', $result->matchedPath());
@@ -145,10 +147,10 @@ class OpenApiRequestValidatorTest extends TestCase
     #[Test]
     public function path_parameters_inside_mixed_literal_segments_are_validated(): void
     {
-        $json = $this->validator->validate('mixed-path-segments', 'GET', '/reports/report.json', [], [], null);
-        $xml = $this->validator->validate('mixed-path-segments', 'GET', '/reports/report.xml', [], [], null);
-        $version = $this->validator->validate('mixed-path-segments', 'GET', '/versions/2-10', [], [], null);
-        $badVersion = $this->validator->validate('mixed-path-segments', 'GET', '/versions/2-x', [], [], null);
+        $json = $this->validator->validate('mixed-path-segments', 'GET', '/reports/report.json', [], [], DecodedBody::absent());
+        $xml = $this->validator->validate('mixed-path-segments', 'GET', '/reports/report.xml', [], [], DecodedBody::absent());
+        $version = $this->validator->validate('mixed-path-segments', 'GET', '/versions/2-10', [], [], DecodedBody::absent());
+        $badVersion = $this->validator->validate('mixed-path-segments', 'GET', '/versions/2-x', [], [], DecodedBody::absent());
 
         $this->assertTrue($json->isValid(), $json->errorMessage());
         $this->assertSame('/reports/report.{format}', $json->matchedPath());
@@ -162,9 +164,9 @@ class OpenApiRequestValidatorTest extends TestCase
     #[Test]
     public function openapi_32_querystring_validates_the_whole_form_query(): void
     {
-        $valid = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '2'], [], null);
-        $invalid = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '0'], [], null);
-        $missing = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', [], [], null);
+        $valid = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '2'], [], DecodedBody::absent());
+        $invalid = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '0'], [], DecodedBody::absent());
+        $missing = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', [], [], DecodedBody::absent());
 
         $this->assertTrue($valid->isValid(), $valid->errorMessage());
         $this->assertFalse($invalid->isValid());
@@ -175,7 +177,7 @@ class OpenApiRequestValidatorTest extends TestCase
     #[Test]
     public function openapi_32_item_schema_request_validates_each_event(): void
     {
-        $validate = fn(mixed $body, ?string $contentType): OpenApiValidationResult => $this->validator->validate('item-schema-streams-3.2', 'POST', '/events', [], [], $body, $contentType);
+        $validate = fn(mixed $body, ?string $contentType): OpenApiValidationResult => $this->validator->validate('item-schema-streams-3.2', 'POST', '/events', [], [], DecodedBody::fromLegacy($body), $contentType);
 
         $bad = $validate("event: a\ndata: x\n\ndata: y\n\n", 'text/event-stream');
         $this->assertFalse($bad->isValid());
@@ -184,7 +186,7 @@ class OpenApiRequestValidatorTest extends TestCase
         $this->assertStringContainsString('empty', $validate(null, 'text/event-stream')->errorMessage(), 'a required body is still required');
         $this->assertTrue($validate(['event' => 'a'], 'text/event-stream')->isSkipped(), 'a decoded body is not a raw stream');
 
-        $legacy = $this->validator->validate('openapi-3.2', 'GET', '/v1/events', [], [], "event: updated\ndata: {}\n\n", null);
+        $legacy = $this->validator->validate('openapi-3.2', 'GET', '/v1/events', [], [], DecodedBody::present("event: updated\ndata: {}\n\n"), null);
         $this->assertTrue($legacy->isSkipped(), 'without a sequential Content-Type the raw stream is not read');
         $this->assertStringContainsString('itemSchema', $legacy->skipReason() ?? '');
     }
@@ -192,7 +194,7 @@ class OpenApiRequestValidatorTest extends TestCase
     #[Test]
     public function a_mixed_sequential_request_reports_parse_errors_first_and_skips_the_array_schema(): void
     {
-        $validate = fn(string $body, string $contentType): OpenApiValidationResult => $this->validator->validate('item-schema-streams-3.2', 'POST', '/ingest', [], [], $body, $contentType);
+        $validate = fn(string $body, string $contentType): OpenApiValidationResult => $this->validator->validate('item-schema-streams-3.2', 'POST', '/ingest', [], [], DecodedBody::fromLegacy($body), $contentType);
         $issues = static fn(string $body, string $contentType): array => array_map(
             static fn(ValidationIssue $issue): array => [$issue->instancePath, $issue->keyword],
             $validate($body, $contentType)->issues(),
@@ -222,7 +224,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/pets',
             [],
             [],
-            ['id' => 1, 'name' => 'Fido', 'category' => ['id' => 7, 'label' => 'dog']],
+            DecodedBody::present(['id' => 1, 'name' => 'Fido', 'category' => ['id' => 7, 'label' => 'dog']]),
             'application/json',
         );
 
@@ -241,7 +243,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/pets',
             [],
             [],
-            ['id' => 1, 'name' => 'Fido'],
+            DecodedBody::present(['id' => 1, 'name' => 'Fido']),
             'application/json',
         );
 
@@ -257,7 +259,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['name' => 'Fido', 'tag' => 'dog'],
+            DecodedBody::present(['name' => 'Fido', 'tag' => 'dog']),
             'application/json',
         );
 
@@ -279,7 +281,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['tag' => 'dog'],
+            DecodedBody::present(['tag' => 'dog']),
             'application/json',
         );
 
@@ -301,7 +303,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['tag' => 'dog'],
+            DecodedBody::present(['tag' => 'dog']),
             'application/json',
         );
 
@@ -316,13 +318,13 @@ class OpenApiRequestValidatorTest extends TestCase
             array_map(static fn($issue) => $issue->message, $bodyIssues),
         );
 
-        $security = $this->validator->validate('petstore-3.0', 'GET', '/v1/secure/bearer', [], [], null);
+        $security = $this->validator->validate('petstore-3.0', 'GET', '/v1/secure/bearer', [], [], DecodedBody::absent());
         $this->assertContains(
             'request.security',
             array_map(static fn($issue) => $issue->category, $security->issues()),
         );
 
-        $query = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '0'], [], null);
+        $query = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '0'], [], DecodedBody::absent());
         $this->assertContains(
             'request.parameter.query',
             array_map(static fn($issue) => $issue->category, $query->issues()),
@@ -338,7 +340,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['tag' => 'dog'],
+            DecodedBody::present(['tag' => 'dog']),
             'application/json',
         );
 
@@ -355,7 +357,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             'application/json',
         );
 
@@ -367,7 +369,7 @@ class OpenApiRequestValidatorTest extends TestCase
         $this->assertSame('application/json', $missingBodyIssues[0]->contentType);
 
         // Parameter issues have no resolved media type — contentType stays null.
-        $query = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '0'], [], null);
+        $query = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '0'], [], DecodedBody::absent());
         $queryIssues = array_values(array_filter(
             $query->issues(),
             static fn($issue) => $issue->category === 'request.parameter.query',
@@ -388,7 +390,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['name' => 42, 'tag' => 7],
+            DecodedBody::present(['name' => 42, 'tag' => 7]),
             'application/json',
         );
 
@@ -414,7 +416,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             'application/json',
         );
         $missingBodyIssues = array_values(array_filter(
@@ -429,7 +431,7 @@ class OpenApiRequestValidatorTest extends TestCase
         // value and the failing keyword (issue #402): a baselined `minimum`
         // violation on `limit` must not absorb a future different violation
         // on the same parameter.
-        $query = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '0'], [], null);
+        $query = $this->validator->validate('openapi-3.2', 'GET', '/v1/filter', ['limit' => '0'], [], DecodedBody::absent());
         $queryIssues = array_values(array_filter(
             $query->issues(),
             static fn($issue) => $issue->category === 'request.parameter.query',
@@ -442,7 +444,7 @@ class OpenApiRequestValidatorTest extends TestCase
     #[Test]
     public function path_not_found_issue_is_categorized(): void
     {
-        $result = $this->validator->validate('petstore-3.0', 'GET', '/v1/does-not-exist', [], [], null);
+        $result = $this->validator->validate('petstore-3.0', 'GET', '/v1/does-not-exist', [], [], DecodedBody::absent());
 
         $issues = $result->issues();
         $this->assertCount(1, $issues);
@@ -454,7 +456,7 @@ class OpenApiRequestValidatorTest extends TestCase
     #[Test]
     public function method_not_defined_issue_is_categorized(): void
     {
-        $result = $this->validator->validate('petstore-3.0', 'DELETE', '/v1/pets', [], [], null);
+        $result = $this->validator->validate('petstore-3.0', 'DELETE', '/v1/pets', [], [], DecodedBody::absent());
 
         $issues = $result->issues();
         $this->assertCount(1, $issues);
@@ -471,7 +473,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -492,7 +494,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/unknown',
             [],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/json',
         );
 
@@ -514,7 +516,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/api/v1/unknown',
             [],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/json',
         );
 
@@ -534,7 +536,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/json',
         );
 
@@ -557,7 +559,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             'application/json',
         );
 
@@ -574,7 +576,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/123',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -591,7 +593,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/123',
             [],
             [],
-            ['name' => 'Rex'],
+            DecodedBody::present(['name' => 'Rex']),
             'application/json',
         );
 
@@ -608,7 +610,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/123',
             [],
             [],
-            ['name' => 123],
+            DecodedBody::present(['name' => 123]),
             'application/json',
         );
 
@@ -637,7 +639,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            12345,
+            DecodedBody::present(12345),
             'text/plain',
         );
 
@@ -655,7 +657,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            'raw pet body',
+            DecodedBody::present('raw pet body'),
             'TEXT/PLAIN',
         );
 
@@ -676,7 +678,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/text-with-schema',
             [],
             [],
-            'plain body',
+            DecodedBody::present('plain body'),
             'text/plain',
         );
 
@@ -698,7 +700,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/text-without-schema',
             [],
             [],
-            'plain body',
+            DecodedBody::present('plain body'),
             'text/plain',
         );
 
@@ -716,7 +718,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            'id,name',
+            DecodedBody::present('id,name'),
             'text/csv',
         );
 
@@ -735,7 +737,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/vnd.api+json',
         );
 
@@ -751,7 +753,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/json; charset=utf-8',
         );
 
@@ -771,7 +773,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['name' => 'Fido', 'tag' => null],
+            DecodedBody::present(['name' => 'Fido', 'tag' => null]),
             'application/json',
         );
 
@@ -787,7 +789,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['tag' => 'dog'],
+            DecodedBody::present(['tag' => 'dog']),
             'application/json',
         );
 
@@ -808,7 +810,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/123',
             [],
             [],
-            ['anything' => 'goes'],
+            DecodedBody::present(['anything' => 'goes']),
             'application/json',
         );
 
@@ -829,7 +831,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/scalar-request-body',
             [],
             [],
-            ['foo' => 'bar'],
+            DecodedBody::present(['foo' => 'bar']),
             'application/json',
         );
 
@@ -847,7 +849,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/scalar-content',
             [],
             [],
-            ['foo' => 'bar'],
+            DecodedBody::present(['foo' => 'bar']),
             'application/json',
         );
 
@@ -864,7 +866,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/scalar-content-media-type',
             [],
             [],
-            ['foo' => 'bar'],
+            DecodedBody::present(['foo' => 'bar']),
             'application/json',
         );
 
@@ -882,7 +884,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/scalar-content-schema',
             [],
             [],
-            ['foo' => 'bar'],
+            DecodedBody::present(['foo' => 'bar']),
             'application/json',
         );
 
@@ -909,7 +911,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/null-content-schema',
             [],
             [],
-            ['foo' => 'bar'],
+            DecodedBody::present(['foo' => 'bar']),
             'application/json',
         );
 
@@ -933,7 +935,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/things',
             [],
             [],
-            ['foo' => 'bar'],
+            DecodedBody::present(['foo' => 'bar']),
             'application/json',
         );
 
@@ -956,7 +958,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/things',
             [],
             [],
-            ['foo' => 'bar'],
+            DecodedBody::present(['foo' => 'bar']),
             'application/json',
         );
 
@@ -979,7 +981,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/scalar-path-item',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertFalse($result->isValid());
@@ -1003,7 +1005,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/null-path-item',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertFalse($result->isValid());
@@ -1027,7 +1029,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/scalar-operation',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertFalse($result->isValid());
@@ -1051,7 +1053,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/null-operation',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertFalse($result->isValid());
@@ -1075,7 +1077,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/things',
             [],
             [],
-            ['foo' => 'bar'],
+            DecodedBody::present(['foo' => 'bar']),
             'application/json',
         );
 
@@ -1094,7 +1096,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/list-path-item',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertFalse($result->isValid());
@@ -1115,7 +1117,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/list-operation',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertFalse($result->isValid());
@@ -1133,7 +1135,7 @@ class OpenApiRequestValidatorTest extends TestCase
         // through the shared operation resolution must not add this failure
         // (ADR 0004 reduction rule).
         foreach (['/scalar-responses-map', '/null-responses-map', '/list-responses-map'] as $path) {
-            $result = $this->validator->validate('malformed', 'GET', $path, [], [], null);
+            $result = $this->validator->validate('malformed', 'GET', $path, [], [], DecodedBody::absent());
 
             $this->assertTrue($result->isValid(), $path);
             $this->assertFalse($result->isSkipped(), $path);
@@ -1165,7 +1167,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             [],
             [],
-            ['name' => 123, 'tag' => 456],
+            DecodedBody::present(['name' => 123, 'tag' => 456]),
             'application/json',
         );
 
@@ -1190,7 +1192,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/api/v1/pets',
             [],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/json',
         );
 
@@ -1207,7 +1209,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '10', 'status' => 'available', 'tags' => ['a', 'b'], 'q' => 'abc'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1224,7 +1226,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1242,7 +1244,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '10', 'status' => 'unknown'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1259,7 +1261,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => 'abc'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1276,7 +1278,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '10', 'tags' => ['a', 'b', 'c']],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1293,7 +1295,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '10', 'tags' => 'a'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1309,7 +1311,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '10'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1325,7 +1327,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '999'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1342,7 +1344,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '10', 'q' => 'hello world'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1360,7 +1362,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/123',
             ['traceId' => 'ABC'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1378,7 +1380,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/123',
             ['traceId' => 'ABC'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1396,7 +1398,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/123',
             ['traceId' => 'abc'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1416,7 +1418,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             ['dryRun' => 'maybe'],
             [],
-            ['tag' => 'dog'],
+            DecodedBody::present(['tag' => 'dog']),
             'application/json',
         );
 
@@ -1441,7 +1443,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             ['dryRun' => 'true'],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/json',
         );
 
@@ -1457,7 +1459,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             ['dryRun' => 'true'],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/json',
         );
 
@@ -1473,7 +1475,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets',
             ['dryRun' => 'false'],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/json',
         );
 
@@ -1489,7 +1491,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '5', 'score' => '0.7'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1505,7 +1507,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '5', 'score' => 'not-a-number'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1524,7 +1526,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '5', 'category' => 'dog'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1540,7 +1542,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '5', 'category' => 'fish'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1558,7 +1560,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => null],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1576,7 +1578,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '5', 'status' => null],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1594,7 +1596,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '99999999999999999999'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1618,7 +1620,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '-5'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1636,7 +1638,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/scalar-parameter',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1654,7 +1656,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/required-no-schema',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1676,7 +1678,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '5', 'status' => 'pending', 'tags' => ['x']],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1692,7 +1694,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '5', 'status' => 'unknown'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1711,7 +1713,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '5', 'count' => '42'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1727,7 +1729,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/search',
             ['limit' => '5', 'count' => 'not-a-number'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1749,7 +1751,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/42',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1767,7 +1769,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/not-a-number',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1785,7 +1787,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/0',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1802,7 +1804,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/orders/f47ac10b-58cc-4372-a567-0e02b2c3d479',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1820,7 +1822,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/orders/not-a-uuid',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1840,7 +1842,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/orders/f47ac10b%2D58cc-4372-a567-0e02b2c3d479',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1860,7 +1862,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/widgets/anything',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1880,7 +1882,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/orders/still-not-a-uuid',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1897,7 +1899,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/orders/f47ac10b-58cc-4372-a567-0e02b2c3d479',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1917,7 +1919,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/events/2026-04-23T10:00:00Z',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1934,7 +1936,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/events/not-a-timestamp',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1954,7 +1956,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/5%20',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1973,7 +1975,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/+5',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -1990,7 +1992,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/path-scalar-parameter/123',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2011,7 +2013,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/path-undeclared/anything',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2031,7 +2033,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/path-name-mismatch/123',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2056,7 +2058,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/abc',
             ['traceId' => 'lower'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2080,7 +2082,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['x-request-id' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2097,7 +2099,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2115,7 +2117,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => 'not-a-uuid'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2136,7 +2138,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 'X-Request-ID' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
                 'X-Trace-Id' => 'lower-case',
             ],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2157,7 +2159,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 'X-Request-ID' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
                 'X-Page-Size' => '42',
             ],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2176,7 +2178,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 'X-Request-ID' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
                 'X-Page-Size' => 'abc',
             ],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2193,7 +2195,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2209,7 +2211,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => ['f47ac10b-58cc-4372-a567-0e02b2c3d479']],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2227,7 +2229,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => ['f47ac10b-58cc-4372-a567-0e02b2c3d479', 'also-a-value']],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2246,7 +2248,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => []],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2264,7 +2266,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => null],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2285,7 +2287,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 'X-Request-ID' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
                 'X-Category' => 'delta',
             ],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2305,7 +2307,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 'X-Request-ID' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
                 'X-Category' => 'beta',
             ],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2331,7 +2333,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 'content-type' => 'x',
                 'AUTHORIZATION' => 'x',
             ],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2354,7 +2356,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 'X-Request-ID' => 'not-a-uuid',
                 'x-request-id' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
             ],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2376,7 +2378,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 0 => 'junk',
                 'X-Request-ID' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
             ],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2392,7 +2394,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/header-required-no-schema',
             [],
             ['X-Api-Key' => 'anything'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2414,7 +2416,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => ['nested' => ['deeper' => 'value']]],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2438,7 +2440,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => new stdClass()],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2462,7 +2464,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => [['deeper' => 'value']]],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2489,7 +2491,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 '/v1/reports',
                 [],
                 ['X-Request-ID' => $resource],
-                null,
+                DecodedBody::absent(),
                 null,
             );
         } finally {
@@ -2516,7 +2518,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => [null]],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2533,7 +2535,7 @@ class OpenApiRequestValidatorTest extends TestCase
     #[DataProvider('provideReserved_header_declaration_is_ignoredCases')]
     public function reserved_header_declaration_is_ignored(string $path, array $headers): void
     {
-        $result = $this->validator->validate('malformed', 'GET', $path, [], $headers, null, null);
+        $result = $this->validator->validate('malformed', 'GET', $path, [], $headers, DecodedBody::absent(), null);
 
         $this->assertTrue($result->isValid(), $result->errorMessage());
     }
@@ -2548,7 +2550,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => 'still-not-a-uuid'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2565,7 +2567,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/reports',
             [],
             ['X-Request-ID' => 'f47ac10b-58cc-4372-a567-0e02b2c3d479'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2586,7 +2588,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/pets/abc',
             ['traceId' => 'UPPER'],
             ['X-Request-ID' => 'not-a-uuid'],
-            ['name' => 123],
+            DecodedBody::present(['name' => 123]),
             'application/json',
         );
 
@@ -2612,7 +2614,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/compose/abc',
             ['trace' => 'UPPER'],
             ['X-Request-ID' => 'not-a-uuid'],
-            ['name' => 123],
+            DecodedBody::present(['name' => 123]),
             'application/json',
         );
 
@@ -2638,7 +2640,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer',
             [],
             ['Authorization' => 'Bearer abc123'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2654,7 +2656,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2672,7 +2674,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer',
             [],
             ['Authorization' => 'Basic dXNlcjpwYXNz'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2690,7 +2692,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer',
             [],
             ['Authorization' => 'Bearer '],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2707,7 +2709,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer',
             [],
             ['Authorization' => 'bearer abc123'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2723,7 +2725,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer',
             [],
             ['authorization' => 'Bearer abc123'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2739,7 +2741,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/apikey-header',
             [],
             ['X-API-Key' => 'k1'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2755,7 +2757,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/apikey-header',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2773,7 +2775,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/apikey-header',
             [],
             ['X-API-Key' => ''],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2789,7 +2791,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/apikey-query',
             ['api_key' => 'k1'],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2805,7 +2807,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/apikey-query',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2823,7 +2825,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/apikey-cookie',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
             ['session_id' => 'abc'],
         );
@@ -2840,7 +2842,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/apikey-cookie',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
             [],
         );
@@ -2859,7 +2861,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/or',
             [],
             ['Authorization' => 'Bearer abc'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2875,7 +2877,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/or',
             [],
             ['X-API-Key' => 'k1'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2891,7 +2893,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/or',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2911,7 +2913,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 'Authorization' => 'Bearer abc',
                 'X-API-Key' => 'k1',
             ],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2927,7 +2929,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/and',
             [],
             ['Authorization' => 'Bearer abc'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2945,7 +2947,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/opt-out',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2964,7 +2966,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/oauth2-only',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         ));
 
@@ -2980,7 +2982,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer-or-oauth2',
             [],
             ['Authorization' => 'Bearer abc'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -2999,7 +3001,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer-or-oauth2',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         ));
 
@@ -3019,7 +3021,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3041,7 +3043,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/security-undefined-scheme',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3058,7 +3060,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/security-scalar-entry',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3077,7 +3079,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/security-scheme-missing-type',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3094,7 +3096,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/security-scheme-http-no-scheme-field',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3111,7 +3113,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/security-scheme-apikey-missing-name',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3128,7 +3130,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/inherits',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3146,7 +3148,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/inherits',
             [],
             ['Authorization' => 'Bearer abc'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3162,7 +3164,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/opts-out',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3180,7 +3182,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/overrides',
             [],
             ['Authorization' => 'Bearer abc'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3197,7 +3199,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/overrides',
             [],
             ['X-API-Key' => 'k1'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3213,7 +3215,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/bearer',
             [],
             ['Authorization' => 'Bearer abc123'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3229,7 +3231,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/apikey-query',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3246,7 +3248,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/or',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3263,7 +3265,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/oauth2-only',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         ));
 
@@ -3282,7 +3284,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/security-scheme-unknown-type',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3300,7 +3302,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/security-scheme-empty-type',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3317,7 +3319,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/security-root-scalar',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3337,7 +3339,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/security-numeric-scheme-name',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3358,7 +3360,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/needs-bearer',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3378,7 +3380,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/two-unsupported-entries',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         ));
 
@@ -3399,7 +3401,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/and-with-unsupported',
             [],
             [],
-            null,
+            DecodedBody::absent(),
             null,
         ));
 
@@ -3418,7 +3420,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/v1/secure/apikey-header',
             [],
             ['x-api-key' => 'k1'],
-            null,
+            DecodedBody::absent(),
             null,
         );
 
@@ -3439,7 +3441,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/users',
             [],
             [],
-            ['id' => 99, 'name' => 'Ada', 'password' => 'hunter2'],
+            DecodedBody::present(['id' => 99, 'name' => 'Ada', 'password' => 'hunter2']),
             'application/json',
         );
 
@@ -3460,7 +3462,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/users',
             [],
             [],
-            ['name' => 'Ada', 'password' => 'hunter2'],
+            DecodedBody::present(['name' => 'Ada', 'password' => 'hunter2']),
             'application/json',
         );
 
@@ -3482,7 +3484,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/items/abc', // non-integer path param → [path.id] error must survive the body throw
             [],
             [],
-            ['code' => 'x'],
+            DecodedBody::present(['code' => 'x']),
             'application/json',
         );
 
@@ -3525,7 +3527,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/exact-422',
             [],
             [],
-            [], // missing required `name` → request validation MUST fail
+            DecodedBody::present([]), // missing required `name` → request validation MUST fail
             'application/json',
             responseStatusCode: 422,
         );
@@ -3559,7 +3561,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/no-4xx',
             [],
             [],
-            [],
+            DecodedBody::present([]),
             'application/json',
             responseStatusCode: 422,
         );
@@ -3584,7 +3586,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/exact-422',
             [],
             [],
-            [],
+            DecodedBody::present([]),
             'application/json',
             responseStatusCode: 403,
         );
@@ -3608,7 +3610,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/4xx-range',
             [],
             [],
-            [],
+            DecodedBody::present([]),
             'application/json',
             responseStatusCode: 422,
         );
@@ -3633,7 +3635,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/only-default',
             [],
             [],
-            [],
+            DecodedBody::present([]),
             'application/json',
             responseStatusCode: 422,
         );
@@ -3659,7 +3661,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/exact-422',
             [],
             [],
-            ['name' => 'Fido'],
+            DecodedBody::present(['name' => 'Fido']),
             'application/json',
             responseStatusCode: 422,
         );
@@ -3684,7 +3686,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/exact-422',
             [],
             [],
-            [],
+            DecodedBody::present([]),
             'application/json',
         );
 
@@ -3706,7 +3708,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/exact-422',
             [],
             [],
-            [],
+            DecodedBody::present([]),
             'application/json',
             responseStatusCode: 422,
         );
@@ -3750,7 +3752,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/exact-422',
             [],
             [],
-            [], // missing required `name` AND no security to check — body fails
+            DecodedBody::present([]), // missing required `name` AND no security to check — body fails
             'application/json',
             responseStatusCode: 422,
         ));
@@ -3775,7 +3777,7 @@ class OpenApiRequestValidatorTest extends TestCase
             '/exact-422',
             [],
             [],
-            [],
+            DecodedBody::present([]),
             'application/json',
             responseStatusCode: 422,
         );
@@ -3816,7 +3818,7 @@ class OpenApiRequestValidatorTest extends TestCase
                 '/only-default',
                 [],
                 [],
-                [],
+                DecodedBody::present([]),
                 'application/json',
                 responseStatusCode: 422,
             );
@@ -3836,25 +3838,16 @@ class OpenApiRequestValidatorTest extends TestCase
     // ========================================
 
     #[Test]
-    public function validate_accepts_decoded_body_envelope_passed_directly(): void
+    #[TestWith([null])]
+    #[TestWith([[]])]
+    #[TestWith([['name' => 'Fido']])]
+    #[TestWith(['text'])]
+    public function validate_rejects_a_bare_body(mixed $body): void
     {
-        // The `mixed` body parameter accepts a DecodedBody envelope directly,
-        // not just a bare value — the framework adapters rely on this. The
-        // outcome must match the equivalent bare-value call
-        // (v30_valid_request_body_passes). A regression that double-wrapped
-        // the envelope in fromLegacy() would fail validation here.
-        $result = $this->validator->validate(
-            'petstore-3.0',
-            'POST',
-            '/v1/pets',
-            [],
-            [],
-            DecodedBody::present(['name' => 'Fido', 'tag' => 'dog']),
-            'application/json',
-        );
+        $this->expectException(TypeError::class);
+        $this->expectExceptionMessage('must be of type ' . DecodedBody::class);
 
-        $this->assertTrue($result->isValid());
-        $this->assertSame('/v1/pets', $result->matchedPath());
+        $this->validator->validate('petstore-3.0', 'POST', '/v1/pets', [], [], $body, 'application/json');
     }
 
     #[Test]
@@ -3863,8 +3856,8 @@ class OpenApiRequestValidatorTest extends TestCase
         // A DecodedBody carrying a literal `null` is a PRESENT body — it is
         // type-checked against the schema, not short-circuited as absent.
         // Against the required `type: object` body it fails with a schema
-        // type error, NOT the "Request body is empty" message a bare `null`
-        // (absent) would yield — contrast v30_empty_body_when_required_fails.
+        // type error, NOT the "Request body is empty" message an absent
+        // body would yield — contrast v30_empty_body_when_required_fails.
         $result = $this->validator->validate(
             'petstore-3.0',
             'POST',
@@ -3881,10 +3874,9 @@ class OpenApiRequestValidatorTest extends TestCase
     }
 
     #[Test]
-    public function validate_treats_absent_body_envelope_like_a_bare_null(): void
+    public function validate_reports_an_absent_body_as_empty(): void
     {
-        // DecodedBody::absent() is equivalent to the legacy bare `null` — both
-        // mean "no body on the wire" and yield the "Request body is empty"
+        // DecodedBody::absent() means "no body on the wire" and yields the "Request body is empty"
         // failure against an operation with a required JSON request body.
         $result = $this->validator->validate(
             'petstore-3.0',
@@ -3914,7 +3906,7 @@ class OpenApiRequestValidatorTest extends TestCase
             $path,
             [],
             ['Content-Type' => 'application/json'],
-            $body,
+            DecodedBody::fromLegacy($body),
             'application/json',
         );
 

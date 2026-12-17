@@ -352,6 +352,7 @@ configure the validation policy entirely from `gesso.php`:
 
 ```php
 use Studio\Gesso\Attribute\OpenApiSpec;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Spec\OpenApiSpecResolver;
 use Studio\Gesso\OpenApiResponseValidator;
 
@@ -369,7 +370,7 @@ class GetPetsTest extends TestCase
             method: 'GET',
             requestPath: '/api/v1/pets',
             statusCode: 200,
-            responseBody: $decodedJsonBody,
+            responseBody: DecodedBody::present($decodedJsonBody),
             responseContentType: 'application/json',
         );
 
@@ -381,6 +382,7 @@ class GetPetsTest extends TestCase
 Or without the attribute, pass the spec name directly:
 
 ```php
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
@@ -394,7 +396,7 @@ $result = $validator->validate(
     method: 'GET',
     requestPath: '/api/v1/pets',
     statusCode: 200,
-    responseBody: $decodedJsonBody,
+    responseBody: DecodedBody::present($decodedJsonBody),
     responseContentType: 'application/json', // optional: enables content negotiation
 );
 

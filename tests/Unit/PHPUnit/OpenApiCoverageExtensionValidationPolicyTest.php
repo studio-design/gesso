@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use ReflectionProperty;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -92,7 +93,7 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
             range(1, 50),
         );
         $validator = new OpenApiResponseValidator(new StrictRequiredTracker());
-        $result = $validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, ['data' => $items]);
+        $result = $validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::present(['data' => $items]));
 
         $this->assertFalse($result->isValid());
         $this->assertCount(1, $result->errors());

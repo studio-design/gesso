@@ -10,6 +10,7 @@ use const JSON_THROW_ON_ERROR;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
@@ -91,25 +92,25 @@ class SchemaLocationCacheTest extends TestCase
         // Twice, so the second round is answered from the remembered locations.
         for ($round = 1; $round <= 2; $round++) {
             // `id` is a string for GET and an integer for PUT.
-            $this->assertTrue($requests->validateWithoutRecording('located', 'GET', '/items/abc', [], [], null)->isValid(), "round {$round}");
-            $this->assertFalse($requests->validateWithoutRecording('located', 'PUT', '/items/abc', [], [], ['name' => 'a'], 'application/json')->isValid(), "round {$round}");
+            $this->assertTrue($requests->validateWithoutRecording('located', 'GET', '/items/abc', [], [], DecodedBody::absent())->isValid(), "round {$round}");
+            $this->assertFalse($requests->validateWithoutRecording('located', 'PUT', '/items/abc', [], [], DecodedBody::present(['name' => 'a']), 'application/json')->isValid(), "round {$round}");
 
             // `X-Count` is any string on 200 and `none` on 404; the bodies differ too.
-            $this->assertTrue($responses->validateWithoutRecording('located', 'GET', '/items/abc', 200, ['name' => 'a'], 'application/json', ['X-Count' => '1'])->isValid(), "round {$round}");
-            $this->assertFalse($responses->validateWithoutRecording('located', 'GET', '/items/abc', 404, ['error' => 'gone'], 'application/json', ['X-Count' => '1'])->isValid(), "round {$round}");
-            $this->assertFalse($responses->validateWithoutRecording('located', 'GET', '/items/abc', 404, ['name' => 'a'], 'application/json', ['X-Count' => 'none'])->isValid(), "round {$round}");
+            $this->assertTrue($responses->validateWithoutRecording('located', 'GET', '/items/abc', 200, DecodedBody::present(['name' => 'a']), 'application/json', ['X-Count' => '1'])->isValid(), "round {$round}");
+            $this->assertFalse($responses->validateWithoutRecording('located', 'GET', '/items/abc', 404, DecodedBody::present(['error' => 'gone']), 'application/json', ['X-Count' => '1'])->isValid(), "round {$round}");
+            $this->assertFalse($responses->validateWithoutRecording('located', 'GET', '/items/abc', 404, DecodedBody::present(['name' => 'a']), 'application/json', ['X-Count' => 'none'])->isValid(), "round {$round}");
 
             // One response, two media types.
-            $this->assertFalse($responses->validateWithoutRecording('located', 'GET', '/items/abc', 404, ['error' => 'gone'], 'application/problem+json', ['X-Count' => 'none'])->isValid(), "round {$round}");
-            $this->assertTrue($responses->validateWithoutRecording('located', 'GET', '/items/abc', 404, ['error' => 'gone'], 'application/json', ['X-Count' => 'none'])->isValid(), "round {$round}");
+            $this->assertFalse($responses->validateWithoutRecording('located', 'GET', '/items/abc', 404, DecodedBody::present(['error' => 'gone']), 'application/problem+json', ['X-Count' => 'none'])->isValid(), "round {$round}");
+            $this->assertTrue($responses->validateWithoutRecording('located', 'GET', '/items/abc', 404, DecodedBody::present(['error' => 'gone']), 'application/json', ['X-Count' => 'none'])->isValid(), "round {$round}");
 
             // One request body, two media types.
-            $this->assertTrue($requests->validateWithoutRecording('located', 'PUT', '/items/5', [], [], ['name' => 'a'], 'application/json')->isValid(), "round {$round}");
-            $this->assertFalse($requests->validateWithoutRecording('located', 'PUT', '/items/5', [], [], 'name=a', 'application/x-www-form-urlencoded')->isValid(), "round {$round}");
+            $this->assertTrue($requests->validateWithoutRecording('located', 'PUT', '/items/5', [], [], DecodedBody::present(['name' => 'a']), 'application/json')->isValid(), "round {$round}");
+            $this->assertFalse($requests->validateWithoutRecording('located', 'PUT', '/items/5', [], [], DecodedBody::present('name=a'), 'application/x-www-form-urlencoded')->isValid(), "round {$round}");
 
             // One method and path, a request body and a response body.
-            $this->assertTrue($requests->validateWithoutRecording('located', 'PUT', '/items/5', [], [], [], 'application/json')->isValid(), "round {$round}");
-            $this->assertFalse($responses->validateWithoutRecording('located', 'PUT', '/items/5', 200, [], 'application/json')->isValid(), "round {$round}");
+            $this->assertTrue($requests->validateWithoutRecording('located', 'PUT', '/items/5', [], [], DecodedBody::present([]), 'application/json')->isValid(), "round {$round}");
+            $this->assertFalse($responses->validateWithoutRecording('located', 'PUT', '/items/5', 200, DecodedBody::present([]), 'application/json')->isValid(), "round {$round}");
         }
     }
 
@@ -123,8 +124,8 @@ class SchemaLocationCacheTest extends TestCase
         // discriminator mapping rejects it.
         $mislabelled = ['kty' => 'RSA', 'crv' => 'P-256', 'x' => 'a', 'y' => 'b'];
         $accepted = static fn(): array => [
-            $requests->validateWithoutRecording('jwks', 'POST', '/v1/jwks', [], [], $mislabelled, 'application/json')->isValid(),
-            $responses->validateWithoutRecording('jwks', 'GET', '/v1/jwks', 200, $mislabelled, 'application/json')->isValid(),
+            $requests->validateWithoutRecording('jwks', 'POST', '/v1/jwks', [], [], DecodedBody::fromLegacy($mislabelled), 'application/json')->isValid(),
+            $responses->validateWithoutRecording('jwks', 'GET', '/v1/jwks', 200, DecodedBody::fromLegacy($mislabelled), 'application/json')->isValid(),
         ];
 
         $this->assertSame([false, false], $accepted());
@@ -215,14 +216,14 @@ class SchemaLocationCacheTest extends TestCase
 
         try {
             $requests = new OpenApiRequestValidator();
-            $this->assertTrue($requests->validateWithoutRecording('located', 'GET', '/items/abc', ['q' => 'x'], ['X-Trace' => 't'], null)->isValid());
-            $this->assertTrue($requests->validateWithoutRecording('located', 'PUT', '/items/5', [], [], ['name' => 'a'], 'application/json')->isValid());
+            $this->assertTrue($requests->validateWithoutRecording('located', 'GET', '/items/abc', ['q' => 'x'], ['X-Trace' => 't'], DecodedBody::absent())->isValid());
+            $this->assertTrue($requests->validateWithoutRecording('located', 'PUT', '/items/5', [], [], DecodedBody::present(['name' => 'a']), 'application/json')->isValid());
             $this->assertTrue((new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording(
                 'located',
                 'GET',
                 '/items/abc',
                 200,
-                ['name' => 'a'],
+                DecodedBody::present(['name' => 'a']),
                 'application/json',
                 ['X-Count' => '1'],
             )->isValid());

@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\EndpointCoverageState;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
@@ -46,7 +47,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 1, 'name' => 'Fido', 'tag' => null]]],
+            DecodedBody::present(['data' => [['id' => 1, 'name' => 'Fido', 'tag' => null]]]),
         );
         $this->assertTrue($result->isValid());
 
@@ -57,7 +58,7 @@ class ResponseValidationTest extends TestCase
             'POST',
             '/v1/pets',
             201,
-            ['data' => ['id' => 2, 'name' => 'Whiskers', 'tag' => 'cat']],
+            DecodedBody::present(['data' => ['id' => 2, 'name' => 'Whiskers', 'tag' => 'cat']]),
         );
         $this->assertTrue($result2->isValid());
         $this->recordResult('petstore-3.0', 'POST', $result2);
@@ -82,7 +83,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 1, 'name' => 'Fido', 'tag' => null]]],
+            DecodedBody::present(['data' => [['id' => 1, 'name' => 'Fido', 'tag' => null]]]),
         );
         $this->assertTrue($result->isValid());
 
@@ -108,7 +109,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/logout',
             200,
-            '<html><body>Logged out</body></html>',
+            DecodedBody::present('<html><body>Logged out</body></html>'),
         );
         $this->assertTrue($result->isValid());
         $this->assertTrue($result->isSkipped());
@@ -136,7 +137,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/logout',
             200,
-            '<html><body>Logged out</body></html>',
+            DecodedBody::present('<html><body>Logged out</body></html>'),
             'text/html',
         );
         $this->assertTrue($result->isValid());
@@ -175,7 +176,7 @@ class ResponseValidationTest extends TestCase
             'POST',
             '/v1/pets',
             409,
-            null,
+            DecodedBody::absent(),
             'text/html',
         );
         $this->assertTrue($result->isValid());
@@ -209,7 +210,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/pets',
             500,
-            ['anything' => 'goes'],
+            DecodedBody::present(['anything' => 'goes']),
         );
         $this->recordResult('petstore-3.0', 'GET', $result);
 
@@ -241,7 +242,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 1, 'name' => 'Fido', 'tag' => null]]],
+            DecodedBody::present(['data' => [['id' => 1, 'name' => 'Fido', 'tag' => null]]]),
         );
         $this->recordResult('petstore-3.0', 'GET', $ok);
 
@@ -250,7 +251,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/pets',
             500,
-            ['anything' => 'goes'],
+            DecodedBody::present(['anything' => 'goes']),
         );
         $this->recordResult('petstore-3.0', 'GET', $skip);
 
@@ -274,7 +275,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/pets',
             500,
-            ['anything' => 'goes'],
+            DecodedBody::present(['anything' => 'goes']),
         );
         $this->recordResult('petstore-3.0', 'GET', $skip);
 
@@ -283,7 +284,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 1, 'name' => 'Fido', 'tag' => null]]],
+            DecodedBody::present(['data' => [['id' => 1, 'name' => 'Fido', 'tag' => null]]]),
         );
         $this->recordResult('petstore-3.0', 'GET', $ok);
 
@@ -306,7 +307,7 @@ class ResponseValidationTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['wrong_key' => 'value'],
+            DecodedBody::present(['wrong_key' => 'value']),
         );
 
         $this->assertFalse($result->isValid());

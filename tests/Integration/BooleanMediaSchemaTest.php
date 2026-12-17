@@ -215,8 +215,8 @@ final class BooleanMediaSchemaTest extends TestCase
                 $spec['paths']['/pets']['post']['parameters'] = [['name' => 'q', 'in' => 'query', 'content' => $content]];
                 $spec['paths']['/pets']['post']['responses']['200']['headers']['X-Value'] = ['content' => $content];
                 $this->checkDocument($spec);
-                $request = (new OpenApiRequestValidator())->validateWithoutRecording('spec', 'POST', '/pets', ['q' => '5'], [], 1, 'application/json');
-                $response = (new OpenApiResponseValidator())->validateWithoutRecording('spec', 'POST', '/pets', 200, 1, 'application/json', ['X-Value' => '5']);
+                $request = (new OpenApiRequestValidator())->validateWithoutRecording('spec', 'POST', '/pets', ['q' => '5'], [], DecodedBody::present(1), 'application/json');
+                $response = (new OpenApiResponseValidator())->validateWithoutRecording('spec', 'POST', '/pets', 200, DecodedBody::present(1), 'application/json', ['X-Value' => '5']);
                 foreach ([$request, $response] as $result) {
                     $this->assertSame($accept ? OpenApiValidationOutcome::Success : OpenApiValidationOutcome::Failure, $result->outcome(), $result->errorMessage());
                 }
@@ -291,8 +291,8 @@ final class BooleanMediaSchemaTest extends TestCase
     private function validateBoth(mixed $body, string $type = 'application/json'): array
     {
         return [
-            'request' => (new OpenApiRequestValidator())->validate('spec', 'POST', '/pets', [], [], $body, $type),
-            'response' => (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker()))->validate('spec', 'POST', '/pets', 200, $body, $type),
+            'request' => (new OpenApiRequestValidator())->validate('spec', 'POST', '/pets', [], [], DecodedBody::fromLegacy($body), $type),
+            'response' => (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker()))->validate('spec', 'POST', '/pets', 200, DecodedBody::fromLegacy($body), $type),
         ];
     }
 

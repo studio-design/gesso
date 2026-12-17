@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationOutcome;
@@ -83,8 +84,8 @@ OpenApiSpecLoader::load('bench');
 $request = new OpenApiRequestValidator();
 $response = new OpenApiResponseValidator();
 $validate = $kind === 'request'
-    ? static fn(string $raw) => $request->validateWithoutRecording('bench', 'POST', '/log', [], [], $raw, $type)
-    : static fn(string $raw) => $response->validateWithoutRecording('bench', 'GET', '/log', 200, $raw, $type);
+    ? static fn(string $raw) => $request->validateWithoutRecording('bench', 'POST', '/log', [], [], DecodedBody::fromLegacy($raw), $type)
+    : static fn(string $raw) => $response->validateWithoutRecording('bench', 'GET', '/log', 200, DecodedBody::fromLegacy($raw), $type);
 $mustPass = static function (string $raw) use ($validate): void {
     $result = $validate($raw);
     if ($result->outcome() !== OpenApiValidationOutcome::Success) {

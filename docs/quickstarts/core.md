@@ -34,7 +34,7 @@ Copy the minimal [`examples/core`](https://github.com/studio-design/gesso/tree/m
 ```php
 $result = (new OpenApiResponseValidator())->validate(
     'petstore', 'GET', '/pets', 200,
-    [['id' => 1, 'name' => 'Fido']],
+    DecodedBody::present([['id' => 1, 'name' => 'Fido']]),
     'application/json',
 );
 

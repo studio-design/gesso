@@ -9,6 +9,7 @@ use const E_USER_WARNING;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesAsserter;
@@ -54,7 +55,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
                 'GET',
                 '/users',
                 200,
-                ['id' => (string) $i, 'profile' => ['name' => 'A', 'secret' => true], 'trace_id' => 't'],
+                DecodedBody::present(['id' => (string) $i, 'profile' => ['name' => 'A', 'secret' => true], 'trace_id' => 't']),
                 'application/json',
             );
             $this->assertTrue($result->isValid());
@@ -83,7 +84,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/patterns',
             200,
-            $body,
+            DecodedBody::fromLegacy($body),
             'application/json',
         );
 
@@ -102,7 +103,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/patterns',
             200,
-            ['id' => '1', 'x-trace' => 'abc'],
+            DecodedBody::present(['id' => '1', 'x-trace' => 'abc']),
             'application/json',
         );
         $open = $this->validator->validate(
@@ -110,7 +111,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/open',
             200,
-            ['id' => '1', 'anything' => true],
+            DecodedBody::present(['id' => '1', 'anything' => true]),
             'application/json',
         );
         $unevaluatedOpen = $this->validator->validate(
@@ -118,7 +119,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/unevaluated-open',
             200,
-            ['id' => '1', 'anything' => true],
+            DecodedBody::present(['id' => '1', 'anything' => true]),
             'application/json',
         );
 
@@ -137,7 +138,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/all-of',
             200,
-            ['id' => '1', 'name' => 'Ada', 'debug' => true],
+            DecodedBody::present(['id' => '1', 'name' => 'Ada', 'debug' => true]),
             'application/json',
         );
 
@@ -155,7 +156,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/all-of-open-schema',
             200,
-            ['payload' => ['id' => '1']],
+            DecodedBody::present(['payload' => ['id' => '1']]),
             'application/json',
         );
 
@@ -172,7 +173,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/closed',
             200,
-            ['id' => '1', 'secret' => true],
+            DecodedBody::present(['id' => '1', 'secret' => true]),
             'application/json',
         );
 
@@ -191,7 +192,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
                 'GET',
                 '/unsupported-unevaluated',
                 200,
-                ['id' => '1', 'trace_id' => 't'],
+                DecodedBody::present(['id' => '1', 'trace_id' => 't']),
                 'application/json',
             );
         } finally {
@@ -212,7 +213,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/document-dialect',
             200,
-            ['id' => '1', 'trace_id' => 't'],
+            DecodedBody::present(['id' => '1', 'trace_id' => 't']),
             'application/json',
         );
         $local202012 = $this->validator->validate(
@@ -220,7 +221,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/local-2020-12',
             200,
-            ['id' => '1', 'trace_id' => 't'],
+            DecodedBody::present(['id' => '1', 'trace_id' => 't']),
             'application/json',
         );
         $localDraft07 = $this->validator->validate(
@@ -228,7 +229,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/local-draft-07',
             200,
-            ['id' => '1', 'trace_id' => 't'],
+            DecodedBody::present(['id' => '1', 'trace_id' => 't']),
             'application/json',
         );
 
@@ -255,7 +256,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'GET',
             '/embedded-draft-07',
             200,
-            ['payload' => ['id' => '1', 'trace_id' => 't']],
+            DecodedBody::present(['payload' => ['id' => '1', 'trace_id' => 't']]),
             'application/json',
         );
 
@@ -274,7 +275,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
             'customCheck',
             '/jobs',
             200,
-            ['id' => '1', 'trace_id' => 't'],
+            DecodedBody::present(['id' => '1', 'trace_id' => 't']),
             'application/json',
         );
 
@@ -305,7 +306,7 @@ final class StrictAdditionalPropertiesValidatorIntegrationTest extends TestCase
                 'GET',
                 '/catalog',
                 200,
-                [['id' => '1', 'secret' => true]],
+                DecodedBody::present([['id' => '1', 'secret' => true]]),
                 'application/json',
             );
         } finally {

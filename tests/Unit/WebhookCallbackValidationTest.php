@@ -76,7 +76,7 @@ class WebhookCallbackValidationTest extends TestCase
     #[Test]
     public function a_path_parameter_under_a_webhook_fails_at_runtime(): void
     {
-        $result = (new OpenApiRequestValidator())->validate(self::SPEC, 'POST', '/x', [], [], null, target: OpenApiPathItem::webhook('withPathParameter'));
+        $result = (new OpenApiRequestValidator())->validate(self::SPEC, 'POST', '/x', [], [], DecodedBody::absent(), target: OpenApiPathItem::webhook('withPathParameter'));
 
         $this->assertFalse($result->isValid());
         $this->assertSame('request.parameter.path', $result->issues()[0]->category);
@@ -113,7 +113,7 @@ class WebhookCallbackValidationTest extends TestCase
     #[Test]
     public function without_a_target_a_webhook_is_not_reached_by_request_path(): void
     {
-        $result = (new OpenApiRequestValidator())->validate(self::SPEC, 'POST', '/webhooks/newPet', [], [], null);
+        $result = (new OpenApiRequestValidator())->validate(self::SPEC, 'POST', '/webhooks/newPet', [], [], DecodedBody::absent());
 
         $this->assertFalse($result->isValid());
         $this->assertNull($result->matchedPath());

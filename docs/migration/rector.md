@@ -70,6 +70,7 @@ Run it on v2.9 or v3; a second run changes nothing.
 | `EnumBindingException::forBinding(...)` | `new EnumBindingException(...)`, same arguments |
 | `OpenApiCoverageTracker::hasAnyCoverage($spec)` | `OpenApiCoverageTracker::current()->hasAnyCoverageOn($spec)` |
 | `OpenApiSpecLoader::configure(..., enumBasePath: ...)` | the argument removed, named or positional |
+| `OpenApiRequestValidator::validate()` and `OpenApiResponseValidator::validate()` with a bare body, positional or named | `null` becomes `DecodedBody::absent()`, any other literal `DecodedBody::present(...)`, and any other expression `DecodedBody::fromLegacy(...)`; an argument typed `DecodedBody` is left |
 | `$this->failOpenApi()`, `failPsr7()`, `failExplore()` | `$this->fail()` |
 | `$this->assertOpenApi()`, `assertPsr7()` | `$this->assertTrue()` |
 | `$this->shouldSkipOpenApi()` | `$this->findSkipOpenApiAttribute() !== null` |
@@ -78,6 +79,8 @@ Run it on v2.9 or v3; a second run changes nothing.
 
 The private-helper rows apply only in a class that uses the Gesso trait that
 composed the helper, and not when the class declares a method of that name.
+The validator row applies where Rector can see the validator's type, and not to
+a body inside an unpacked argument (`...$arguments`).
 The assertion rows apply to `$this->`, `self::`, and `static::` calls; a
 Laravel call is told from a Symfony one by its arguments (one argument, or a
 `null` or `HttpMethod` second).

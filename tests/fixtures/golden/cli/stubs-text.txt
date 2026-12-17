@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Tests\Contract;
 
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 
 /**
@@ -33,7 +34,7 @@ final class PostPetsTest extends TestCase
             'POST',
             '/pets',
             201,
-            null,
+            DecodedBody::absent(),
         );
 
         self::assertTrue($result->isValid(), $result->errorMessage());

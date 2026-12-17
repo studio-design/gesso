@@ -56,9 +56,8 @@ class DecodedBodyTest extends TestCase
     #[Test]
     public function from_legacy_maps_a_plain_null_to_an_absent_body(): void
     {
-        // Backward compatibility: callers of the public validators have always
-        // signalled "no body" with a plain PHP `null`. fromLegacy() preserves
-        // that meaning so the `mixed` validate() signature stays unchanged.
+        // v2 callers signalled "no body" with a plain PHP `null`. fromLegacy()
+        // preserves that meaning for the calls the v3 Rector set rewrites.
         $body = DecodedBody::fromLegacy(null);
 
         $this->assertFalse($body->present);
@@ -77,8 +76,8 @@ class DecodedBodyTest extends TestCase
     #[Test]
     public function from_legacy_passes_a_decoded_body_through_unchanged(): void
     {
-        // Adapters already build a DecodedBody; fromLegacy() must not double-wrap
-        // it when that envelope reaches the public validator's `mixed` parameter.
+        // The v3 Rector set wraps a variable that may already hold an envelope;
+        // fromLegacy() must not double-wrap it.
         $original = DecodedBody::present(null);
 
         $this->assertSame($original, DecodedBody::fromLegacy($original));

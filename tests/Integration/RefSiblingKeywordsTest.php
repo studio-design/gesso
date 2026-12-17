@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
@@ -258,7 +259,7 @@ class RefSiblingKeywordsTest extends TestCase
             '/users/5',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertTrue($result->isValid(), 'the path value 5 must still coerce to integer');
@@ -272,7 +273,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/users/1',
             200,
-            ['secret' => 'x'],
+            DecodedBody::present(['secret' => 'x']),
             'application/json',
         );
 
@@ -288,7 +289,7 @@ class RefSiblingKeywordsTest extends TestCase
             '/users/1',
             [],
             [],
-            ['serverId' => 5],
+            DecodedBody::present(['serverId' => 5]),
             'application/json',
         );
 
@@ -303,7 +304,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/pets',
             200,
-            ['petType' => 'Dog', 'bark' => true],
+            DecodedBody::present(['petType' => 'Dog', 'bark' => true]),
             'application/json',
         );
 
@@ -335,7 +336,7 @@ class RefSiblingKeywordsTest extends TestCase
             '/form',
             [],
             [],
-            'foo=5',
+            DecodedBody::present('foo=5'),
             'application/x-www-form-urlencoded',
         );
         $this->assertTrue($coerced->isValid(), 'the referenced schema still drives form coercion');
@@ -346,7 +347,7 @@ class RefSiblingKeywordsTest extends TestCase
             '/form',
             [],
             [],
-            'zzz=1',
+            DecodedBody::present('zzz=1'),
             'application/x-www-form-urlencoded',
         );
         $this->assertFalse($rejected->isValid(), 'the sibling unevaluatedProperties still applies');
@@ -372,7 +373,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/conditional',
             200,
-            ['kind' => 'x'],
+            DecodedBody::present(['kind' => 'x']),
             'application/json',
         );
         $this->assertFalse($result->isValid(), "the sibling's then is still gated by the sibling's if");
@@ -399,7 +400,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/resource',
             200,
-            ['foo' => 'ok', 'extra' => 1],
+            DecodedBody::present(['foo' => 'ok', 'extra' => 1]),
             'application/json',
         );
         $this->assertFalse(
@@ -445,7 +446,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/restated',
             200,
-            ['foo' => 'ok'],
+            DecodedBody::present(['foo' => 'ok']),
             'application/json',
         );
         $this->assertTrue($accepted->isValid());
@@ -455,7 +456,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/restated',
             200,
-            ['zzz' => 1],
+            DecodedBody::present(['zzz' => 1]),
             'application/json',
         );
         $this->assertFalse($rejected->isValid());
@@ -484,7 +485,7 @@ class RefSiblingKeywordsTest extends TestCase
             '/resource/5',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertTrue($result->isValid(), 'TypeCoercer reads the branch the resource was applied as');
@@ -509,7 +510,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/tuple',
             200,
-            [1],
+            DecodedBody::present([1]),
             'application/json',
         );
         $this->assertFalse($result->isValid(), 'prefixItems is still read as 2020-12');
@@ -548,7 +549,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/closed',
             200,
-            ['foo' => 1],
+            DecodedBody::present(['foo' => 1]),
             'application/json',
         );
         $this->assertFalse($rejected->isValid(), 'the target forbade foo');
@@ -558,7 +559,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/closed',
             200,
-            ['bar' => 1],
+            DecodedBody::present(['bar' => 1]),
             'application/json',
         );
         $this->assertTrue($accepted->isValid());
@@ -578,7 +579,7 @@ class RefSiblingKeywordsTest extends TestCase
             '/widened/5',
             [],
             [],
-            null,
+            DecodedBody::absent(),
         );
 
         $this->assertTrue($result->isValid(), 'the effective type is the intersection: integer');
@@ -628,7 +629,7 @@ class RefSiblingKeywordsTest extends TestCase
                 'GET',
                 '/sealed',
                 200,
-                $body,
+                DecodedBody::fromLegacy($body),
                 'application/json',
             );
             $this->assertFalse($result->isValid(), 'accepted ' . json_encode($body));
@@ -644,7 +645,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/sealed-reference',
             200,
-            ['a' => 'x'],
+            DecodedBody::present(['a' => 'x']),
             'application/json',
         );
         $this->assertTrue($accepted->isValid());
@@ -654,7 +655,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/sealed-reference',
             200,
-            ['b' => 'y'],
+            DecodedBody::present(['b' => 'y']),
             'application/json',
         );
         $this->assertFalse($rejected->isValid(), 'the reference forbids every name it does not declare');
@@ -670,7 +671,7 @@ class RefSiblingKeywordsTest extends TestCase
                 'GET',
                 '/sealed-property',
                 200,
-                ['inner' => $inner],
+                DecodedBody::present(['inner' => $inner]),
                 'application/json',
             );
             $this->assertFalse($result->isValid(), 'accepted ' . json_encode($inner));
@@ -694,7 +695,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/sealed-narrowing',
             200,
-            ['b' => 'abcd'],
+            DecodedBody::present(['b' => 'abcd']),
             'application/json',
         );
         $this->assertTrue($accepted->isValid());
@@ -704,7 +705,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             '/sealed-narrowing',
             200,
-            ['b' => 'ab'],
+            DecodedBody::present(['b' => 'ab']),
             'application/json',
         );
         $this->assertFalse($rejected->isValid());
@@ -731,7 +732,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             $path,
             200,
-            ['a', 1],
+            DecodedBody::present(['a', 1]),
             'application/json',
         );
         $this->assertTrue($result->isValid(), 'a Draft 07 tuple is still read as a tuple');
@@ -756,7 +757,7 @@ class RefSiblingKeywordsTest extends TestCase
             'GET',
             $path,
             200,
-            $body,
+            DecodedBody::fromLegacy($body),
             'application/json',
         );
 
@@ -834,6 +835,6 @@ class RefSiblingKeywordsTest extends TestCase
     /** @param array<string, mixed> $body */
     private function validate(string $specName, array $body): OpenApiValidationResult
     {
-        return $this->validator->validate($specName, 'GET', '/users/1', 200, $body, 'application/json');
+        return $this->validator->validate($specName, 'GET', '/users/1', 200, DecodedBody::fromLegacy($body), 'application/json');
     }
 }

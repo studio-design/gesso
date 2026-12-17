@@ -42,7 +42,7 @@ Requires PHP 8.3 or later. MIT licensed. Runs in your test suite only.
    ```php [Core / PHPUnit]
    $result = (new OpenApiResponseValidator())->validate(
        'petstore', 'GET', '/pets', 200,
-       [['id' => 1, 'name' => 'Fido']],
+       DecodedBody::present([['id' => 1, 'name' => 'Fido']]),
        'application/json',
    );
    self::assertTrue($result->isValid(), $result->errorMessage());

@@ -104,7 +104,7 @@ final class WebhookCallbackCoverageTest extends TestCase
     public function the_same_receiving_url_splits_by_target(): void
     {
         $validator = new OpenApiResponseValidator(new StrictRequiredTracker());
-        $validator->validate(self::SPEC, 'POST', '/hook', 200, null, null, [], OpenApiPathItem::webhook('default'));
+        $validator->validate(self::SPEC, 'POST', '/hook', 200, DecodedBody::absent(), null, [], OpenApiPathItem::webhook('default'));
         $validator->validate(self::SPEC, 'POST', '/hook', 200, DecodedBody::present(['ack' => true]), 'application/json', [], OpenApiPathItem::callback('POST', '/subscribe', 'onData', '{$request.query.callbackUrl}/data'));
 
         $this->assertSame(1, $this->endpoint(self::SPEC, 'POST #/webhooks/default')['responses'][0]['hits']);
@@ -200,7 +200,7 @@ final class WebhookCallbackCoverageTest extends TestCase
         $states = [];
         for ($worker = 0; $worker < 2; $worker++) {
             OpenApiCoverageTracker::reset();
-            $validator->validate(self::SPEC, 'POST', '/hook', 200, null, null, [], $target);
+            $validator->validate(self::SPEC, 'POST', '/hook', 200, DecodedBody::absent(), null, [], $target);
             $states[] = OpenApiCoverageTracker::exportState();
         }
 

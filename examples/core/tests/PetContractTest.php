@@ -6,6 +6,7 @@ namespace Examples\Core\Tests;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 
 final class PetContractTest extends TestCase
@@ -21,7 +22,7 @@ final class PetContractTest extends TestCase
             'GET',
             '/pets',
             200,
-            [['id' => 1, 'name' => 'Fido']],
+            DecodedBody::present([['id' => 1, 'name' => 'Fido']]),
             'application/json',
         );
 
