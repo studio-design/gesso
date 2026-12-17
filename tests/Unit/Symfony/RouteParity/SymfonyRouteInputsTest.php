@@ -65,6 +65,16 @@ final class SymfonyRouteInputsTest extends TestCase
         }
     }
 
+    /** PHP turns a numeric route name into an int array key. */
+    #[Test]
+    public function a_numeric_route_name_stays_a_string(): void
+    {
+        $collection = new RouteCollection();
+        $collection->add('123', new Route('/pets'));
+
+        $this->assertSame('123', iterator_to_array(SymfonyRouteInputs::from($collection), false)[0]['name']);
+    }
+
     #[Test]
     public function get_routes_gain_head_and_hosts_become_domains(): void
     {

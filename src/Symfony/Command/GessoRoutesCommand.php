@@ -112,7 +112,7 @@ final class GessoRoutesCommand extends Command
             );
 
             if ($format === 'json') {
-                $output->writeln(json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+                $output->writeln(json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), OutputInterface::OUTPUT_RAW);
             } else {
                 $this->renderText($io, $result);
             }

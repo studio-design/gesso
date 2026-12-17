@@ -45,7 +45,7 @@ final class SymfonyRouteInputs
                 'methods' => $methods,
                 'uri' => $route->getPath(),
                 'paths' => self::paths($route),
-                'name' => $name,
+                'name' => (string) $name,
                 'domain' => $host === '' ? null : $host,
                 'fallback' => false,
             ];
