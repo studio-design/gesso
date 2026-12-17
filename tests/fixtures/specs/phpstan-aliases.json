@@ -67,6 +67,7 @@
                 "properties": { "primary": { "type": "string" } },
                 "additionalProperties": { "type": "string" }
             },
+            "Meta": { "type": "object", "properties": { "note": { "type": "string" } } },
             "Placeholder": { "type": "string", "enum": ["%unknown%", "100%"] },
             "Shape": {
                 "type": "object",

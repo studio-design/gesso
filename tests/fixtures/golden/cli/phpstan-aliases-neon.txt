@@ -14,7 +14,7 @@ parameters:
 	typeAliases:
 		OpenApiSpecies: '''dog''|''cat'''
 		# GET /pets 200 application/json
-		OpenApiGetPets200: 'list<array{id: int, name: string, tag?: string, ...}>'
+		OpenApiGetPets200: 'list<array{id: int, name: string, tag?: string, ...<string, mixed>}>'
 		# GET /pets/{id} 200 application/json
-		OpenApiGetPetsId200: 'array{id: int, name: string, ...}'
+		OpenApiGetPetsId200: 'array{id: int, name: string, ...<string, mixed>}'
 

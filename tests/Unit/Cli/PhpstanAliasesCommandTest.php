@@ -64,8 +64,8 @@ final class PhpstanAliasesCommandTest extends TestCase
         yield 'const' => ['3.1.0', ['const' => 'x'], "'x'"];
         yield 'sealed object' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer'], 'b' => ['type' => 'string']], 'required' => ['a'], 'additionalProperties' => false], 'array{a: int, b?: string}'];
         yield 'empty sealed object' => ['3.1.0', ['type' => 'object', 'additionalProperties' => false], 'array{}'];
-        yield 'open object' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer'], 'b' => ['type' => 'string']], 'required' => ['a']], 'array{a: int, b?: string, ...}'];
-        yield 'open object, additionalProperties true' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']], 'additionalProperties' => true], 'array{a?: int, ...}'];
+        yield 'open object' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer'], 'b' => ['type' => 'string']], 'required' => ['a']], 'array{a: int, b?: string, ...<string, mixed>}'];
+        yield 'open object, additionalProperties true' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']], 'additionalProperties' => true], 'array{a?: int, ...<string, mixed>}'];
         yield 'properties and additionalProperties schema' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']], 'required' => ['a'], 'additionalProperties' => ['type' => 'string']], 'array{a: int, ...<string, string>}'];
         yield 'map' => ['3.1.0', ['type' => 'object', 'additionalProperties' => ['type' => 'integer']], 'array<string, int>'];
         yield 'bare object' => ['3.1.0', ['type' => 'object'], 'array<string, mixed>'];
@@ -76,10 +76,10 @@ final class PhpstanAliasesCommandTest extends TestCase
         yield 'single-branch allOf' => ['3.1.0', ['allOf' => [['type' => 'string']], 'description' => 'd'], 'string'];
         yield 'oneOf null idiom' => ['3.1.0', ['oneOf' => [['type' => 'string'], ['type' => 'null']]], 'string|null'];
         yield 'anyOf null idiom, null first' => ['3.1.0', ['anyOf' => [['type' => 'null'], ['type' => 'integer']]], 'int|null'];
-        yield 'required key missing from open properties' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']], 'required' => ['b']], 'array{a?: int, b: mixed, ...}'];
+        yield 'required key missing from open properties' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']], 'required' => ['b']], 'array{a?: int, b: mixed, ...<string, mixed>}'];
         yield 'required key typed by additionalProperties' => ['3.1.0', ['type' => 'object', 'required' => ['b'], 'additionalProperties' => ['type' => 'string']], 'array{b: string, ...<string, string>}'];
         yield 'writeOnly property is left out' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer'], 'secret' => ['type' => 'string', 'writeOnly' => true]], 'required' => ['a', 'secret'], 'additionalProperties' => false], 'array{a: int}'];
-        yield 'readOnly is an annotation' => ['3.0.3', ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'readOnly' => true]], 'required' => ['id']], 'array{id: int, ...}'];
+        yield 'readOnly is an annotation' => ['3.0.3', ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'readOnly' => true]], 'required' => ['id']], 'array{id: int, ...<string, mixed>}'];
         yield 'quote in enum value' => ['3.1.0', ['type' => 'string', 'enum' => ["it's", 'back\\slash']], "'it\\'s'|'back\\\\slash'"];
         yield 'quoted keys' => ['3.1.0', ['type' => 'object', 'properties' => ['a-b' => ['type' => 'integer'], '123' => ['type' => 'string']], 'additionalProperties' => false], "array{'a-b'?: int, '123'?: string}"];
     }
@@ -217,7 +217,7 @@ final class PhpstanAliasesCommandTest extends TestCase
             . "parameters:\n"
             . "\ttypeAliases:\n"
             . "\t\tOpenApiId: 'int'\n"
-            . "\t\tOpenApiPet: 'array{id: int, ...}'\n"
+            . "\t\tOpenApiPet: 'array{id: int, ...<string, mixed>}'\n"
             . "\t\tOpenApiPetStatus: '''available'''\n"
             . "\t\tOpenApiNullablePet: 'OpenApiPet|null'\n"
             . "\t\t# GET /pets 200 application/json\n"
@@ -225,7 +225,7 @@ final class PhpstanAliasesCommandTest extends TestCase
             . "\t\t# GET /pets/{petId} 2XX application/json\n"
             . "\t\tOpenApiGetPetsPetId2XX: 'OpenApiPet'\n"
             . "\t\t# GET /pets/{petId} default application/json\n"
-            . "\t\tOpenApiGetPetsPetIdDefault: 'array{pet?: OpenApiPet, ...}'\n",
+            . "\t\tOpenApiGetPetsPetIdDefault: 'array{pet?: OpenApiPet, ...<string, mixed>}'\n",
             $stdout,
         );
     }
