@@ -38,6 +38,8 @@ use function rmdir;
 use function sprintf;
 use function str_contains;
 use function stream_get_contents;
+use function strlen;
+use function substr_count;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -287,6 +289,61 @@ final class ViolationBaselineIsolationIntegrationTest extends TestCase
         $this->assertStringContainsString(self::STALE_SKIPPED_FOR_ISOLATION, $output);
     }
 
+    /**
+     * Issue #865: a child process's stderr errors its test, so the child's
+     * diagnostics reach the parent, which prints each one-shot NOTE once.
+     */
+    #[Test]
+    public function a_diagnostic_inside_an_isolated_test_is_printed_once_by_the_parent(): void
+    {
+        $this->writeGessoConfig([
+            'spec' => ['base_path' => $this->repoRoot . '/tests/fixtures/specs', 'names' => ['composition'], 'default' => 'composition'],
+            'strict' => ['required' => ['per_call' => 'warn']],
+        ]);
+        $this->configure(['IsolatedPerCallNoteTest']);
+
+        [$exit, $output] = $this->phpunit([]);
+
+        $this->assertSame(0, $exit, $output);
+        $this->assertSame(
+            self::childProcessesReport() ? 1 : 0,
+            substr_count($output, '[OpenAPI Strict Required per-call] NOTE: POST /v1/pets/oneOf'),
+            $output,
+        );
+    }
+
+    /**
+     * Issue #865: a child whose Gesso classes were all loaded before the
+     * extension bootstrapped (here by the PHPUnit bootstrap file) still
+     * applies the baseline.
+     */
+    #[Test]
+    public function an_isolated_test_whose_gesso_classes_are_already_loaded_applies_the_baseline(): void
+    {
+        $this->commitBaseline(withGoneEntry: false);
+        file_put_contents($this->dir . '/preload.php', sprintf(<<<'PHP'
+            <?php
+            require %s;
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(%s)) as $file) {
+                $relative = substr((string) $file, %d, -4);
+                if (str_ends_with((string) $file, '.php') && preg_match('~^(Laravel|Symfony|Pest|Rector|PHPStan)/~', $relative) !== 1) {
+                    class_exists('Studio\\Gesso\\' . str_replace('/', '\\', $relative));
+                }
+            }
+            PHP, var_export($this->repoRoot . '/vendor/autoload.php', true), var_export($this->repoRoot . '/src', true), strlen($this->repoRoot . '/src/')));
+        $this->configure(['IsolatedUncaughtTest', 'ShardBTest'], bootstrap: $this->dir . '/preload.php');
+
+        [$exit, $output] = $this->phpunit([]);
+
+        if (self::childProcessesReport()) {
+            $this->assertSame(0, $exit, $output);
+            $this->assertStringContainsString('[Gesso] baseline: 2 entries, 2 hit, 0 stale (removable).', $output);
+
+            return;
+        }
+        $this->assertSame(1, $exit, $output);
+    }
+
     /** A PHPT test's child process never bootstraps the extension. */
     #[Test]
     public function a_child_process_that_does_not_report_back_keeps_the_fallback(): void
@@ -406,16 +463,16 @@ final class ViolationBaselineIsolationIntegrationTest extends TestCase
      *
      * @param list<string> $fixtures
      */
-    private function configure(array $fixtures, bool $processIsolation = false): void
+    private function configure(array $fixtures, bool $processIsolation = false, ?string $bootstrap = null): void
     {
         file_put_contents($this->dir . '/phpunit.xml', sprintf(
             '<?xml version="1.0" encoding="UTF-8"?>'
-            . '<phpunit bootstrap="%s/vendor/autoload.php" cacheDirectory="%s/.phpunit.cache" colors="false" processIsolation="%s">'
+            . '<phpunit bootstrap="%s" cacheDirectory="%s/.phpunit.cache" colors="false" processIsolation="%s">'
             . '<testsuites><testsuite name="fixtures">%s</testsuite></testsuites>'
             . '<extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
             . '<parameter name="config" value="%s/gesso.php"/>'
             . '</bootstrap></extensions></phpunit>',
-            $this->repoRoot,
+            $bootstrap ?? $this->repoRoot . '/vendor/autoload.php',
             $this->dir,
             $processIsolation ? 'true' : 'false',
             implode('', array_map(

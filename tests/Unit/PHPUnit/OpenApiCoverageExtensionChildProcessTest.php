@@ -18,6 +18,7 @@ use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\LegacyIdentity;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\FlatExtensionSettings;
@@ -161,6 +162,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
         StrictAdditionalPropertiesTracker::resetCurrent();
         SdkExerciseCoverageTracker::resetCurrent();
         SchemaBranchTracker::resetCurrent();
+        RunState::slots()->childDiagnostics = null;
     }
 
     /**
