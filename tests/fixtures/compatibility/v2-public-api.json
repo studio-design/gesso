@@ -12269,6 +12269,22 @@
                     "readonly": false,
                     "default": false,
                     "attributes": []
+                },
+                "skipThisRequestValidation": {
+                    "visibility": "private",
+                    "type": "bool",
+                    "static": false,
+                    "readonly": false,
+                    "default": false,
+                    "attributes": []
+                },
+                "skipThisResponseValidation": {
+                    "visibility": "private",
+                    "type": "bool",
+                    "static": false,
+                    "readonly": false,
+                    "default": false,
+                    "attributes": []
                 }
             },
             "methods": {
@@ -12311,6 +12327,21 @@
                             "attributes": []
                         }
                     ]
+                },
+                "assertOpenApiExchangesWereValidated": {
+                    "visibility": "protected",
+                    "static": false,
+                    "final": false,
+                    "abstract": false,
+                    "returns_reference": false,
+                    "return_type": "void",
+                    "attributes": [
+                        {
+                            "name": "PHPUnit\\Framework\\Attributes\\PostCondition",
+                            "arguments": []
+                        }
+                    ],
+                    "parameters": []
                 },
                 "assertOpenApiRequest": {
                     "visibility": "public",
@@ -12504,6 +12535,16 @@
                             "attributes": []
                         }
                     ]
+                },
+                "beginOpenApiExchange": {
+                    "visibility": "private",
+                    "static": false,
+                    "final": false,
+                    "abstract": false,
+                    "returns_reference": false,
+                    "return_type": "void",
+                    "attributes": [],
+                    "parameters": []
                 },
                 "extractOrRecordBaselineViolation": {
                     "visibility": "private",
@@ -12786,9 +12827,7 @@
                     "attributes": [
                         {
                             "name": "PHPUnit\\Framework\\Attributes\\After",
-                            "arguments": [
-                                1
-                            ]
+                            "arguments": []
                         }
                     ],
                     "parameters": []

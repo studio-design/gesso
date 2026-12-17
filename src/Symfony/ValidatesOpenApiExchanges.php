@@ -6,6 +6,7 @@ namespace Studio\Gesso\Symfony;
 
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
+use PHPUnit\Framework\Attributes\PostCondition;
 use Studio\Gesso\Internal\Symfony\ExchangeListener;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\SkipOpenApiResolver;
@@ -46,6 +47,8 @@ trait ValidatesOpenApiExchanges
     use SkipOpenApiResolver;
     private bool $skipNextRequestValidation = false;
     private bool $skipNextResponseValidation = false;
+    private bool $skipThisRequestValidation = false;
+    private bool $skipThisResponseValidation = false;
 
     /** Skips request and response validation for the next request only. */
     public function withoutValidation(): static
@@ -75,25 +78,26 @@ trait ValidatesOpenApiExchanges
     #[Before]
     protected function startValidatingOpenApiExchanges(): void
     {
-        ExchangeListener::listen($this->validateOpenApiExchange(...));
+        ExchangeListener::listen($this->beginOpenApiExchange(...), $this->validateOpenApiExchange(...));
     }
 
     /**
-     * Priority 1 runs before KernelTestCase::tearDown() drops the kernel.
+     * A post-condition, not an after hook: PHPUnit skips the remaining after
+     * hooks (KernelTestCase::tearDown() among them) once one throws.
      */
-    #[After(1)]
-    protected function stopValidatingOpenApiExchanges(): void
+    #[PostCondition]
+    protected function assertOpenApiExchangesWereValidated(): void
     {
-        ExchangeListener::listen(null);
-
+        // static::$kernel, not static::$booted: ensureKernelShutdown() in the
+        // test clears only the latter, and the kernel still ran requests.
         $kernel = static::$kernel;
-        if (!static::$booted || $kernel === null) {
+        if ($kernel === null) {
             return;
         }
 
         foreach ($kernel->getBundles() as $bundle) {
             if ($bundle instanceof GessoBundle) {
-                // A test may have shut the kernel down; ensureKernelShutdown() boots it the same way.
+                // ensureKernelShutdown() boots a stopped kernel the same way.
                 $kernel->boot();
                 $dispatcher = $kernel->getContainer()->get('event_dispatcher');
                 if ($dispatcher instanceof EventDispatcherInterface) {
@@ -110,12 +114,30 @@ trait ValidatesOpenApiExchanges
         );
     }
 
-    private function validateOpenApiExchange(Request $request, Response $response, bool $validateRequest, bool $assertResponse): void
+    #[After]
+    protected function stopValidatingOpenApiExchanges(): void
     {
-        $skipRequest = $this->skipNextRequestValidation;
-        $skipResponse = $this->skipNextResponseValidation;
+        ExchangeListener::listen(null, null);
+    }
+
+    /**
+     * Hands the pending opt-outs to the main request that just started, so
+     * one that never reaches terminate() still spends them.
+     */
+    private function beginOpenApiExchange(): void
+    {
+        $this->skipThisRequestValidation = $this->skipNextRequestValidation;
+        $this->skipThisResponseValidation = $this->skipNextResponseValidation;
         $this->skipNextRequestValidation = false;
         $this->skipNextResponseValidation = false;
+    }
+
+    private function validateOpenApiExchange(Request $request, Response $response, bool $validateRequest, bool $assertResponse): void
+    {
+        $skipRequest = $this->skipThisRequestValidation;
+        $skipResponse = $this->skipThisResponseValidation;
+        $this->skipThisRequestValidation = false;
+        $this->skipThisResponseValidation = false;
 
         if ($this->findSkipOpenApiAttribute() !== null) {
             return;
