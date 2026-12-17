@@ -12827,7 +12827,9 @@
                     "attributes": [
                         {
                             "name": "PHPUnit\\Framework\\Attributes\\After",
-                            "arguments": []
+                            "arguments": [
+                                1000
+                            ]
                         }
                     ],
                     "parameters": []

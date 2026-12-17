@@ -67,6 +67,7 @@ final class ExchangeKernel extends Kernel
     private function configureContainer(ContainerConfigurator $container): void
     {
         $container->extension('framework', ['secret' => 'gesso-test', 'test' => true]);
+        $container->services()->set(ResettableProbe::class)->public()->tag('kernel.reset', ['method' => 'reset']);
     }
 
     private function configureRoutes(RoutingConfigurator $routes): void

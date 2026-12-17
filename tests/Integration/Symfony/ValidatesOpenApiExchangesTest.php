@@ -17,6 +17,7 @@ use Studio\Gesso\Internal\Symfony\ExchangeListener;
 use Studio\Gesso\Symfony\ValidatesOpenApiExchanges;
 use Studio\Gesso\Tests\Integration\Symfony\Fixture\ExchangeKernel;
 use Studio\Gesso\Tests\Integration\Symfony\Fixture\ExchangeWebTestCase;
+use Studio\Gesso\Tests\Integration\Symfony\Fixture\ResettableProbe;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -99,6 +100,19 @@ final class ValidatesOpenApiExchangesTest extends ExchangeWebTestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('OpenAPI schema validation failed for GET /v1/pets');
         $client->request('GET', '/v1/pets');
+    }
+
+    #[Test]
+    public function the_bundle_check_does_not_reset_services_before_tear_down(): void
+    {
+        $this->clientAnswering(self::validPets())->request('GET', '/v1/pets');
+        $probe = static::getContainer()->get(ResettableProbe::class);
+        $this->assertInstanceOf(ResettableProbe::class, $probe);
+        $probe->value = 5;
+
+        $this->assertOpenApiExchangesWereValidated();
+
+        $this->assertSame(5, $probe->value);
     }
 
     #[Test]
