@@ -20,6 +20,7 @@ use RuntimeException;
 use Studio\Gesso\Attribute\SkipOpenApi;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\CurlCommandFormatter;
@@ -852,6 +853,10 @@ trait ValidatesOpenApiSchema
             'response.body',
             $decodeFailureDemoted,
         );
+        // Issue #779: the recorder cannot see the opaque body or the decode failure.
+        if (!$decodedBody->present) {
+            TrafficRecorder::current()?->describeAbsentBody($decodedBody, $content !== '', $decodeFailureDemoted);
+        }
 
         $result = $validator->validate(
             $specName,
@@ -958,6 +963,10 @@ trait ValidatesOpenApiSchema
             'request.body',
             $decodeFailureDemoted,
         );
+        // Issue #779: a demoted decode failure is not traffic to replay.
+        if ($decodeFailureDemoted) {
+            TrafficRecorder::current()?->describeAbsentBody($body, true, true);
+        }
 
         $credentials = $target === null
             ? $this->resolveAutoInjectCredentials($specName, $resolvedMethod, $resolvedPath, $headers, $cookies, $queryParams)

@@ -290,6 +290,16 @@ final class OpenApiPathMatcher
         self::$shared = [];
     }
 
+    /**
+     * Keep the root path intact — collapsing `/` to `` would make the single
+     * literal-root entry unreachable. Shared with the traffic recorder,
+     * which lines a matched template up with the request path (issue #779).
+     */
+    public static function trimTrailingSlash(string $path): string
+    {
+        return $path !== '/' && str_ends_with($path, '/') ? rtrim($path, '/') : $path;
+    }
+
     public function match(string $requestPath): ?string
     {
         return $this->matchWithVariables($requestPath)['path'] ?? null;
@@ -416,15 +426,6 @@ final class OpenApiPathMatcher
         }
 
         return $candidates;
-    }
-
-    /**
-     * Keep the root path intact — collapsing `/` to `` would make the single
-     * literal-root entry unreachable.
-     */
-    private static function trimTrailingSlash(string $path): string
-    {
-        return $path !== '/' && str_ends_with($path, '/') ? rtrim($path, '/') : $path;
     }
 
     private static function segmentCount(string $path): int
