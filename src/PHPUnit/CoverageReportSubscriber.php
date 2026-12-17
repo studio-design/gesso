@@ -29,6 +29,7 @@ use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\PartialRunDecision;
+use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesAsserter;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesMode;
@@ -125,6 +126,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      *                                                      violation-baseline hits for the merge.
      * @param bool $phpunitPrintsJson Issue #890: PHPUnit writes its result as JSON to stdout (`--json`, PHPUnit
      *                                13.5+). The console report goes to STDERR.
+     * @param bool $specDigest Issue #1014: record which spec the run validated against, for
+     *                         `coverage:gate --require-spec-digest`.
      */
     public function __construct(
         private array $specs,
@@ -158,6 +161,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         ?SchemaBranchTracker $schemaBranchTracker = null,
         private bool $phpunitPrintsJson = false,
         private ?float $minConstrainedResponseCoverage = null,
+        private bool $specDigest = false,
     ) {
         // Eager resolution at construction time keeps the readonly invariant
         // honest: by the time any other method runs, $coverageTracker and
@@ -276,6 +280,15 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         if ($this->schemaBranchTracker->isRecording()) {
             $reportResults = $this->schemaBranchTracker->attachTo($reportResults, 0);
             $sdkResults = $this->schemaBranchTracker->attachToSdk($sdkResults, $reportResults, 0);
+        }
+        // Issue #1014: only the JSON report carries the digest. The specs
+        // are still cached from computing the results above.
+        if ($this->specDigest && $this->jsonOutput !== null && $this->partialRun === null) {
+            foreach ($reportResults as $spec => $result) {
+                $digest = SpecDigest::forLoaded((string) $spec);
+                $result['specDigest'] = $digest === null ? SpecDigest::block([], 1) : SpecDigest::block([$digest], 0);
+                $reportResults[$spec] = $result;
+            }
         }
 
         // Free cached spec data now that coverage has been computed. The
@@ -638,8 +651,9 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         // returns before the end-of-run report, so without this the residual
         // count would be empty for every parallel run — and an empty count is
         // exactly the "ready for the next major" signal.
+        $coverageState = $this->coverageTracker->exportStateOn();
         $envelope = CoverageSidecarEnvelope::build(
-            coverageState: $this->coverageTracker->exportStateOn(),
+            coverageState: $coverageState,
             strictRequiredState: $this->strictRequiredTracker->isRecording()
                 ? $this->strictRequiredTracker->exportStateOn()
                 : null,
@@ -653,6 +667,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             schemaBranchesState: $this->schemaBranchTracker->isRecording()
                 ? $this->schemaBranchTracker->exportStateOn()
                 : null,
+            specDigestsState: $this->specDigest ? $this->specDigestsState($coverageState['specs']) : null,
         );
 
         try {
@@ -1073,6 +1088,30 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
     private function reportWriter(): CoverageReportWriter
     {
         return new CoverageReportWriter($this->writeStderr(...), 'WARNING');
+    }
+
+    /**
+     * Issue #1014: the digest of every spec this worker recorded coverage on.
+     * A spec that no longer loads is left out, so the merge counts this
+     * worker as missing for it.
+     *
+     * @param array<string, mixed> $coveredSpecs
+     *
+     * @return array{version: int, digests: object}
+     */
+    private function specDigestsState(array $coveredSpecs): array
+    {
+        $this->restoreSpecLoaderConfigurationIfReset();
+        $digests = [];
+        foreach ($coveredSpecs as $spec => $unused) {
+            $digest = SpecDigest::forLoaded((string) $spec);
+            if ($digest !== null) {
+                $digests[(string) $spec] = $digest;
+            }
+        }
+
+        // An object: spec names "0", "1", … would otherwise encode as a list.
+        return ['version' => SpecDigest::VERSION, 'digests' => (object) $digests];
     }
 
     private function restoreSpecLoaderConfigurationIfReset(): void

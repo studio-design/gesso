@@ -93,6 +93,7 @@ sidecars, or when the sidecars hold no observations.
     "tool": { "name": "studio-design/gesso", "version": "3.0.0" },
     "summary": { "operations": 1, "uncovered": 1, "not_directly_validated": 0 },
     "require_direct_validation": false,
+    "require_spec_digest": false,
     "operations": [
         {
             "endpoint": "DELETE /pets/{id}",
@@ -121,6 +122,11 @@ document's flag, `null` when it has none (see
 the state, and the Markdown report links it. Both mark a `request` row: the
 text report appends `(request change)` and the Markdown report shows
 `changed (request)` in the Change column.
+
+`require_spec_digest` says whether `--require-spec-digest` was given. With it,
+the document also has `"report": { "spec_digest": { "status": …, "code": …,
+"docs_url": … } }`; see
+[Reports collected against another spec](coverage-gate.md#reports-collected-against-another-spec).
 
 ### baseline:diff JSON
 

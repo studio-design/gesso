@@ -11,6 +11,7 @@ use const JSON_UNESCAPED_UNICODE;
 use DateTimeImmutable;
 use RuntimeException;
 use Studio\Gesso\Internal\CoverageTotals;
+use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Internal\ToolVersion;
 
 use function array_keys;
@@ -47,6 +48,7 @@ use function sprintf;
  * @phpstan-import-type ResponseRow from OpenApiCoverageTracker
  * @phpstan-import-type SdkExerciseCoverageResult from SdkExerciseCoverageReportBuilder
  * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
+ * @phpstan-import-type SpecDigestBlock from SpecDigest
  *
  * @phpstan-type JsonAggregate array{
  *     endpoint_total: int,
@@ -97,6 +99,7 @@ use function sprintf;
  *     unmatched_attribute_skips: list<JsonAttributeSkip>,
  *     sdk_exercise: array<string, mixed>,
  *     schema_branches?: JsonSchemaBranches,
+ *     spec_digest?: SpecDigestBlock,
  * }
  * @phpstan-type JsonSchemaBranches array{
  *     locations_observed: int,
@@ -227,6 +230,10 @@ final class JsonCoverageRenderer
             $schemaBranches = $result['schemaBranches'] ?? $sdkResults[$specName]['schemaBranches'] ?? null;
             if ($schemaBranches !== null) {
                 $specs[$specName]['schema_branches'] = self::serialiseSchemaBranches($schemaBranches);
+            }
+            // Issue #1014: present only when the run recorded spec digests.
+            if (isset($result['specDigest'])) {
+                $specs[$specName]['spec_digest'] = $result['specDigest'];
             }
         }
 

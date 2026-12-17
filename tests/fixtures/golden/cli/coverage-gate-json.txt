@@ -7,6 +7,7 @@
         "name": "studio-design/gesso",
         "version": "<version>"
     },
+    "require_spec_digest": false,
     "summary": {
         "operations": 1,
         "uncovered": 1,

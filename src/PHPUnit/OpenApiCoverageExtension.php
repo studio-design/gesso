@@ -432,6 +432,8 @@ final class OpenApiCoverageExtension implements Extension
         SchemaBranchTracker::setCurrent($schemaBranchTracker);
         // Issue #742: opt-in, so a run that did not ask walks no bodies.
         $schemaBranchTracker->setRecording(self::resolveBooleanFlag($parameters, 'schema_branches', false));
+        // Issue #1014: opt-in, so a run that did not ask computes no digest.
+        $specDigest = self::resolveBooleanFlag($parameters, 'spec_digest', false);
 
         // Issue #224: schema under-description detection mode is read from
         // phpunit.xml here so a misspelled `strict_required=` value
@@ -623,6 +625,7 @@ final class OpenApiCoverageExtension implements Extension
                 schemaBranchTracker: $schemaBranchTracker,
                 phpunitPrintsJson: $phpunitPrintsJson,
                 minConstrainedResponseCoverage: $minConstrainedResponseCoverage,
+                specDigest: $specDigest,
             ));
         } catch (EventFacadeIsSealedException $e) {
             if (!self::isPestParallelOrchestrator()) {

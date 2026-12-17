@@ -41,7 +41,7 @@ class CoverageSidecarEnvelopeTest extends TestCase
      */
     public static function provideParse_rejects_version_10_with_non_array_halvesCases(): iterable
     {
-        foreach (['coverage', 'strictRequired', 'strictAdditionalProperties', 'sdkExercise', 'deprecations', 'baseline', 'baselineHits'] as $key) {
+        foreach (['coverage', 'strictRequired', 'strictAdditionalProperties', 'sdkExercise', 'deprecations', 'baseline', 'baselineHits', 'specDigests'] as $key) {
             yield $key => [$key, 'invalid'];
             // v10 is presence-keyed: an explicit null is malformed, not "absent".
             yield $key . ' null' => [$key, null];

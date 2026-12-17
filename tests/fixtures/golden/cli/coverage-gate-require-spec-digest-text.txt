@@ -1,0 +1,13 @@
+=== run <repo>/bin/gesso coverage:gate --base-spec=base.json --spec=<repo>/tests/fixtures/golden/golden.json --coverage=coverage.json --require-spec-digest --format=text
+--- exit 1
+--- stdout
+[Gesso] 1 operation changed against the base spec:
+
+  POST /pets
+    201 (no content)    UNCOVERED [GSO401]
+
+Coverage report does not record which spec it was collected against. Enable `coverage.spec_digest` and rebuild it with this version of Gesso (every worker on the same version). [GSO413]
+1 changed response is not covered by any test.
+
+--- stderr
+

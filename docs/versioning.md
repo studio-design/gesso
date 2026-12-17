@@ -197,6 +197,7 @@ a new envelope version.
 | `baseline` | violation-baseline document `baseline_version: 1` (generation runs only) |
 | `baselineHits` | violation-baseline hit state `version: 1` (enforcing workers only) |
 | `schemaBranches` | schema-branch state `version: 1` (only when `coverage.schema_branches` is on) |
+| `specDigests` | spec-digest state `version: 1`, `{ "version": 1, "digests": { "<spec>": "<digest>" } }` (only when `coverage.spec_digest` is on) |
 
 Maps keyed by spec name (`coverage.specs`, `coverage.attributeSkips`, and the
 `observations` of the strict, SDK exercise and schema-branch halves) are JSON
@@ -267,7 +268,7 @@ JSON report's `workers_missing`.
 sidecars lack that half: `fail` exits non-zero, as it does when no worker
 exported an observation, and `warn` evaluates the workers that recorded
 instead of treating an incomplete merge as clean. Unknown envelope versions and unknown
-inner coverage, strict, baseline, baseline-hit, or SDK tracker versions are rejected; they
+inner coverage, strict, baseline, baseline-hit, SDK tracker, or spec-digest versions are rejected; they
 are never guessed or partially imported.
 
 The compatibility rules are:

@@ -124,6 +124,17 @@ final class StrictBaselineCliGoldenTest extends GoldenOutputTestCase
         $this->assertGolden("cli/coverage-gate-{$format}");
     }
 
+    /** The coverage document records no spec digest, so the opt-in check fails on missing evidence. */
+    #[Test]
+    #[DataProvider('textAndJson')]
+    public function coverage_gate_require_spec_digest(string $format): void
+    {
+        $this->copyInput('base.json', 'base.json');
+        $this->copyInput('coverage.json', 'coverage.json');
+        $this->gesso(['coverage:gate', '--base-spec=base.json', '--spec=' . self::spec(), '--coverage=coverage.json', '--require-spec-digest', '--format=' . $format]);
+        $this->assertGolden("cli/coverage-gate-require-spec-digest-{$format}");
+    }
+
     #[Test]
     #[DataProvider('textAndJson')]
     public function stubs(string $format): void
