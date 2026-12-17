@@ -7,33 +7,46 @@ namespace Studio\Gesso\Coverage;
 use const JSON_PRESERVE_ZERO_FRACTION;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
+use const PREG_SPLIT_NO_EMPTY;
 
 use Closure;
+use RuntimeException;
 use stdClass;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Support\ContentTypeMatcher;
+use Studio\Gesso\Validation\Support\DeferredBodyPresence;
+use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Throwable;
 
+use function array_filter;
 use function array_map;
 use function bin2hex;
 use function chmod;
+use function count;
+use function explode;
 use function fopen;
 use function fwrite;
 use function get_object_vars;
 use function getmypid;
+use function implode;
 use function is_array;
 use function is_string;
 use function json_encode;
 use function preg_match;
+use function preg_match_all;
+use function preg_split;
 use function random_bytes;
 use function sha1;
 use function sprintf;
 use function str_contains;
+use function str_ends_with;
 use function strlen;
 use function strtolower;
+use function substr;
 
 /**
  * Appends each validated request and response, redacted, to a JSONL file in
@@ -87,6 +100,8 @@ final class TrafficRecorder
      * @param array<string, mixed> $query
      * @param array<array-key, mixed> $headers
      * @param array<string, mixed> $cookies
+     * @param null|string $matchedPath the spec path template `$path` matched, to find its parameters
+     * @param null|DeferredBodyPresence $presence whether an opaque body passed as absent was sent
      */
     public function request(
         string $spec,
@@ -99,6 +114,8 @@ final class TrafficRecorder
         ?string $contentType,
         ?int $responseStatus,
         DecodedBody $body,
+        ?string $matchedPath,
+        ?DeferredBodyPresence $presence = null,
     ): void {
         if ($this->stopped) {
             return;
@@ -109,7 +126,7 @@ final class TrafficRecorder
             'kind' => 'request',
             'spec' => $spec,
             'method' => $method,
-            'path' => $path,
+            'path' => self::redactPath($path, $matchedPath, $isSensitive),
             'query' => (object) CurlCommandFormatter::redactValues($query, $isSensitive),
             'raw_query' => $rawQuery === null ? null : CurlCommandFormatter::redactPairs($rawQuery, $isSensitive),
             'headers' => (object) self::redactHeaders($headers, $isSensitive),
@@ -117,12 +134,14 @@ final class TrafficRecorder
             'cookies' => (object) array_map(static fn(): string => CurlCommandFormatter::REDACTED_PLACEHOLDER, $cookies),
             'content_type' => $contentType,
             'response_status' => $responseStatus,
-            'body' => self::body($body, $contentType, $isSensitive),
+            'body' => self::body($body, $presence, $contentType, $isSensitive),
         ]);
     }
 
     /**
      * @param null|array<array-key, mixed> $headers
+     * @param null|string $matchedPath see {@see self::request()}
+     * @param null|DeferredBodyPresence $presence see {@see self::request()}
      */
     public function response(
         string $spec,
@@ -132,6 +151,8 @@ final class TrafficRecorder
         ?string $contentType,
         ?array $headers,
         DecodedBody $body,
+        ?string $matchedPath,
+        ?DeferredBodyPresence $presence = null,
     ): void {
         if ($this->stopped) {
             return;
@@ -142,11 +163,11 @@ final class TrafficRecorder
             'kind' => 'response',
             'spec' => $spec,
             'method' => $method,
-            'path' => $path,
+            'path' => self::redactPath($path, $matchedPath, $isSensitive),
             'status' => $status,
             'content_type' => $contentType,
             'headers' => $headers === null ? null : (object) self::redactHeaders($headers, $isSensitive),
-            'body' => self::body($body, $contentType, $isSensitive),
+            'body' => self::body($body, $presence, $contentType, $isSensitive),
         ]);
     }
 
@@ -178,14 +199,48 @@ final class TrafficRecorder
     }
 
     /**
+     * Replace the segments that fill a sensitive `{parameter}` of the matched
+     * template. Template segments line up with the trailing request segments,
+     * as a stripped prefix or server base path only adds leading ones; a path
+     * that does not line up is kept, as in failure output.
+     *
+     * @param Closure(string): bool $isSensitive
+     */
+    private static function redactPath(string $path, ?string $template, Closure $isSensitive): string
+    {
+        if ($template === null || !str_contains($template, '{')) {
+            return $path;
+        }
+        $trailingSlash = $path !== '/' && str_ends_with($path, '/') && !str_ends_with($template, '/');
+        $actual = explode('/', $trailingSlash ? substr($path, 0, -1) : $path);
+        $segments = explode('/', $template);
+        $offset = count($actual) - count($segments);
+        if ($offset < 0) {
+            return $path;
+        }
+        foreach ($segments as $index => $segment) {
+            if (preg_match_all('/\{([^}]+)\}/', $segment, $names) > 0 && array_filter($names[1], $isSensitive) !== []) {
+                $actual[$index + $offset] = CurlCommandFormatter::REDACTED_PLACEHOLDER;
+            }
+        }
+
+        return implode('/', $actual) . ($trailingSlash ? '/' : '');
+    }
+
+    /**
      * @param Closure(string): bool $isSensitive
      *
      * @return array<string, mixed>
      */
-    private static function body(DecodedBody $body, ?string $contentType, Closure $isSensitive): array
+    private static function body(DecodedBody $body, ?DeferredBodyPresence $presence, ?string $contentType, Closure $isSensitive): array
     {
         if (!$body->present) {
-            return ['present' => false];
+            try {
+                return $presence?->isPresent() === true ? ['present' => true, 'omitted' => 'media_type'] : ['present' => false];
+            } catch (RuntimeException) {
+                // Unknown is not absent: a replay must not read it as "no body sent".
+                return ['present' => null, 'omitted' => 'presence_unknown'];
+            }
         }
         if (!CurlCommandFormatter::rendersBody($contentType)) {
             return ['present' => true, 'omitted' => 'media_type'];
@@ -198,6 +253,8 @@ final class TrafficRecorder
             'value' => match (true) {
                 $value instanceof stdClass => (object) CurlCommandFormatter::redactValues(get_object_vars($value), $isSensitive),
                 is_array($value) => CurlCommandFormatter::redactValues($value, $isSensitive),
+                // PSR-7 hands a raw urlencoded body over undecoded.
+                is_string($value) && ContentTypeMatcher::normalizeMediaType($contentType ?? '') === FormBodyDecoder::URLENCODED => CurlCommandFormatter::redactPairs($value, $isSensitive),
                 default => $value,
             },
         ];
@@ -257,7 +314,7 @@ final class TrafficRecorder
     {
         $passwordNames = $this->passwordNames[$spec] ??= self::passwordNames(OpenApiSpecLoader::load($spec));
 
-        return static function (string $name) use ($passwordNames): bool {
+        $isSensitive = static function (string $name) use ($passwordNames): bool {
             if (CurlCommandFormatter::isSensitiveName($name)) {
                 return true;
             }
@@ -270,6 +327,10 @@ final class TrafficRecorder
 
             return isset($passwordNames[$lower]);
         };
+
+        // A deepObject or bracketed form key (`user[pin]`) is judged by each of its names too.
+        return static fn(string $name): bool => $isSensitive($name) ||
+            (str_contains($name, '[') && array_filter(preg_split('/[\[\]]+/', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [], $isSensitive) !== []);
     }
 
     /** @param array<string, mixed> $record */

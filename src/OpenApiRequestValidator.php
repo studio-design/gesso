@@ -167,7 +167,7 @@ final class OpenApiRequestValidator
             );
             // Issue #779: webhooks and callbacks have no path to replay against another spec.
             if ($target === null) {
-                $this->traffic?->request($specName, $method, $requestPath, $queryParams, $rawQueryString, $headers, $cookies, $contentType, $responseStatusCode, $requestBody);
+                $this->traffic?->request($specName, $method, $requestPath, $queryParams, $rawQueryString, $headers, $cookies, $contentType, $responseStatusCode, $requestBody, $matchedPath);
             }
         }
 
