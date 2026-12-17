@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Studio\Gesso\Laravel\RouteParity;
+namespace Studio\Gesso\Internal\RouteParity;
 
 use JsonSerializable;
 
 use function count;
 
 /**
- * Stable result returned by the Laravel route-parity analyzer.
+ * Stable result returned by the route-parity analyzer.
  *
  * @internal Not part of the package's public API. The versioned JSON emitted
  *           by `gesso:routes` is the supported machine-readable contract.
@@ -40,6 +40,14 @@ final readonly class RouteParityResult implements JsonSerializable
         public array $ambiguous,
         public array $unsupported,
     ) {}
+
+    /** Whether the result breaks any of the gates the caller turned on. */
+    public function failsGate(bool $undocumented, bool $unimplemented, bool $ambiguous): bool
+    {
+        return $undocumented && ($this->registeredButUndocumented !== [] || $this->unsupported !== []) ||
+            $unimplemented && $this->documentedButNotRegistered !== [] ||
+            $ambiguous && $this->ambiguous !== [];
+    }
 
     /** @return array<string, mixed> */
     public function jsonSerialize(): array
