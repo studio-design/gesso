@@ -115,6 +115,16 @@ final class SchemaBranchObserver
         'unevaluatedProperties' => true, 'dependentRequired' => true,
     ];
 
+    /**
+     * The `enum` nodes of the body being observed: pointer => {@see self::members()}
+     * and the path of its first recorded instance; null without a row. A
+     * property rather than one more by-reference argument of {@see self::visit()},
+     * which measurably slows every walk; {@see self::observe()} resets it.
+     *
+     * @var array<string, null|array{array{array<array-key, mixed>, array<array-key, string>}, null|list<int|string>}>
+     */
+    private static array $enums = [];
+
     private function __construct() {}
 
     /**
@@ -131,9 +141,10 @@ final class SchemaBranchObserver
     {
         $rows = [];
         $firsts = [];
-        $enums = [];
-        $enumFirsts = [];
-        self::visit($schema, '', $body, [], $version === OpenApiVersion::V3_0, $rows, $firsts, $enums, $enumFirsts);
+        self::$enums = [];
+        self::visit($schema, '', $body, [], $version === OpenApiVersion::V3_0, $rows, $firsts);
+        $enums = self::$enums;
+        self::$enums = [];
 
         if ($accepts !== null) {
             foreach ($firsts as $pointer => [$path, $name, $child]) {
@@ -148,8 +159,12 @@ final class SchemaBranchObserver
         }
 
         $budget = self::PROOF_BUDGET;
-        foreach ($enumFirsts as $pointer => $path) {
-            foreach (($enums[$pointer] ?: [[]])[0] as $token => $member) {
+        foreach ($enums as $pointer => $enum) {
+            if ($enum === null || $enum[1] === null) {
+                continue;
+            }
+            [$members, $path] = $enum;
+            foreach ($members[0] as $token => $member) {
                 $token = (string) $token;
                 if (isset($rows[$pointer]['outcomes'][$token])) {
                     continue;
@@ -181,26 +196,15 @@ final class SchemaBranchObserver
      * @param array<string, SchemaBranchRow> $rows
      * @param array<string, array{list<int|string>, null|string, mixed}> $firsts pointer => first instance: path of
      *                                                                           the object or array, property name, schema a new value must satisfy
-     * @param array<string, array{array<array-key, mixed>, array<array-key, string>}|false> $enums enum pointer => {@see self::members()}
-     * @param array<string, list<int|string>> $enumFirsts enum pointer => path of its first recorded instance
      */
-    private static function visit(array $node, string $pointer, mixed $value, array $path, bool $isOas30, array &$rows, array &$firsts, array &$enums, array &$enumFirsts): void
+    private static function visit(array $node, string $pointer, mixed $value, array $path, bool $isOas30, array &$rows, array &$firsts): void
     {
         if (array_intersect_key($node, self::STOP_KEYWORDS) !== []) {
             return;
         }
 
-        if (array_key_exists('enum', $node)) {
-            $enumPointer = $pointer . '/enum';
-            $members = $enums[$enumPointer] ??= self::members($node['enum']);
-            // A value equal to no member is the `null` the OpenAPI 3.0
-            // converter adds for `nullable: true`: not a declared value.
-            $token = $members === false ? null : self::tokenOf($members, $value);
-            if ($token !== null) {
-                $rows[$enumPointer] ??= ['kind' => self::KIND_ENUM, 'outcomes' => []];
-                $rows[$enumPointer]['outcomes'][$token] = true;
-                $enumFirsts[$enumPointer] ??= $path;
-            }
+        if (isset($node['enum'])) {
+            self::noteEnum($node['enum'], $pointer . '/enum', $value, $path, $rows);
 
             return;
         }
@@ -243,7 +247,7 @@ final class SchemaBranchObserver
                     self::note($rows, $firsts, $childPointer, self::KIND_PROPERTY, $present ? self::PRESENT : self::ABSENT, [$path, $name, $child]);
                 }
                 if ($present && is_array($child)) {
-                    self::visit($child, $childPointer, $value->{$name}, [...$path, $name], $isOas30, $rows, $firsts, $enums, $enumFirsts);
+                    self::visit($child, $childPointer, $value->{$name}, [...$path, $name], $isOas30, $rows, $firsts);
                 }
             }
 
@@ -267,8 +271,32 @@ final class SchemaBranchObserver
         }
         if (is_array($items) && !array_key_exists('prefixItems', $node)) {
             foreach ($value as $index => $element) {
-                self::visit($items, $pointer . '/items', $element, [...$path, $index], $isOas30, $rows, $firsts, $enums, $enumFirsts);
+                self::visit($items, $pointer . '/items', $element, [...$path, $index], $isOas30, $rows, $firsts);
             }
+        }
+    }
+
+    /**
+     * A separate method so {@see self::visit()}, called for every node, keeps
+     * its few local variables.
+     *
+     * @param list<int|string> $path
+     * @param array<string, SchemaBranchRow> $rows
+     */
+    private static function noteEnum(mixed $enum, string $pointer, mixed $value, array $path, array &$rows): void
+    {
+        if (!array_key_exists($pointer, self::$enums)) {
+            $members = self::members($enum);
+            self::$enums[$pointer] = $members === false ? null : [$members, null];
+        }
+        $members = self::$enums[$pointer];
+        // A value equal to no member is the `null` the OpenAPI 3.0
+        // converter adds for `nullable: true`: not a declared value.
+        $token = $members === null ? null : self::tokenOf($members[0], $value);
+        if ($token !== null) {
+            $rows[$pointer] ??= ['kind' => self::KIND_ENUM, 'outcomes' => []];
+            $rows[$pointer]['outcomes'][$token] = true;
+            self::$enums[$pointer][1] ??= $path;
         }
     }
 
@@ -294,8 +322,12 @@ final class SchemaBranchObserver
     {
         $candidates = $outcome === self::PRESENT || $outcome === self::NON_EMPTY ? self::candidates($child) : [null];
         foreach ($candidates as $candidate) {
-            if (self::accepts($accepts, self::changed($body, $path, $name, $outcome, $candidate)) === true) {
-                return true;
+            try {
+                if ($accepts(self::changed($body, $path, $name, $outcome, $candidate))) {
+                    return true;
+                }
+            } catch (Throwable) {
+                // e.g. a keyword opis parses only when a value first reaches it
             }
         }
 
