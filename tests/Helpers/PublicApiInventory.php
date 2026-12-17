@@ -110,6 +110,11 @@ final class PublicApiInventory
         if ($parent !== false) {
             $interfaces = array_values(array_diff($interfaces, $parent->getInterfaceNames()));
         }
+        // An @internal interface is an implementation detail, like the traits below (#865).
+        $interfaces = array_values(array_filter(
+            $interfaces,
+            static fn(string $interface): bool => !self::isInternal((new ReflectionClass($interface))->getDocComment()),
+        ));
         sort($interfaces);
 
         $traits = $reflection->getTraitNames();

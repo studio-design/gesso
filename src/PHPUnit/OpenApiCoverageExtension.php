@@ -9,7 +9,7 @@ use const SORT_STRING;
 
 use InvalidArgumentException;
 use PHPUnit\Event\EventFacadeIsSealedException;
-use PHPUnit\Runner\Extension\Extension;
+use PHPUnit\Runner\Extension\ChildProcessFacade;
 use PHPUnit\Runner\Extension\Facade;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use PHPUnit\TextUI\Configuration\Configuration;
@@ -72,13 +72,16 @@ use function array_filter;
 use function array_slice;
 use function array_unshift;
 use function array_values;
+use function bin2hex;
 use function count;
 use function ctype_digit;
 use function debug_backtrace;
 use function dirname;
 use function explode;
+use function fopen;
 use function getcwd;
 use function getenv;
+use function getmypid;
 use function implode;
 use function in_array;
 use function is_array;
@@ -88,13 +91,16 @@ use function is_writable;
 use function ksort;
 use function method_exists;
 use function mkdir;
+use function putenv;
+use function random_bytes;
 use function rtrim;
 use function sprintf;
 use function str_starts_with;
 use function strtolower;
+use function sys_get_temp_dir;
 use function trim;
 
-final class OpenApiCoverageExtension implements Extension
+final class OpenApiCoverageExtension implements ChildProcessHook
 {
     /**
      * Default location used by paratest workers when no `sidecar_dir`
@@ -103,6 +109,12 @@ final class OpenApiCoverageExtension implements Extension
      * tools won't collide with it.
      */
     public const DEFAULT_SIDECAR_SUBDIR = CoverageSidecarWriter::DEFAULT_SUBDIR;
+
+    /**
+     * Issue #865: where a process-isolated test's child process leaves its
+     * observations for the parent. Set by the parent, inherited by the child.
+     */
+    private const CHILD_SIDECAR_DIR_ENV = 'GESSO_CHILD_SIDECAR_DIR';
 
     public static function defaultSidecarDir(): string
     {
@@ -154,6 +166,61 @@ final class OpenApiCoverageExtension implements Extension
     }
 
     /**
+     * Issue #865 (PHPUnit 13.4+): apply the run's configuration inside a
+     * process-isolated test's child process, so the violation baseline and
+     * the validation policy hold there too. The parent already reported every
+     * diagnostic, and any child stderr output errors the test, so the child
+     * stays quiet; a failure surfaces as PHPUnit's bootstrap warning.
+     *
+     * @internal
+     */
+    public function bootstrapChildProcess(Configuration $configuration, ChildProcessFacade $facade, ParameterCollection $parameters): void
+    {
+        Diagnostics::overrideStderrForTesting(fopen('php://memory', 'w'));
+
+        try {
+            $this->setupExtension(
+                null,
+                ExtensionParameters::load(
+                    $parameters,
+                    $configuration->hasConfigurationFile() ? dirname($configuration->configurationFile()) : null,
+                ),
+                null,
+                childProcess: true,
+            );
+        } finally {
+            Diagnostics::overrideStderrForTesting(null);
+        }
+    }
+
+    /**
+     * Issue #865: hand the child process's observations to the parent in a
+     * sidecar envelope; the parent folds it in at the end of the run.
+     *
+     * @internal
+     */
+    public function shutdownChildProcess(): void
+    {
+        $dir = getenv(self::CHILD_SIDECAR_DIR_ENV);
+        if ($dir === false || $dir === '') {
+            return;
+        }
+
+        $collector = ViolationBaselineCollector::current();
+        CoverageSidecarWriter::write($dir, bin2hex(random_bytes(8)), CoverageReportSubscriber::buildEnvelope(
+            OpenApiCoverageTracker::current(),
+            StrictRequiredTracker::current(),
+            StrictAdditionalPropertiesTracker::current(),
+            SdkExerciseCoverageTracker::current(),
+            SchemaBranchTracker::current(),
+            $collector === null ? null : ViolationBaselineFile::toDocument($collector->baseline()),
+            // ponytail: each child file repeats the whole enforced baseline; read
+            // per ChildProcessFinished instead if large baselines make it costly.
+            ViolationBaselineEnforcer::current()?->exportState(partialRun: null, incomplete: null, shard: null),
+        ));
+    }
+
+    /**
      * Exposed for testing: accepts the injectable parts of bootstrap without
      * requiring a real PHPUnit `Configuration`, which is a `final readonly`
      * class with over 150 ctor parameters and is not reasonable to stub.
@@ -172,6 +239,7 @@ final class OpenApiCoverageExtension implements Extension
         ?PartialRunDecision $partialRun = null,
         ?PartialRunDecision $namedShardPartialRun = null,
         bool $phpunitPrintsJson = false,
+        bool $childProcess = false,
     ): void {
         if ($parameters instanceof ParameterCollection) {
             $parameters = ExtensionParameters::load($parameters);
@@ -208,8 +276,9 @@ final class OpenApiCoverageExtension implements Extension
         // configuration error — not a stale leftover — so it is fatal too
         // (issue #134). Defensive warn-and-continue for missing files lives
         // downstream in CoverageReportSubscriber / CoverageMergeCommand,
-        // where a mid-run unlink shouldn't lose the report.
-        foreach ($specs as $spec) {
+        // where a mid-run unlink shouldn't lose the report. A child process
+        // (issue #865) runs after the parent proved them.
+        foreach ($childProcess ? [] : $specs as $spec) {
             try {
                 OpenApiSpecLoader::load($spec);
             } catch (SpecFileNotFoundException $e) {
@@ -264,15 +333,17 @@ final class OpenApiCoverageExtension implements Extension
             );
         }
 
-        self::runEnumDriftCheck(
-            $parameters,
-            $githubSummaryPath,
-            $specs,
-            $enumBindingBaselineFile,
-            $enumBindingBaselineStaleMode,
-            $generationRequested,
-            $enumBindingGenerationRefusal,
-        );
+        if (!$childProcess) {
+            self::runEnumDriftCheck(
+                $parameters,
+                $githubSummaryPath,
+                $specs,
+                $enumBindingBaselineFile,
+                $enumBindingBaselineStaleMode,
+                $generationRequested,
+                $enumBindingGenerationRefusal,
+            );
+        }
 
         $outputFile = null;
         if ($parameters->has('output_file')) {
@@ -361,7 +432,7 @@ final class OpenApiCoverageExtension implements Extension
         $coverageBaselineGeneratePath = null;
         if ($generationRequested) {
             $coverageBaselineGeneratePath = $coverageBaselineFile;
-        } elseif ($coverageBaselineFile !== null) {
+        } elseif ($coverageBaselineFile !== null && !$childProcess) {
             $coverageBaseline = self::readCoverageBaseline($coverageBaselineFile);
         }
 
@@ -574,6 +645,11 @@ final class OpenApiCoverageExtension implements Extension
             return;
         }
 
+        // Issue #865: unique per run, so a nested or concurrent run never
+        // reads another's children. The child creates it (0700) on write.
+        $childSidecarDir = sys_get_temp_dir() . '/gesso-child-' . getmypid() . '-' . bin2hex(random_bytes(6));
+        putenv(self::CHILD_SIDECAR_DIR_ENV . '=' . $childSidecarDir);
+
         // Issue #402: on enforcement runs, verify that every planned test
         // finished with no defects — the stale gate must not report unhit
         // entries as removable when later assertions never ran (truncated
@@ -630,6 +706,7 @@ final class OpenApiCoverageExtension implements Extension
                 phpunitPrintsJson: $phpunitPrintsJson,
                 minConstrainedResponseCoverage: $minConstrainedResponseCoverage,
                 specDigest: $specDigest,
+                childSidecarDir: $childSidecarDir,
             ));
         } catch (EventFacadeIsSealedException $e) {
             if (!self::isPestParallelOrchestrator()) {

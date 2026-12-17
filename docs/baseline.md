@@ -107,8 +107,10 @@ writing a wrong or missing baseline when:
 - `--baseline="violations=…"` was given but some sidecar carries no baseline data
   (a worker ran without generation mode, or on a pre-2.2 library version) —
   the union would be an incomplete baseline;
-- a worker ran a process-isolated test, whose violations never reach the
-  worker's sidecar, or its Gesso version is too old to say whether it did;
+- a worker ran a process-isolated test whose child process did not report
+  back (any child before PHPUnit 13.4, and a PHPT test's child on every
+  version), so its violations never reach the worker's sidecar, or the
+  worker's Gesso version is too old to say whether it did;
 - `--baseline="violations=…"` was given but no sidecars exist at all.
 
 Because generation demotes failures per worker, the merge step is what makes
@@ -190,11 +192,19 @@ in three cases:
   comparing the planned test count against the tests that actually
   finished): later assertions may never have executed, so an unhit entry
   proves nothing.
-- **Runs with process-isolated tests** (`#[RunInSeparateProcess]`,
-  `#[RunTestsInSeparateProcesses]`, or `processIsolation="true"`): Gesso's
-  extension does not run in PHPUnit's child process, so the baseline is not
-  applied there. A baselined violation in such a test still fails it, and a
-  hit is never counted, even when the test catches the failure and passes.
+- **Runs with process-isolated tests whose child process did not report
+  back** (`#[RunInSeparateProcess]`, `#[RunTestsInSeparateProcesses]`, or
+  `processIsolation="true"`). On PHPUnit 13.4 and later Gesso's extension
+  also runs in PHPUnit's child process: the baseline is applied there, its
+  hits, generated entries and coverage return to the main process, and the
+  run is evaluated as usual. The child also applies the rest of `gesso.php`
+  (`max_errors`, skipped response codes, the `strict_*` per-call modes,
+  discriminator enforcement), so an isolated test can newly fail a check it
+  used to run without. Before PHPUnit 13.4, for a PHPT test's child process,
+  and for a child that dies or cannot write its report, the extension's
+  work does not come back: a baselined violation in such a test still fails
+  it, and a hit is never counted, even when the test catches the failure and
+  passes.
 
 ### Ratcheting down under parallel runners
 
@@ -249,8 +259,9 @@ trips, when a worker cannot prove its share:
   flag. A named shard (`GESSO_SIDECAR_TOKEN`) selects its share with
   `--testsuite`, so only `--testsuite` / `--exclude-testsuite` are ignored
   and every other flag (`--filter`, `--group`, paths, …) counts;
-- a worker did not complete cleanly or ran a process-isolated test (the
-  same rules as a sequential run), or ran no tests at all (for example a
+- a worker did not complete cleanly or ran a process-isolated test whose
+  child process did not report back (the same rules as a sequential run),
+  or ran no tests at all (for example a
   `--testsuite` name that matches nothing);
 - the sidecars come from named shards and the merge was not given
   `--expect-sidecars=<N>`: without the shard count, a shard that never
@@ -391,13 +402,15 @@ unchanged.
     marker leaves no trace. A CI matrix should pass `--expect-sidecars`.
 - Tests that back up static properties (`#[BackupStaticProperties]`,
   `backupStaticProperties="true"`) keep their hits and generated entries.
-- Process-isolated tests are outside the baseline: a baselined violation
-  fails them and stale evaluation is skipped (see above). A sequential
-  generation run that starts one is refused with a WARNING, writes no file,
-  and exits non-zero, so the committed baseline does not lose their entries.
-  Under parallel runners `gesso coverage:merge` refuses the same way with a
-  FATAL when any worker started one, or when a worker's Gesso version is too
-  old to say whether it did.
+- Before PHPUnit 13.4, process-isolated tests are outside the baseline: a
+  baselined violation fails them and stale evaluation is skipped (see
+  above). The same holds on every version for a PHPT test and for a child
+  process that dies before reporting back. A sequential generation run that
+  starts such a child is refused with a WARNING, writes no file, and exits
+  non-zero, so the committed baseline does not lose their entries. Under
+  parallel runners `gesso coverage:merge` refuses the same way with a FATAL
+  when any worker started one, or when a worker's Gesso version is too old
+  to say whether it did.
 - The completion check counts failed, errored, skipped and incomplete tests
   and the finished-test count; a broken data provider or a risky-test
   timeout is not counted, so such a run can still look clean.

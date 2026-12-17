@@ -8,6 +8,8 @@ use const JSON_THROW_ON_ERROR;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Runner\Extension\ChildProcessExtension;
+use PHPUnit\Runner\Extension\Extension;
 use Studio\Gesso\Attribute\BoundToOpenApiEnum;
 use Studio\Gesso\Contract\ContractCheck;
 use Studio\Gesso\Contract\ContractCheckFailure;
@@ -59,6 +61,7 @@ use Studio\Gesso\Pest\Expectations;
 use Studio\Gesso\PHPUnit\AssertsNoEnumDrift;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\InvalidStrictRequiredConfigurationException;
+use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
 use Studio\Gesso\Psr7\OpenApiAssertions as Psr7OpenApiAssertions;
 use Studio\Gesso\Psr7\OpenApiPsr7Validator;
 use Studio\Gesso\Rector\GessoSetList;
@@ -91,6 +94,7 @@ use function array_map;
 use function array_values;
 use function dirname;
 use function file_get_contents;
+use function interface_exists;
 use function json_decode;
 use function ksort;
 use function str_replace;
@@ -200,6 +204,12 @@ final class PublicApiBaselineTest extends TestCase
             $root . '/src',
             'Studio\\Gesso\\',
         );
+        // The baseline is captured on PHPUnit 13.4+; older versions have no
+        // ChildProcessExtension for the extension to implement (#865).
+        if (!interface_exists(ChildProcessExtension::class)) {
+            $extension = OpenApiCoverageExtension::class;
+            $expected[$extension]['interfaces'] = [Extension::class];
+        }
 
         $this->assertSame(
             $expected,
@@ -2201,6 +2211,10 @@ final class PublicApiBaselineTest extends TestCase
         ];
         ksort($expected[ValidationIssue::class]['properties']);
         $expected[ValidationIssue::class]['methods']['__construct']['parameters'][] = $optional('schemaOrigin', '?' . SchemaOrigin::class, null);
+
+        // #865: PHPUnit 13.4+ also bootstraps the extension in the child
+        // process of a process-isolated test (captured on PHPUnit 13.4+).
+        $expected[OpenApiCoverageExtension::class]['interfaces'] = [ChildProcessExtension::class, Extension::class];
 
         ksort($expected);
 
