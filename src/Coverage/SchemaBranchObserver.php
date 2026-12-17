@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Coverage;
 
+use const JSON_PRESERVE_ZERO_FRACTION;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
+
 use Closure;
+use Opis\JsonSchema\Helper;
 use stdClass;
 use Studio\Gesso\Internal\SchemaCount;
 use Studio\Gesso\OpenApiVersion;
@@ -23,19 +28,22 @@ use function in_array;
 use function is_array;
 use function is_int;
 use function is_string;
+use function json_encode;
 use function property_exists;
 use function str_starts_with;
 
 /**
  * Walks one validated response body against its media-type schema and
  * records which side of each schema location the body took (issue #742):
- * `nullable` (null or not), `array` (empty or not, issue #857) and
- * `property` (an optional property present or absent, issue #857).
+ * `nullable` (null or not), `array` (empty or not, issue #857),
+ * `property` (an optional property present or absent, issue #857) and
+ * `enum` (which declared value, issue #867).
  *
  * The walk follows plain `properties` and homogeneous `items` only, and stops
  * at any node that carries a keyword which can make one side impossible
- * (combiners, `enum`, `const`, `discriminator`, …): there, "never null" could
- * be a property of the schema rather than a gap in the tests.
+ * (combiners, `const`, `discriminator`, …): there, "never null" could be a
+ * property of the schema rather than a gap in the tests. An `enum` node gets
+ * its own row and is not walked further.
  *
  * An `array` or `property` row lists only outcomes proven possible: the one
  * the body showed, and the other one only when a copy of the body changed to
@@ -43,6 +51,12 @@ use function str_starts_with;
  * reasoning adds an outcome, so a row with one outcome is reached but not
  * judged. Only the first instance of a location in a body is tried, and
  * a property is never added to an object already at its `maxProperties`.
+ *
+ * An `enum` row lists the declared values the bodies showed, and each other
+ * one only once the first instance in a body, replaced by it, passed the
+ * same whole-body validation. Those proofs share {@see self::PROOF_BUDGET}
+ * per body; a row the budget or a throwing proof cut short is marked
+ * `incomplete`.
  *
  * @internal Owned by {@see SchemaBranchTracker}'s recording path.
  *
@@ -59,6 +73,16 @@ final class SchemaBranchObserver
     public const KIND_PROPERTY = 'property';
     public const PRESENT = 'present';
     public const ABSENT = 'absent';
+    public const KIND_ENUM = 'enum';
+
+    /**
+     * Whole-body validations an `enum` row may spend per body. Charged per
+     * untried value in visit order, before looking at what earlier bodies
+     * proved, so the rows a body cuts short do not depend on which worker
+     * saw which body.
+     */
+    public const PROOF_BUDGET = 32;
+
     private const OTHER = [
         self::EMPTY => self::NON_EMPTY, self::NON_EMPTY => self::EMPTY,
         self::PRESENT => self::ABSENT, self::ABSENT => self::PRESENT,
@@ -74,7 +98,7 @@ final class SchemaBranchObserver
         'if' => true, 'then' => true, 'else' => true,
         'dependentSchemas' => true, 'dependencies' => true, 'patternProperties' => true,
         'contains' => true, 'minContains' => true, 'maxContains' => true,
-        'enum' => true, 'const' => true, 'discriminator' => true, '$ref' => true, '$dynamicRef' => true, '$recursiveRef' => true,
+        'const' => true, 'discriminator' => true, '$ref' => true, '$dynamicRef' => true, '$recursiveRef' => true,
     ];
 
     /**
@@ -107,7 +131,9 @@ final class SchemaBranchObserver
     {
         $rows = [];
         $firsts = [];
-        self::visit($schema, '', $body, [], $version === OpenApiVersion::V3_0, $rows, $firsts);
+        $enums = [];
+        $enumFirsts = [];
+        self::visit($schema, '', $body, [], $version === OpenApiVersion::V3_0, $rows, $firsts, $enums, $enumFirsts);
 
         if ($accepts !== null) {
             foreach ($firsts as $pointer => [$path, $name, $child]) {
@@ -121,6 +147,31 @@ final class SchemaBranchObserver
             }
         }
 
+        $budget = self::PROOF_BUDGET;
+        foreach ($enumFirsts as $pointer => $path) {
+            foreach (($enums[$pointer] ?: [[]])[0] as $token => $member) {
+                $token = (string) $token;
+                if (isset($rows[$pointer]['outcomes'][$token])) {
+                    continue;
+                }
+                if ($budget === 0 || $accepts === null) {
+                    $rows[$pointer]['incomplete'] = true;
+
+                    break;
+                }
+                $budget--;
+                if (isset($known[$pointer]['outcomes'][$token])) {
+                    continue;
+                }
+                $accepted = self::accepts($accepts, self::changed($body, $path, null, null, ObjectConverter::convert($member)));
+                if ($accepted === null) {
+                    $rows[$pointer]['incomplete'] = true;
+                } elseif ($accepted) {
+                    $rows[$pointer]['outcomes'][$token] = false;
+                }
+            }
+        }
+
         return $rows;
     }
 
@@ -130,10 +181,27 @@ final class SchemaBranchObserver
      * @param array<string, SchemaBranchRow> $rows
      * @param array<string, array{list<int|string>, null|string, mixed}> $firsts pointer => first instance: path of
      *                                                                           the object or array, property name, schema a new value must satisfy
+     * @param array<string, array{array<array-key, mixed>, array<array-key, string>}|false> $enums enum pointer => {@see self::members()}
+     * @param array<string, list<int|string>> $enumFirsts enum pointer => path of its first recorded instance
      */
-    private static function visit(array $node, string $pointer, mixed $value, array $path, bool $isOas30, array &$rows, array &$firsts): void
+    private static function visit(array $node, string $pointer, mixed $value, array $path, bool $isOas30, array &$rows, array &$firsts, array &$enums, array &$enumFirsts): void
     {
         if (array_intersect_key($node, self::STOP_KEYWORDS) !== []) {
+            return;
+        }
+
+        if (array_key_exists('enum', $node)) {
+            $enumPointer = $pointer . '/enum';
+            $members = $enums[$enumPointer] ??= self::members($node['enum']);
+            // A value equal to no member is the `null` the OpenAPI 3.0
+            // converter adds for `nullable: true`: not a declared value.
+            $token = $members === false ? null : self::tokenOf($members, $value);
+            if ($token !== null) {
+                $rows[$enumPointer] ??= ['kind' => self::KIND_ENUM, 'outcomes' => []];
+                $rows[$enumPointer]['outcomes'][$token] = true;
+                $enumFirsts[$enumPointer] ??= $path;
+            }
+
             return;
         }
 
@@ -175,7 +243,7 @@ final class SchemaBranchObserver
                     self::note($rows, $firsts, $childPointer, self::KIND_PROPERTY, $present ? self::PRESENT : self::ABSENT, [$path, $name, $child]);
                 }
                 if ($present && is_array($child)) {
-                    self::visit($child, $childPointer, $value->{$name}, [...$path, $name], $isOas30, $rows, $firsts);
+                    self::visit($child, $childPointer, $value->{$name}, [...$path, $name], $isOas30, $rows, $firsts, $enums, $enumFirsts);
                 }
             }
 
@@ -199,7 +267,7 @@ final class SchemaBranchObserver
         }
         if (is_array($items) && !array_key_exists('prefixItems', $node)) {
             foreach ($value as $index => $element) {
-                self::visit($items, $pointer . '/items', $element, [...$path, $index], $isOas30, $rows, $firsts);
+                self::visit($items, $pointer . '/items', $element, [...$path, $index], $isOas30, $rows, $firsts, $enums, $enumFirsts);
             }
         }
     }
@@ -226,37 +294,113 @@ final class SchemaBranchObserver
     {
         $candidates = $outcome === self::PRESENT || $outcome === self::NON_EMPTY ? self::candidates($child) : [null];
         foreach ($candidates as $candidate) {
-            $copy = ObjectConverter::convert($body);
-            $target = &$copy;
-            foreach ($path as $segment) {
-                if ($target instanceof stdClass) {
-                    $target = &$target->{$segment};
-                } else {
-                    /** @var array<array-key, mixed> $target */
-                    $target = &$target[$segment];
-                }
-            }
-            if ($name !== null && $target instanceof stdClass) {
-                if ($outcome === self::PRESENT) {
-                    $target->{$name} = $candidate;
-                } else {
-                    unset($target->{$name});
-                }
-            } else {
-                $target = $outcome === self::NON_EMPTY ? [$candidate] : [];
-            }
-            unset($target);
-
-            try {
-                if ($accepts($copy)) {
-                    return true;
-                }
-            } catch (Throwable) {
-                // e.g. a keyword opis parses only when a value first reaches it
+            if (self::accepts($accepts, self::changed($body, $path, $name, $outcome, $candidate)) === true) {
+                return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * A copy of `$body` changed at `$path`: to show `$outcome` there, or,
+     * when `$outcome` is null, with the value at `$path` replaced by `$candidate`.
+     *
+     * @param list<int|string> $path
+     */
+    private static function changed(mixed $body, array $path, ?string $name, ?string $outcome, mixed $candidate): mixed
+    {
+        $copy = ObjectConverter::convert($body);
+        $target = &$copy;
+        foreach ($path as $segment) {
+            if ($target instanceof stdClass) {
+                $target = &$target->{$segment};
+            } else {
+                /** @var array<array-key, mixed> $target */
+                $target = &$target[$segment];
+            }
+        }
+        if ($outcome === null) {
+            $target = $candidate;
+        } elseif ($name !== null && $target instanceof stdClass) {
+            if ($outcome === self::PRESENT) {
+                $target->{$name} = $candidate;
+            } else {
+                unset($target->{$name});
+            }
+        } else {
+            $target = $outcome === self::NON_EMPTY ? [$candidate] : [];
+        }
+        unset($target);
+
+        return $copy;
+    }
+
+    /**
+     * @param Closure(mixed): bool $accepts
+     *
+     * @return null|bool null when the validation threw
+     */
+    private static function accepts(Closure $accepts, mixed $copy): ?bool
+    {
+        try {
+            return $accepts($copy);
+        } catch (Throwable) {
+            // e.g. a keyword opis parses only when a value first reaches it
+            return null;
+        }
+    }
+
+    /**
+     * The distinct declared values of an `enum`, keyed by the JSON text of
+     * the first declaration of each, as opis compares them (`1` equals `1.0`,
+     * `-0.0` equals `0`). False when there is nothing to record: not a
+     * non-empty list, or two values that share a text.
+     *
+     * @return array{array<array-key, mixed>, array<array-key, string>}|false token => value, and string value => token
+     */
+    private static function members(mixed $enum): array|false
+    {
+        if (!is_array($enum) || $enum === [] || !array_is_list($enum)) {
+            return false;
+        }
+        $members = [[], []];
+        foreach ($enum as $declared) {
+            $value = ObjectConverter::convert($declared);
+            if (self::tokenOf($members, $value) !== null) {
+                continue;
+            }
+            $token = json_encode($value, JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if ($token === false || array_key_exists($token, $members[0])) {
+                return false;
+            }
+            $members[0][$token] = $value;
+            if (is_string($value)) {
+                $members[1][$value] = $token;
+            }
+        }
+
+        return $members;
+    }
+
+    /**
+     * The token of the member equal to `$value`, or null. A string equals
+     * only the identical string, so strings skip the scan.
+     *
+     * @param array{array<array-key, mixed>, array<array-key, string>} $members
+     */
+    private static function tokenOf(array $members, mixed $value): ?string
+    {
+        if (is_string($value)) {
+            return $members[1][$value] ?? null;
+        }
+        foreach ($members[0] as $token => $member) {
+            if (!is_string($member) && Helper::equals($member, $value)) {
+                return (string) $token;
+            }
+        }
+
+        return null;
     }
 
     /**

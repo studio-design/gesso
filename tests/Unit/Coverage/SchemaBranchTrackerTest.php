@@ -43,7 +43,12 @@ final class SchemaBranchTrackerTest extends TestCase
     {
         $row = static fn(mixed $value): array => ['version' => 1, 'observations' => ['api' => ['GET /pets' => ['200:application/json' => ['/z' => $value]]]]];
 
-        yield 'unknown version' => [['version' => 2, 'observations' => []]];
+        yield 'unknown version' => [['version' => 3, 'kinds' => ['nullable'], 'observations' => []]];
+        yield 'version 2 without kinds' => [['version' => 2, 'observations' => []]];
+        yield 'kinds as a map' => [['version' => 2, 'kinds' => ['a' => 'nullable'], 'observations' => []]];
+        yield 'kinds with an empty name' => [['version' => 2, 'kinds' => ['', 'nullable'], 'observations' => []]];
+        yield 'non-boolean incomplete' => [$row(['kind' => 'nullable', 'outcomes' => [['token' => 'null', 'seen' => true]], 'incomplete' => 1])];
+        yield 'empty outcomes on a complete row' => [$row(['kind' => 'nullable', 'outcomes' => [], 'incomplete' => false])];
         yield 'observations as a list' => [['version' => 1, 'observations' => [1]]];
         yield 'endpoint without a method' => [['version' => 1, 'observations' => ['api' => ['/pets' => []]]]];
         yield 'outcomes as a map' => [$row(['kind' => 'nullable', 'outcomes' => ['null' => true]])];
@@ -66,7 +71,8 @@ final class SchemaBranchTrackerTest extends TestCase
         $state = $tracker->exportStateOn();
 
         $this->assertSame(self::wire([
-            'version' => 1,
+            'version' => 2,
+            'kinds' => ['array', 'enum', 'nullable', 'property'],
             'observations' => ['api' => ['GET /pets' => ['200:application/json' => [
                 '/a' => ['kind' => 'nullable', 'outcomes' => [['token' => 'non_null', 'seen' => false], ['token' => 'null', 'seen' => true]]],
                 '/b' => ['kind' => 'nullable', 'outcomes' => [['token' => 'non_null', 'seen' => true], ['token' => 'null', 'seen' => false]]],
@@ -98,7 +104,7 @@ final class SchemaBranchTrackerTest extends TestCase
         $backward->importStateOn($nullSide);
 
         $this->assertSame(self::wire($forward->exportStateOn()), self::wire($backward->exportStateOn()));
-        $this->assertSame(['locationsObserved' => 1, 'locationsOneSided' => 0, 'locationsUnproven' => 0, 'workersMissing' => 0, 'oneSided' => []], $forward->reportOn('api'));
+        $this->assertSame(['locationsObserved' => 1, 'locationsOneSided' => 0, 'locationsUnproven' => 0, 'locationsIncomplete' => 0, 'workersMissing' => 0, 'oneSided' => [], 'incomplete' => []], $forward->reportOn('api'));
     }
 
     #[Test]
@@ -112,7 +118,7 @@ final class SchemaBranchTrackerTest extends TestCase
         $alone = new SchemaBranchTracker();
         $alone->importStateOn(json_decode(self::wire($reached->exportStateOn()), true, flags: JSON_THROW_ON_ERROR));
         $this->assertSame(['present' => true], $alone->rowsOn('api', 'get', '/pets', '200', 'application/json')['/properties/p']['outcomes']);
-        $this->assertSame(['locationsObserved' => 0, 'locationsOneSided' => 0, 'locationsUnproven' => 1, 'workersMissing' => 0, 'oneSided' => []], $alone->reportOn('api'));
+        $this->assertSame(['locationsObserved' => 0, 'locationsOneSided' => 0, 'locationsUnproven' => 1, 'locationsIncomplete' => 0, 'workersMissing' => 0, 'oneSided' => [], 'incomplete' => []], $alone->reportOn('api'));
 
         foreach ([[$reached, $proven], [$proven, $reached]] as [$first, $second]) {
             $merged = new SchemaBranchTracker();
@@ -122,6 +128,62 @@ final class SchemaBranchTrackerTest extends TestCase
             $this->assertSame([1, 1, 0], [$report['locationsObserved'], $report['locationsOneSided'], $report['locationsUnproven']]);
             $this->assertSame(['present'], $report['oneSided'][0]['seen']);
             $this->assertSame(['absent'], $report['oneSided'][0]['unseen']);
+        }
+    }
+
+    #[Test]
+    public function an_incomplete_row_survives_the_wire_and_stays_incomplete_after_any_merge(): void
+    {
+        $cut = new SchemaBranchTracker();
+        $cut->recordOn('api', 'GET', '/pets', '200', 'application/json', ['/e/enum' => ['kind' => 'enum', 'outcomes' => ['"a"' => true], 'incomplete' => true]]);
+        $full = new SchemaBranchTracker();
+        $full->recordOn('api', 'GET', '/pets', '200', 'application/json', ['/e/enum' => ['kind' => 'enum', 'outcomes' => ['"a"' => false, '"b"' => true]]]);
+        $empty = new SchemaBranchTracker();
+        $empty->recordOn('api', 'GET', '/pets', '200', 'application/json', ['/e/enum' => ['kind' => 'enum', 'outcomes' => [], 'incomplete' => true]]);
+
+        $this->assertSame(
+            '{"version":2,"kinds":["array","enum","nullable","property"],"observations":{"api":{"GET \/pets":{"200:application\/json":{"\/e\/enum":{"kind":"enum","outcomes":[{"token":"\"a\"","seen":true}],"incomplete":true}}}}}}',
+            self::wire($cut->exportStateOn()),
+        );
+        $alone = new SchemaBranchTracker();
+        $alone->importStateOn(json_decode(self::wire($empty->exportStateOn()), true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame(self::wire($empty->exportStateOn()), self::wire($alone->exportStateOn()));
+
+        foreach ([[$cut, $full], [$full, $cut]] as [$first, $second]) {
+            $merged = new SchemaBranchTracker();
+            $merged->importStateOn($first->exportStateOn());
+            $merged->importStateOn($second->exportStateOn());
+            $this->assertSame([
+                'locationsObserved' => 0, 'locationsOneSided' => 0, 'locationsUnproven' => 0, 'locationsIncomplete' => 1, 'workersMissing' => 0, 'oneSided' => [],
+                'incomplete' => [['endpoint' => 'GET /pets', 'statusKey' => '200', 'contentTypeKey' => 'application/json', 'schemaPointer' => '/e/enum', 'kind' => 'enum', 'seen' => ['"a"', '"b"']]],
+            ], $merged->reportOn('api'));
+            $this->assertSame([], $merged->unrecordedKinds());
+        }
+    }
+
+    #[Test]
+    public function a_version_1_state_counts_as_not_recording_the_newer_kinds(): void
+    {
+        $old = ['version' => 1, 'observations' => ['api' => ['GET /pets' => ['200:application/json' => [
+            '/n' => ['kind' => 'nullable', 'outcomes' => [['token' => 'non_null', 'seen' => true], ['token' => 'null', 'seen' => false]]],
+        ]]]]];
+        $new = new SchemaBranchTracker();
+        $new->recordOn('api', 'GET', '/pets', '200', 'application/json', ['/e/enum' => ['kind' => 'enum', 'outcomes' => ['"a"' => true, '"b"' => false]]]);
+
+        $alone = new SchemaBranchTracker();
+        $alone->importStateOn($old);
+        $this->assertSame([], $alone->unrecordedKinds());
+        $this->assertSame(1, $alone->reportOn('api')['locationsOneSided']);
+
+        foreach ([[$old, $new->exportStateOn()], [$new->exportStateOn(), $old]] as [$first, $second]) {
+            $merged = new SchemaBranchTracker();
+            $merged->importStateOn($first);
+            $merged->importStateOn($second);
+            $this->assertSame(['enum' => 1], $merged->unrecordedKinds());
+            $report = $merged->reportOn('api');
+            $this->assertSame([1, 1, 1], [$report['locationsObserved'], $report['locationsOneSided'], $report['locationsIncomplete']]);
+            $this->assertSame('/n', $report['oneSided'][0]['schemaPointer']);
+            $this->assertSame(['/e/enum', ['"a"']], [$report['incomplete'][0]['schemaPointer'], $report['incomplete'][0]['seen']]);
         }
     }
 

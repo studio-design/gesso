@@ -269,16 +269,19 @@ Schema branches: 4 of 41 observed location(s) have an outcome no response showed
     /properties/data/items/properties/nickname/type  nullable: never null
     /properties/next_cursor  property: never present
     /properties/owner/type  nullable: never non-null
+    /properties/status/enum  enum: never "archived", "draft"
   3 reached location(s) not judged: no response or counterfactual showed their other outcome
+  1 location(s) incomplete: the proof budget ran out, a probe failed, or a worker does not record the kind
 ```
 
-Three kinds of location are recorded:
+Four kinds of location are recorded:
 
 | Kind | Location | Outcomes |
 |---|---|---|
 | `nullable` | `<node>/nullable` for an OpenAPI 3.0 `nullable: true`; `<node>/type` for a 3.1 / 3.2 `type` list that holds `"null"` | `null`, `non_null` |
 | `array` | `<node>/items` of an array node that declares `items` (a schema or a boolean) | `empty`, `non_empty` |
 | `property` | `<node>/properties/<name>` of each declared property the node does not list in `required` | `present`, `absent` |
+| `enum` | `<node>/enum` of a node whose `enum` is a non-empty list | the JSON text of each declared value: `"draft"`, `1`, `null` |
 
 `<node>` is the schema pointer relative to the media-type schema; items of a
 list share one `/items` pointer. For an array with `prefixItems`, the `array`
@@ -301,6 +304,21 @@ proven is counted as "not judged" instead. Only the first
 instance of a location in a body is tried, and a proof that throws proves
 nothing.
 
+An `enum` value is listed as unseen only when the first instance in a body,
+replaced by that value, passes the same whole-body validation, so a value the
+schema rules out anyway (`type: integer` next to `enum: [1, "1"]`, or a
+`maxLength` that `"bb"` exceeds) is never listed. Values are compared as the
+validator compares them: `1` equals `1.0` and `-0.0` equals `0`, and the
+outcome is named after the first such declared value. A declared `null` is a
+value; the `null` that OpenAPI 3.0 accepts through `nullable: true` without
+declaring it is not, so a response returning it records nothing. These proofs
+share a budget: at most 32 whole-body validations per body
+(`PROOF_BUDGET`), charged in walk order and declaration order. A row the
+budget leaves unfinished, or whose proof threw, is counted as incomplete and
+never listed as "never", so an `enum` of more than 33 values is always
+incomplete. `array`, `property` and `nullable` proofs do not count against
+the budget.
+
 - A property counts as `null` or not only when it is present. An absent
   property says nothing about `null`, so a response that leaves `nickname`
   out keeps the `nullable` row.
@@ -317,6 +335,8 @@ nothing.
 - The block follows each spec's endpoint list in every console mode but
   `summary`, and lists at most 20 rows; the
   [JSON report](coverage-json-schema.md#schema-branches) has all of them.
+  Each row names at most five outcomes, then `(+N more)`; `enum` values are
+  shown as declared. Incomplete locations are only counted, on their own line.
   When every observed location showed every outcome it reads
   `Schema branches: all N observed location(s) showed every outcome`,
   `Schema branches: no observed location could be judged` when every reached
@@ -328,7 +348,7 @@ nothing.
   counts for all. See [Parallel](parallel.md#sidecar-compatibility).
 - It reports and never gates. There is no percentage and no threshold.
 
-`enum` values and `oneOf` / `anyOf` branches are not recorded yet
+`oneOf` / `anyOf` branches are not recorded yet
 ([#867](https://github.com/studio-design/gesso/issues/867)).
 
 The walk follows plain `properties` and schema-form `items` only, and skips a
@@ -337,7 +357,8 @@ location when one side may be impossible by the schema itself, because there
 
 - a node with `allOf`, `anyOf`, `oneOf`, `not`, `if` / `then` / `else`,
   `dependentSchemas`, `patternProperties`, `contains` / `minContains` /
-  `maxContains`, `discriminator`, `enum` or `const`, and everything below it.
+  `maxContains`, `discriminator` or `const`, and everything below it (an
+  `enum` node gets its own row and nothing below it is walked).
   The check runs on the schema after reference resolution. An OpenAPI 3.1 /
   3.2 `$ref` with sibling keywords usually resolves to one merged schema,
   which is walked; only when the siblings cannot be merged without changing
@@ -355,7 +376,8 @@ copy of the whole body for each optional property or array whose other
 outcome the response has not shown or proven yet, and again on every response
 while a candidate keeps failing (an invalid `example`, or a constraint from
 elsewhere in the schema). A property is never added to an object already at its
-`maxProperties`, which would always fail. With the setting off the validator
+`maxProperties`, which would always fail. An `enum` adds at most
+`PROOF_BUDGET` (32) such validations per body. With the setting off the validator
 does no extra work. See the [benchmark](benchmarks/schema-branches.md).
 
 ## Coverage threshold gate

@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Coverage;
 
 use const JSON_THROW_ON_ERROR;
 
+use Closure;
 use PHPUnit\Event\TestRunner\ExecutionFinished;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -36,17 +37,20 @@ use function array_reverse;
 use function count;
 use function file_exists;
 use function file_get_contents;
+use function file_put_contents;
 use function getenv;
 use function glob;
 use function in_array;
 use function is_array;
 use function json_decode;
+use function json_encode;
 use function mkdir;
 use function ob_get_clean;
 use function ob_start;
 use function putenv;
 use function rmdir;
 use function sprintf;
+use function str_contains;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -634,19 +638,157 @@ final class SchemaBranchCoverageTest extends TestCase
         }
     }
 
+    #[Test]
+    public function an_enum_value_the_type_rules_out_is_not_listed(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/enum-typed', 'json' => '{"v":1}']], self::block(2, 2, [
+            self::row('/enum-typed', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/enum-typed', '/properties/v/enum', 'enum', ['1'], ['2']),
+        ]));
+    }
+
+    #[Test]
+    public function enum_values_opis_holds_equal_share_the_token_of_the_first_declared(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/enum-zero', 'json' => '{"v":0}']], self::block(2, 2, [
+            self::row('/enum-zero', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/enum-zero', '/properties/v/enum', 'enum', ['-0.0'], ['2']),
+        ]));
+    }
+
+    #[Test]
+    public function a_declared_null_is_an_enum_value_in_openapi_30(): void
+    {
+        $spec = 'schema-branches-3.0';
+        $string = ['spec' => $spec, 'path' => '/enum-null', 'json' => '{"v":"x"}'];
+        $this->assertBlockInEveryMode($spec, [$string], self::block(2, 2, [
+            self::row('/enum-null', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/enum-null', '/properties/v/enum', 'enum', ['"x"'], ['null']),
+        ]));
+        $this->assertBlockInEveryMode($spec, [$string, ['spec' => $spec, 'path' => '/enum-null', 'json' => '{"v":null}']], self::block(2, 1, [
+            self::row('/enum-null', '/properties/c', 'property', ['absent'], ['present']),
+        ]));
+    }
+
+    #[Test]
+    public function the_null_openapi_30_adds_for_nullable_is_not_an_enum_value(): void
+    {
+        $spec = 'schema-branches-3.0';
+        $null = ['spec' => $spec, 'path' => '/enum-converter-null', 'json' => '{"v":null}'];
+        $this->assertBlockInEveryMode($spec, [$null], self::block(1, 1, [
+            self::row('/enum-converter-null', '/properties/c', 'property', ['absent'], ['present']),
+        ]));
+        $this->assertBlockInEveryMode($spec, [$null, ['spec' => $spec, 'path' => '/enum-converter-null', 'json' => '{"v":"x"}']], self::block(2, 2, [
+            self::row('/enum-converter-null', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/enum-converter-null', '/properties/v/enum', 'enum', ['"x"'], ['"y"']),
+        ]));
+    }
+
+    #[Test]
+    public function an_enum_value_a_sibling_keyword_rules_out_is_not_listed(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/enum-sibling', 'json' => '{"v":"a"}']], self::block(1, 1, [
+            self::row('/enum-sibling', '/properties/c', 'property', ['absent'], ['present']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function an_enum_the_proof_budget_cuts_short_is_incomplete_and_never_listed_as_never(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // the second body never reaches the enum, so in a merge one worker alone holds the row
+        $exchanges = [['spec' => $spec, 'path' => '/enum-wide', 'json' => '{"v":"m00"}'], ['spec' => $spec, 'path' => '/enum-wide', 'json' => '{"c":"x"}']];
+        foreach ($this->everyMode($spec, $exchanges) as $mode => [$console, $block]) {
+            $this->assertSame(self::block(2, 0, [], incomplete: [
+                self::incomplete('/enum-wide', '/properties/v/enum', 'enum', ['"m00"']),
+            ]), $block, $mode);
+            $this->assertStringContainsString(
+                "Schema branches: all 2 observed location(s) showed every outcome\n"
+                . "  1 location(s) incomplete: the proof budget ran out, a probe failed, or a worker does not record the kind\n",
+                $console,
+                $mode,
+            );
+            $this->assertStringNotContainsString('enum: never', $console, $mode);
+        }
+    }
+
+    #[Test]
+    public function enum_values_of_every_list_item_are_seen(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/enum-items', 'json' => '[{"status":"a"},{"status":"b"}]']], self::block(2, 2, [
+            self::row('/enum-items', '/items', 'array', ['non_empty'], ['empty']),
+            self::row('/enum-items', '/items/properties/status/enum', 'enum', ['"a"', '"b"'], ['"c"']),
+        ]));
+    }
+
+    #[Test]
+    public function the_console_shows_enum_values_as_declared_and_caps_each_row(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $exchanges = [['spec' => $spec, 'path' => '/enum-console', 'json' => '{"status":"done","level":"l1","note":null}']];
+        foreach ($this->everyMode($spec, $exchanges) as $mode => [$console]) {
+            $this->assertStringContainsString(
+                "    /properties/level/enum  enum: never \"l2\", \"l3\", \"l4\", \"l5\", \"l6\" (+1 more)\n"
+                . "    /properties/note/type  nullable: never non-null\n"
+                . "    /properties/status/enum  enum: never \"archived\", \"draft\", \"in_progress\"\n",
+                $console,
+                $mode,
+            );
+        }
+    }
+
+    #[Test]
+    public function a_merge_with_a_sidecar_that_does_not_record_enum_reports_enum_rows_as_incomplete(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $exchanges = [['spec' => $spec, 'path' => '/enum-typed', 'json' => '{"v":1}'], ['spec' => $spec, 'path' => '/enum-typed', 'json' => '{"v":2,"c":"x"}']];
+        // worker 1 as an older Gesso writes it: version 1, without enum rows
+        $downgrade = static function (array $sidecar, string $file): array {
+            if (str_contains($file, 'w1')) {
+                $state = json_decode((string) json_encode($sidecar['schemaBranches']), false, flags: JSON_THROW_ON_ERROR);
+                foreach ($state->observations->{'schema-branches-3.2'}->{'GET /enum-typed'}->{'200:application/json'} as $pointer => $row) {
+                    if ($row->kind === 'enum') {
+                        unset($state->observations->{'schema-branches-3.2'}->{'GET /enum-typed'}->{'200:application/json'}->{$pointer});
+                    }
+                }
+                $sidecar['schemaBranches'] = ['version' => 1, 'observations' => $state->observations];
+            }
+
+            return $sidecar;
+        };
+        foreach ([[$exchanges, '1'], [array_reverse($exchanges), '2']] as [$list, $seen]) {
+            [, $json, $stderr] = $this->merge($spec, $list, edit: $downgrade);
+
+            $this->assertSame(self::block(1, 0, [], incomplete: [
+                self::incomplete('/enum-typed', '/properties/v/enum', 'enum', [$seen]),
+            ]), $json[$spec]['schema_branches']);
+            $this->assertStringContainsString(
+                "[Gesso] NOTE: 1 worker sidecar(s) do not record the schema-branch kind(s) enum; those locations are reported as incomplete.\n",
+                $stderr,
+            );
+        }
+    }
+
     /**
      * @param list<array<string, mixed>> $oneSided
+     * @param list<array<string, mixed>> $incomplete
      *
      * @return array<string, mixed>
      */
-    private static function block(int $observed, int $oneSidedCount, array $oneSided, int $unproven = 0): array
+    private static function block(int $observed, int $oneSidedCount, array $oneSided, int $unproven = 0, array $incomplete = []): array
     {
         return [
             'locations_observed' => $observed,
             'locations_one_sided' => $oneSidedCount,
             'locations_unproven' => $unproven,
+            'locations_incomplete' => count($incomplete),
             'workers_missing' => 0,
             'one_sided' => $oneSided,
+            'incomplete' => $incomplete,
         ];
     }
 
@@ -666,6 +808,23 @@ final class SchemaBranchCoverageTest extends TestCase
             'kind' => $kind,
             'seen' => $seen,
             'unseen' => $unseen,
+        ];
+    }
+
+    /**
+     * @param list<string> $seen
+     *
+     * @return array<string, mixed>
+     */
+    private static function incomplete(string $path, string $pointer, string $kind, array $seen): array
+    {
+        return [
+            'endpoint' => 'GET ' . $path,
+            'status_key' => '200',
+            'content_type_key' => 'application/json',
+            'schema_pointer' => $pointer,
+            'kind' => $kind,
+            'seen' => $seen,
         ];
     }
 
@@ -757,10 +916,11 @@ final class SchemaBranchCoverageTest extends TestCase
      *
      * @param list<Exchange> $exchanges
      * @param null|list<int> $recordingWorkers indexes of the workers with the feature on; null = all
+     * @param null|Closure(array<string, mixed>, string): array<string, mixed> $edit rewrites each decoded sidecar, given its file name, before the merge
      *
      * @return array{string, array<string, mixed>, string, list<array<string, mixed>>}
      */
-    private function merge(string $spec, array $exchanges, ?array $recordingWorkers = null): array
+    private function merge(string $spec, array $exchanges, ?array $recordingWorkers = null, ?Closure $edit = null): array
     {
         $this->cleanOutputs();
         $sidecars = [];
@@ -783,6 +943,10 @@ final class SchemaBranchCoverageTest extends TestCase
             $decoded = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
             $this->assertIsArray($decoded);
             /** @var array<string, mixed> $decoded */
+            if ($edit !== null) {
+                $decoded = $edit($decoded, $file);
+                file_put_contents($file, json_encode($decoded, JSON_THROW_ON_ERROR));
+            }
             $sidecars[] = $decoded;
         }
         $this->assertCount(count($exchanges), $sidecars);

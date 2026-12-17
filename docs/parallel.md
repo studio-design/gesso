@@ -233,7 +233,11 @@ proven possible when any worker proved it, so a location one worker could not
 judge can be judged by another. When some worker sidecars carry none, the
 merge prints `[Gesso] NOTE: N worker sidecar(s) carry no schema-branch
 observations; the schema-branch report covers the other workers only.` and the
-JSON report's `workers_missing` holds the same count.
+JSON report's `workers_missing` holds the same count. A sidecar from an older
+Gesso that does not record a kind (for example `enum`, before 3.0.0-beta.6)
+turns every row of that kind into an incomplete one, and the merge prints
+`[Gesso] NOTE: N worker sidecar(s) do not record the schema-branch kind(s)
+enum; those locations are reported as incomplete.`
 
 Unknown envelope or tracker versions fail the merge rather than being guessed.
 Strict-required state `version: 1` is also rejected because merging it with the
