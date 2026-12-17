@@ -75,6 +75,23 @@ final class SymfonyRouteInputsTest extends TestCase
         $this->assertSame('123', iterator_to_array(SymfonyRouteInputs::from($collection), false)[0]['name']);
     }
 
+    /** RouteCompiler rewrites a localized route's path the first time it compiles. */
+    #[Test]
+    public function a_localized_route_reports_its_compiled_uri_for_prefix_filters(): void
+    {
+        $collection = new RouteCollection();
+        $collection->add('about.en', new Route(
+            '/{_locale}/about',
+            defaults: ['_locale' => 'en', '_canonical_route' => 'about'],
+            requirements: ['_locale' => 'en'],
+        ));
+
+        $input = iterator_to_array(SymfonyRouteInputs::from($collection), false)[0];
+
+        $this->assertSame('/en/about', $input['uri']);
+        $this->assertSame(['/en/about'], $input['paths']);
+    }
+
     #[Test]
     public function get_routes_gain_head_and_hosts_become_domains(): void
     {
