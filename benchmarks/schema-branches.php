@@ -29,7 +29,10 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // `maxProperties` (issue #1012). "Wide200 bad example" has 200 such
 // properties, more than the per-body budget of array and property proofs
 // (issue #869); "Wide100 date-time" omits 100 optional `format: date-time`
-// strings, tried with a sample date-time. "Enum50" has a 50-value string `enum` (issue
+// strings, tried with a sample date-time. "WideN dependent" lists items of
+// two key shapes whose `tag` requires every one of N optional integers
+// (`dependentRequired`): none can be removed from the first item nor, on the
+// retry, from the second. "Enum50" has a 50-value string `enum` (issue
 // #867): every value the body does not show costs one proof until the budget
 // runs out, once per tracker; "Enum50 pinned" adds a `maxLength` only the
 // shown value fits, so every proof fails, and runs again, on every call.
@@ -99,6 +102,12 @@ foreach ([10, 100] as $width) {
 }
 $shapes['Wide200bad'] = $wide(200, $positive + ['example' => 0]);
 $shapes['Wide100datetime'] = $wide(100, ['type' => 'string', 'format' => 'date-time']);
+foreach ([10, 100] as $width) {
+    $shape = $wide($width, ['type' => 'integer']);
+    $shape['properties']['tag'] = ['type' => 'string'];
+    $shape['dependentRequired'] = ['tag' => \array_map(static fn(int $i): string => "o{$i}", \range(0, $width - 1))];
+    $shapes["Wide{$width}dependent"] = $shape;
+}
 foreach ($shapes as $name => $shape) {
     $spec['components']['schemas'][$name] = $shape;
     $spec['paths']["/{$name}"] = ['get' => ['responses' => $json(['$ref' => "#/components/schemas/{$name}"])]];
@@ -159,6 +168,10 @@ foreach ([10, 100] as $width) {
 foreach (['Wide200 bad example' => '/Wide200bad', 'Wide100 date-time' => '/Wide100datetime'] as $label => $path) {
     $scenarios["Single object, {$label}"] = [$path, $ids(1)];
     $scenarios["100-item list, {$label}"] = ["{$path}s", \array_map($ids, \range(1, 100))];
+}
+foreach ([10, 100] as $width) {
+    $make = static fn(int $id): array => ['id' => $id, 'tag' => 'x'] + \array_fill_keys(\array_map(static fn(int $i): string => "o{$i}", \range(0, $width - 1)), 1) + ($id % 2 === 0 ? ['x' => 1] : []);
+    $scenarios["10-item list, Wide{$width} dependent"] = ["/Wide{$width}dependents", \array_map($make, \range(1, 10))];
 }
 foreach (['Enum50' => 's00', 'Enum50 pinned' => 'a', 'IntEnum2000' => 0] as $label => $status) {
     $path = '/' . \str_replace(' ', '', $label);

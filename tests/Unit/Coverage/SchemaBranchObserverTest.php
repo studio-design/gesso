@@ -15,6 +15,7 @@ use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use TypeError;
 
+use function array_fill;
 use function array_filter;
 use function array_keys;
 use function array_slice;
@@ -240,12 +241,77 @@ final class SchemaBranchObserverTest extends TestCase
         $this->assertSame(['{"in":{"x":1,"a":""}}'], self::tried($body, $nested(1, 2))[1]);
         $this->assertSame(['{"in":{"x":1},"b":""}'], self::tried($body, $nested(2, 1))[1]);
 
-        // only the first instance of a location is ever tried, and it is full
+        // the first instance is full; a later one is retried only when it has room
         $list = ['type' => 'array', 'minItems' => 1, 'items' => ['type' => 'object', 'maxProperties' => 2, 'required' => ['p', 'q'], 'properties' => ['p' => $child, 'q' => $child, 'r' => $child]]];
         $this->assertSame(
-            [['/items/properties/r' => ['kind' => 'property', 'outcomes' => ['absent' => true]]], []],
+            [['/items/properties/r' => ['kind' => 'property', 'outcomes' => ['absent' => true, 'present' => false]]], ['[{"p":"x","q":"y"},{"p":"x","r":""}]']],
             self::tried(ObjectConverter::convert([['p' => 'x', 'q' => 'y'], ['p' => 'x']]), $list),
         );
+        $this->assertSame([], self::tried(ObjectConverter::convert([['p' => 'x', 'q' => 'y'], ['p' => 'x', 'x' => 1]]), $list)[1]);
+    }
+
+    #[Test]
+    public function a_property_is_retried_on_the_first_of_three_later_instances_with_other_keys(): void
+    {
+        $schema = ['type' => 'array', 'minItems' => 1, 'items' => ['type' => 'object', 'properties' => [
+            'a' => ['type' => 'string'],
+            'tags' => ['type' => 'array', 'items' => ['type' => 'string']],
+        ]]];
+        $tried = static function (array $items) use ($schema): array {
+            $copies = [];
+            SchemaBranchObserver::observe(ObjectConverter::convert($items), $schema, OpenApiVersion::V3_1, static function (mixed $copy) use (&$copies): bool {
+                $copies[] = json_encode($copy, JSON_THROW_ON_ERROR);
+
+                return false;
+            });
+
+            return $copies;
+        };
+        $same = ['tags' => []];
+
+        $this->assertSame(
+            [
+                '[{"tags":[],"a":""},{"tags":[],"x":1},{"tags":[],"y":1}]',
+                '[{},{"tags":[],"x":1},{"tags":[],"y":1}]',
+                '[{"tags":[""]},{"tags":[],"x":1},{"tags":[],"y":1}]',
+                '[{"tags":[]},{"tags":[],"x":1,"a":""},{"tags":[],"y":1}]',
+                '[{"tags":[]},{"x":1},{"tags":[],"y":1}]',
+            ],
+            $tried([$same, $same + ['x' => 1], $same + ['y' => 1]]),
+            'one retry per property, on the first instance with other keys, and none for the array',
+        );
+        $this->assertCount(3, $tried([$same, $same, $same, $same, $same + ['x' => 1]]), 'only three later instances are kept');
+        $this->assertCount(3, $tried(array_fill(0, 100, $same)), 'items of one shape are not retried');
+        $this->assertCount(3, $tried([$same + ['x' => 1], ['x' => 1] + $same]), 'key order does not make another shape');
+    }
+
+    #[Test]
+    public function retries_are_charged_to_the_structure_budget_before_known_rows(): void
+    {
+        $properties = [];
+        for ($i = 0; $i < 50; $i++) {
+            $properties["p{$i}"] = ['type' => 'string'];
+        }
+        $schema = ['type' => 'array', 'items' => ['type' => 'object', 'properties' => $properties]];
+        $body = [new stdClass(), ObjectConverter::convert(['x' => 1])];
+        $calls = 0;
+        $accepts = static function () use (&$calls): bool {
+            $calls++;
+
+            return false;
+        };
+
+        // the array, 50 first instances, then 49 of the 50 retries
+        SchemaBranchObserver::observe($body, $schema, OpenApiVersion::V3_1, $accepts);
+        $this->assertSame(SchemaBranchObserver::STRUCTURE_PROOF_BUDGET, $calls);
+
+        $known = [];
+        for ($i = 0; $i < 49; $i++) {
+            $known["/items/properties/p{$i}"] = ['kind' => 'property', 'outcomes' => ['absent' => true, 'present' => false]];
+        }
+        $calls = 0;
+        SchemaBranchObserver::observe($body, $schema, OpenApiVersion::V3_1, $accepts, $known);
+        $this->assertSame(2, $calls, 'the array and the first instance of p49; its retry no longer fits');
     }
 
     #[Test]
