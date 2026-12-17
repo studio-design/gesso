@@ -15,9 +15,11 @@
       "required": ["name", "version"]
     },
     "outcome": { "type": "string", "description": "Currently \"success\", \"failure\" or \"skipped\"." },
+    "spec": { "type": ["string", "null"] },
     "matched": {
       "type": "object",
       "properties": {
+        "method": { "type": ["string", "null"] },
         "path": { "type": ["string", "null"] },
         "status_code": { "type": ["string", "null"] },
         "content_type": { "type": ["string", "null"] }
@@ -43,6 +45,19 @@
         "schema_pointer": { "type": ["string", "null"] },
         "actual": { "type": ["string", "null"] },
         "expected": { "type": ["string", "null"] },
+        "schema_origin": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "properties": {
+                "file": { "type": ["string", "null"] },
+                "pointer": { "type": "string" }
+              },
+              "required": ["file", "pointer"]
+            }
+          ]
+        },
         "parameter": { "type": ["string", "null"] },
         "method": { "type": ["string", "null"] },
         "path": { "type": ["string", "null"] },

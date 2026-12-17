@@ -69,6 +69,8 @@ final class OpenApiAssertionsJsonOutputTest extends TestCase
             $decoded = json_decode($document, true, 512, JSON_THROW_ON_ERROR);
             $this->assertSame(1, $decoded['schema_version']);
             $this->assertSame('failure', $decoded['outcome']);
+            $this->assertSame('petstore-3.0', $decoded['spec']);
+            $this->assertSame('GET', $decoded['matched']['method']);
             $this->assertSame('response.body', $decoded['issues'][0]['category']);
             $this->assertStringContainsString('curl -X GET', $decoded['reproduce_command']);
         }
@@ -94,6 +96,8 @@ final class OpenApiAssertionsJsonOutputTest extends TestCase
             /** @var array<string, mixed> $decoded */
             $decoded = json_decode($document, true, 512, JSON_THROW_ON_ERROR);
             $this->assertSame('failure', $decoded['outcome']);
+            $this->assertSame('petstore-3.0', $decoded['spec']);
+            $this->assertSame('GET', $decoded['matched']['method']);
             $this->assertSame('request.parameter.query', $decoded['issues'][0]['category']);
         }
     }

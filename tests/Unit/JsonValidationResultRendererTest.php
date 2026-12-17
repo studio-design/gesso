@@ -10,6 +10,7 @@ use Studio\Gesso\DecodedBody;
 use Studio\Gesso\JsonValidationResultRenderer;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiValidationResult;
+use Studio\Gesso\SchemaOrigin;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\ValidationIssue;
@@ -57,7 +58,7 @@ class JsonValidationResultRendererTest extends TestCase
         $this->assertIsString($decoded['tool']['version']);
         $this->assertSame('failure', $decoded['outcome']);
         $this->assertSame(
-            ['path' => '/v1/pets', 'status_code' => null, 'content_type' => 'application/json'],
+            ['method' => null, 'path' => '/v1/pets', 'status_code' => null, 'content_type' => 'application/json'],
             $decoded['matched'],
         );
         $this->assertNull($decoded['skip_reason']);
@@ -74,6 +75,7 @@ class JsonValidationResultRendererTest extends TestCase
                     'schema_pointer' => '/properties/name/type',
                     'actual' => '42',
                     'expected' => '"string"',
+                    'schema_origin' => null,
                     'parameter' => null,
                     'method' => 'POST',
                     'path' => '/v1/pets',
@@ -90,6 +92,7 @@ class JsonValidationResultRendererTest extends TestCase
                     'schema_pointer' => null,
                     'actual' => null,
                     'expected' => null,
+                    'schema_origin' => null,
                     'parameter' => 'limit',
                     'method' => 'POST',
                     'path' => '/v1/pets',
@@ -110,7 +113,7 @@ class JsonValidationResultRendererTest extends TestCase
 
         $this->assertSame('success', $decoded['outcome']);
         $this->assertSame(
-            ['path' => '/v1/pets', 'status_code' => '200', 'content_type' => 'application/json'],
+            ['method' => null, 'path' => '/v1/pets', 'status_code' => '200', 'content_type' => 'application/json'],
             $decoded['matched'],
         );
         $this->assertNull($decoded['skip_reason']);
@@ -128,6 +131,32 @@ class JsonValidationResultRendererTest extends TestCase
         $this->assertSame('undocumented 5xx', $decoded['skip_reason']);
         $this->assertSame('503', $decoded['matched']['status_code']);
         $this->assertSame([], $decoded['issues']);
+    }
+
+    #[Test]
+    public function a_result_built_without_the_operation_has_no_spec_or_method(): void
+    {
+        $decoded = self::decode(JsonValidationResultRenderer::render(OpenApiValidationResult::success('/v1/pets')));
+
+        $this->assertNull($decoded['spec']);
+        $this->assertNull($decoded['matched']['method']);
+    }
+
+    #[Test]
+    public function the_operation_and_a_schema_origin_are_rendered(): void
+    {
+        $result = OpenApiValidationResult::failure(
+            ['boom'],
+            issues: [new ValidationIssue('response.body', 'boom', schemaOrigin: new SchemaOrigin('schemas/pet.json', '/components/schemas/Pet'))],
+            specName: 'front',
+            matchedMethod: 'QUERY',
+        );
+
+        $decoded = self::decode(JsonValidationResultRenderer::render($result));
+
+        $this->assertSame('front', $decoded['spec']);
+        $this->assertSame('QUERY', $decoded['matched']['method']);
+        $this->assertSame(['file' => 'schemas/pet.json', 'pointer' => '/components/schemas/Pet'], $decoded['issues'][0]['schema_origin']);
     }
 
     #[Test]

@@ -6,6 +6,8 @@ use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\AssertionFailedError;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Tests\Helpers\BodyBoundaryCases;
+use Studio\Gesso\ValidationOutput;
+use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -67,6 +69,24 @@ it('fails when the response does not match the schema', function (): void {
 
     expect(static fn() => expect($response)->toMatchOpenApiResponse())
         ->toThrow(AssertionFailedError::class, 'OpenAPI schema validation failed');
+});
+
+it('names the spec and method in the json failure output', function (): void {
+    $response = $this->get('/v1/pets?bad=1');
+    ValidationOutput::use(ValidationOutputFormat::Json);
+
+    try {
+        expect($response)->toMatchOpenApiResponse();
+        $this->fail('Expected the response expectation to fail.');
+    } catch (AssertionFailedError $e) {
+        [, $document] = \explode("\n", $e->getMessage(), 2);
+        $decoded = \json_decode($document, true, 512, \JSON_THROW_ON_ERROR);
+
+        expect($decoded['spec'])->toBe('petstore-3.0')
+            ->and($decoded['matched']['method'])->toBe('GET');
+    } finally {
+        ValidationOutput::reset();
+    }
 });
 
 it('honours the spec: argument as a per-call override', function (): void {

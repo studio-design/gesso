@@ -99,6 +99,8 @@ final class OpenApiHttpFake
                 : OpenApiValidationResult::failure(
                     [$decodeError],
                     issues: [new ValidationIssue('request.body', $decodeError, keyword: ViolationFingerprint::KEYWORD_PARSE, method: $method)],
+                    specName: $specName,
+                    matchedMethod: $method,
                 );
             if (!$result->isValid()) {
                 CleanTraceAssert::fail(FailureOutput::compose(

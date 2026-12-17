@@ -210,6 +210,8 @@ final class OpenApiRequestValidator
                 [$message],
                 $resolution->matchedPath,
                 issues: [new ValidationIssue($category, $message, method: $method, path: $resolution->matchedPath)],
+                specName: $specName,
+                matchedMethod: $method,
             );
         }
 
@@ -330,12 +332,16 @@ final class OpenApiRequestValidator
                     $matchedPath,
                     implode('; ', $skipReasons),
                     matchedContentType: $bodyResult->matchedContentType,
+                    specName: $specName,
+                    matchedMethod: $method,
                 );
             }
 
             return OpenApiValidationResult::success(
                 $matchedPath,
                 matchedContentType: $bodyResult->matchedContentType,
+                specName: $specName,
+                matchedMethod: $method,
             );
         }
 
@@ -384,6 +390,8 @@ final class OpenApiRequestValidator
                         ),
                         $matchedResponseKey,
                         $bodyResult->matchedContentType,
+                        specName: $specName,
+                        matchedMethod: $method,
                     );
                 }
             }
@@ -400,6 +408,8 @@ final class OpenApiRequestValidator
             matchedContentType: $bodyResult->matchedContentType,
             issues: $issues,
             truncated: $truncated,
+            specName: $specName,
+            matchedMethod: $method,
         );
     }
 

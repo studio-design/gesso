@@ -70,7 +70,13 @@ $result->issues();       // list<ValidationIssue> (structured view of errors())
 $result->isTruncated();  // bool (true when maxErrors may have cut schema violations)
 $result->matchedPath();  // ?string (e.g., '/v1/pets/{petId}', or a target's address)
 $result->skipReason();   // ?string (non-null when skipped)
+$result->specName();     // ?string (the spec name passed to the validator)
+$result->matchedMethod(); // ?string (the method passed to the validator, not normalized)
 ```
+
+The validators fill `specName()` and `matchedMethod()`. A result you build
+yourself carries them only when you pass the factories' optional trailing
+`specName:` / `matchedMethod:` arguments, and reports `null` otherwise.
 
 The optional trailing `target` parameter (an [`OpenApiPathItem`](#openapipathitem))
 validates against a webhook or callback Path Item instead of matching
@@ -106,7 +112,10 @@ and `keyword`; `vendor/bin/gesso explain <code>` explains it.
 Schema violations also carry `schemaPointer`, an RFC 6901 pointer into the
 resolved schema that ends at the failing keyword (`/properties/name/type`),
 and `actual` / `expected`, short JSON excerpts of the failing value and of
-that keyword's value. See
+that keyword's value. `schemaOrigin` (a `Studio\Gesso\SchemaOrigin` with
+`file` and `pointer`) names where the failing schema node was declared before
+`$ref` inlining; it is `null` when that cannot be established, which is
+always in the current release. See
 [validation-json-schema.md](validation-json-schema.md#issue) for when each
 is `null` and how `actual` is redacted.
 

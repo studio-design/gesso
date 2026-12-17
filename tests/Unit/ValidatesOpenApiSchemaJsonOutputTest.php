@@ -76,8 +76,11 @@ class ValidatesOpenApiSchemaJsonOutputTest extends TestCase
             $decoded = self::assertMatchesPublishedSchema('validation', $document);
             $this->assertSame(1, $decoded['schema_version']);
             $this->assertSame('failure', $decoded['outcome']);
+            $this->assertSame('petstore-3.0', $decoded['spec']);
+            $this->assertSame('GET', $decoded['matched']['method']);
             $this->assertSame('response.body', $decoded['issues'][0]['category']);
             $this->assertSame('/data/0/id', $decoded['issues'][0]['instance_path']);
+            $this->assertNull($decoded['issues'][0]['schema_origin']);
             $this->assertStringContainsString('curl -X GET', $decoded['reproduce_command']);
         }
     }

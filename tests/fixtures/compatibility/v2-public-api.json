@@ -9310,6 +9310,24 @@
                         "by_reference": false,
                         "default": false,
                         "attributes": []
+                    },
+                    {
+                        "name": "specName",
+                        "type": "?string",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "matchedMethod",
+                        "type": "?string",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
                     }
                 ]
             },
@@ -9350,6 +9368,15 @@
                 "parameters": []
             },
             "matchedContentType": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "?string",
+                "attributes": [],
+                "parameters": []
+            },
+            "matchedMethod": {
                 "static": false,
                 "final": false,
                 "abstract": false,
@@ -9437,8 +9464,35 @@
                         "by_reference": false,
                         "default": null,
                         "attributes": []
+                    },
+                    {
+                        "name": "specName",
+                        "type": "?string",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "matchedMethod",
+                        "type": "?string",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
                     }
                 ]
+            },
+            "specName": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "?string",
+                "attributes": [],
+                "parameters": []
             },
             "success": {
                 "static": true,
@@ -9468,6 +9522,24 @@
                     },
                     {
                         "name": "matchedContentType",
+                        "type": "?string",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "specName",
+                        "type": "?string",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "matchedMethod",
                         "type": "?string",
                         "optional": true,
                         "variadic": false,
@@ -10694,6 +10766,76 @@
         },
         "properties": [],
         "methods": []
+    },
+    "Studio\\Gesso\\SchemaOrigin": {
+        "kind": "class",
+        "final": true,
+        "abstract": false,
+        "readonly": true,
+        "instantiable": true,
+        "constructor": {
+            "kind": "declared",
+            "visibility": "public"
+        },
+        "parent": null,
+        "interfaces": [],
+        "traits": [],
+        "attributes": [],
+        "backing_type": null,
+        "cases": [],
+        "constants": [],
+        "properties": {
+            "file": {
+                "type": "?string",
+                "static": false,
+                "readonly": true,
+                "default": {
+                    "unavailable": true
+                }
+            },
+            "pointer": {
+                "type": "string",
+                "static": false,
+                "readonly": true,
+                "default": {
+                    "unavailable": true
+                }
+            }
+        },
+        "methods": {
+            "__construct": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": null,
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "file",
+                        "type": "?string",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    },
+                    {
+                        "name": "pointer",
+                        "type": "string",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    }
+                ]
+            }
+        }
     },
     "Studio\\Gesso\\Schema\\EnumDriftAsserter": {
         "kind": "class",
@@ -12137,6 +12279,14 @@
                     "unavailable": true
                 }
             },
+            "schemaOrigin": {
+                "type": "?Studio\\Gesso\\SchemaOrigin",
+                "static": false,
+                "readonly": true,
+                "default": {
+                    "unavailable": true
+                }
+            },
             "schemaPointer": {
                 "type": "?string",
                 "static": false,
@@ -12269,6 +12419,15 @@
                     {
                         "name": "expected",
                         "type": "?string",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
+                        "attributes": []
+                    },
+                    {
+                        "name": "schemaOrigin",
+                        "type": "?Studio\\Gesso\\SchemaOrigin",
                         "optional": true,
                         "variadic": false,
                         "by_reference": false,
