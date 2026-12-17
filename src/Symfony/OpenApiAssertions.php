@@ -41,9 +41,8 @@ use function var_export;
  * shares the same {@see OpenApiResponseValidator} / {@see OpenApiRequestValidator}
  * engine and {@see OpenApiCoverageTracker} coverage recording.
  *
- * Unlike the Laravel adapter there is no auto-assert hook — Symfony has no
- * equivalent of `MakesHttpRequests::createTestResponse()` — so every check is
- * an explicit call. The spec name is resolved via {@see OpenApiSpecResolver}:
+ * Every check here is an explicit call; {@see ValidatesOpenApiExchanges}
+ * adds the automatic one. The spec name is resolved via {@see OpenApiSpecResolver}:
  * a `#[OpenApiSpec]` attribute on the method or class, otherwise the
  * user-overridable {@see self::openApiSpec()} hook.
  *
