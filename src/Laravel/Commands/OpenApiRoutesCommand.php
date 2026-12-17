@@ -14,9 +14,9 @@ use Illuminate\Routing\Router;
 use InvalidArgumentException;
 use JsonException;
 use Studio\Gesso\Internal\LegacyIdentity;
+use Studio\Gesso\Internal\RouteParity\RouteParityResult;
 use Studio\Gesso\Laravel\LaravelConfig;
 use Studio\Gesso\Laravel\RouteParity\LaravelRouteParityAnalyzer;
-use Studio\Gesso\Laravel\RouteParity\RouteParityResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Throwable;
 
@@ -127,16 +127,11 @@ final class OpenApiRoutesCommand extends Command
             $this->renderText($result);
         }
 
-        if ($this->option('fail-on-undocumented') &&
-            ($result->registeredButUndocumented !== [] || $result->unsupported !== [])) {
-            return self::FAILURE;
-        }
-
-        if ($this->option('fail-on-unimplemented') && $result->documentedButNotRegistered !== []) {
-            return self::FAILURE;
-        }
-
-        return self::SUCCESS;
+        return $result->failsGate(
+            (bool) $this->option('fail-on-undocumented'),
+            (bool) $this->option('fail-on-unimplemented'),
+            false,
+        ) ? self::FAILURE : self::SUCCESS;
     }
 
     /** @return list<string> */
