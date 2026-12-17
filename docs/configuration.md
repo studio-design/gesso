@@ -154,7 +154,7 @@ require both Bearer and an API key.
 | `coverage.report_output.markdown` / `.json` / `.junit` / `.html` | Report files |
 | `coverage.console_report` | [Console report](coverage.md#console-modes) rows; `summary` under a detected coding agent when unset |
 | `coverage.sidecar_dir` | [Parallel](parallel.md) sidecar directory |
-| `coverage.schema_branches` | [Schema branches](coverage.md#schema-branches): list nullable locations, arrays and optional properties with an outcome no response showed (default `false`) |
+| `coverage.schema_branches` | [Schema branches](coverage.md#schema-branches): list nullable locations, arrays, optional properties and `enum` values with an outcome no response showed (default `false`) |
 | `coverage.spec_digest` | Record in the JSON report which spec the run validated against, for [`coverage:gate --require-spec-digest`](coverage-gate.md#reports-collected-against-another-spec) (default `false`) |
 | `coverage.traffic_dir` | [Recorded traffic](#recorded-traffic) directory (default `null`, nothing is recorded) |
 | `coverage.test_index` | [Test index](coverage.md#test-index): record which test methods validated each response in the JSON report (default `false`) |

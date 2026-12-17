@@ -14,6 +14,7 @@ use Studio\Gesso\Spec\OpenApiOperationResolver;
 
 use function array_is_list;
 use function array_key_exists;
+use function array_unique;
 use function count;
 use function get_debug_type;
 use function is_array;
@@ -28,21 +29,23 @@ use function substr;
 
 /**
  * Which side of each schema location the validated responses took
- * (issue #742). Opt-in through `coverage.schema_branches`; the `nullable`,
- * `array` and `property` kinds are recorded. Every row names its kind and
- * lists the outcomes proven possible there, each seen or not; a row with one
- * outcome was reached, but nothing proved its other outcome possible, so it
- * is counted as unproven rather than judged (issue #857).
+ * (issue #742). Opt-in through `coverage.schema_branches`; the kinds in
+ * {@see self::KINDS} are recorded. Every row names its kind and lists the
+ * outcomes proven possible there, each seen or not; a row with one outcome
+ * was reached, but nothing proved its other outcome possible, so it is
+ * counted as unproven rather than judged (issue #857). An `incomplete` row
+ * was not evaluated in full (issue #867), so it is listed apart and never
+ * judged.
  *
  * @internal Owned by the PHPUnit extension and parallel merge protocol.
  *
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
  * @phpstan-import-type SdkExerciseCoverageResult from SdkExerciseCoverageReportBuilder
  *
- * @phpstan-type SchemaBranchRow array{kind: string, outcomes: array<string, bool>}
- * @phpstan-type SchemaBranchWireRow array{kind: string, outcomes: list<array{token: string, seen: bool}>}
+ * @phpstan-type SchemaBranchRow array{kind: string, outcomes: array<string, bool>, incomplete?: true}
  * @phpstan-type SchemaBranchState array{
  *     version: int,
+ *     kinds: list<string>,
  *     observations: object,
  * }
  * @phpstan-type SchemaBranchOneSided array{
@@ -54,17 +57,36 @@ use function substr;
  *     seen: list<string>,
  *     unseen: list<string>,
  * }
+ * @phpstan-type SchemaBranchIncomplete array{
+ *     endpoint: string,
+ *     statusKey: string,
+ *     contentTypeKey: string,
+ *     schemaPointer: string,
+ *     kind: string,
+ *     seen: list<string>,
+ * }
  * @phpstan-type SchemaBranchReport array{
  *     locationsObserved: int,
  *     locationsOneSided: int,
  *     locationsUnproven: int,
+ *     locationsIncomplete: int,
  *     workersMissing: int,
  *     oneSided: list<SchemaBranchOneSided>,
+ *     incomplete: list<SchemaBranchIncomplete>,
  * }
  */
 final class SchemaBranchTracker
 {
-    public const STATE_FORMAT_VERSION = 1;
+    public const STATE_FORMAT_VERSION = 2;
+
+    /**
+     * The kinds this version records, sorted. A new kind joins this list
+     * without a version bump: a reader compares the lists of the workers.
+     */
+    public const KINDS = [SchemaBranchObserver::KIND_ARRAY, SchemaBranchObserver::KIND_ENUM, SchemaBranchObserver::KIND_NULLABLE, SchemaBranchObserver::KIND_PROPERTY];
+
+    /** The kinds a version 1 state recorded. */
+    private const V1_KINDS = [SchemaBranchObserver::KIND_ARRAY, SchemaBranchObserver::KIND_NULLABLE, SchemaBranchObserver::KIND_PROPERTY];
 
     /**
      * spec => "METHOD path" => "statusKey:contentTypeKey" => schema pointer => row
@@ -73,6 +95,12 @@ final class SchemaBranchTracker
      */
     private array $observations = [];
     private bool $recording = false;
+
+    /** States imported so far. */
+    private int $imports = 0;
+
+    /** @var array<string, int> kind => imported states that record it */
+    private array $importedKinds = [];
 
     public static function current(): self
     {
@@ -146,7 +174,9 @@ final class SchemaBranchTracker
                         foreach (self::sorted($row['outcomes']) as $token => $seen) {
                             $outcomes[] = ['token' => (string) $token, 'seen' => $seen];
                         }
-                        $observations[$spec][$endpoint][$response][$pointer] = ['kind' => $row['kind'], 'outcomes' => $outcomes];
+                        $observations[$spec][$endpoint][$response][$pointer] = isset($row['incomplete'])
+                            ? ['kind' => $row['kind'], 'outcomes' => $outcomes, 'incomplete' => true]
+                            : ['kind' => $row['kind'], 'outcomes' => $outcomes];
                     }
                 }
             }
@@ -155,22 +185,35 @@ final class SchemaBranchTracker
         // An object, not an array: spec names "0", "1", … would otherwise
         // encode as a JSON list. The keys below are "METHOD path",
         // "status:type" and "/pointer", which are never list indexes.
-        return ['version' => self::STATE_FORMAT_VERSION, 'observations' => (object) $observations];
+        return ['version' => self::STATE_FORMAT_VERSION, 'kinds' => self::KINDS, 'observations' => (object) $observations];
     }
 
     /**
      * Union another tracker's state into this one: an outcome is seen when
-     * any worker saw it. The whole payload is validated before any of it is
-     * applied.
+     * any worker saw it, and a row is incomplete when any worker left it so.
+     * Reads versions 1 and 2. The whole payload is validated before any of
+     * it is applied.
      *
      * @param array<string, mixed> $state
      */
     public function importStateOn(array $state): void
     {
         $version = $state['version'] ?? null;
-        if ($version !== self::STATE_FORMAT_VERSION) {
+        if ($version === 1) {
+            $kinds = self::V1_KINDS;
+        } elseif ($version === self::STATE_FORMAT_VERSION) {
+            $kinds = $state['kinds'] ?? null;
+            if (!is_array($kinds) || !array_is_list($kinds)) {
+                throw new InvalidArgumentException('Schema-branch state "kinds" must be a list of kind names.');
+            }
+            foreach ($kinds as $kind) {
+                if (!is_string($kind) || $kind === '') {
+                    throw new InvalidArgumentException('Schema-branch state "kinds" must be a list of kind names.');
+                }
+            }
+        } else {
             throw new InvalidArgumentException(sprintf(
-                'Unsupported schema-branch state version: got %s, expected %d.',
+                'Unsupported schema-branch state version: got %s, expected 1 or %d.',
                 is_int($version) ? (string) $version : get_debug_type($version),
                 self::STATE_FORMAT_VERSION,
             ));
@@ -206,6 +249,29 @@ final class SchemaBranchTracker
             }
         }
         $this->observations = $merged;
+        $this->imports++;
+        foreach (array_unique($kinds) as $kind) {
+            $this->importedKinds[$kind] = ($this->importedKinds[$kind] ?? 0) + 1;
+        }
+    }
+
+    /**
+     * The kinds some imported states record and others do not, with the
+     * number of states that do not. A row of such a kind holds only some
+     * workers' bodies, so it is reported as incomplete.
+     *
+     * @return array<string, int> kind => imported states without it, sorted by kind
+     */
+    public function unrecordedKinds(): array
+    {
+        $unrecorded = [];
+        foreach (self::sorted($this->importedKinds) as $kind => $count) {
+            if ($count < $this->imports) {
+                $unrecorded[(string) $kind] = $this->imports - $count;
+            }
+        }
+
+        return $unrecorded;
     }
 
     /**
@@ -261,10 +327,30 @@ final class SchemaBranchTracker
         $observed = 0;
         $unproven = 0;
         $oneSided = [];
+        $incomplete = [];
+        $unrecorded = $this->unrecordedKinds();
         foreach (self::sorted($this->observations[$specName] ?? []) as $endpoint => $responses) {
             foreach (self::sorted($responses) as $response => $pointers) {
                 $colon = (int) strpos($response, ':');
                 foreach (self::sorted($pointers) as $pointer => $row) {
+                    if (isset($row['incomplete']) || isset($unrecorded[$row['kind']])) {
+                        $seen = [];
+                        foreach (self::sorted($row['outcomes']) as $token => $wasSeen) {
+                            if ($wasSeen) {
+                                $seen[] = (string) $token;
+                            }
+                        }
+                        $incomplete[] = [
+                            'endpoint' => $endpoint,
+                            'statusKey' => substr($response, 0, $colon),
+                            'contentTypeKey' => substr($response, $colon + 1),
+                            'schemaPointer' => $pointer,
+                            'kind' => $row['kind'],
+                            'seen' => $seen,
+                        ];
+
+                        continue;
+                    }
                     if (count($row['outcomes']) < 2) {
                         $unproven++;
 
@@ -300,8 +386,10 @@ final class SchemaBranchTracker
             'locationsObserved' => $observed,
             'locationsOneSided' => count($oneSided),
             'locationsUnproven' => $unproven,
+            'locationsIncomplete' => count($incomplete),
             'workersMissing' => $workersMissing,
             'oneSided' => $oneSided,
+            'incomplete' => $incomplete,
         ];
     }
 
@@ -311,8 +399,8 @@ final class SchemaBranchTracker
      */
     private static function mergeRow(array &$observations, string $spec, string $endpoint, string $response, string $pointer, array $row): void
     {
-        if ($pointer === '' || $row['kind'] === '' || $row['outcomes'] === []) {
-            throw new InvalidArgumentException('Schema-branch rows require a non-empty pointer, kind, and outcome list.');
+        if ($pointer === '' || $row['kind'] === '' || ($row['outcomes'] === [] && !isset($row['incomplete']))) {
+            throw new InvalidArgumentException('Schema-branch rows require a non-empty pointer, kind, and outcome list unless incomplete.');
         }
         $existing = $observations[$spec][$endpoint][$response][$pointer] ?? null;
         if ($existing === null) {
@@ -331,6 +419,9 @@ final class SchemaBranchTracker
         foreach ($row['outcomes'] as $token => $seen) {
             $existing['outcomes'][$token] = ($existing['outcomes'][$token] ?? false) || $seen;
         }
+        if (isset($row['incomplete'])) {
+            $existing['incomplete'] = true;
+        }
         $observations[$spec][$endpoint][$response][$pointer] = $existing;
     }
 
@@ -344,7 +435,8 @@ final class SchemaBranchTracker
             !is_array($row) ||
             !is_string($row['kind'] ?? null) ||
             !is_array($row['outcomes'] ?? null) ||
-            !array_is_list($row['outcomes'])
+            !array_is_list($row['outcomes']) ||
+            (array_key_exists('incomplete', $row) && !is_bool($row['incomplete']))
         ) {
             throw new InvalidArgumentException('Schema-branch state contains a malformed location row.');
         }
@@ -362,7 +454,9 @@ final class SchemaBranchTracker
             $outcomes[$outcome['token']] = $outcome['seen'];
         }
 
-        return ['kind' => $row['kind'], 'outcomes' => $outcomes];
+        return ($row['incomplete'] ?? false) === true
+            ? ['kind' => $row['kind'], 'outcomes' => $outcomes, 'incomplete' => true]
+            : ['kind' => $row['kind'], 'outcomes' => $outcomes];
     }
 
     /**

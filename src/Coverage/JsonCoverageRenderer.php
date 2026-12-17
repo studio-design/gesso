@@ -112,8 +112,10 @@ use function sprintf;
  *     locations_observed: int,
  *     locations_one_sided: int,
  *     locations_unproven: int,
+ *     locations_incomplete: int,
  *     workers_missing: int,
  *     one_sided: list<array{endpoint: string, status_key: string, content_type_key: string, schema_pointer: string, kind: string, seen: list<string>, unseen: list<string>}>,
+ *     incomplete: list<array{endpoint: string, status_key: string, content_type_key: string, schema_pointer: string, kind: string, seen: list<string>}>,
  * }
  * @phpstan-type JsonTestIndex array{
  *     truncated: bool,
@@ -313,12 +315,26 @@ final class JsonCoverageRenderer
             ];
         }
 
+        $incomplete = [];
+        foreach ($report['incomplete'] as $row) {
+            $incomplete[] = [
+                'endpoint' => $row['endpoint'],
+                'status_key' => $row['statusKey'],
+                'content_type_key' => $row['contentTypeKey'],
+                'schema_pointer' => $row['schemaPointer'],
+                'kind' => $row['kind'],
+                'seen' => $row['seen'],
+            ];
+        }
+
         return [
             'locations_observed' => $report['locationsObserved'],
             'locations_one_sided' => $report['locationsOneSided'],
             'locations_unproven' => $report['locationsUnproven'],
+            'locations_incomplete' => $report['locationsIncomplete'],
             'workers_missing' => $report['workersMissing'],
             'one_sided' => $rows,
+            'incomplete' => $incomplete,
         ];
     }
 
