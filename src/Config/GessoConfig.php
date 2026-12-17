@@ -137,6 +137,7 @@ final class GessoConfig
                 'endpoint' => ['type' => 'percent', 'default' => null],
                 'response' => ['type' => 'percent', 'default' => null],
                 'sdk_exercise' => ['type' => 'percent', 'default' => null],
+                'constrained_response' => ['type' => 'percent', 'default' => null],
                 'strict' => ['type' => 'bool', 'default' => false],
             ],
             'report_output' => [

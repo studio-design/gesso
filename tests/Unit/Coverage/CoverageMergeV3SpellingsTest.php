@@ -62,8 +62,8 @@ final class CoverageMergeV3SpellingsTest extends TestCase
         ];
         yield 'console report' => [['--console-report=all'], ['console_output' => 'all']];
         yield 'thresholds' => [
-            ['--min-coverage=endpoint=80,response=70,sdk_exercise=50,strict'],
-            ['min_coverage_strict' => true, 'min_endpoint_coverage' => 80.0, 'min_response_coverage' => 70.0, 'min_sdk_exercise_coverage' => 50.0],
+            ['--min-coverage=endpoint=80,response=70,sdk_exercise=50,constrained_response=100,strict'],
+            ['min_coverage_strict' => true, 'min_endpoint_coverage' => 80.0, 'min_response_coverage' => 70.0, 'min_sdk_exercise_coverage' => 50.0, 'min_constrained_response_coverage' => 100.0],
         ];
         yield 'strict false' => [['--min-coverage=strict=false'], ['min_coverage_strict' => false]];
         yield 'baselines' => [['--baseline=violations=v.json,coverage=c.json'], ['baseline_file' => 'v.json', 'coverage_baseline_file' => 'c.json']];

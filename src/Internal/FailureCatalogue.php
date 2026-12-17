@@ -120,6 +120,7 @@ final class FailureCatalogue
         'GSO407' => '`gesso baseline:diff`',
         'GSO408' => 'the enum binding baseline (PHPUnit extension, at bootstrap)',
         'GSO409' => 'the enum binding baseline (PHPUnit extension, at bootstrap)',
+        'GSO410' => 'the coverage threshold gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
     ];
@@ -530,6 +531,13 @@ final class FailureCatalogue
             'causes' => ['A new enum or a new component name match since the baseline was generated.'],
             'fix' => ['Regenerate the baseline with `GESSO_BASELINE_GENERATE=1` and commit it.'],
             'do_not' => 'Do not set `baseline_stale.enum_bindings` to `off` to hide new bindings.',
+        ],
+        'GSO410' => [
+            'title' => 'Validated response has an unconstrained schema',
+            'summary' => 'The share of validated responses whose schema constrains the body is below `coverage.min_coverage.constrained_response`. A response validated only against `{}`, a missing `schema`, an annotation-only schema, or an untyped `additionalProperties: true` counts as covered but unconstrained.',
+            'causes' => ['The spec declares the response without describing its body.'],
+            'fix' => ['Describe the response body in the spec: its type, properties, and `required` fields. The coverage report marks the unconstrained rows.'],
+            'do_not' => 'Do not lower the threshold or replace the schema with one that still accepts any body to make this pass.',
         ],
         'GSO501' => [
             'title' => 'Always-present response field is not required',

@@ -800,6 +800,96 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         $this->assertSame('', $stderr);
     }
 
+    /**
+     * Issue #856: a validated response whose schema constrains nothing fails
+     * the `constrained_response` member.
+     */
+    #[Test]
+    public function strict_constrained_response_miss_exits_with_gso410(): void
+    {
+        OpenApiCoverageTracker::current()->recordResponseOn('unconstrained-responses', 'GET', '/empty', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn('unconstrained-responses', 'GET', '/typed', '200', 'application/json', schemaValidated: true);
+
+        [$exitCode, $stderr] = $this->runConstrainedResponseGate(strict: true);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString("[OpenAPI Coverage] FAIL: [GSO410] constrained response coverage 50% < threshold 100%.\n", $stderr);
+    }
+
+    #[Test]
+    public function warn_only_constrained_response_miss_does_not_exit(): void
+    {
+        OpenApiCoverageTracker::current()->recordResponseOn('unconstrained-responses', 'GET', '/empty', '200', 'application/json', schemaValidated: true);
+
+        [$exitCode, $stderr] = $this->runConstrainedResponseGate(strict: false);
+
+        $this->assertNull($exitCode);
+        $this->assertStringContainsString('[OpenAPI Coverage] WARN: [GSO410] constrained response coverage 0% < threshold 100%.', $stderr);
+    }
+
+    #[Test]
+    public function constrained_response_gate_passes_when_every_validated_row_is_constrained(): void
+    {
+        OpenApiCoverageTracker::current()->recordResponseOn('unconstrained-responses', 'GET', '/typed', '200', 'application/json', schemaValidated: true);
+
+        [$exitCode, $stderr] = $this->runConstrainedResponseGate(strict: true);
+
+        $this->assertNull($exitCode);
+        $this->assertStringNotContainsString('GSO410', $stderr);
+    }
+
+    #[Test]
+    public function partial_run_skips_the_constrained_response_gate_with_the_note(): void
+    {
+        OpenApiCoverageTracker::current()->recordResponseOn('unconstrained-responses', 'GET', '/empty', '200', 'application/json', schemaValidated: true);
+
+        [$exitCode, $stderr] = $this->runConstrainedResponseGate(strict: true, partialRun: PartialRunDecision::partial('--filter'));
+
+        $this->assertNull($exitCode);
+        $this->assertStringNotContainsString('GSO410', $stderr);
+        $this->assertSame(1, substr_count($stderr, 'coverage threshold gate is skipped'));
+    }
+
+    #[Test]
+    public function strict_constrained_response_gate_fails_when_no_coverage_was_recorded(): void
+    {
+        [$exitCode, $stderr] = $this->runConstrainedResponseGate(strict: true);
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('FATAL: [GSO406] no contract test coverage was recorded', $stderr);
+    }
+
+    /**
+     * @return array{?int, string}
+     */
+    private function runConstrainedResponseGate(bool $strict, ?PartialRunDecision $partialRun = null): array
+    {
+        $exitCode = null;
+        $stderr = '';
+        $subscriber = new CoverageReportSubscriber(
+            specs: ['unconstrained-responses'],
+            outputFile: null,
+            consoleOutput: ConsoleOutput::DEFAULT,
+            githubSummaryPath: null,
+            stderrWriter: static function (string $msg) use (&$stderr): void {
+                $stderr .= $msg;
+            },
+            sidecarDir: $this->tmpDir,
+            minCoverageStrict: $strict,
+            exitHandler: static function (int $code) use (&$exitCode): void {
+                $exitCode = $code;
+            },
+            partialRun: $partialRun,
+            minConstrainedResponseCoverage: 100.0,
+        );
+
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        ob_get_clean();
+
+        return [$exitCode, $stderr];
+    }
+
     private function fakeExecutionFinished(): ExecutionFinished
     {
         return (new ReflectionClass(ExecutionFinished::class))->newInstanceWithoutConstructor();

@@ -26,11 +26,11 @@ class CoverageThresholdEvaluatorTest extends TestCase
     {
         $results = ['front' => self::counts(endpointFullyCovered: 8, endpointTotal: 10, responseCovered: 7, responseTotal: 10)];
 
-        $this->assertSame('off', CoverageThresholdEvaluator::status($results, [], null, null, null));
-        $this->assertSame('passed', CoverageThresholdEvaluator::status($results, [], 80.0, 70.0, null));
-        $this->assertSame('failed', CoverageThresholdEvaluator::status($results, [], 80.1, null, null));
-        $this->assertSame('failed', CoverageThresholdEvaluator::status([], ['front' => self::sdkCounts(1, 1)], null, 0.0, null));
-        $this->assertSame('passed', CoverageThresholdEvaluator::status([], ['front' => self::sdkCounts(1, 1)], null, null, 100.0));
+        $this->assertSame('off', CoverageThresholdEvaluator::status($results, [], null, null, null, null));
+        $this->assertSame('passed', CoverageThresholdEvaluator::status($results, [], 80.0, 70.0, null, null));
+        $this->assertSame('failed', CoverageThresholdEvaluator::status($results, [], 80.1, null, null, null));
+        $this->assertSame('failed', CoverageThresholdEvaluator::status([], ['front' => self::sdkCounts(1, 1)], null, 0.0, null, null));
+        $this->assertSame('passed', CoverageThresholdEvaluator::status([], ['front' => self::sdkCounts(1, 1)], null, null, 100.0, null));
     }
 
     #[Test]
@@ -44,6 +44,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: 70.0,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -71,6 +72,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: 70.0,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -95,6 +97,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: 70.0,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -114,6 +117,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: 70.0,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -133,6 +137,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: null,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: false,
         );
 
@@ -152,6 +157,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: null, // not configured
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -173,6 +179,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: null,
             minResponsePct: null,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -195,6 +202,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: 70.0,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -217,6 +225,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: 50.0,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -241,6 +250,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: 80.0,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -261,6 +271,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 80.0,
             minResponsePct: 60.0,
             minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -286,6 +297,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: null,
             minResponsePct: null,
             minSdkExercisePct: 80.0,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -308,6 +320,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: 100.0,
             minResponsePct: 90.0,
             minSdkExercisePct: 100.0,
+            minConstrainedResponsePct: null,
             strict: false,
         );
 
@@ -327,6 +340,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: null,
             minResponsePct: null,
             minSdkExercisePct: 0.0,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -342,6 +356,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             minEndpointPct: null,
             minResponsePct: null,
             minSdkExercisePct: 0.0,
+            minConstrainedResponsePct: null,
             strict: true,
         );
 
@@ -349,6 +364,103 @@ class CoverageThresholdEvaluatorTest extends TestCase
         $this->assertNotNull($result['sdkExercise']);
         $this->assertFalse($result['sdkExercise']['ok']);
         $this->assertStringContainsString('SDK exercise coverage cannot be evaluated (no eligible response schemas)', $result['message']);
+    }
+
+    #[Test]
+    public function constrained_response_gate_fails_on_an_unconstrained_validated_row(): void
+    {
+        $result = self::constrained(covered: 6, unconstrained: 1, threshold: 100.0);
+
+        $this->assertFalse($result['passed']);
+        $this->assertSame(
+            "[OpenAPI Coverage] FAIL: [GSO410] constrained response coverage 83.3% < threshold 100%.\n",
+            $result['message'],
+        );
+    }
+
+    #[Test]
+    public function constrained_response_gate_truncates_so_one_row_in_two_thousand_still_fails_100(): void
+    {
+        $result = self::constrained(covered: 2000, unconstrained: 1, threshold: 100.0);
+
+        $this->assertFalse($result['passed']);
+        $this->assertNotNull($result['constrainedResponse']);
+        $this->assertSame(99.9, $result['constrainedResponse']['percent']);
+        $this->assertStringContainsString('constrained response coverage 99.9% < threshold 100%.', $result['message']);
+    }
+
+    #[Test]
+    public function constrained_response_gate_passes_without_validated_rows(): void
+    {
+        $this->assertTrue(self::constrained(covered: 0, unconstrained: 0, threshold: 100.0)['passed']);
+    }
+
+    #[Test]
+    public function constrained_response_gate_reports_ok_next_to_a_failing_member(): void
+    {
+        $result = CoverageThresholdEvaluator::evaluate(
+            results: ['front' => self::counts(endpointFullyCovered: 1, endpointTotal: 10, responseCovered: 6, responseTotal: 10)],
+            sdkResults: [],
+            minEndpointPct: 80.0,
+            minResponsePct: null,
+            minSdkExercisePct: null,
+            minConstrainedResponsePct: 100.0,
+            strict: false,
+        );
+
+        $this->assertFalse($result['passed']);
+        $this->assertStringStartsWith('[OpenAPI Coverage] WARN: ', $result['message']);
+        $this->assertStringContainsString('constrained response coverage 100% (>= 100%, ok).', $result['message']);
+    }
+
+    #[Test]
+    public function constrained_response_gate_passes_at_or_above_a_lower_threshold(): void
+    {
+        $this->assertTrue(self::constrained(covered: 6, unconstrained: 1, threshold: 80.0)['passed']);
+    }
+
+    #[Test]
+    public function constrained_response_gate_sums_counts_across_specs(): void
+    {
+        $result = CoverageThresholdEvaluator::evaluate(
+            results: [
+                'a' => self::counts(endpointFullyCovered: 0, endpointTotal: 1, responseCovered: 1, responseTotal: 1, responseUnconstrained: 1),
+                'b' => self::counts(endpointFullyCovered: 0, endpointTotal: 1, responseCovered: 3, responseTotal: 3),
+            ],
+            sdkResults: [],
+            minEndpointPct: null,
+            minResponsePct: null,
+            minSdkExercisePct: null,
+            minConstrainedResponsePct: 100.0,
+            strict: true,
+        );
+
+        $this->assertNotNull($result['constrainedResponse']);
+        $this->assertSame(75.0, $result['constrainedResponse']['percent']);
+    }
+
+    #[Test]
+    public function status_fails_a_constrained_response_gate_without_http_coverage(): void
+    {
+        $this->assertSame('failed', CoverageThresholdEvaluator::status([], [], null, null, null, 100.0));
+    }
+
+    /**
+     * @return array{passed: bool, constrainedResponse: ?array{percent: float, threshold: float, ok: bool, evaluable: bool}, message: string}
+     */
+    private static function constrained(int $covered, int $unconstrained, float $threshold): array
+    {
+        $result = CoverageThresholdEvaluator::evaluate(
+            results: ['front' => self::counts(endpointFullyCovered: 0, endpointTotal: 1, responseCovered: $covered, responseTotal: $covered + 1, responseUnconstrained: $unconstrained)],
+            sdkResults: [],
+            minEndpointPct: null,
+            minResponsePct: null,
+            minSdkExercisePct: null,
+            minConstrainedResponsePct: $threshold,
+            strict: true,
+        );
+
+        return ['passed' => $result['passed'], 'constrainedResponse' => $result['constrainedResponse'], 'message' => $result['message']];
     }
 
     /**
@@ -364,6 +476,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
         int $endpointTotal,
         int $responseCovered,
         int $responseTotal,
+        int $responseUnconstrained = 0,
     ): array {
         return [
             'endpoints' => [],
@@ -376,7 +489,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             'responseCovered' => $responseCovered,
             'responseSkipped' => 0,
             'responseUncovered' => 0,
-            'responseUnconstrained' => 0,
+            'responseUnconstrained' => $responseUnconstrained,
             'unmatchedAttributeSkips' => [],
             'attributeSkippedRequests' => 0,
         ];

@@ -7,7 +7,10 @@ namespace Studio\Gesso\Coverage;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 
+use function array_column;
+use function array_sum;
 use function implode;
+use function intdiv;
 use function is_numeric;
 use function round;
 use function sprintf;
@@ -39,6 +42,7 @@ use function strlen;
  *     passed: bool,
  *     endpoint: ?ThresholdLine,
  *     response: ?ThresholdLine,
+ *     constrainedResponse: ?ThresholdLine,
  *     sdkExercise: ?ThresholdLine,
  *     message: string,
  * }
@@ -78,6 +82,7 @@ final class CoverageThresholdEvaluator
         ?float $minEndpointPct,
         ?float $minResponsePct,
         ?float $minSdkExercisePct,
+        ?float $minConstrainedResponsePct,
         bool $strict,
     ): array {
         $endpointCovered = 0;
@@ -104,23 +109,36 @@ final class CoverageThresholdEvaluator
         $response = $minResponsePct === null
             ? null
             : self::buildLine($responseCovered, $responseTotal, $minResponsePct);
+        // Issue #856: the denominator is the validated rows, not every declared
+        // row, so `100` demands zero unconstrained rows on its own instead of
+        // overlapping with the `response` member.
+        $constrainedResponse = $minConstrainedResponsePct === null
+            ? null
+            : self::buildLine(
+                $responseCovered - (int) array_sum(array_column($results, 'responseUnconstrained')),
+                $responseCovered,
+                $minConstrainedResponsePct,
+                truncate: true,
+            );
         $sdkExercise = $minSdkExercisePct === null
             ? null
             : self::buildLine($sdkExercised, $sdkTotal, $minSdkExercisePct, emptyIsFailure: true);
 
         $passed = ($endpoint['ok'] ?? true) &&
             ($response['ok'] ?? true) &&
+            ($constrainedResponse['ok'] ?? true) &&
             ($sdkExercise['ok'] ?? true);
 
         $message = '';
         if (!$passed) {
-            $message = self::renderMessage($endpoint, $response, $sdkExercise, $strict);
+            $message = self::renderMessage($endpoint, $response, $constrainedResponse, $sdkExercise, $strict);
         }
 
         return [
             'passed' => $passed,
             'endpoint' => $endpoint,
             'response' => $response,
+            'constrainedResponse' => $constrainedResponse,
             'sdkExercise' => $sdkExercise,
             'message' => $message,
         ];
@@ -142,8 +160,9 @@ final class CoverageThresholdEvaluator
         ?float $minEndpointPct,
         ?float $minResponsePct,
         ?float $minSdkExercisePct,
+        ?float $minConstrainedResponsePct,
     ): string {
-        $http = $minEndpointPct !== null || $minResponsePct !== null;
+        $http = $minEndpointPct !== null || $minResponsePct !== null || $minConstrainedResponsePct !== null;
         if (!$http && $minSdkExercisePct === null) {
             return 'off';
         }
@@ -151,7 +170,7 @@ final class CoverageThresholdEvaluator
             return 'failed';
         }
 
-        return self::evaluate($results, $sdkResults, $minEndpointPct, $minResponsePct, $minSdkExercisePct, false)['passed']
+        return self::evaluate($results, $sdkResults, $minEndpointPct, $minResponsePct, $minSdkExercisePct, $minConstrainedResponsePct, false)['passed']
             ? 'passed'
             : 'failed';
     }
@@ -164,6 +183,7 @@ final class CoverageThresholdEvaluator
         int $total,
         float $threshold,
         bool $emptyIsFailure = false,
+        bool $truncate = false,
     ): array {
         // `total === 0` only happens for a spec with no declared paths /
         // responses — there's no contract API to fail against, so report it
@@ -172,7 +192,13 @@ final class CoverageThresholdEvaluator
         // here: callers (`CoverageReportSubscriber`, `CoverageMergeCommand`)
         // detect empty results explicitly and emit FATAL/WARNING before
         // reaching this method (issue #135 review C2).
-        $percent = $total > 0 ? round($covered / $total * 100, 1) : 100.0;
+        // `truncate` keeps 1999/2000 at 99.9% so a threshold of 100 still
+        // fails on a single unconstrained row.
+        $percent = match (true) {
+            $total === 0 => 100.0,
+            $truncate => intdiv($covered * 1000, $total) / 10.0,
+            default => round($covered / $total * 100, 1),
+        };
 
         return [
             'percent' => $percent,
@@ -185,11 +211,13 @@ final class CoverageThresholdEvaluator
     /**
      * @param null|ThresholdLine $endpoint
      * @param null|ThresholdLine $response
+     * @param null|ThresholdLine $constrainedResponse
      * @param null|ThresholdLine $sdkExercise
      */
     private static function renderMessage(
         ?array $endpoint,
         ?array $response,
+        ?array $constrainedResponse,
         ?array $sdkExercise,
         bool $strict,
     ): string {
@@ -203,6 +231,10 @@ final class CoverageThresholdEvaluator
             $lead = $lines === [] ? $prefix : $indent;
             $lines[] = $lead . self::renderLine('response', $response);
         }
+        if ($constrainedResponse !== null) {
+            $lead = $lines === [] ? $prefix : $indent;
+            $lines[] = $lead . self::renderLine('constrained response', $constrainedResponse, 'GSO410');
+        }
         if ($sdkExercise !== null) {
             $lead = $lines === [] ? $prefix : $indent;
             $lines[] = $lead . self::renderLine('SDK exercise', $sdkExercise);
@@ -214,7 +246,7 @@ final class CoverageThresholdEvaluator
     /**
      * @param ThresholdLine $line
      */
-    private static function renderLine(string $label, array $line): string
+    private static function renderLine(string $label, array $line, string $code = 'GSO402'): string
     {
         if (!$line['evaluable']) {
             return sprintf('%s coverage cannot be evaluated (no eligible response schemas).', $label);
@@ -227,6 +259,6 @@ final class CoverageThresholdEvaluator
 
         return $line['ok']
             ? sprintf('%s coverage %s%% (>= %s%%, ok).', $label, $actual, $threshold)
-            : sprintf('%s %s coverage %s%% < threshold %s%%.', FailureCatalogue::tag('GSO402'), $label, $actual, $threshold);
+            : sprintf('%s %s coverage %s%% < threshold %s%%.', FailureCatalogue::tag($code), $label, $actual, $threshold);
     }
 }

@@ -282,6 +282,17 @@ final class SharedConfigurationTest extends TestCase
     }
 
     #[Test]
+    public function shared_constrained_response_threshold_reaches_the_extension(): void
+    {
+        // The run validates nothing, so the strict gate fails as GSO406
+        // only if the extension received the member.
+        $this->replace('gesso.php', "'report_output' =>", "'min_coverage' => ['constrained_response' => 100, 'strict' => true], 'report_output' =>");
+        $process = $this->runPhpunit($this->directory);
+        $this->assertNotSame(0, $process->getExitCode(), $process->getOutput() . $process->getErrorOutput());
+        $this->assertStringContainsString('[GSO406]', $process->getOutput() . $process->getErrorOutput());
+    }
+
+    #[Test]
     public function conventional_file_is_discovered_beside_phpunit_xml(): void
     {
         $this->replace('phpunit.xml', '<parameter name="config" value="gesso.php"/>', '');

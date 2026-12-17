@@ -401,6 +401,7 @@ final class OpenApiCoverageExtension implements Extension
         $minEndpointCoverage = self::resolveThresholdParameter($parameters, 'min_endpoint_coverage', $minCoverageStrict);
         $minResponseCoverage = self::resolveThresholdParameter($parameters, 'min_response_coverage', $minCoverageStrict);
         $minSdkExerciseCoverage = self::resolveThresholdParameter($parameters, 'min_sdk_exercise_coverage', $minCoverageStrict);
+        $minConstrainedResponseCoverage = self::resolveThresholdParameter($parameters, 'min_constrained_response_coverage', $minCoverageStrict);
 
         // Issue #229: install fresh tracker instances for this run and point
         // current() (read by the Laravel trait that can't take DI) at them.
@@ -617,6 +618,7 @@ final class OpenApiCoverageExtension implements Extension
                 namedShardPartialRun: $namedShardPartialRun,
                 schemaBranchTracker: $schemaBranchTracker,
                 phpunitPrintsJson: $phpunitPrintsJson,
+                minConstrainedResponseCoverage: $minConstrainedResponseCoverage,
             ));
         } catch (EventFacadeIsSealedException $e) {
             if (!self::isPestParallelOrchestrator()) {
@@ -1036,7 +1038,8 @@ final class OpenApiCoverageExtension implements Extension
 
     /**
      * Read a percentage parameter (`min_endpoint_coverage` /
-     * `min_response_coverage` / `min_sdk_exercise_coverage`) from
+     * `min_response_coverage` / `min_sdk_exercise_coverage` /
+     * `min_constrained_response_coverage`) from
      * `phpunit.xml`. Mirrors the merge CLI's
      * resolveThreshold():
      *  - non-strict (warn-only): bad values become a `WARNING` and the gate

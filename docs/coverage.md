@@ -242,16 +242,10 @@ class and `validated (unconstrained)` to the row; the
 unchanged.
 
 To fix an unconstrained row, declare the response's shape in the spec. The
-threshold gate and the [coverage baseline](baseline.md) ignore the flag. To
-fail CI on an unconstrained row, check the JSON report:
-
-```bash
-jq -e '.aggregate.response_unconstrained == 0' build/coverage.json
-```
-
-This passes when nothing was validated at all. To also require at least one
-validated response, check that separately, for example with
-`jq -e '.aggregate.response_covered > 0' build/coverage.json`.
+[coverage baseline](baseline.md) ignores the flag: it lists only responses the
+run did not validate. To fail CI on an unconstrained row, set the
+`constrained_response` member of the
+[threshold gate](#coverage-threshold-gate) to `100`.
 
 ## Schema branches
 
@@ -365,6 +359,16 @@ Optional CI gate that fails the run when contract or SDK exercise coverage drops
 - `endpoint` — percentage of endpoints with **all** declared `(status, content-type)` pairs validated.
 - `response` — percentage of `(method, path, status, content-type)` rows validated (the same rate the report calls "responses covered").
 - `sdk_exercise` — percentage of eligible JSON response schemas for which an SDK decoder callback was attempted.
+- `constrained_response` — percentage of validated response rows that are not
+  [unconstrained](#unconstrained-responses). `100` fails on any unconstrained
+  row. Unlike the other members, the percentage is rounded down, so one
+  unconstrained row in 2,000 reads `99.9%` and still misses `100`. A miss is
+  reported as `GSO410`.
+
+The `constrained_response` denominator is the validated rows, not every
+declared row, so it does not overlap with `response`. A run that validated no
+row passes it; add `'response' => 1` to also require at least one validated
+response.
 
 The SDK denominator includes resolved JSON-compatible response media types
 with a schema. It excludes no-content responses, non-JSON media types, missing
@@ -390,6 +394,7 @@ return [
             'endpoint' => 80,      // percent, optional
             'response' => 60,      // percent, optional
             'sdk_exercise' => 100, // percent, optional
+            'constrained_response' => 100, // percent, optional
             'strict' => true,      // default false → warn-only
         ],
     ],
@@ -401,6 +406,7 @@ Failure looks like:
 ```text
 [OpenAPI Coverage] FAIL: [GSO402] endpoint coverage 67.4% < threshold 80%.
                          response coverage 71.2% (>= 60%, ok).
+                         [GSO410] constrained response coverage 83.3% < threshold 100%.
                          [GSO402] SDK exercise coverage 83.3% < threshold 100%.
 ```
 
@@ -414,7 +420,7 @@ For paratest / `pest --parallel`, the merge CLI accepts the same options as flag
 vendor/bin/gesso coverage:merge \
     --spec-base-path=openapi/bundled \
     --spec-name=front,admin \
-    --min-coverage="endpoint=80,response=60,sdk_exercise=100,strict"
+    --min-coverage="endpoint=80,response=60,sdk_exercise=100,constrained_response=100,strict"
 ```
 
 The parallel strict SDK gate also requires every worker sidecar to contain SDK

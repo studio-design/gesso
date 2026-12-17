@@ -970,6 +970,22 @@ How to fix:
 
 Do not set `baseline_stale.enum_bindings` to `off` to hide new bindings.
 
+### GSO410
+
+**Validated response has an unconstrained schema.** The share of validated responses whose schema constrains the body is below `coverage.min_coverage.constrained_response`. A response validated only against `{}`, a missing `schema`, an annotation-only schema, or an untyped `additionalProperties: true` counts as covered but unconstrained.
+
+Emitted by the coverage threshold gate (PHPUnit extension and `gesso coverage:merge`).
+
+Common causes:
+
+- The spec declares the response without describing its body.
+
+How to fix:
+
+- Describe the response body in the spec: its type, properties, and `required` fields. The coverage report marks the unconstrained rows.
+
+Do not lower the threshold or replace the schema with one that still accepts any body to make this pass.
+
 ## Strict contract gates (GSO5xx)
 
 ### GSO501
