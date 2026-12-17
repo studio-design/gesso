@@ -18,7 +18,7 @@ The JSON Schema is [`schemas/coverage.v3.schema.json`](schemas/coverage.v3.schem
 | `generated_at` | `string` | ISO-8601 timestamp (`DateTimeImmutable::ATOM`) for when the document was rendered. |
 | `tool` | `object` | `{ "name": "studio-design/gesso", "version": "<installed version or 'unknown'>" }`. The version is the release tag without its leading `v` (`3.0.0`, `3.0.0-beta.1`), or the branch name for a branch install (`dev-main`); see [Installed version](cli.md#installed-version). Useful for downstream consumers diagnosing format drift. `"unknown"` is emitted when Composer's `InstalledVersions` metadata is unavailable (e.g. running from a vendored checkout without `composer install`, or `replace`d in a parent project); the field is always a string so downstream JSON schema validators do not need a nullable type. |
 | `aggregate` | `object` | Rollup across every spec in the document. Lets consumers read one "total" without re-summing. See [aggregate fields](#aggregate-fields). |
-| `specs` | `object` | Keyed by spec name, always an object. Reports from 2.3.0 through 3.0.0-beta.3 encode spec names that are exactly `"0"`, `"1"`, … in that order as an array of the same values instead ([#871](https://github.com/studio-design/gesso/issues/871)). Each value is `{ "aggregates": …, "endpoints": [...], "unmatched_attribute_skips": [...], "sdk_exercise": … }`. `unmatched_attribute_skips` lists the [attribute skips](#attribute-skip) of calls that matched no operation the report lists. A run with `coverage.schema_branches` on adds [`schema_branches`](#schema-branches). |
+| `specs` | `object` | Keyed by spec name, always an object. Reports from 2.3.0 through 3.0.0-beta.3 encode spec names that are exactly `"0"`, `"1"`, … in that order as an array of the same values instead ([#871](https://github.com/studio-design/gesso/issues/871)). Each value is `{ "aggregates": …, "endpoints": [...], "unmatched_attribute_skips": [...], "sdk_exercise": … }`. `unmatched_attribute_skips` lists the [attribute skips](#attribute-skip) of calls that matched no operation the report lists. A run with `coverage.schema_branches` on adds [`schema_branches`](#schema-branches), and one with `coverage.test_index` on adds [`test_index`](#test-index). |
 
 ## Aggregate fields
 
@@ -152,6 +152,30 @@ Each `one_sided` row has:
 | `kind` | `string` | What the location decides: `nullable`, `array` or `property`. New kinds may appear. |
 | `seen` | `array<string>` | Outcomes at least one response showed. |
 | `unseen` | `array<string>` | Outcomes no response showed, each proven possible. `nullable`: `null`, `non_null`; `array`: `empty`, `non_empty`; `property`: `present`, `absent`. |
+
+## Test index
+
+`specs.<name>.test_index` is present only when the run had
+[`coverage.test_index`](coverage.md#test-index) on (for a merge: when at
+least one worker sidecar carried a test index). It lists the test methods of
+the last full run; see [Rerun the tests behind a change](recipes/focused-rerun.md).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `truncated` | `boolean` | Whether any entry dropped tests past the cap of 20. |
+| `workers_missing` | `integer` | Worker sidecars of a merged run that carried no test index; `0` for a sequential run. When it is not `0`, the entries cover only the other workers. |
+| `observations_without_test` | `integer` | Validations that would have been indexed but ran outside a test method. |
+| `entries` | `array` | One row per declared response at least one test validated, sorted by endpoint, then response. |
+
+Each `entries` row has:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `endpoint` | `string` | `"{METHOD} {path}"` identity. |
+| `status_key` | `string` | Declared response key the response was validated against (`200`, `2XX`, `default`). |
+| `content_type_key` | `string` | Declared media-type key, or `*` for a response without content. |
+| `truncated` | `boolean` | Whether more than 20 test methods validated it; the first 20 in class and method order are listed. |
+| `tests` | `array` | `{ "class": string, "method": string, "data_provider": boolean }`, sorted by class, then method. A test is listed once however many calls, data sets or repetitions validated the response. |
 
 ## Compatibility policy
 
