@@ -49,7 +49,7 @@
         "code": { "type": ["string", "null"], "description": "Failure code when the response fails the gate, else null." },
         "docs_url": { "type": ["string", "null"] }
       },
-      "required": ["status", "content_type", "change", "scope", "state", "covered", "code", "docs_url"]
+      "required": ["status", "content_type", "change", "state", "covered", "code", "docs_url"]
     }
   }
 }
