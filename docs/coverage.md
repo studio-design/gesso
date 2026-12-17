@@ -343,8 +343,10 @@ branch alone and passes the whole-body validation. So in
 `oneOf: [{type: number}, {type: integer}]`, where every integer matches both
 branches, the integer branch is never listed. These proofs share
 `PROOF_BUDGET` with `enum`. The branch validations share a second budget of
-512 per body (`PROBE_BUDGET`), charged in walk order whatever earlier
-responses showed; a union row the budget leaves undecided, or whose
+512 per body (`PROBE_BUDGET`). Both are charged in walk order, whatever earlier
+responses showed: one validation per schema branch for each instance, and for
+each candidate value of a branch not yet seen in the body, one whole-body
+validation and one validation per schema branch; a union row the budget leaves undecided, or whose
 validation threw, is incomplete.
 
 - A property counts as `null` or not only when it is present. An absent

@@ -945,6 +945,20 @@ final class SchemaBranchCoverageTest extends TestCase
     }
 
     #[Test]
+    public function the_probe_budget_a_body_spends_does_not_depend_on_earlier_bodies(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // 254 items spend 508 probes; proving the list's integer branch takes the
+        // last two, whether or not an earlier body already showed that branch
+        $wide = '{"list":[' . implode(',', array_fill(0, 254, '"a"')) . '],"w":"a"}';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/union-budget', 'json' => '{"list":[1],"w":"a"}'], ['spec' => $spec, 'path' => '/union-budget', 'json' => $wide]], self::block(2, 1, [
+            self::row('/union-budget', '/properties/list/items', 'array', ['non_empty'], ['empty']),
+        ], incomplete: [
+            self::incomplete('/union-budget', '/properties/w/oneOf', 'oneOf', ['0']),
+        ]));
+    }
+
+    #[Test]
     public function the_console_names_never_matched_branches_by_index(): void
     {
         $spec = 'schema-branches-3.2';

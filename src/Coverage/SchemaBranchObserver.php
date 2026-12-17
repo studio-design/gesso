@@ -176,9 +176,10 @@ final class SchemaBranchObserver
      * The `oneOf` / `anyOf` nodes of the body being observed, as
      * {@see self::$enums}: pointer => the branches, the nearest declared
      * `$schema` (3.1+), whether an OpenAPI 3.0 `nullable` null is skipped,
-     * and the path of its first recorded instance; null without a row.
+     * the path of its first recorded instance, and the probes one instance
+     * costs; null without a row.
      *
-     * @var array<string, null|array{list<mixed>, null|string, bool, null|list<int|string>}>
+     * @var array<string, null|array{list<mixed>, null|string, bool, null|list<int|string>, int}>
      */
     private static array $unions = [];
 
@@ -273,20 +274,28 @@ final class SchemaBranchObserver
                 if (isset($rows[$pointer]['outcomes'][$index])) {
                     continue;
                 }
-                if ($budget === 0 || $accepts === null) {
+                $candidates = [];
+                foreach (self::candidates($branch) as $candidate) {
+                    if ($candidate !== null || !$union[2]) {
+                        $candidates[] = $candidate;
+                    }
+                }
+                if ($candidates === []) {
+                    continue;
+                }
+                // every candidate is charged, whole and probes, before looking at
+                // what earlier bodies proved, so the budget left does not depend on them
+                if ($accepts === null || $budget < count($candidates) || !self::charge(count($candidates) * $union[4])) {
                     $rows[$pointer]['incomplete'] = true;
 
                     break;
                 }
-                $budget--;
+                $budget -= count($candidates);
                 if (isset($known[$pointer]['outcomes'][$index])) {
                     continue;
                 }
-                foreach (self::candidates($branch) as $candidate) {
-                    if ($candidate === null && $union[2]) {
-                        continue;
-                    }
-                    $match = self::matched($union, $pointer, $candidate);
+                foreach ($candidates as $candidate) {
+                    $match = self::matched($union, $pointer, $candidate, charged: true);
 
                     try {
                         if ($match === $index && $accepts(self::changed($body, $union[3], null, null, $candidate))) {
@@ -473,17 +482,19 @@ final class SchemaBranchObserver
      * the whole schema, with the `$schema` in effect at `$pointer`; null when
      * there is nothing to record.
      *
-     * @return null|array{list<mixed>, null|string, bool, null}
+     * @return null|array{list<mixed>, null|string, bool, null, int}
      */
     private static function union(mixed $branches, string $pointer, bool $skipsNull): ?array
     {
         if (!is_array($branches) || count($branches) < 2 || !array_is_list($branches)) {
             return null;
         }
+        $probes = 0;
         foreach ($branches as $branch) {
             if (!is_bool($branch) && (!is_array($branch) || self::refersOutside($branch))) {
                 return null;
             }
+            $probes += is_array($branch) ? 1 : 0;
         }
 
         // a branch converted alone would otherwise fall back to the default dialect
@@ -496,7 +507,7 @@ final class SchemaBranchObserver
             }
         }
 
-        return [$branches, $dialect, $skipsNull, null];
+        return [$branches, $dialect, $skipsNull, null, $probes];
     }
 
     /**
@@ -518,22 +529,28 @@ final class SchemaBranchObserver
 
     /**
      * The index of the one branch `$value` matches; null when it matches none
-     * or several, false when the probe budget ran out or a probe threw.
+     * or several, false when the probe budget ran out or a probe threw. One
+     * probe per schema branch is charged up front, even when a second match
+     * ends the search early.
      *
-     * @param array{list<mixed>, null|string, bool, null|list<int|string>} $union
+     * @param array{list<mixed>, null|string, bool, null|list<int|string>, int} $union
+     * @param bool $charged whether the caller already charged the probes
      */
-    private static function matched(array $union, string $pointer, mixed $value): null|false|int
+    private static function matched(array $union, string $pointer, mixed $value, bool $charged = false): null|false|int
     {
+        if (!$charged && !self::charge($union[4])) {
+            return false;
+        }
         [$branches, $dialect] = $union;
         $match = null;
         foreach ($branches as $index => $branch) {
             if (is_array($branch)) {
-                if (self::$probes === 0 || self::$acceptsBranch === null) {
-                    return false;
-                }
-                self::$probes--;
                 if ($dialect !== null && !isset($branch['$schema'])) {
                     $branch['$schema'] = $dialect;
+                }
+
+                if (self::$acceptsBranch === null) {
+                    return false;
                 }
 
                 try {
@@ -551,6 +568,23 @@ final class SchemaBranchObserver
         }
 
         return $match;
+    }
+
+    /**
+     * Take `$probes` from {@see self::PROBE_BUDGET}; false, taking nothing,
+     * when fewer are left or there is no branch validation to spend them on.
+     */
+    private static function charge(int $probes): bool
+    {
+        if ($probes === 0) {
+            return true;
+        }
+        if (self::$acceptsBranch === null || self::$probes < $probes) {
+            return false;
+        }
+        self::$probes -= $probes;
+
+        return true;
     }
 
     /**
