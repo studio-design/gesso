@@ -15,6 +15,7 @@ enum ContractCheck: string
     case UnsupportedMethod = 'unsupported_method';
     case NegativeDataRejection = 'negative_data_rejection';
     case PositiveDataAcceptance = 'positive_data_acceptance';
+    case ObjectLevelAuthorization = 'object_level_authorization';
 
     /**
      * Default pass statuses; override per plan via
@@ -30,6 +31,7 @@ enum ContractCheck: string
             self::UnsupportedMethod => [405],
             self::NegativeDataRejection => [],
             self::PositiveDataAcceptance => [401, 403, 404, 409, 429],
+            self::ObjectLevelAuthorization => [403, 404],
         };
     }
 
@@ -57,7 +59,7 @@ enum ContractCheck: string
         return match ($this) {
             self::MissingRequiredHeader, self::NegativeDataRejection => [4],
             self::PositiveDataAcceptance => [2, 3],
-            self::IgnoredAuth, self::UnsupportedMethod => [],
+            self::IgnoredAuth, self::UnsupportedMethod, self::ObjectLevelAuthorization => [],
         };
     }
 }

@@ -388,6 +388,9 @@ holes schema validation cannot see:
 | `IgnoredAuth` | the valid request without credentials, then with invalid ones | `401`, `403` |
 | `MissingRequiredHeader` | the valid request with one `required: true` header omitted, gated behind a 2xx unmutated control request; state-changing methods are skipped unless the dispatcher is registered with `dispatchIsolatedUsing()` | any `4xx` |
 | `UnsupportedMethod` | one deterministically chosen undocumented method per documented path | `405` |
+| `NegativeDataRejection` | five requests that each break one schema keyword of the valid request, gated behind a 2xx control request; state-changing methods need `dispatchIsolatedUsing()` | any `4xx` |
+| `PositiveDataAcceptance` | the valid request | any `2xx` or `3xx`, `401`, `403`, `404`, `409`, `429` |
+| `ObjectLevelAuthorization` | the valid request for an object the first identity owns (`ownedObjectUsing()`), sent as a second identity (`authenticateSecondIdentityUsing()`), gated behind a 2xx control request as the first; secured operations with a path parameter only | `403`, `404` |
 
 ```php
 use Studio\Gesso\Contract\ContractCheck;
@@ -407,7 +410,8 @@ self::assertSame([], $summary->failures, $summary->describeFailures());
 The plan shares the exploration filter set (tags, methods, paths, operation
 IDs, deprecated) and the `authenticateUsing()` / `setUpUsing()` /
 `tearDownUsing()` hooks — except that `IgnoredAuth` probes bypass
-`authenticateUsing()` by design. Either `expectedStatuses()` or
+`authenticateUsing()` by design, and the `ObjectLevelAuthorization` probe runs
+`authenticateSecondIdentityUsing()` in its place. Either `expectedStatuses()` or
 `expectedStatusClasses()` replaces a check's whole default expectation.
 `dispatchUsing()` may return an `int`, a PSR-7 response, or any object
 exposing `getStatusCode(): int`; `dispatchIsolatedUsing()` is the same
