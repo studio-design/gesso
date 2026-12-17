@@ -10,6 +10,21 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [2.12.0](https://github.com/studio-design/gesso/compare/v2.11.1...v2.12.0) (2026-12-17)
+
+
+### Features
+
+* **coverage:** deprecate the static OpenApiCoverageTracker record and query methods ([#1057](https://github.com/studio-design/gesso/issues/1057)) ([9fe736b](https://github.com/studio-design/gesso/commit/9fe736b57bbef25b633054f6f66de0e7248a0a84))
+* **pest:** add toMatchOpenApiResponse and toMatchOpenApiRequest and deprecate the old names ([#1055](https://github.com/studio-design/gesso/issues/1055)) ([cebf264](https://github.com/studio-design/gesso/commit/cebf264325e7dcef6b5481bda5bd5b99d7af713a))
+* **validation:** deprecate bare request and response bodies ([#1056](https://github.com/studio-design/gesso/issues/1056)) ([bb128af](https://github.com/studio-design/gesso/commit/bb128af96c7837b3866b69181980f3e888ec53f5))
+* **validation:** deprecate OpenApiValidationResult::failure() without issues ([#1052](https://github.com/studio-design/gesso/issues/1052)) ([c21f52b](https://github.com/studio-design/gesso/commit/c21f52b43f12059a0fb65860677eec0665a3fafd))
+
+
+### Bug Fixes
+
+* **deprecations:** keep deprecation counts under backupStaticProperties ([#1051](https://github.com/studio-design/gesso/issues/1051)) ([50b02d2](https://github.com/studio-design/gesso/commit/50b02d294a93e564a4623b6cd53e59e6201591f4))
+
 ## [2.11.1](https://github.com/studio-design/gesso/compare/v2.11.0...v2.11.1) (2026-12-06)
 
 
