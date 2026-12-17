@@ -163,6 +163,7 @@ require both Bearer and an API key.
 | `laravel.auto_inject_dummy_credentials` | `false`, `true`, or `'bearer'` |
 | `laravel.require_skip_reason` | `off`, `warn` (default), or `fail` for a [`#[SkipOpenApi]` without a reason](setup.md#requiring-a-reason) |
 | `laravel.route_parity.external_operation_ids` / `.external_openapi_paths` / `.excluded_route_names` | [Route parity](laravel-route-parity.md) filters |
+| `symfony.auto_assert` / `symfony.auto_validate_request` | [Symfony automatic validation](contract-testing-symfony.md#automatic-validation) |
 | `symfony.route_parity.external_operation_ids` / `.external_openapi_paths` / `.excluded_route_names` | [Symfony route parity](symfony-route-parity.md) filters |
 
 Enum-valued keys are matched after trimming and lower-casing, exactly like the

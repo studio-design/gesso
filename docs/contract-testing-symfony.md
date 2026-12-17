@@ -109,6 +109,63 @@ $this->assertOpenApiResponse($response, $request);
 
 Both forms record spec coverage.
 
+## Automatic validation
+
+To validate every request a test makes without calling an assertion, register
+the bundle for the test environment and turn the switches on in `gesso.php`
+(read from `%kernel.project_dir%`):
+
+```php
+// config/bundles.php
+Studio\Gesso\Symfony\GessoBundle::class => ['test' => true],
+
+// gesso.php
+'symfony' => [
+    'auto_assert' => true,           // validate each response
+    'auto_validate_request' => true, // validate each request
+],
+```
+
+Then use `ValidatesOpenApiExchanges` in place of `OpenApiAssertions` (it
+includes it) in a `KernelTestCase` or `WebTestCase`:
+
+```php
+use Studio\Gesso\Symfony\ValidatesOpenApiExchanges;
+
+#[OpenApiSpec('petstore')]
+class PetsApiTest extends WebTestCase
+{
+    use ValidatesOpenApiExchanges;
+
+    public function test_get_pets(): void
+    {
+        static::createClient()->request('GET', '/pets');
+
+        $this->assertResponseIsSuccessful();
+    }
+}
+```
+
+A violation fails the test at the `request()` line, even with
+`catchExceptions(true)`. The request is checked first, with the response
+status, so a documented 422 still downgrades an invalid request as in
+`assertOpenApiExchange()`. You can delete existing `assertOpenApiExchange()`
+calls; explicit assertions keep running either way.
+
+- `#[SkipOpenApi]` on the method or class turns it off for that test.
+- `withoutValidation()`, `withoutRequestValidation()`, and
+  `withoutResponseValidation()` skip the next request only.
+- Sub-requests are not validated; with `followRedirects()`, each hop is.
+- Streamed responses fail with the buffered-response message; skip them with
+  `withoutResponseValidation()`.
+- `insulate()` runs requests in another process and is not covered.
+- Without the bundle in the test kernel, a test that boots it fails with
+  "GessoBundle is not registered". With both switches off, Gesso prints a
+  `[Gesso] NOTE:` once and validates nothing.
+- The switches are compiled into the container. With `kernel.debug` off (as in
+  most `test` environments), clear the test cache (`var/cache/test`) after
+  changing them.
+
 ## The full example
 
 The `examples/symfony` fixture in the Gesso repository installs and runs in CI on every push. To reproduce locally:
