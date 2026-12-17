@@ -33,9 +33,11 @@ use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesAsserter;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesMode;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesReport;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredAsserter;
 use Studio\Gesso\Validation\Strict\StrictRequiredMode;
+use Studio\Gesso\Validation\Strict\StrictRequiredReport;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function array_diff;
@@ -1228,6 +1230,21 @@ final class CoverageMergeCommand
             return $failed || $violationStaleFailure ? self::EXIT_FAILURE : self::EXIT_OK;
         }
 
+        // Issue #783: the JSON report lists strict findings only when every
+        // worker recorded them; a partial union would read as "none found".
+        $strictRequiredAnalysis = $strictRequiredMode !== StrictRequiredMode::Off && $sidecarsWithoutStrictRequired === 0
+            ? StrictRequiredAsserter::analyse($strictRequiredMode, $strictRequiredTracker)
+            : null;
+        $strictAdditionalPropertiesReports = $strictAdditionalPropertiesMode !== StrictAdditionalPropertiesMode::Off && $sidecarsWithoutStrictAdditionalProperties === 0
+            ? StrictAdditionalPropertiesAsserter::detectAll($strictAdditionalPropertiesTracker)
+            : null;
+        [$reportResults, $sdkResults] = StrictFindings::attach(
+            $reportResults,
+            $sdkResults,
+            $strictRequiredAnalysis['reports'] ?? null,
+            $strictAdditionalPropertiesReports,
+        );
+
         $gate = CoverageThresholdEvaluator::status($results, $sdkResults, $minEndpointPct, $minResponsePct, $minSdkExercisePct, $minConstrainedResponsePct);
         // Issue #791: a merge with --baseline="violations=…" is a generation
         // merge, so every merged entry was demoted. Enforcement hits are not
@@ -1273,6 +1290,7 @@ final class CoverageMergeCommand
             $strictRequiredTracker,
             $sidecarsWithoutStrictRequired,
             $sidecarCount,
+            $strictRequiredAnalysis,
         );
         $strictAdditionalPropertiesFailure = $this->evaluateStrictAdditionalPropertiesGate(
             $strictAdditionalPropertiesMode,
@@ -1280,6 +1298,7 @@ final class CoverageMergeCommand
             $strictAdditionalPropertiesTracker,
             $sidecarsWithoutStrictAdditionalProperties,
             $sidecarCount,
+            $strictAdditionalPropertiesReports,
         );
 
         $coverageBaselineFailure = $coverageBaselineFile !== null && !$this->handleCoverageBaseline(
@@ -1786,6 +1805,10 @@ final class CoverageMergeCommand
      *
      * Off mode short-circuits before invoking the asserter so unrelated
      * runs do not pay for spec loading and intersection diffing.
+     *
+     * `$analysis` is the walk the JSON report already took, if any.
+     *
+     * @param null|array{reports: list<StrictRequiredReport>, unresolved: list<string>, unwalkable: list<string>} $analysis
      */
     private function evaluateStrictRequiredGate(
         StrictRequiredMode $mode,
@@ -1793,6 +1816,7 @@ final class CoverageMergeCommand
         StrictRequiredTracker $strictRequiredTracker,
         int $sidecarsWithoutTracker,
         int $sidecarCount,
+        ?array $analysis = null,
     ): bool {
         if ($mode === StrictRequiredMode::Off) {
             return false;
@@ -1823,7 +1847,7 @@ final class CoverageMergeCommand
             return true;
         }
 
-        ['reports' => $reports, 'unresolved' => $unresolved, 'unwalkable' => $unwalkable] = StrictRequiredAsserter::analyse($mode, $strictRequiredTracker);
+        ['reports' => $reports, 'unresolved' => $unresolved, 'unwalkable' => $unwalkable] = $analysis ?? StrictRequiredAsserter::analyse($mode, $strictRequiredTracker);
 
         foreach (StrictRequiredAsserter::renderNotes($unresolved, $unwalkable) as $note) {
             $this->writeStderr($note);
@@ -1881,12 +1905,16 @@ final class CoverageMergeCommand
         return $isFatal;
     }
 
+    /**
+     * @param null|list<StrictAdditionalPropertiesReport> $reports the findings the JSON report already listed, if any
+     */
     private function evaluateStrictAdditionalPropertiesGate(
         StrictAdditionalPropertiesMode $mode,
         ?string $githubSummaryPath,
         StrictAdditionalPropertiesTracker $tracker,
         int $sidecarsWithoutTracker,
         int $sidecarCount,
+        ?array $reports = null,
     ): bool {
         if ($mode === StrictAdditionalPropertiesMode::Off) {
             return false;
@@ -1909,7 +1937,7 @@ final class CoverageMergeCommand
             return true;
         }
 
-        $reports = StrictAdditionalPropertiesAsserter::detectAll($tracker);
+        $reports ??= StrictAdditionalPropertiesAsserter::detectAll($tracker);
         if ($reports === []) {
             return false;
         }

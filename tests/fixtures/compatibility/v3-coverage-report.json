@@ -127,6 +127,33 @@
                 "response_unexercised": 0,
                 "responses": [],
                 "unexpected_observations": []
+            },
+            "strict_required": {
+                "findings": [
+                    {
+                        "endpoint": "GET /v1/pets",
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "schema_pointer": "[*]",
+                        "missing_from_required": [
+                            "id",
+                            "name"
+                        ],
+                        "hits": 2
+                    }
+                ]
+            },
+            "strict_additional_properties": {
+                "findings": [
+                    {
+                        "endpoint": "GET /v1/pets",
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "instance_pointer": "[*]/nickname",
+                        "property": "nickname",
+                        "hits": 2
+                    }
+                ]
             }
         }
     }

@@ -12,6 +12,8 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolutionOutcome;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolver;
 use Studio\Gesso\Validation\Response\ResponseStatusTargetEnumerator;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesReport;
+use Studio\Gesso\Validation\Strict\StrictRequiredReport;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 
 use function count;
@@ -54,6 +56,8 @@ use function usort;
  *   unexpectedObservations: list<SdkExerciseUnexpected>,
  *   schemaBranches?: SchemaBranchReport,
  *   specDigest?: SpecDigestBlock,
+ *   strictRequired?: list<StrictRequiredReport>,
+ *   strictAdditionalProperties?: list<StrictAdditionalPropertiesReport>,
  * }
  */
 final class SdkExerciseCoverageReportBuilder

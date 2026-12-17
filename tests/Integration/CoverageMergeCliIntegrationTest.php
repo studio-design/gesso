@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration;
 
+use const JSON_THROW_ON_ERROR;
+
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
@@ -24,6 +26,7 @@ use function file_get_contents;
 use function file_put_contents;
 use function glob;
 use function is_resource;
+use function json_decode;
 use function mkdir;
 use function proc_close;
 use function proc_open;
@@ -293,6 +296,49 @@ class CoverageMergeCliIntegrationTest extends TestCase
         $this->assertStringContainsString('PUT /signed-url', $stderr);
     }
 
+    /** Issue #783: the JSON report lists the findings when every worker recorded them. */
+    #[Test]
+    public function bin_lists_strict_findings_in_the_json_report_when_every_worker_recorded_them(): void
+    {
+        OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
+        $this->writeStrictRequiredSidecar('1');
+        $this->writeStrictRequiredSidecar('2');
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
+        OpenApiSpecLoader::reset();
+
+        $specs = $this->mergeStrictRequiredToJson();
+
+        $this->assertSame(['findings' => [[
+            'endpoint' => 'PUT /signed-url',
+            'status_key' => '200',
+            'content_type_key' => 'application/json',
+            'schema_pointer' => '/',
+            'missing_from_required' => ['expires', 'signed_url', 'url'],
+            'hits' => 2,
+        ]]], $specs['under-described']['strict_required']);
+        // Neither worker carried the additional-properties half.
+        $this->assertArrayNotHasKey('strict_additional_properties', $specs['under-described']);
+    }
+
+    /** A worker without the half would make the union read as "nothing found". */
+    #[Test]
+    public function bin_leaves_strict_findings_out_of_the_json_report_when_a_worker_did_not_record_them(): void
+    {
+        OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
+        $this->writeStrictRequiredSidecar('1');
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
+        $worker = new OpenApiCoverageTracker();
+        $worker->recordResponseOn('under-described', 'PUT', '/signed-url', '200', 'application/json', schemaValidated: true);
+        CoverageSidecarWriter::write($this->sidecarDir, '2', self::coverageOnlySidecar($worker->exportStateOn()));
+        OpenApiSpecLoader::reset();
+
+        $specs = $this->mergeStrictRequiredToJson();
+
+        $this->assertArrayNotHasKey('strict_required', $specs['under-described']);
+    }
+
     /**
      * A spec file named `0.json` is the spec "0": the worker's sidecar and one
      * in the list shape released writers produced both merge (#916).
@@ -351,6 +397,28 @@ class CoverageMergeCliIntegrationTest extends TestCase
     private static function coverageOnlySidecar(array $coverageState): array
     {
         return ['envelopeVersion' => CoverageSidecarEnvelope::ENVELOPE_VERSION, 'coverage' => $coverageState];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function mergeStrictRequiredToJson(): array
+    {
+        [$exit, $stdout, $stderr] = $this->runCli([
+            '--spec-base-path=' . $this->repoRoot . '/tests/fixtures/specs',
+            '--spec-name=under-described',
+            '--sidecar-dir=' . $this->sidecarDir,
+            '--format=json',
+            '--strict-required=run=warn',
+            '--strict-additional-properties=run=warn',
+        ]);
+        $this->assertSame(0, $exit, "stderr: {$stderr}");
+        $report = json_decode($stdout, true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($report);
+        $this->assertIsArray($report['specs']);
+
+        /** @var array<string, array<string, mixed>> */
+        return $report['specs'];
     }
 
     private function writeStrictRequiredSidecar(string $token): void

@@ -99,7 +99,9 @@
         "unmatched_attribute_skips": { "type": "array", "items": { "$ref": "#/$defs/attributeSkip" } },
         "sdk_exercise": { "$ref": "#/$defs/sdkExercise" },
         "schema_branches": { "$ref": "#/$defs/schemaBranches" },
-        "spec_digest": { "$ref": "#/$defs/specDigest" }
+        "spec_digest": { "$ref": "#/$defs/specDigest" },
+        "strict_required": { "$ref": "#/$defs/strictRequired" },
+        "strict_additional_properties": { "$ref": "#/$defs/strictAdditionalProperties" }
       },
       "required": ["aggregates", "endpoints", "sdk_exercise"]
     },
@@ -241,6 +243,50 @@
         "workers_missing": { "type": "integer", "description": "Workers that recorded coverage on this spec but no digest." }
       },
       "required": ["version", "digests", "workers_missing"]
+    },
+    "strictRequired": {
+      "type": "object",
+      "description": "Present only when strict.required.run evaluated the run. An empty findings list means it found nothing.",
+      "properties": {
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "endpoint": { "type": "string" },
+              "status_key": { "type": "string" },
+              "content_type_key": { "type": "string" },
+              "schema_pointer": { "type": "string" },
+              "missing_from_required": { "type": "array", "items": { "type": "string" } },
+              "hits": { "type": "integer" }
+            },
+            "required": ["endpoint", "status_key", "content_type_key", "schema_pointer", "missing_from_required", "hits"]
+          }
+        }
+      },
+      "required": ["findings"]
+    },
+    "strictAdditionalProperties": {
+      "type": "object",
+      "description": "Present only when strict.additional_properties.run evaluated the run. An empty findings list means it found nothing.",
+      "properties": {
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "endpoint": { "type": "string" },
+              "status_key": { "type": "string" },
+              "content_type_key": { "type": "string" },
+              "instance_pointer": { "type": "string" },
+              "property": { "type": "string" },
+              "hits": { "type": "integer" }
+            },
+            "required": ["endpoint", "status_key", "content_type_key", "instance_pointer", "property", "hits"]
+          }
+        }
+      },
+      "required": ["findings"]
     }
   }
 }

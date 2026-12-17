@@ -228,6 +228,18 @@ Action: declare each property in `properties` / `patternProperties`, explicitly 
                     }
                 ],
                 "unexpected_observations": []
+            },
+            "strict_additional_properties": {
+                "findings": [
+                    {
+                        "endpoint": "GET /pets/{id}",
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "instance_pointer": "/nickname",
+                        "property": "nickname",
+                        "hits": 1
+                    }
+                ]
             }
         }
     }

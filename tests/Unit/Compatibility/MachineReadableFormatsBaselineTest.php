@@ -19,7 +19,9 @@ use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesReport;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
+use Studio\Gesso\Validation\Strict\StrictRequiredReport;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function dirname;
@@ -120,6 +122,12 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                 'responseUnconstrained' => 1,
                 'unmatchedAttributeSkips' => [['reason' => 'OAuth callback', 'requests' => 1]],
                 'attributeSkippedRequests' => 4,
+                'strictRequired' => [
+                    new StrictRequiredReport('front', 'GET', '/v1/pets', '200', 'application/json', ['id', 'name'], 2, '[*]'),
+                ],
+                'strictAdditionalProperties' => [
+                    new StrictAdditionalPropertiesReport('front', 'GET', '/v1/pets', '200', 'application/json', '[*]/nickname', 'nickname', 2),
+                ],
             ],
         ];
 
