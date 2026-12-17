@@ -84,6 +84,11 @@
                 "schema": {
                   "type": "object"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -128,6 +133,30 @@
           },
           {
             "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slash/{token}/": {
+      "get": {
+        "parameters": [
+          {
+            "name": "token",
             "in": "path",
             "required": true,
             "schema": {

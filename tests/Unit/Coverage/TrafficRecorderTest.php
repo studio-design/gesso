@@ -230,6 +230,19 @@ final class TrafficRecorderTest extends TestCase
     }
 
     #[Test]
+    public function path_parameters_line_up_after_the_matcher_trims_trailing_slashes(): void
+    {
+        (new OpenApiRequestValidator())->validate('traffic-recorder', 'GET', '/reset/tokSECRET1//', [], [], DecodedBody::absent());
+        (new OpenApiRequestValidator())->validate('traffic-recorder', 'GET', '/slash/tokSECRET2', [], [], DecodedBody::absent());
+
+        $raw = $this->raw();
+        $this->assertStringNotContainsString('tokSECRET1', $raw);
+        $this->assertStringNotContainsString('tokSECRET2', $raw);
+        $paths = array_map(static fn(array $line): string => $line['record']['path'], $this->lines());
+        $this->assertSame(['/reset/<redacted>//', '/slash/<redacted>'], $paths);
+    }
+
+    #[Test]
     public function credentials_in_deep_object_query_parameters_never_reach_the_file(): void
     {
         (new OpenApiPsr7Validator('traffic-recorder'))->validateRequest(

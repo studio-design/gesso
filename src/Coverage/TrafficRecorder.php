@@ -16,11 +16,13 @@ use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\RunState;
+use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DeferredBodyPresence;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Throwable;
+use WeakMap;
 
 use function array_filter;
 use function array_map;
@@ -43,7 +45,6 @@ use function random_bytes;
 use function sha1;
 use function sprintf;
 use function str_contains;
-use function str_ends_with;
 use function strlen;
 use function strtolower;
 use function substr;
@@ -79,7 +80,13 @@ final class TrafficRecorder
     /** @var array<string, array<string, true>> spec name → lower-cased `format: password` names */
     private array $passwordNames = [];
 
-    public function __construct(private readonly string $dir) {}
+    /** @var WeakMap<DecodedBody, 'sent'|'skip'> what an adapter said about an absent body it passed on */
+    private WeakMap $adapterBodies;
+
+    public function __construct(private readonly string $dir)
+    {
+        $this->adapterBodies = new WeakMap();
+    }
 
     public static function current(): ?self
     {
@@ -94,6 +101,20 @@ final class TrafficRecorder
     public static function resetCurrent(): void
     {
         RunState::slots()->traffic = null;
+    }
+
+    /**
+     * What an HttpFoundation adapter knows about an absent body it passes on:
+     * that the response carried an opaque body the validator does not read,
+     * or that it stands in for a body that failed to decode (the exchange is
+     * then not recorded, as with PSR-7). Keyed by the instance, so it cannot
+     * reach another exchange.
+     */
+    public function describeAbsentBody(DecodedBody $body, bool $sent, bool $decodeFailed): void
+    {
+        if ($decodeFailed || $sent) {
+            $this->adapterBodies[$body] = $decodeFailed ? 'skip' : 'sent';
+        }
     }
 
     /**
@@ -117,8 +138,12 @@ final class TrafficRecorder
         ?string $matchedPath,
         ?DeferredBodyPresence $presence = null,
     ): void {
-        if ($this->stopped) {
+        $described = $this->adapterBodies[$body] ?? null;
+        if ($this->stopped || $described === 'skip') {
             return;
+        }
+        if ($described === 'sent') {
+            $presence = new DeferredBodyPresence(static fn(): bool => true);
         }
         $isSensitive = $this->sensitivity($spec);
         $this->write([
@@ -154,8 +179,12 @@ final class TrafficRecorder
         ?string $matchedPath,
         ?DeferredBodyPresence $presence = null,
     ): void {
-        if ($this->stopped) {
+        $described = $this->adapterBodies[$body] ?? null;
+        if ($this->stopped || $described === 'skip') {
             return;
+        }
+        if ($described === 'sent') {
+            $presence = new DeferredBodyPresence(static fn(): bool => true);
         }
         $isSensitive = $this->sensitivity($spec);
         $this->write([
@@ -211,9 +240,10 @@ final class TrafficRecorder
         if ($template === null || !str_contains($template, '{')) {
             return $path;
         }
-        $trailingSlash = $path !== '/' && str_ends_with($path, '/') && !str_ends_with($template, '/');
-        $actual = explode('/', $trailingSlash ? substr($path, 0, -1) : $path);
-        $segments = explode('/', $template);
+        // Align the way the matcher does: trailing slashes off both sides.
+        $trimmed = OpenApiPathMatcher::trimTrailingSlash($path);
+        $actual = explode('/', $trimmed);
+        $segments = explode('/', OpenApiPathMatcher::trimTrailingSlash($template));
         $offset = count($actual) - count($segments);
         if ($offset < 0) {
             return $path;
@@ -224,7 +254,7 @@ final class TrafficRecorder
             }
         }
 
-        return implode('/', $actual) . ($trailingSlash ? '/' : '');
+        return implode('/', $actual) . substr($path, strlen($trimmed));
     }
 
     /**

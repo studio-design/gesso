@@ -222,8 +222,10 @@ could not be told.
 > (always applied here, even when `redact_names` is `[]`), values of a
 > property or parameter whose name is declared `format: password` anywhere in
 > the spec, in headers, path parameters, query and form fields (each name of a
-> bracketed key such as `user[pin]` counts) and JSON bodies, the credentials in `Authorization` headers (the scheme is kept),
-> and every cookie value are replaced by `<redacted>`. Everything else, such as
+> bracketed key such as `user[pin]` counts) and JSON bodies, the credentials
+> in `Authorization` headers (the scheme is kept), and every cookie value are
+> replaced by `<redacted>`. Names are matched as they were sent, not as PHP
+> normalizes them (`api.key` is not `api_key`). Everything else, such as
 > email addresses and names, is kept as is. Treat the files as confidential and
 > do not turn recording on in a suite that uses production data or real
 > personal data. The `0600` file mode no longer protects a file once it is
