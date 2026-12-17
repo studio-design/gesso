@@ -95,6 +95,20 @@ final class SchemaFieldLookupTest extends TestCase
     }
 
     #[Test]
+    public function boolean_property_schemas_are_declared_but_not_compared(): void
+    {
+        $schema = ['type' => 'object', 'properties' => [
+            'any' => true,
+            'never' => false,
+            'typed' => ['type' => 'string'],
+        ], 'allOf' => [['properties' => ['typed' => false]]]];
+
+        $this->assertSame(['schema' => null, 'required' => null, 'stop' => 'not_compared'], SchemaFieldLookup::find($schema, 'any'));
+        $this->assertSame(['schema' => null, 'required' => null, 'stop' => 'not_compared'], SchemaFieldLookup::find($schema, 'never'));
+        $this->assertSame(['schema' => null, 'required' => null, 'stop' => 'not_compared'], SchemaFieldLookup::find($schema, 'typed'));
+    }
+
+    #[Test]
     public function additional_properties_resolve_through_all_of_and_nullable_unions(): void
     {
         $map = ['type' => 'object', 'additionalProperties' => ['type' => 'string']];

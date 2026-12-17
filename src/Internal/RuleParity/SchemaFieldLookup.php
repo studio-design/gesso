@@ -56,7 +56,16 @@ final class SchemaFieldLookup
 
                 continue;
             }
-            $next = self::conjoin(self::subschemas($nodes, 'properties', $segment)) ?? self::conjoin($additional);
+            // A boolean subschema declares the field without constraining it
+            // (`true`) or forbids sending it (`false`): nothing to compare.
+            $declared = self::subschemas($nodes, 'properties', $segment);
+            foreach ($nodes as $conjunct) {
+                $value = is_array($conjunct['properties'] ?? null) ? ($conjunct['properties'][$segment] ?? null) : null;
+                if ($value === false || ($value === true && $declared === [])) {
+                    return self::stop('not_compared');
+                }
+            }
+            $next = self::conjoin($declared) ?? self::conjoin($additional);
             if ($next !== null) {
                 $node = $next;
                 $required = false;
