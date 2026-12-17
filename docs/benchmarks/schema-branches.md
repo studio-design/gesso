@@ -180,6 +180,49 @@ to +5.2%. The two rows at the edge (the Wide100 "bad example" list and the
 Enum50 pinned single object) ran again with the order alternating, 11 rounds:
 -1.2% to +1.7%. `benchmarks/validate-response.php` differed by -1.6% to +1.4%.
 
+## Proof budget and `format` samples (#869)
+
+Measured on 2026-12-18 with the same PHP, opis and `pcre.jit` settings.
+"union" is a908def4, the previous section. union and #869 ran in alternation
+seven times; each value is the median (lists: 30 calls per batch; single
+objects, in a separate run: 400).
+
+`array` and `property` proofs now share a budget of 100 whole-body validations
+per body (`SchemaBranchObserver::STRUCTURE_PROOF_BUDGET`), one per candidate
+value, charged whether or not an earlier response already proved the
+outcome. "Wide200 bad example" is "Wide100 bad example" with 200 properties.
+"Wide100 date-time" omits 100 optional `{"type": "string", "format":
+"date-time"}` properties: before #869 no value was tried for them, and now
+the sample `1970-01-01T00:00:00Z` is, and accepted.
+
+| Body | union proofs | #869 proofs | union off | #869 off | union on | #869 on | union first | #869 first |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Wide100 bad example, single | 100 | 100 | 13.4 | 13.4 | 943.9 | 956.4 | 951.9 | 948.0 |
+| Wide100 bad example, list | 101 | 100 | 477.1 | 482.6 | 49,742.7 | 50,253.3 | 50,198.5 | 50,319.4 |
+| Wide200 bad example, single | 200 | 100 | 15.6 | 15.3 | 2,371.6 | 1,225.0 | 2,348.0 | 1,236.8 |
+| Wide200 bad example, list | 201 | 100 | 663.2 | 663.7 | 140,896.2 | 70,633.4 | 139,807.6 | 71,005.1 |
+| Wide100 date-time, single | 0 | 100 | 13.4 | 13.4 | 88.7 | 101.5 | 79.9 | 904.2 |
+| Wide100 date-time, list | 1 | 100 | 470.9 | 477.8 | 2,451.4 | 2,505.6 | 2,468.5 | 49,935.3 |
+
+The budget bounds the count, not the time: a response pays at most 100
+whole-body validations for `array` and `property` rows and 32 for `enum` and
+union rows, each as slow as validating that body. Before #869 the count
+grew with the number of such locations; the Wide200 list paid 201 failing
+validations, about 141 ms, on every response, and now pays 100, about 71 ms.
+In the Wide100 lists the empty list takes one of the 100, so the last
+property is no longer tried.
+
+The date-time rows pay their 100 proofs once per tracker ("first"); later
+responses pay the walk and about 0.13 µs more per location, to build the
+sample it is charged for before the proven outcome is looked up (88.7 to
+101.5 µs for the single object).
+
+Every other row, in every mode, differed from union by -2.2% to +4.2%
+(lists) and -8.5% to +2.9% (single objects); union against itself, odd
+against even rounds, differed by -3.4% to +3.8% and -5.0% to +6.3%.
+`benchmarks/validate-response.php` differed by -1.7% to +0.7% (union against
+itself: -4.6% to +3.3%).
+
 Reproduce with:
 
 ```bash

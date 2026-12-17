@@ -26,7 +26,10 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // observer does not try a zero value `minimum` could reject; "bad example"
 // declares `example: 0`, which is tried, and fails, on every call; "full
 // parent" declares a valid `example: 1`, but every object is already at its
-// `maxProperties` (issue #1012). "Enum50" has a 50-value string `enum` (issue
+// `maxProperties` (issue #1012). "Wide200 bad example" has 200 such
+// properties, more than the per-body budget of array and property proofs
+// (issue #869); "Wide100 date-time" omits 100 optional `format: date-time`
+// strings, tried with a sample date-time. "Enum50" has a 50-value string `enum` (issue
 // #867): every value the body does not show costs one proof until the budget
 // runs out, once per tracker; "Enum50 pinned" adds a `maxLength` only the
 // shown value fits, so every proof fails, and runs again, on every call.
@@ -65,10 +68,10 @@ $pet = [
         ],
     ],
 ];
-$wide = static function (int $width, ?int $example, array $bound = []): array {
+$wide = static function (int $width, array $property, array $bound = []): array {
     $properties = ['id' => ['type' => 'integer']];
     for ($i = 0; $i < $width; $i++) {
-        $properties["o{$i}"] = ['type' => 'integer', 'minimum' => 1] + ($example !== null ? ['example' => $example] : []);
+        $properties["o{$i}"] = $property;
     }
 
     return ['type' => 'object', 'required' => ['id'], 'properties' => $properties] + $bound;
@@ -87,13 +90,19 @@ $dir = \sys_get_temp_dir() . '/gesso-bench-' . \bin2hex(\random_bytes(6));
     'components' => ['schemas' => ['Pet' => $pet]],
 ], \JSON_THROW_ON_ERROR));
 $spec = \json_decode((string) \file_get_contents("{$dir}/bench.json"), true, flags: \JSON_THROW_ON_ERROR);
+$positive = ['type' => 'integer', 'minimum' => 1];
+$shapes = [];
 foreach ([10, 100] as $width) {
-    foreach (['skipped' => [null], 'bad' => [0], 'full' => [1, ['maxProperties' => 2]]] as $variant => $shape) {
-        $name = "Wide{$width}{$variant}";
-        $spec['components']['schemas'][$name] = $wide($width, ...$shape);
-        $spec['paths']["/{$name}"] = ['get' => ['responses' => $json(['$ref' => "#/components/schemas/{$name}"])]];
-        $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
-    }
+    $shapes["Wide{$width}skipped"] = $wide($width, $positive);
+    $shapes["Wide{$width}bad"] = $wide($width, $positive + ['example' => 0]);
+    $shapes["Wide{$width}full"] = $wide($width, $positive + ['example' => 1], ['maxProperties' => 2]);
+}
+$shapes['Wide200bad'] = $wide(200, $positive + ['example' => 0]);
+$shapes['Wide100datetime'] = $wide(100, ['type' => 'string', 'format' => 'date-time']);
+foreach ($shapes as $name => $shape) {
+    $spec['components']['schemas'][$name] = $shape;
+    $spec['paths']["/{$name}"] = ['get' => ['responses' => $json(['$ref' => "#/components/schemas/{$name}"])]];
+    $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
 }
 $enum = static fn(array $values, array $sibling = [], string $type = 'string'): array => [
     'type' => 'object',
@@ -146,6 +155,10 @@ foreach ([10, 100] as $width) {
         $scenarios["Single object, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}", $make(1)];
         $scenarios["100-item list, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}s", \array_map($make, \range(1, 100))];
     }
+}
+foreach (['Wide200 bad example' => '/Wide200bad', 'Wide100 date-time' => '/Wide100datetime'] as $label => $path) {
+    $scenarios["Single object, {$label}"] = [$path, $ids(1)];
+    $scenarios["100-item list, {$label}"] = ["{$path}s", \array_map($ids, \range(1, 100))];
 }
 foreach (['Enum50' => 's00', 'Enum50 pinned' => 'a', 'IntEnum2000' => 0] as $label => $status) {
     $path = '/' . \str_replace(' ', '', $label);
