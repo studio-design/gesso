@@ -20,6 +20,7 @@
                     "status": "201",
                     "content_type": "*",
                     "change": "added",
+                    "scope": "response",
                     "state": "uncovered",
                     "covered": false,
                     "code": "GSO401",

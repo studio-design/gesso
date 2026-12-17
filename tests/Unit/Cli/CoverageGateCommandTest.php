@@ -320,6 +320,78 @@ class CoverageGateCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_request_only_change_says_every_response_is_in_scope_for_the_request(): void
+    {
+        $base = $this->baseSpec();
+        $base['paths']['/pets/{id}']['put']['responses']['404'] = ['description' => 'missing'];
+        $head = $base;
+        $head['paths']['/pets/{id}']['put']['parameters'][0]['schema'] = ['type' => 'string'];
+        $this->writeSpec('base.json', $base);
+        $this->writeSpec('openapi.json', $head);
+        $this->writeCoverage([$this->endpoint('PUT', '/pets/{id}', [['200', 'application/json', 'validated']])]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate('json'));
+        $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
+        $this->assertSame(
+            [['200', 'request'], ['404', 'request']],
+            array_map(static fn(array $r): array => [$r['status'], $r['scope']], $report['operations'][0]['responses']),
+        );
+
+        $this->gate('markdown');
+        $this->assertStringContainsString('| `PUT /pets/{id}` | changed (request) | `200 application/json` | covered |', $this->stdout);
+        $this->assertStringContainsString('| `PUT /pets/{id}` | changed (request) | `404 (no content)` | UNCOVERED', $this->stdout);
+
+        $this->gate();
+        $this->assertStringContainsString('200 application/json    covered (request change)', $this->stdout);
+        $this->assertStringContainsString('404 (no content)        UNCOVERED [GSO401] (request change)', $this->stdout);
+    }
+
+    #[Test]
+    public function a_response_that_changed_with_its_request_is_in_scope_for_itself(): void
+    {
+        $base = $this->baseSpec();
+        $base['paths']['/pets/{id}']['put']['responses']['404'] = ['description' => 'missing'];
+        $head = $base;
+        $head['paths']['/pets/{id}']['put']['parameters'][0]['schema'] = ['type' => 'string'];
+        $head['paths']['/pets/{id}']['put']['responses']['404']['description'] = 'gone';
+        $this->writeSpec('base.json', $base);
+        $this->writeSpec('openapi.json', $head);
+        $this->writeCoverage([]);
+
+        $this->gate('json');
+        $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
+        $this->assertSame(
+            [['200', 'request'], ['404', 'response']],
+            array_map(static fn(array $r): array => [$r['status'], $r['scope']], $report['operations'][0]['responses']),
+        );
+    }
+
+    #[Test]
+    public function a_change_to_one_response_says_only_that_response_is_in_scope_for_itself(): void
+    {
+        $base = $this->baseSpec();
+        $base['paths']['/pets/{id}']['put']['responses']['404'] = ['description' => 'missing'];
+        $head = $base;
+        $head['paths']['/pets/{id}']['put']['responses']['404']['headers'] = ['X-Trace' => ['schema' => ['type' => 'string']]];
+        $this->writeSpec('base.json', $base);
+        $this->writeSpec('openapi.json', $head);
+        $this->writeCoverage([]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate('json'));
+        $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
+        $this->assertSame(
+            [['404', 'response']],
+            array_map(static fn(array $r): array => [$r['status'], $r['scope']], $report['operations'][0]['responses']),
+        );
+
+        $this->gate('markdown');
+        $this->assertStringContainsString('| `PUT /pets/{id}` | changed | `404 (no content)` | UNCOVERED', $this->stdout);
+
+        $this->gate();
+        $this->assertStringContainsString("404 (no content)    UNCOVERED [GSO401]\n", $this->stdout);
+    }
+
+    #[Test]
     public function a_path_level_parameter_change_puts_the_operation_in_scope(): void
     {
         $base = $this->baseSpec();
@@ -714,7 +786,7 @@ class CoverageGateCommandTest extends TestCase
         $this->assertSame(1, $report['summary']['uncovered']);
         $this->assertSame(['endpoint', 'change', 'responses'], array_keys($report['operations'][0]));
         $this->assertSame(
-            ['status', 'content_type', 'change', 'state', 'covered', 'code', 'docs_url'],
+            ['status', 'content_type', 'change', 'scope', 'state', 'covered', 'code', 'docs_url'],
             array_keys($report['operations'][0]['responses'][0]),
         );
         $this->assertSame('GSO401', $report['operations'][0]['responses'][0]['code']);

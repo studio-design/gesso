@@ -43,12 +43,13 @@
         "status": { "type": "string" },
         "content_type": { "type": "string" },
         "change": { "type": "string", "description": "Currently \"added\", \"changed\" or \"removed\"." },
+        "scope": { "type": "string", "description": "Why the response is in scope. Currently \"response\" (the response itself was added, changed or removed) or \"request\" (only the operation's effective request contract changed)." },
         "state": { "type": "string", "description": "Coverage state of the response, such as \"validated\", \"skipped\" or \"uncovered\"." },
         "covered": { "type": "boolean" },
         "code": { "type": ["string", "null"], "description": "Failure code when the response fails the gate, else null." },
         "docs_url": { "type": ["string", "null"] }
       },
-      "required": ["status", "content_type", "change", "state", "covered", "code", "docs_url"]
+      "required": ["status", "content_type", "change", "scope", "state", "covered", "code", "docs_url"]
     }
   }
 }

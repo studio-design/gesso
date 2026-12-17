@@ -97,18 +97,24 @@ sidecars, or when the sidecars hold no observations.
             "endpoint": "DELETE /pets/{id}",
             "change": "added",
             "responses": [
-                { "status": "204", "content_type": "*", "change": "added", "state": "uncovered", "covered": false, "code": "GSO401", "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso401" }
+                { "status": "204", "content_type": "*", "change": "added", "scope": "response", "state": "uncovered", "covered": false, "code": "GSO401", "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso401" }
             ]
         }
     ]
 }
 ```
 
-`change` is `added`, `changed`, or `removed`. `state` is `validated`,
+`change` is `added`, `changed`, or `removed`. `scope` says why the response is
+in scope: `response` when the response itself was added, changed, or removed,
+and `request` when its own definition is unchanged but the operation's
+effective request contract changed (see
+[What counts as a change](coverage-gate.md#what-counts-as-a-change)). `state` is `validated`,
 `skipped`, `uncovered`, or `removed`. A response that is not covered carries
 the failure code [`GSO401`](failure-codes.md#gso401) in `code` and its page in
 `docs_url`; both are `null` otherwise. The text report prints the code after
-the state, and the Markdown report links it.
+the state, and the Markdown report links it. Both mark a `request` row: the
+text report appends `(request change)` and the Markdown report shows
+`changed (request)` in the Change column.
 
 ### baseline:diff JSON
 

@@ -70,7 +70,7 @@ use function usort;
  * the same tree reads as unchanged.
  *
  * @phpstan-type GateOptions array{base_spec?: string, spec?: string, coverage?: string, spec_name?: string, format?: string, output_file?: string, config?: string, help?: bool, invalid_options?: list<string>}
- * @phpstan-type GateResponse array{status: string, content_type: string, change: 'added'|'changed'|'removed', state: string, covered: bool, code: ?string, docs_url: ?string}
+ * @phpstan-type GateResponse array{status: string, content_type: string, change: 'added'|'changed'|'removed', scope: 'response'|'request', state: string, covered: bool, code: ?string, docs_url: ?string}
  * @phpstan-type GateOperation array{endpoint: string, change: 'added'|'changed'|'removed', responses: list<GateResponse>}
  * @phpstan-type IndexedResponse array{status: string, content_type: string, hash: string}
  * @phpstan-type IndexedOperation array{endpoint: string, shape: string, responses: array<string, IndexedResponse>}
@@ -557,6 +557,9 @@ final class CoverageGateCommand
                     'status' => $response['status'],
                     'content_type' => $response['content_type'],
                     'change' => $before === null ? 'added' : 'changed',
+                    // Only the request contract changed: the response is in
+                    // scope because its operation is, not because it moved.
+                    'scope' => $before !== null && $before['hash'] === $response['hash'] ? 'request' : 'response',
                     'state' => $state,
                     'covered' => $covered,
                     'code' => $covered ? null : self::CODE_UNCOVERED,
@@ -575,6 +578,7 @@ final class CoverageGateCommand
                     'status' => $response['status'],
                     'content_type' => $response['content_type'],
                     'change' => 'removed',
+                    'scope' => 'response',
                     'state' => 'removed',
                     'covered' => true,
                     'code' => null,
@@ -704,7 +708,8 @@ final class CoverageGateCommand
                 $lines[] = sprintf(
                     '    %s    %s',
                     str_pad($this->describeResponse($response), $width),
-                    $this->describeState($response) . ($response['code'] !== null ? ' ' . FailureCatalogue::tag($response['code']) : ''),
+                    $this->describeState($response) . ($response['code'] !== null ? ' ' . FailureCatalogue::tag($response['code']) : '')
+                    . ($response['scope'] === 'request' ? ' (request change)' : ''),
                 );
             }
         }
@@ -752,7 +757,7 @@ final class CoverageGateCommand
                 $lines[] = sprintf(
                     '| `%s` | %s | `%s` | %s |',
                     self::escapeCell($operation['endpoint']),
-                    $response['change'],
+                    $response['change'] . ($response['scope'] === 'request' ? ' (request)' : ''),
                     $this->describeResponse($response),
                     $this->describeState($response) . ($response['code'] !== null ? sprintf(' ([%s](%s))', $response['code'], (string) $response['docs_url']) : ''),
                 );
