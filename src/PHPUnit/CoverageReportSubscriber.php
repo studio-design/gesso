@@ -308,7 +308,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
         // Issue #783: one strict walk feeds both the JSON report and the gates.
         $strictRequiredAnalysis = $this->strictRequiredMode !== StrictRequiredMode::Off && $this->partialRun === null
-            ? StrictRequiredAsserter::analyse($this->strictRequiredMode)
+            ? StrictRequiredAsserter::analyse($this->strictRequiredMode, $this->strictRequiredTracker)
             : null;
         $strictAdditionalPropertiesReports = $this->strictAdditionalPropertiesMode !== StrictAdditionalPropertiesMode::Off
             ? StrictAdditionalPropertiesAsserter::detectAll($this->strictAdditionalPropertiesTracker)
