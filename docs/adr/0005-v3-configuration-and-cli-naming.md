@@ -235,6 +235,13 @@ reports naming the schema locations the validated responses only ever showed
 one way. It sits under `coverage` rather than `strict` because it reports and
 never gates.
 
+Amendment, 2026-12-17: `symfony.route_parity.external_operation_ids`,
+`.external_openapi_paths` and `.excluded_route_names` (#781) are new leaves
+with no v2 spelling, in a new `symfony` section. They mean for the Symfony
+`gesso:routes` command what the `laravel.route_parity` leaves mean for the
+Artisan one. They are not shared `route_parity` leaves: a project with both
+adapters would then exclude Laravel route names from its Symfony routes.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

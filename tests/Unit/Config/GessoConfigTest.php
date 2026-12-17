@@ -113,6 +113,9 @@ final class GessoConfigTest extends TestCase
             'laravel.route_parity.external_operation_ids',
             'laravel.route_parity.external_openapi_paths',
             'laravel.route_parity.excluded_route_names',
+            'symfony.route_parity.external_operation_ids',
+            'symfony.route_parity.external_openapi_paths',
+            'symfony.route_parity.excluded_route_names',
         ];
     }
 
@@ -619,6 +622,13 @@ final class GessoConfigTest extends TestCase
                     'excluded_route_names' => ['internal.*'],
                 ],
             ],
+            'symfony' => [
+                'route_parity' => [
+                    'external_operation_ids' => ['legacy.show'],
+                    'external_openapi_paths' => ['/legacy/*'],
+                    'excluded_route_names' => ['internal.*'],
+                ],
+            ],
         ], true) . ";\n"));
 
         foreach (self::frozenKeyPaths() as $path) {
@@ -631,6 +641,7 @@ final class GessoConfigTest extends TestCase
         $this->assertSame('fail', $config->string('laravel.require_skip_reason'));
         $this->assertSame(['legacy.show'], $config->strings('laravel.route_parity.external_operation_ids'));
         $this->assertSame(['internal.*'], $config->strings('laravel.route_parity.excluded_route_names'));
+        $this->assertSame(['internal.*'], $config->strings('symfony.route_parity.excluded_route_names'));
         $this->assertTrue($config->bool('coverage.min_coverage.strict'));
     }
 

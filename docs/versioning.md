@@ -140,6 +140,7 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   - v3.x: adds `fuzz:export` (its flags, exit codes, and `schema_version` JSON)
   - v3.x: adds `baseline:diff` (its flags, exit codes, and `schema_version` JSON)
 - The Laravel `gesso:routes`, `gesso:stubs`, and `gesso:config-migrate` command surfaces (flags, exit codes, and versioned JSON output)
+- The Symfony `gesso:routes` console command surface (flags, exit codes, and versioned JSON output) and the `GessoBundle` that registers it
 - The [JSON Schemas](cli.md#json-schemas) of those versioned JSON documents
   (`docs/schemas/<document>.v<schema_version>.schema.json`) and their `$id`
   URLs follow the `schema_version` of the document they describe: an additive
