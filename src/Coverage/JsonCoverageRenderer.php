@@ -69,6 +69,7 @@ use function sprintf;
  *     hits: int,
  *     skip_reason: ?string,
  *     unconstrained: bool,
+ *     directly_validated: bool,
  * }
  * @phpstan-type JsonUnexpected array{
  *     status_key: string,
@@ -356,6 +357,7 @@ final class JsonCoverageRenderer
                 'hits' => $row['hits'],
                 'skip_reason' => $row['skipReason'],
                 'unconstrained' => $row['unconstrained'],
+                'directly_validated' => $row['directlyValidated'],
             ];
         }
 

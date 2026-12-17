@@ -148,7 +148,8 @@
         },
         "hits": { "type": "integer" },
         "skip_reason": { "type": ["string", "null"] },
-        "unconstrained": { "type": "boolean" }
+        "unconstrained": { "type": "boolean" },
+        "directly_validated": { "type": "boolean", "description": "Whether a validated observation selected this row's own status and content-type keys, not only another row matching the same response. Added within version 3; absent from older reports." }
       },
       "required": ["status_key", "content_type_key", "response_state", "hits", "skip_reason"]
     },

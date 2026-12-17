@@ -56,6 +56,7 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                                 'hits' => 2,
                                 'skipReason' => null,
                                 'unconstrained' => true,
+                                'directlyValidated' => true,
                             ],
                             [
                                 'statusKey' => '503',
@@ -64,6 +65,7 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                                 'hits' => 1,
                                 'skipReason' => 'status 503 matched skip pattern 5\\d\\d',
                                 'unconstrained' => false,
+                                'directlyValidated' => false,
                             ],
                         ],
                         'coveredResponseCount' => 1,
@@ -94,6 +96,7 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                                 'hits' => 0,
                                 'skipReason' => null,
                                 'unconstrained' => false,
+                                'directlyValidated' => false,
                             ],
                         ],
                         'coveredResponseCount' => 0,

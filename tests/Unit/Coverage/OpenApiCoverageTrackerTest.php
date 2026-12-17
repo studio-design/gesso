@@ -713,6 +713,39 @@ class OpenApiCoverageTrackerTest extends TestCase
     }
 
     #[Test]
+    public function only_the_row_the_validator_selected_is_directly_validated(): void
+    {
+        // Issue #1013: the overlap above counts one observation for both rows,
+        // but only the recorded spec key says which schema was checked.
+        $this->tracker->recordResponseOn('range-keys-overlap', 'GET', '/widgets', '5XX', 'application/json', schemaValidated: true);
+
+        $rows = $this->endpointSummary('range-keys-overlap', 'GET /widgets')['responses'];
+        $this->assertTrue($this->responseRow($rows, '5XX', 'application/json')['directlyValidated']);
+        $default = $this->responseRow($rows, 'default', 'application/json');
+        $this->assertSame(ResponseCoverageState::Validated, $default['state']);
+        $this->assertFalse($default['directlyValidated']);
+    }
+
+    #[Test]
+    public function direct_validation_needs_the_media_type_key_in_its_exact_case(): void
+    {
+        $this->tracker->recordResponseOn('unconstrained-case-keys', 'GET', '/case', '200', 'application/json', schemaValidated: true);
+
+        $rows = $this->endpointSummary('unconstrained-case-keys', 'GET /case')['responses'];
+        $this->assertTrue($this->responseRow($rows, '200', 'application/json')['directlyValidated']);
+        $this->assertFalse($this->responseRow($rows, '200', 'Application/JSON')['directlyValidated']);
+    }
+
+    #[Test]
+    public function a_skipped_exact_key_is_not_direct_validation(): void
+    {
+        $this->tracker->recordResponseOn('range-keys-overlap', 'GET', '/widgets', '5XX', 'application/json', schemaValidated: false, skipReason: 'flaky');
+
+        $rows = $this->endpointSummary('range-keys-overlap', 'GET /widgets')['responses'];
+        $this->assertFalse($this->responseRow($rows, '5XX', 'application/json')['directlyValidated']);
+    }
+
+    #[Test]
     public function malformed_response_entry_emits_warning_and_omits(): void
     {
         // Pin the trigger_error path in collectDeclaredEndpoints — silently
@@ -870,7 +903,7 @@ class OpenApiCoverageTrackerTest extends TestCase
      *     operationId: ?string,
      *     state: EndpointCoverageState,
      *     requestReached: bool,
-     *     responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}>,
+     *     responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool, directlyValidated: bool}>,
      *     coveredResponseCount: int,
      *     skippedResponseCount: int,
      *     unconstrainedResponseCount: int,
@@ -893,9 +926,9 @@ class OpenApiCoverageTrackerTest extends TestCase
     }
 
     /**
-     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}> $rows
+     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool, directlyValidated: bool}> $rows
      *
-     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}
+     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool, directlyValidated: bool}
      */
     private function responseRow(array $rows, string $statusKey, string $contentTypeKey): array
     {

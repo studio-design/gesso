@@ -90,7 +90,8 @@ Action: declare each property in `properties` / `patternProperties`, explicitly 
                             "response_state": "validated",
                             "hits": 1,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": true
                         }
                     ],
                     "covered_response_count": 1,
@@ -115,7 +116,8 @@ Action: declare each property in `properties` / `patternProperties`, explicitly 
                             "response_state": "validated",
                             "hits": 1,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": true
                         }
                     ],
                     "covered_response_count": 1,
@@ -140,7 +142,8 @@ Action: declare each property in `properties` / `patternProperties`, explicitly 
                             "response_state": "validated",
                             "hits": 3,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": true
                         },
                         {
                             "status_key": "404",
@@ -148,7 +151,8 @@ Action: declare each property in `properties` / `patternProperties`, explicitly 
                             "response_state": "validated",
                             "hits": 1,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": true
                         }
                     ],
                     "covered_response_count": 2,
@@ -173,7 +177,8 @@ Action: declare each property in `properties` / `patternProperties`, explicitly 
                             "response_state": "uncovered",
                             "hits": 0,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": false
                         }
                     ],
                     "covered_response_count": 0,

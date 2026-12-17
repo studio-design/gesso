@@ -12,14 +12,19 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Cli\CoverageGateCommand;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\DecodedBody;
+use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
+use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
+use function array_column;
 use function array_keys;
 use function array_map;
 use function file_get_contents;
 use function file_put_contents;
 use function glob;
+use function json_decode;
 use function json_encode;
 use function mkdir;
 use function rmdir;
@@ -51,6 +56,7 @@ class CoverageGateCommandTest extends TestCase
         }
         @rmdir($this->workDir);
         OpenApiSpecLoader::reset();
+        OpenApiCoverageTracker::resetCurrent();
         parent::tearDown();
     }
 
@@ -59,6 +65,18 @@ class CoverageGateCommandTest extends TestCase
     {
         yield 'nullable follows the OAS family' => ['3.0.3', null, ['type' => 'string', 'nullable' => true]];
         yield 'prefixItems follows the inherited dialect' => ['3.1.0', 'http://json-schema.org/draft-07/schema#', ['type' => 'array', 'prefixItems' => [['type' => 'integer']]]];
+    }
+
+    /** @return iterable<string, array{string, int, mixed, bool}> */
+    public static function provideThe_opt_in_check_needs_the_changed_declaration_itself_selectedCases(): iterable
+    {
+        // Issue #1013's runs: 200 integer, 2XX object, default string.
+        yield '200 reaches a changed default' => ['default', 200, 1, false];
+        yield '201 reaches a changed default through 2XX' => ['default', 201, ['id' => 3], false];
+        yield '403 selects the changed default' => ['default', 403, 'denied', true];
+        yield 'a changed exact code wins over its range' => ['200', 200, 1, true];
+        yield 'a changed range reached only through its exact code' => ['2XX', 200, 1, false];
+        yield 'a changed range selected by an unlisted status' => ['2XX', 201, ['id' => 3], true];
     }
 
     #[Test]
@@ -74,6 +92,7 @@ class CoverageGateCommandTest extends TestCase
                 'format' => 'markdown',
                 'output_file' => 'build/gate.json',
                 'config' => 'gesso.php',
+                'require_direct_validation' => true,
             ],
             CoverageGateCommand::parseArgv([
                 '--base-spec=base.json',
@@ -83,6 +102,7 @@ class CoverageGateCommandTest extends TestCase
                 '--format=markdown',
                 '--output-file=build/gate.json',
                 '--config=gesso.php',
+                '--require-direct-validation',
             ]),
         );
     }
@@ -571,6 +591,182 @@ class CoverageGateCommandTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('provideThe_opt_in_check_needs_the_changed_declaration_itself_selectedCases')]
+    public function the_opt_in_check_needs_the_changed_declaration_itself_selected(string $changedKey, int $status, mixed $body, bool $passes): void
+    {
+        $this->writeFallbackSpecs($changedKey);
+        $this->writeValidatedCoverage([[$status, DecodedBody::present($body), 'application/json']]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
+        $this->assertSame(
+            "[Gesso] 1 operation changed against the base spec:\n\n  GET /pets\n    {$changedKey} application/json    covered\n\nAll changed responses are covered.\n",
+            $this->stdout,
+            'off by default, the gate output is what it was before the check existed',
+        );
+
+        $this->assertSame($passes ? CoverageGateCommand::EXIT_OK : CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
+        if ($passes) {
+            $this->assertStringNotContainsString('GSO411', $this->stdout);
+        } else {
+            $this->assertStringContainsString("{$changedKey} application/json    covered, NOT DIRECT [GSO411]", $this->stdout);
+            $this->assertStringContainsString('1 changed response was validated only through another declaration.', $this->stdout);
+        }
+    }
+
+    #[Test]
+    public function a_wildcard_media_type_is_direct_when_the_validator_selected_it(): void
+    {
+        // A wildcard with a schema is skipped (no JSON Schema to run), so the
+        // validated wildcard row is one without a schema.
+        $content = ['application/json' => ['schema' => ['type' => 'integer']], 'application/*' => ['example' => 'after']];
+        $base = $content;
+        $base['application/*']['example'] = 'before';
+        $this->writeOperationSpecs(['200' => ['description' => 'ok', 'content' => $base]], ['200' => ['description' => 'ok', 'content' => $content]]);
+        $this->writeValidatedCoverage([[200, DecodedBody::present('<pet/>'), 'application/xml']]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('200 application/*    covered', $this->stdout);
+    }
+
+    #[Test]
+    public function a_response_without_content_is_direct_when_its_status_was_selected(): void
+    {
+        $this->writeOperationSpecs(['204' => ['description' => 'before']], ['204' => ['description' => 'after']]);
+        $this->writeValidatedCoverage([[204, DecodedBody::absent(), null]]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('204 (no content)    covered', $this->stdout);
+    }
+
+    #[Test]
+    public function a_missing_body_still_selects_the_declaration(): void
+    {
+        $this->writeFallbackSpecs('200');
+        $this->writeValidatedCoverage([[200, DecodedBody::absent(), 'application/json']]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate(requireDirect: true));
+    }
+
+    #[Test]
+    public function an_undeclared_content_type_selects_no_media_type(): void
+    {
+        $this->writeFallbackSpecs('200');
+        $this->writeValidatedCoverage([[200, DecodedBody::present('<p>hi</p>'), 'text/html']]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('200 application/json    covered, NOT DIRECT [GSO411]', $this->stdout);
+    }
+
+    #[Test]
+    public function a_skip_alone_stays_uncovered_and_a_validation_elsewhere_is_not_direct(): void
+    {
+        $this->writeFallbackSpecs('default');
+        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json']]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('default application/json    SKIPPED [GSO401]', $this->stdout);
+
+        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json'], [200, DecodedBody::present(1), 'application/json']]);
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('default application/json    covered, NOT DIRECT [GSO411]', $this->stdout);
+    }
+
+    #[Test]
+    public function json_format_counts_indirect_responses_apart_from_uncovered_ones(): void
+    {
+        $this->writeFallbackSpecs('default');
+        $head = json_decode((string) file_get_contents($this->workDir . '/openapi.json'), true, flags: JSON_THROW_ON_ERROR);
+        $head['paths']['/pets']['get']['responses']['404'] = ['description' => 'missing'];
+        $this->writeSpec('openapi.json', $head);
+        $this->writeValidatedCoverage([[200, DecodedBody::present(1), 'application/json']]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate('json'));
+        $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
+        $this->assertFalse($report['require_direct_validation']);
+        $this->assertSame(['operations' => 1, 'uncovered' => 1, 'not_directly_validated' => 0], $report['summary']);
+        $this->assertSame(['GSO401', null], array_column($report['operations'][0]['responses'], 'code'));
+        $this->assertSame([false, false], array_column($report['operations'][0]['responses'], 'directly_validated'));
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate('json', requireDirect: true));
+        $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
+        $this->assertTrue($report['require_direct_validation']);
+        $this->assertSame(['operations' => 1, 'uncovered' => 1, 'not_directly_validated' => 1], $report['summary']);
+        $row = $report['operations'][0]['responses'][1];
+        $this->assertSame(['default', 'validated', true, 'GSO411'], [$row['status'], $row['state'], $row['covered'], $row['code']]);
+        $this->assertStringEndsWith('#gso411', (string) $row['docs_url']);
+
+        $this->gate('markdown', requireDirect: true);
+        $this->assertStringContainsString('**1 changed response is not covered by any test.**', $this->stdout);
+        $this->assertStringContainsString('**1 changed response was validated only through another declaration.**', $this->stdout);
+        $this->assertStringContainsString('| `GET /pets` | changed | `default application/json` | covered, NOT DIRECT ([GSO411](', $this->stdout);
+    }
+
+    #[Test]
+    public function a_report_without_direct_validation_fails_the_opt_in_check(): void
+    {
+        $this->writeFallbackSpecs('default');
+        $this->writeCoverage([$this->endpoint('GET', '/pets', [['default', 'application/json', 'validated']])]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate('json'));
+        $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
+        $this->assertNull($report['operations'][0]['responses'][0]['directly_validated']);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('default application/json    covered, NOT DIRECT [GSO411]', $this->stdout);
+        $this->assertStringContainsString("The coverage document does not record direct validation; rebuild it with this version of Gesso.\n", $this->stdout);
+
+        $this->gate('json', requireDirect: true);
+        $row = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout)['operations'][0]['responses'][0];
+        $this->assertSame(['GSO411', null], [$row['code'], $row['directly_validated']]);
+    }
+
+    #[Test]
+    public function a_non_boolean_direct_validation_does_not_satisfy_the_opt_in_check(): void
+    {
+        $this->writeFallbackSpecs('default');
+        $endpoint = $this->endpoint('GET', '/pets', [['default', 'application/json', 'validated']]);
+        $endpoint['responses'][0]['directly_validated'] = 'true';
+        $this->writeCoverage([$endpoint]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('NOT DIRECT [GSO411]', $this->stdout);
+    }
+
+    #[Test]
+    public function the_opt_in_check_ignores_request_scope_and_removed_responses(): void
+    {
+        $base = $this->baseSpec();
+        $base['paths']['/pets/{id}']['put']['responses']['404'] = ['description' => 'missing'];
+        $head = $this->baseSpec();
+        $head['paths']['/pets/{id}']['put']['parameters'][0]['schema'] = ['type' => 'string'];
+        $this->writeSpec('base.json', $base);
+        $this->writeSpec('openapi.json', $head);
+        $this->writeCoverage([$this->endpoint('PUT', '/pets/{id}', [['200', 'application/json', 'validated']])]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate('json', requireDirect: true));
+        $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
+        $this->assertSame(
+            [['200', 'request', null, null], ['404', 'response', null, null]],
+            array_map(static fn(array $r): array => [$r['status'], $r['scope'], $r['code'], $r['directly_validated']], $report['operations'][0]['responses']),
+        );
+        $this->assertSame(0, $report['summary']['not_directly_validated']);
+    }
+
+    #[Test]
+    public function an_added_operation_needs_every_response_selected(): void
+    {
+        $head = $this->fallbackResponses();
+        $this->writeSpec('base.json', ['openapi' => '3.1.0', 'info' => ['title' => 'Pets', 'version' => '1.0.0'], 'paths' => []]);
+        $this->writeSpec('openapi.json', ['openapi' => '3.1.0', 'info' => ['title' => 'Pets', 'version' => '1.0.0'], 'paths' => ['/pets' => ['get' => ['responses' => $head]]]]);
+        $this->writeValidatedCoverage([[200, DecodedBody::present(1), 'application/json'], [201, DecodedBody::present(['id' => 3]), 'application/json']]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('2XX application/json        covered', $this->stdout);
+        $this->assertStringContainsString('default application/json    covered, NOT DIRECT [GSO411]', $this->stdout);
+    }
+
+    #[Test]
     public function markdown_format_renders_a_step_summary_table(): void
     {
         $this->writeSpec('base.json', $this->baseSpec());
@@ -781,12 +977,14 @@ class CoverageGateCommandTest extends TestCase
         $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(format: 'json'));
 
         $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
-        $this->assertSame(['schema_version', 'tool', 'summary', 'operations'], array_keys($report));
+        $this->assertSame(['schema_version', 'tool', 'summary', 'require_direct_validation', 'operations'], array_keys($report));
+        $this->assertSame(['operations' => 3, 'uncovered' => 1, 'not_directly_validated' => 0], $report['summary']);
+        $this->assertFalse($report['require_direct_validation']);
         $this->assertSame(CoverageGateCommand::JSON_SCHEMA_VERSION, $report['schema_version']);
         $this->assertSame(1, $report['summary']['uncovered']);
         $this->assertSame(['endpoint', 'change', 'responses'], array_keys($report['operations'][0]));
         $this->assertSame(
-            ['status', 'content_type', 'change', 'scope', 'state', 'covered', 'code', 'docs_url'],
+            ['status', 'content_type', 'change', 'scope', 'state', 'covered', 'code', 'docs_url', 'directly_validated'],
             array_keys($report['operations'][0]['responses'][0]),
         );
         $this->assertSame('GSO401', $report['operations'][0]['responses'][0]['code']);
@@ -898,6 +1096,7 @@ class CoverageGateCommandTest extends TestCase
         ?string $spec = null,
         ?string $baseSpec = null,
         ?string $outputFile = null,
+        bool $requireDirect = false,
     ): int {
         $this->stdout = '';
         $this->stderr = '';
@@ -914,6 +1113,9 @@ class CoverageGateCommandTest extends TestCase
         }
         if ($outputFile !== null) {
             $options['output_file'] = $outputFile;
+        }
+        if ($requireDirect) {
+            $options['require_direct_validation'] = true;
         }
 
         return $this->command()->run($options);
@@ -979,6 +1181,58 @@ class CoverageGateCommandTest extends TestCase
         $record($tracker);
         file_put_contents($this->workDir . '/coverage.json', JsonCoverageRenderer::render(['openapi' => $tracker->computeCoverageOn('openapi')]));
         OpenApiSpecLoader::reset();
+    }
+
+    /**
+     * Write the JSON report a test run would produce after `$observations`
+     * went through the real response validator against `openapi.json`.
+     *
+     * @param list<array{int, DecodedBody, ?string}> $observations status, body, Content-Type
+     */
+    private function writeValidatedCoverage(array $observations): void
+    {
+        $this->writeGeneratedCoverage(static function (OpenApiCoverageTracker $tracker) use ($observations): void {
+            OpenApiCoverageTracker::resetCurrent();
+            OpenApiCoverageTracker::setCurrent($tracker);
+            $validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
+            foreach ($observations as [$status, $body, $contentType]) {
+                $validator->validate('openapi', 'GET', '/pets', $status, $body, $contentType);
+            }
+            OpenApiCoverageTracker::resetCurrent();
+        });
+    }
+
+    /**
+     * Issue #1013's `GET /pets`, with `$changedKey`'s schema different on the base.
+     */
+    private function writeFallbackSpecs(string $changedKey): void
+    {
+        $base = $this->fallbackResponses();
+        $base[$changedKey]['content']['application/json']['schema'] = ['type' => 'boolean'];
+        $this->writeOperationSpecs($base, $this->fallbackResponses());
+    }
+
+    /** @return array<array-key, array<string, mixed>> */
+    private function fallbackResponses(): array
+    {
+        $json = static fn(string $type): array => ['description' => $type, 'content' => ['application/json' => ['schema' => ['type' => $type]]]];
+
+        return ['200' => $json('integer'), '2XX' => $json('object'), 'default' => $json('string')];
+    }
+
+    /**
+     * @param array<array-key, mixed> $baseResponses
+     * @param array<array-key, mixed> $headResponses
+     */
+    private function writeOperationSpecs(array $baseResponses, array $headResponses): void
+    {
+        $spec = static fn(array $responses): array => [
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'Pets', 'version' => '1.0.0'],
+            'paths' => ['/pets' => ['get' => ['responses' => $responses]]],
+        ];
+        $this->writeSpec('base.json', $spec($baseResponses));
+        $this->writeSpec('openapi.json', $spec($headResponses));
     }
 
     /** @return array<string, mixed> */

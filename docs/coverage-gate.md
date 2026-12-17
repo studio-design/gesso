@@ -127,6 +127,54 @@ response is rendered as `SKIPPED` and fails the gate — a skip is a deliberate
 hole, and a change is exactly the moment to revisit it. A tuple missing from
 the coverage document entirely counts as `UNCOVERED`.
 
+`validated` is the aggregate state the [coverage report](coverage.md#direct-validation)
+shows: one observation can mark several rows of an operation, because a `200`
+response also matches the `2XX` and `default` declarations. Only the declaration
+the validator selected had its schema checked — an explicit status before a
+range, a range before `default` ([OAS 3.1.1 §4.8.16](https://spec.openapis.org/oas/v3.1.1.html#responses-object)).
+So a changed `default` schema passes the default gate as long as any `200` was
+validated. Add `--require-direct-validation` (below) to also demand that the
+changed declaration itself was selected.
+
+## Stricter checks
+
+Each `--require-*` flag adds one check and is off by default. A check that fails, or that cannot find its evidence in the coverage document, exits `1` with its own failure code. Exit `2` stays for a document the gate cannot read at all.
+
+### `--require-direct-validation`
+
+A changed or added response that is `validated` only through another
+declaration fails with [GSO411](failure-codes.md#gso411):
+
+```text
+[Gesso] 1 operation changed against the base spec:
+
+  GET /pets
+    default application/json    covered, NOT DIRECT [GSO411]
+
+All changed responses are covered.
+1 changed response was validated only through another declaration.
+```
+
+The evidence is the coverage document's per-row
+[`directly_validated`](coverage-json-schema.md#response-row) flag. To pass,
+add a test whose response selects the declaration: for `default`, a status no
+explicit code or range of the operation declares; for `2XX`, a `2xx` status
+without an explicit entry. A response that sends a `Content-Type` the
+operation does not declare selects no media type, so it never counts as
+direct.
+
+The check leaves alone what cannot have retested a response schema anyway:
+rows in scope only because the request changed (`scope: "request"`), and
+removed rows. `summary.uncovered` and the `covered` field keep their aggregate
+meaning; the extra failures are counted in `summary.not_directly_validated`.
+
+A coverage document from a Gesso version before this check has no
+`directly_validated`. Every row the check applies to then fails with GSO411
+and the report says to rebuild the document with this version.
+
+The flag is evaluated against the spec the coverage document was collected
+against. The gate does not check that this is the `--spec` given.
+
 ## Options
 
 | Flag | Description |
@@ -138,17 +186,18 @@ the coverage document entirely counts as `UNCOVERED`.
 | `--format=text\|markdown\|json` | `markdown` renders a table for `$GITHUB_STEP_SUMMARY`; `json` is for tooling (below). Default `text`. |
 | `--output-file=<path>` | Write the report there instead of stdout. The parent directory must exist. |
 | `--config=<path>` | [`gesso.php`](configuration.md) to default `--coverage` from. Defaults to `./gesso.php` when present. `--spec-name` still follows `--spec`. |
+| `--require-direct-validation` | Also fail when a changed response was validated only through another declaration ([GSO411](failure-codes.md#gso411)). See [Stricter checks](#stricter-checks). |
 
 ## Machine-readable output
 
-`--format=json` prints one document with the keys `schema_version` (currently `2`), `tool`, `summary` (`operations`, `uncovered`), and `operations`. Each operation has `endpoint`, `change`, and `responses[]`, and each response has `status`, `content_type`, `change`, `scope` (`response` or `request`, see [What counts as a change](#what-counts-as-a-change)), `state`, `covered`, and the failure `code` and `docs_url` of an uncovered response (otherwise `null`). Additive changes keep `schema_version` at `2`; removals, renames, and type changes bump it. See the [CLI reference](cli.md#gate-json) for an example, and [`schemas/coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) for the JSON Schema.
+`--format=json` prints one document with the keys `schema_version` (currently `2`), `tool`, `summary` (`operations`, `uncovered`, `not_directly_validated`), `require_direct_validation` (whether the flag was given), and `operations`. Each operation has `endpoint`, `change`, and `responses[]`, and each response has `status`, `content_type`, `change`, `scope` (`response` or `request`, see [What counts as a change](#what-counts-as-a-change)), `state`, `covered`, the failure `code` and `docs_url` of a failing response (otherwise `null`), and `directly_validated` — the coverage document's flag for the row, or `null` when the document does not record it, has no such row, or the response was removed. Additive changes keep `schema_version` at `2`; removals, renames, and type changes bump it. See the [CLI reference](cli.md#gate-json) for an example, and [`schemas/coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) for the JSON Schema.
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | `0` | Every changed operation is covered, including "nothing changed". |
-| `1` | A changed operation has a response no test validated. |
+| `1` | A changed operation has a response no test validated, or a `--require-*` check failed. |
 | `2` | Command-line usage is invalid, a spec / coverage file cannot be read, or `--output-file` cannot be written. |
 
 Shared conventions: [CLI reference](cli.md#exit-codes).
