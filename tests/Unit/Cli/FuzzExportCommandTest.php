@@ -23,6 +23,7 @@ use function array_column;
 use function array_filter;
 use function array_keys;
 use function array_map;
+use function array_merge;
 use function array_unique;
 use function array_values;
 use function count;
@@ -30,6 +31,8 @@ use function dirname;
 use function file_get_contents;
 use function file_put_contents;
 use function get_resources;
+use function in_array;
+use function is_string;
 use function json_decode;
 use function json_encode;
 use function sys_get_temp_dir;
@@ -41,6 +44,7 @@ final class FuzzExportCommandTest extends TestCase
     use AssertsJsonDocumentSchema;
 
     private const FIXTURE = __DIR__ . '/../../fixtures/specs/fuzz-export.json';
+    private const OPERATION_IDS = __DIR__ . '/../../fixtures/specs/fuzz-export-operation-ids.json';
     private string $stdout = '';
     private string $stderr = '';
 
@@ -67,6 +71,8 @@ final class FuzzExportCommandTest extends TestCase
         yield 'cases' => [['--spec=' . self::FIXTURE, '--cases=0'], '--cases must be an integer of at least 1.'];
         yield 'unreadable spec' => [['--spec=/nonexistent/openapi.json'], 'Spec is not a readable file'];
         yield 'unwritable output' => [['--spec=' . self::FIXTURE, '--output-file=/nonexistent/out.json'], 'Cannot write --output-file'];
+        yield 'empty operation ID' => [['--spec=' . self::FIXTURE, '--operation-id='], '--operation-id requires an operation ID.'];
+        yield 'operation ID without a value' => [['--spec=' . self::FIXTURE, '--operation-id'], '--operation-id requires an operation ID.'];
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -77,6 +83,19 @@ final class FuzzExportCommandTest extends TestCase
                 yield "{$fixture}, {$side}" => [$fixture, $side];
             }
         }
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function provideEach_selected_operation_exports_exactly_its_rows_of_the_full_exportCases(): iterable
+    {
+        foreach (['fuzz-export', 'petstore-3.0', 'petstore-3.1'] as $fixture) {
+            foreach (['both', 'responses', 'requests'] as $side) {
+                yield "{$fixture}, {$side}" => [$fixture, $side];
+            }
+        }
+        // Its responses are all bodiless, so only the request sides export.
+        yield 'fuzz-parameter-styles, both' => ['fuzz-parameter-styles', 'both'];
+        yield 'fuzz-parameter-styles, requests' => ['fuzz-parameter-styles', 'requests'];
     }
 
     #[Test]
@@ -326,6 +345,159 @@ final class FuzzExportCommandTest extends TestCase
         $this->stdout = '';
         $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export($arguments));
         $this->assertSame($first, $this->stdout);
+    }
+
+    #[Test]
+    #[DataProvider('provideEach_selected_operation_exports_exactly_its_rows_of_the_full_exportCases')]
+    public function each_selected_operation_exports_exactly_its_rows_of_the_full_export(string $fixture, string $side): void
+    {
+        $arguments = ['--spec=' . __DIR__ . "/../../fixtures/specs/{$fixture}.json", '--cases=2', "--side={$side}"];
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export($arguments), $this->stderr);
+        $full = json_decode($this->stdout, false, 512, JSON_THROW_ON_ERROR);
+        $ids = array_values(array_unique(array_filter(array_merge(
+            array_column($full->responses, 'operation_id'),
+            array_column($full->requests, 'operation_id'),
+            array_column($full->skips, 'operation_id'),
+        ), is_string(...))));
+        $this->assertNotSame([], $ids);
+
+        foreach ($ids as $id) {
+            $this->stdout = '';
+            $expected = self::onlyOperations($full, [$id]);
+            $exit = $this->export([...$arguments, "--operation-id={$id}"]);
+            if ($expected->responses === [] && $expected->requests === []) {
+                $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit, $id);
+
+                continue;
+            }
+            $this->assertSame(FuzzExportCommand::EXIT_OK, $exit, $id);
+            $this->assertSame(self::encode($expected), $this->stdout, $id);
+        }
+    }
+
+    #[Test]
+    public function the_order_and_repeats_of_the_selected_ids_do_not_change_the_export(): void
+    {
+        $this->export(['--spec=' . self::FIXTURE, '--cases=2']);
+        $expected = self::encode(self::onlyOperations(json_decode($this->stdout, false, 512, JSON_THROW_ON_ERROR), ['listPrices', 'createToken']));
+
+        $this->stdout = '';
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::FIXTURE, '--cases=2', '--operation-id=createToken', '--operation-id=listPrices']));
+        $this->assertSame($expected, $this->stdout);
+
+        $this->stdout = '';
+        $this->export(['--spec=' . self::FIXTURE, '--cases=2', '--operation-id=listPrices']);
+        $once = $this->stdout;
+        $this->stdout = '';
+        $this->export(['--spec=' . self::FIXTURE, '--cases=2', '--operation-id=listPrices', '--operation-id=listPrices']);
+        $this->assertSame($once, $this->stdout);
+    }
+
+    #[Test]
+    public function an_unmatched_id_exits_2_with_no_export_and_names_every_unmatched_id(): void
+    {
+        $output = sys_get_temp_dir() . '/gesso-fuzz-export-' . uniqid() . '.json';
+
+        $this->assertSame(FuzzExportCommand::EXIT_USAGE, $this->export([
+            '--spec=' . self::FIXTURE,
+            '--operation-id=listPrices',
+            '--operation-id=typo',
+            '--operation-id=listPrices,createToken',
+            '--output-file=' . $output,
+        ]));
+
+        $this->assertSame('', $this->stdout);
+        $this->assertFileDoesNotExist($output);
+        $this->assertStringContainsString("has operationId 'typo'.\n", $this->stderr);
+        $this->assertStringContainsString("has operationId 'listPrices,createToken'. --operation-id is not split on commas; repeat it for each ID.\n", $this->stderr);
+        $this->assertStringNotContainsString("'listPrices'", $this->stderr);
+    }
+
+    #[Test]
+    public function an_id_declared_twice_exports_both_operations_and_says_so(): void
+    {
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::OPERATION_IDS, '--cases=1', '--operation-id=twin']), $this->stderr);
+
+        $this->assertSame(['GET /twins/a', 'POST /twins/b'], self::operations($this->document()));
+        $this->assertStringContainsString("[Gesso] operationId 'twin' is declared by 2 operations (GET /twins/a, POST /twins/b); all are exported.", $this->stderr);
+    }
+
+    #[Test]
+    public function a_deprecated_operation_cannot_be_selected_but_a_current_namesake_is(): void
+    {
+        $this->assertSame(FuzzExportCommand::EXIT_USAGE, $this->export(['--spec=' . self::OPERATION_IDS, '--operation-id=old']));
+        $this->assertSame('', $this->stdout);
+        $this->assertStringContainsString("[Gesso] Operation 'old' (GET /old) is deprecated; fuzz:export does not export deprecated operations.", $this->stderr);
+
+        $this->stderr = '';
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::OPERATION_IDS, '--cases=1', '--operation-id=mixed']), $this->stderr);
+        $this->assertSame(['GET /mixed/new'], self::operations($this->document()));
+        $this->assertStringNotContainsString('mixed', $this->stderr);
+    }
+
+    #[Test]
+    public function an_operation_without_an_id_is_never_selected(): void
+    {
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::OPERATION_IDS, '--cases=1', '--operation-id=current']), $this->stderr);
+
+        $this->assertSame(['GET /current'], self::operations($this->document()));
+    }
+
+    #[Test]
+    public function a_selection_without_any_case_on_the_side_exits_1(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/fuzz-generation-failure.json';
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $this->export(['--spec=' . $spec, '--side=responses', '--operation-id=createBrokenResource']));
+        $this->assertSame('', $this->stdout);
+        $this->assertStringContainsString('[Gesso] The selected operations yield no case to export.', $this->stderr);
+        $this->assertStringContainsString('[Gesso] Skipped response POST /broken', $this->stderr);
+    }
+
+    #[Test]
+    public function a_malformed_paths_object_fails_the_preflight_before_ids_are_matched(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/malformed-paths-list.json';
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $this->export(['--spec=' . $spec, '--operation-id=x']));
+        $this->assertSame("[Gesso] Malformed 'paths' in 'malformed-paths-list' spec: expected object, got list.\n", $this->stderr);
+    }
+
+    /**
+     * The full export with only the rows of these operations, in the shape a
+     * selection would write it.
+     *
+     * @param list<string> $ids
+     */
+    private static function onlyOperations(object $document, array $ids): object
+    {
+        $subset = clone $document;
+        foreach (['responses', 'requests', 'skips'] as $list) {
+            $subset->{$list} = array_values(array_filter(
+                $document->{$list},
+                static fn(object $row): bool => in_array($row->operation_id, $ids, true),
+            ));
+        }
+
+        return $subset;
+    }
+
+    private static function encode(object $document): string
+    {
+        return json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR) . "\n";
+    }
+
+    /**
+     * @param array<string, mixed> $document
+     *
+     * @return list<string> the distinct `METHOD path` of every exported row
+     */
+    private static function operations(array $document): array
+    {
+        return array_values(array_unique(array_map(
+            static fn(array $row): string => "{$row['method']} {$row['path']}",
+            [...$document['responses'], ...$document['requests']],
+        )));
     }
 
     /** @param list<string> $argv */

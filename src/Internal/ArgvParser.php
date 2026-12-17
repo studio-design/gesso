@@ -21,8 +21,8 @@ use function substr;
  * Every command declares its options by kind and gets back one array: `help`
  * when `--help` / `-h` was given, `invalid_options` (positional arguments and
  * unknown `--flags`, in the spelling the user typed), and each recognised
- * option under its snake_case name. Lists are always present, so a command
- * can spread them without an `?? []`.
+ * option under its snake_case name. Lists and repeats are always present, so a
+ * command can spread them without an `?? []`.
  *
  * @internal Not part of the package's public API. Do not use from user code.
  */
@@ -38,12 +38,16 @@ final class ArgvParser
      *                                         flag spelling when it differs from the option name (`'spec' => 'specs'`)
      * @param array<string, string> $removed v2 spellings Gesso 3.0 removed, by option name, and the flag replacing
      *                                       each; typing one is an invalid option that names its replacement
+     * @param list<string> $repeats raw strings in the order given, never split; a bare `--x` adds `''`
      *
      * @return array<string, mixed>
      */
-    public static function parse(array $argv, array $flags = [], array $values = [], array $lists = [], array $removed = []): array
+    public static function parse(array $argv, array $flags = [], array $values = [], array $lists = [], array $removed = [], array $repeats = []): array
     {
         $options = [];
+        foreach ($repeats as $key) {
+            $options[$key] = [];
+        }
         $listKeys = [];
         foreach ($lists as $flag => $key) {
             $listKeys[is_int($flag) ? $key : $flag] = $key;
@@ -64,13 +68,16 @@ final class ArgvParser
             }
 
             $option = substr($arg, 2);
-            [$name, $value] = str_contains($option, '=') ? explode('=', $option, 2) : [$option, 'true'];
+            $hasValue = str_contains($option, '=');
+            [$name, $value] = $hasValue ? explode('=', $option, 2) : [$option, 'true'];
             $name = str_replace('-', '_', $name);
 
             if (in_array($name, $flags, true)) {
                 $options[$name] = self::bool($value);
             } elseif (isset($listKeys[$name])) {
                 $options[$listKeys[$name]] = [...$options[$listKeys[$name]], ...self::csv($value)];
+            } elseif (in_array($name, $repeats, true)) {
+                $options[$name][] = $hasValue ? $value : '';
             } elseif (in_array($name, $values, true)) {
                 $options[$name] = $value;
             } elseif (isset($removed[$name])) {

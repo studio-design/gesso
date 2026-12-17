@@ -15,6 +15,8 @@ use Studio\Gesso\Cli\CoverageGateCommand;
 use Studio\Gesso\Cli\StubsCommand;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
 
+use function array_filter;
+use function array_values;
 use function dirname;
 use function escapeshellarg;
 use function explode;
@@ -22,6 +24,7 @@ use function fclose;
 use function file_get_contents;
 use function file_put_contents;
 use function is_resource;
+use function json_decode;
 use function json_encode;
 use function proc_close;
 use function proc_open;
@@ -307,6 +310,19 @@ final class GessoCliIntegrationTest extends TestCase
             [$exit, , $stderr] = $this->runCli(['fuzz:export', '--spec=' . $spec, '--side=requests', '--output-file=' . $output], ['memory_limit=24M']);
             $this->assertSame(0, $exit, $stderr);
             $this->assertTrue($stdout === file_get_contents($output), 'The output file differs from stdout.');
+
+            // A selection generates only the selected operation, under the same limit.
+            [$exit, $selected, $stderr] = $this->runCli(['fuzz:export', '--spec=' . $spec, '--side=requests', '--operation-id=get299'], ['memory_limit=24M']);
+            $this->assertSame(0, $exit, $stderr);
+            $rows = json_decode($selected, true, 512, JSON_THROW_ON_ERROR)['requests'];
+            $this->assertCount(60, $rows);
+            $this->assertSame(
+                array_values(array_filter(
+                    json_decode($stdout, true, 512, JSON_THROW_ON_ERROR)['requests'],
+                    static fn(array $row): bool => $row['operation_id'] === 'get299',
+                )),
+                $rows,
+            );
         } finally {
             unlink($spec);
             @unlink($output);

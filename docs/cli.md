@@ -389,7 +389,7 @@ usage error. What counts as `1` differs by command:
 | `stubs` | Stubs were written, or there was nothing left to stub. | Reserved; not returned. | Invalid usage, an unreadable input, or an output file that cannot be written. |
 | `config:migrate` | Done. With `--check`, nothing is left to migrate. | With `--check`: a legacy setting, flag, test runner, or competitor package remains. | Invalid usage, a non-empty `gesso.php` without `--force`, a proposal that does not validate, or a `gesso.php` that cannot be written. |
 | `explain` | The code was explained, or every code was listed. | Reserved; not returned. | An unknown code, invalid usage, or an unwritable `--output-file`. |
-| `fuzz:export` | The cases were written. Skips are listed in the document. | Case generation failed, or the spec yields no case. | Invalid usage, an unreadable spec, or an unwritable `--output-file` or temporary directory. |
+| `fuzz:export` | The cases were written. Skips are listed in the document. | Case generation failed, or the spec yields no case. | Invalid usage, an unreadable spec, an `--operation-id` matching no exported operation, or an unwritable `--output-file` or temporary directory. |
 
 An I/O failure of `coverage:merge` is a sidecar that cannot be read, a report
 or baseline file that cannot be written, a coverage baseline that cannot be
