@@ -124,7 +124,7 @@ final class PhpstanAliasesIntegrationTest extends TestCase
                 $expected['Violating.php'][] = $index + 1;
             }
         }
-        $this->assertCount(6, $expected['Violating.php']);
+        $this->assertCount(8, $expected['Violating.php']);
         // Nothing in Conforming.php or the probe: what the spec allows passes.
         $this->assertSame($expected, $reported);
     }

@@ -68,6 +68,13 @@
                 "additionalProperties": { "type": "string" }
             },
             "Meta": { "type": "object", "properties": { "note": { "type": "string" } } },
+            "NamedPet": {
+                "allOf": [
+                    { "$ref": "#/components/schemas/Pet" },
+                    { "type": "object", "required": ["nickname"], "properties": { "nickname": { "type": "string" } } }
+                ]
+            },
+            "PetKey": { "anyOf": [{ "type": "integer" }, { "type": "string", "enum": ["self"] }] },
             "Placeholder": { "type": "string", "enum": ["%unknown%", "100%"] },
             "Shape": {
                 "type": "object",
