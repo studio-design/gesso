@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Studio\Gesso\Tests\Unit\Contract;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use stdClass;
 use Studio\Gesso\Contract\ContractCheck;
 use Studio\Gesso\Contract\ContractCheckPlan;
 use Studio\Gesso\Contract\ContractCheckSkip;
@@ -44,6 +46,15 @@ final class ObjectLevelAuthorizationCheckTest extends TestCase
     {
         OpenApiSpecLoader::reset();
         parent::tearDown();
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function provideAn_owned_object_value_that_cannot_address_the_object_is_rejectedCases(): iterable
+    {
+        yield 'null' => [null];
+        yield 'empty string' => [''];
+        yield 'array' => [[1]];
+        yield 'object' => [new stdClass()];
     }
 
     #[Test]
@@ -167,6 +178,44 @@ final class ObjectLevelAuthorizationCheckTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage("GET '/orders/{orderId}'");
         $plan->report();
+    }
+
+    #[Test]
+    public function an_owned_object_missing_a_placeholder_is_rejected(): void
+    {
+        $plan = $this->plan()
+            ->includeOperations(['showTenantOrder'])
+            ->ownedObjectUsing(static fn(ExploredOperation $operation): array => ['tenantId' => 10])
+            ->dispatchUsing(fn(ExploredCase $case): int => $this->app($case));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("'orderId'");
+        $this->expectExceptionMessage("GET '/tenants/{tenantId}/orders/{orderId}'");
+        $plan->report();
+    }
+
+    #[Test]
+    #[DataProvider('provideAn_owned_object_value_that_cannot_address_the_object_is_rejectedCases')]
+    public function an_owned_object_value_that_cannot_address_the_object_is_rejected(mixed $value): void
+    {
+        $dispatched = 0;
+        $plan = $this->plan()
+            ->includeOperations(['showOrder'])
+            ->ownedObjectUsing(static fn(ExploredOperation $operation): array => ['orderId' => $value])
+            ->dispatchUsing(static function (ExploredCase $case) use (&$dispatched): int {
+                $dispatched++;
+
+                return 200;
+            });
+
+        try {
+            $plan->report();
+            $this->fail('Expected an InvalidArgumentException.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString("'orderId'", $e->getMessage());
+            $this->assertStringContainsString("GET '/orders/{orderId}'", $e->getMessage());
+        }
+        $this->assertSame(0, $dispatched);
     }
 
     #[Test]

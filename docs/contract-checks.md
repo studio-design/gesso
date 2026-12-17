@@ -259,8 +259,12 @@ use Studio\Gesso\Fuzz\ExploredOperation;
 
 $summary = OpenApiContractChecks::run('shop', seed: 7)
     ->checks([ContractCheck::ObjectLevelAuthorization])
-    ->authenticateUsing(fn () => $this->actingAs($this->alice))
-    ->authenticateSecondIdentityUsing(fn () => $this->actingAs($this->bob))
+    ->authenticateUsing(function (): void {
+        $this->actingAs($this->alice);
+    })
+    ->authenticateSecondIdentityUsing(function (): void {
+        $this->actingAs($this->bob);
+    })
     ->ownedObjectUsing(fn (ExploredOperation $op): ?array => match ($op->operationId) {
         'showOrder' => ['orderId' => $this->aliceOrder->id],
         default => null,
@@ -277,11 +281,12 @@ Per operation, in order — each step that does not hold records a skip:
 3. `authenticateUsing()`, `authenticateSecondIdentityUsing()`, and
    `ownedObjectUsing()` are all registered. Without them nothing is dispatched.
 4. A state-changing method needs `dispatchIsolatedUsing()`.
-5. `ownedObjectUsing()` returns the path parameter values, keyed by
-   placeholder name, of an object the first identity owns, or null to skip the
-   operation. It runs once per operation, outside `setUpUsing()` /
-   `tearDownUsing()`. An empty array or a name the template does not have
-   throws `InvalidArgumentException`.
+5. `ownedObjectUsing()` returns a value for every path parameter, keyed by
+   placeholder name, addressing an object the first identity owns, or null to
+   skip the operation. It runs once per operation, outside `setUpUsing()` /
+   `tearDownUsing()`. A missing or unknown name, or a value that is not a
+   non-empty scalar, throws `InvalidArgumentException`: a generated value
+   would address an object nobody owns.
 6. The control — the valid request with those values — is sent as the first
    identity and must answer 2xx.
 7. The probe sends the same request as the second identity:
@@ -297,7 +302,9 @@ Limits:
   `200` with the object's data withheld, fails; exclude the operation with
   `excludeOperations()` or widen `expectedStatuses()`.
 - The plan cannot tell whether the second identity is really a different
-  user; that is the suite's side of the contract.
+  user; that is the suite's side of the contract. Nor does it check where the
+  returned identifiers route: a value that turns `/members/{id}` into the
+  documented `/members/me` probes that operation instead.
 - Only path parameters address the object, and the plan never creates one: it
   does not follow links from a create operation.
 

@@ -45,6 +45,7 @@ use function is_array;
 use function is_callable;
 use function is_int;
 use function is_object;
+use function is_scalar;
 use function is_string;
 use function preg_match_all;
 use function sprintf;
@@ -611,6 +612,27 @@ final class ContractCheckPlan
                 $operation->path,
                 implode("', '", $placeholders),
             ));
+        }
+        // A generated value would fill the gap with an object nobody owns.
+        $missing = array_diff($placeholders, array_map(strval(...), array_keys($owned)));
+        if ($missing !== []) {
+            throw new InvalidArgumentException(sprintf(
+                "ownedObjectUsing() returned no value for '%s' of %s '%s'; every path parameter must address the owned object.",
+                implode("', '", $missing),
+                $operation->method,
+                $operation->path,
+            ));
+        }
+        foreach ($owned as $name => $value) {
+            if (!is_scalar($value) || $value === '') {
+                throw new InvalidArgumentException(sprintf(
+                    "ownedObjectUsing() returned %s for '%s' of %s '%s'; a path parameter value must be a non-empty scalar.",
+                    $value === '' ? 'an empty string' : get_debug_type($value),
+                    (string) $name,
+                    $operation->method,
+                    $operation->path,
+                ));
+            }
         }
     }
 
