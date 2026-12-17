@@ -640,16 +640,26 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             $reported++;
             @unlink($path);
         }
+        $unreadable = [];
         foreach (CoverageSidecarReader::listPaths($this->childSidecarDir) as $path) {
             try {
                 $this->importChildSidecar(CoverageSidecarReader::read($path));
                 $reported++;
-            } catch (InvalidArgumentException|RuntimeException) {
+            } catch (InvalidArgumentException|RuntimeException $e) {
                 // Left uncounted: the run falls back as for a child that died.
+                $unreadable[] = $e->getMessage();
             }
             @unlink($path);
         }
         @rmdir($this->childSidecarDir);
+
+        if ($unreadable !== []) {
+            $this->writeStderr(sprintf(
+                "[Gesso] WARNING: %d child process report(s) could not be read (%s); their process-isolated tests count as child processes that did not report back.\n",
+                count($unreadable),
+                $unreadable[0],
+            ));
+        }
 
         $this->baselineCompletionTracer?->childProcessesReported($reported);
     }
