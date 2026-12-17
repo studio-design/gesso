@@ -956,9 +956,10 @@ final class OpenApiRefResolver
             return self::applySiblingsAsBranch($target, $siblings);
         }
 
-        // A flat merge mixes both sides. Applied as a branch above, the
-        // target stays intact and keeps its origin.
-        unset($target[self::SCHEMA_ORIGIN_EXTENSION]);
+        // A flat merge mixes both sides, here and in every member merged
+        // below it. Applied as a branch above, the target stays intact and
+        // keeps its origin.
+        unset($target[self::SCHEMA_ORIGIN_EXTENSION], $siblings[self::SCHEMA_ORIGIN_EXTENSION]);
 
         // Disjoint keys, so `+` is a plain union.
         $merged = $target + array_diff_key($siblings, $target);

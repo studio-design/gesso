@@ -238,6 +238,25 @@ final class OpenApiRefResolverOriginTest extends TestCase
         $this->assertSame([null, '/components/schemas/Legacy'], $schema['allOf'][0][self::ORIGIN]);
     }
 
+    #[Test]
+    public function a_recursive_flat_merge_drops_the_origin_of_both_sides(): void
+    {
+        $schema = $this->schema(OpenApiRefResolver::resolve([
+            'openapi' => '3.1.0',
+            'paths' => $this->responseSchema([
+                '$ref' => '#/components/schemas/Base',
+                'properties' => ['x' => ['$ref' => '#/components/schemas/Code']],
+            ]),
+            'components' => ['schemas' => [
+                'Base' => ['type' => 'object', 'properties' => ['x' => ['type' => 'string']]],
+                'Code' => ['maxLength' => 3],
+            ]],
+        ]));
+
+        $this->assertFalse($schema[self::ORIGIN]);
+        $this->assertSame(['type' => 'string', 'maxLength' => 3], $schema['properties']['x']);
+    }
+
     /**
      * @param array<string, mixed> $spec
      *

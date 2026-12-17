@@ -937,11 +937,12 @@ final class OpenApiSchemaConverter
     /**
      * A mapped subtype is copied in from elsewhere in the document, so the
      * origin of the schema it now sits under does not describe it. One without
-     * its own origin (a `#/$defs/...` target) is marked unknown.
+     * its own origin (a `#/$defs/...` target) is marked unknown. A malformed
+     * list is left a list, so the validator still rejects it.
      */
     private static function detachOrigin(mixed &$subschema): void
     {
-        if (is_array($subschema)) {
+        if (is_array($subschema) && !array_is_list($subschema)) {
             $subschema[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION] ??= false;
         }
     }
