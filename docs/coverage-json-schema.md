@@ -139,7 +139,7 @@ when at least one worker sidecar carried schema-branch observations).
 | `locations_observed` | `integer` | Schema locations at least one accepted response reached and whose every outcome is proven possible (see [schema branches](coverage.md#schema-branches)). |
 | `locations_one_sided` | `integer` | Of those, the locations with at least one outcome no response showed. |
 | `locations_unproven` | `integer` | Locations an accepted response reached whose other outcome no response showed and no changed copy of a response proved possible; not judged, and not in `locations_observed`. |
-| `locations_incomplete` | `integer` | Locations not evaluated in full: the proof budget ran out, a proof threw, or a merged worker does not record the kind. Not counted in `locations_observed`, `locations_one_sided` or `locations_unproven`. Absent from reports before 3.0.0-beta.6. |
+| `locations_incomplete` | `integer` | Locations not evaluated in full: a proof or probe budget ran out, a proof or probe threw, or a merged worker does not record the kind. Not counted in `locations_observed`, `locations_one_sided` or `locations_unproven`. Absent from reports before 3.0.0-beta.6. |
 | `workers_missing` | `integer` | Worker sidecars of a merged run that carried no schema-branch observations; `0` for a sequential run. When it is not `0`, every "unseen" covers only the other workers. |
 | `one_sided` | `array` | One row per one-sided location, sorted by endpoint, response, then pointer. Incomplete locations are never listed here. |
 | `incomplete` | `array` | One row per incomplete location, in the same order, with `endpoint`, `status_key`, `content_type_key`, `schema_pointer`, `kind` and `seen` as below. Absent from reports before 3.0.0-beta.6. |
@@ -152,9 +152,9 @@ Each `one_sided` row has:
 | `status_key` | `string` | Matched spec response key. |
 | `content_type_key` | `string` | Matched spec media-type key. |
 | `schema_pointer` | `string` | RFC 6901 pointer to the declaration, relative to the media-type schema. |
-| `kind` | `string` | What the location decides: `nullable`, `array`, `property` or `enum`. New kinds may appear. |
+| `kind` | `string` | What the location decides: `nullable`, `array`, `property`, `enum`, `oneOf` or `anyOf`. New kinds may appear. |
 | `seen` | `array<string>` | Outcomes at least one response showed. |
-| `unseen` | `array<string>` | Outcomes no response showed, each proven possible. `nullable`: `null`, `non_null`; `array`: `empty`, `non_empty`; `property`: `present`, `absent`; `enum`: the JSON text of each declared value (`"draft"`, `1`, `null`). |
+| `unseen` | `array<string>` | Outcomes no response showed, each proven possible. `nullable`: `null`, `non_null`; `array`: `empty`, `non_empty`; `property`: `present`, `absent`; `enum`: the JSON text of each declared value (`"draft"`, `1`, `null`); `oneOf` / `anyOf`: the index of each branch (`"0"`, `"1"`). |
 
 ## Spec digest
 

@@ -42,7 +42,7 @@ use function substr;
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
  * @phpstan-import-type SdkExerciseCoverageResult from SdkExerciseCoverageReportBuilder
  *
- * @phpstan-type SchemaBranchRow array{kind: string, outcomes: array<string, bool>, incomplete?: true}
+ * @phpstan-type SchemaBranchRow array{kind: string, outcomes: array<array-key, bool>, incomplete?: true}
  * @phpstan-type SchemaBranchState array{
  *     version: int,
  *     kinds: list<string>,
@@ -83,7 +83,10 @@ final class SchemaBranchTracker
      * The kinds this version records, sorted. A new kind joins this list
      * without a version bump: a reader compares the lists of the workers.
      */
-    public const KINDS = [SchemaBranchObserver::KIND_ARRAY, SchemaBranchObserver::KIND_ENUM, SchemaBranchObserver::KIND_NULLABLE, SchemaBranchObserver::KIND_PROPERTY];
+    public const KINDS = [
+        SchemaBranchObserver::KIND_ANY_OF, SchemaBranchObserver::KIND_ARRAY, SchemaBranchObserver::KIND_ENUM,
+        SchemaBranchObserver::KIND_NULLABLE, SchemaBranchObserver::KIND_ONE_OF, SchemaBranchObserver::KIND_PROPERTY,
+    ];
 
     /** The kinds a version 1 state recorded. */
     private const V1_KINDS = [SchemaBranchObserver::KIND_ARRAY, SchemaBranchObserver::KIND_NULLABLE, SchemaBranchObserver::KIND_PROPERTY];

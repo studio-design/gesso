@@ -136,6 +136,22 @@ final class ResponseBodyValidator
     }
 
     /**
+     * Whether `$value` passes one `oneOf` / `anyOf` branch of the schema
+     * {@see self::accepts()} checks, converted as that schema is (issue #867).
+     * `$key` names the branch within the schema, for the cache.
+     *
+     * @param array<array-key, mixed> $branch
+     */
+    public function acceptsBranch(ResponseSchemaResolution $resolution, string $key, array $branch, mixed $value, ?string $scope): bool
+    {
+        return $this->runner->acceptsAt(
+            $scope === null ? null : $resolution->schemaLocation($scope, 'schema-branch:' . $key),
+            static fn(): mixed => ObjectConverter::convert($resolution->convert($branch)),
+            $value,
+        );
+    }
+
+    /**
      * Parse an urlencoded response body (the adapters hand over the raw
      * string; direct callers may pass a field map) and validate it with the
      * request-side form rules, `writeOnly` forbidden (issue #488).
