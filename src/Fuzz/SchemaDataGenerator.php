@@ -7,6 +7,7 @@ namespace Studio\Gesso\Fuzz;
 use const ARRAY_FILTER_USE_KEY;
 use const E_USER_WARNING;
 use const PHP_FLOAT_EPSILON;
+use const PREG_SET_ORDER;
 
 use DateTimeInterface;
 use Faker\Factory;
@@ -93,6 +94,7 @@ final class SchemaDataGenerator
     private const MAX_GENERATED_TIMESTAMP = 1_577_836_800;
 
     private const MAX_SYNTHESIZED_PATTERN_LENGTH = 10_000;
+    private const MAX_PATTERN_SEQUENCE_CLASSES = 32;
 
     /** Further draws {@see self::repairFormat()} takes before it gives up. Changing it moves seeded output. */
     private const FORMAT_REPAIR_DRAWS = 16;
@@ -1944,7 +1946,8 @@ final class SchemaDataGenerator
                 if (is_int($schema['maxLength'] ?? null)) {
                     $bounded['maxLength'] = min($schema['maxLength'], self::MAX_SYNTHESIZED_PATTERN_LENGTH);
                 }
-                $candidates[] = self::generateCommonPattern($schema['pattern'], $bounded, $faker, $iteration) ?? $drawn;
+                // Without class sequences: their faker draws would shift the values of seeds that repaired before them.
+                $candidates[] = self::generateCommonPattern($schema['pattern'], $bounded, $faker, $iteration, false) ?? $drawn;
             }
             foreach ($candidates as $candidate) {
                 $candidate = self::clampLength($candidate, $schema);
@@ -2570,6 +2573,7 @@ final class SchemaDataGenerator
         array $schema,
         ?Generator $faker,
         int $iteration,
+        bool $classSequences = true,
     ): ?string {
         $fixedQuantifierValue = self::generateCharacterClassPattern($pattern, $schema, $faker, $iteration);
         if ($fixedQuantifierValue !== null) {
@@ -2607,7 +2611,7 @@ final class SchemaDataGenerator
             }
         }
 
-        return null;
+        return $classSequences ? self::generateClassSequencePattern($pattern, $schema, $faker, $iteration) : null;
     }
 
     /** @param array<string, mixed> $schema */
@@ -2734,6 +2738,70 @@ final class SchemaDataGenerator
         }
 
         $value = self::samplePatternCharacters($characters, $length, $faker, $iteration);
+
+        return self::matchesPattern($pattern, $value) ? $value : null;
+    }
+
+    /**
+     * An anchored run of fixed-width classes (`[...]` or `\d`, with `{n}` or
+     * none) and literal characters, such as `^[0-9]{4}-[0-9]{2}$`. The whole
+     * length is checked against the budget and the schema's bounds before any
+     * character is drawn.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private static function generateClassSequencePattern(
+        string $pattern,
+        array $schema,
+        ?Generator $faker,
+        int $iteration,
+    ): ?string {
+        if (preg_match('/^\^(?:(?:\[[^]]+]|\\\\d)(?:\{[0-9]+\})?|\\\\[^a-zA-Z0-9]|[^\\\\^$.|?*+()\[\]{}])+\$$/Du', $pattern) !== 1 ||
+            preg_match_all('/(\[[^]]+]|\\\\d)(?:\{([0-9]+)\})?|\\\\?(.)/us', substr($pattern, 1, -1), $tokens, PREG_SET_ORDER) === false) {
+            return null;
+        }
+
+        $classes = 0;
+        $length = 0;
+        foreach ($tokens as $token) {
+            if (($token[1] ?? '') === '') {
+                $length++;
+
+                continue;
+            }
+            $width = $token[2] ?? '';
+            // Five digits at most, so no width saturates an int or overflows the sum.
+            if (++$classes > self::MAX_PATTERN_SEQUENCE_CLASSES || strlen($width) > 5) {
+                return null;
+            }
+            $length += $width === '' ? 1 : (int) $width;
+        }
+        $minimum = isset($schema['minLength']) && is_int($schema['minLength']) ? max(0, $schema['minLength']) : null;
+        $maximum = isset($schema['maxLength']) && is_int($schema['maxLength']) ? max(0, $schema['maxLength']) : null;
+        if ($classes === 0 || $length > self::MAX_SYNTHESIZED_PATTERN_LENGTH ||
+            ($minimum !== null && $length < $minimum) ||
+            ($maximum !== null && $length > $maximum)) {
+            return null;
+        }
+
+        $characters = [];
+        $value = '';
+        foreach ($tokens as $token) {
+            $atom = $token[1] ?? '';
+            if ($atom === '') {
+                $value .= $token[3];
+
+                continue;
+            }
+            $characters[$atom] ??= $atom === '\\d'
+                ? self::unicodeCharacters('0123456789')
+                : self::charactersMatchingClass($atom);
+            if ($characters[$atom] === []) {
+                return null;
+            }
+            $width = $token[2] ?? '';
+            $value .= self::samplePatternCharacters($characters[$atom], $width === '' ? 1 : (int) $width, $faker, $iteration);
+        }
 
         return self::matchesPattern($pattern, $value) ? $value : null;
     }

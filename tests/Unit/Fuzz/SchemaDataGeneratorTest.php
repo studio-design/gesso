@@ -110,6 +110,20 @@ class SchemaDataGeneratorTest extends TestCase
         yield 'UTC designator' => [['type' => 'string', 'format' => 'date-time', 'pattern' => 'Z$']];
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideKeeps_patterns_outside_the_class_sequence_subset_unsupportedCases(): iterable
+    {
+        yield 'plus inside a sequence' => ['^[a-z]+-[0-9]{2}$'];
+        yield 'range quantifier' => ['^[a-z]{2,3}-[0-9]$'];
+        yield 'word class' => ['^\\w{2}-\\d{2}$'];
+        yield 'alternation group' => ['^(a|b)-[0-9]$'];
+        yield 'optional literal' => ['^[0-9]{2}-?[0-9]{2}$'];
+        yield 'unanchored' => ['[0-9]{2}-[0-9]{2}'];
+        yield 'class without a sampled character' => ['^[é]{2}-[0-9]$'];
+    }
+
     #[Test]
     public function equal_object_values_count_once_however_many_objects_carry_them(): void
     {
@@ -1961,5 +1975,159 @@ class SchemaDataGeneratorTest extends TestCase
         $this->expectException(FuzzGenerationException::class);
 
         SchemaDataGenerator::generate($schema, 1, 1);
+    }
+
+    #[Test]
+    public function generates_anchored_sequences_of_fixed_width_classes_and_separators(): void
+    {
+        $cases = [
+            '^[0-9]{4}-[0-9]{2}$' => '0000-00',
+            '^[A-Z]{3}-[0-9]{4}$' => 'AAA-0000',
+            '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$' => '0000-00-00 00:00:00',
+        ];
+
+        foreach ($cases as $pattern => $first) {
+            $values = SchemaDataGenerator::generate(['type' => 'string', 'pattern' => $pattern], 5, seed: 1);
+
+            $this->assertSame($first, $values[0]);
+            foreach ($values as $value) {
+                $this->assertMatchesRegularExpression('~' . $pattern . '~', $value);
+            }
+        }
+    }
+
+    #[Test]
+    public function samples_class_sequences_reproducibly(): void
+    {
+        $schema = ['type' => 'string', 'pattern' => '^[0-9]{4}-[0-9]{2}$'];
+
+        $values = SchemaDataGenerator::generate($schema, 3, seed: 42);
+        $fallback = [SchemaDataGenerator::generateOne($schema, null, 1), SchemaDataGenerator::generateOne($schema, null, 2)];
+
+        $this->assertSame($values, SchemaDataGenerator::generate($schema, 3, seed: 42));
+        $this->assertNotSame($values, SchemaDataGenerator::generate($schema, 3, seed: 43));
+        $this->assertCount(3, array_unique($values));
+        $this->assertNotSame($fallback[0], $fallback[1]);
+        foreach ($fallback as $value) {
+            $this->assertMatchesRegularExpression('/^[0-9]{4}-[0-9]{2}$/', $value);
+        }
+    }
+
+    #[Test]
+    public function generates_class_sequences_with_literal_prefixes_escapes_and_implicit_widths(): void
+    {
+        foreach (['^[A-Z][0-9]{3}$', '^INV-[0-9]{6}$', '^[0-9]{2}\\.[0-9]{2}$', '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'] as $pattern) {
+            foreach (SchemaDataGenerator::generate(['type' => 'string', 'pattern' => $pattern], 3, seed: 1) as $value) {
+                $this->assertMatchesRegularExpression('~' . $pattern . '~', $value);
+            }
+        }
+        $this->assertSame('A000', SchemaDataGenerator::generate(['type' => 'string', 'pattern' => '^[A-Z][0-9]{3}$'], 1, seed: 1)[0]);
+    }
+
+    #[Test]
+    public function generates_a_class_sequence_with_a_newline_literal(): void
+    {
+        $value = SchemaDataGenerator::generate(['type' => 'string', 'pattern' => "^[0-9]{2}\n[0-9]{2}$"], 1, seed: 1)[0];
+
+        $this->assertSame("00\n00", $value);
+    }
+
+    #[Test]
+    public function generates_a_class_sequence_only_when_its_fixed_length_is_allowed(): void
+    {
+        $pattern = '^[0-9]{4}-[0-9]{2}$';
+
+        $this->assertSame(['0000-00'], SchemaDataGenerator::generate(['type' => 'string', 'pattern' => $pattern, 'minLength' => 7, 'maxLength' => 7], 1, seed: 1));
+        foreach ([['minLength' => 8], ['maxLength' => 6]] as $bounds) {
+            try {
+                SchemaDataGenerator::generate(['type' => 'string', 'pattern' => $pattern] + $bounds, 1, seed: 1);
+                $this->fail('Expected the sequence to be refused.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('supported synthesis subset', $exception->getMessage());
+            }
+        }
+    }
+
+    #[Test]
+    public function refuses_a_class_sequence_over_budget_before_allocating(): void
+    {
+        foreach (['^[0-9]{6000}-[0-9]{6000}$', '^[0-9]{99999999999999999999}-[0-9]$', '^' . str_repeat('[0-9]', 33) . '$'] as $pattern) {
+            memory_reset_peak_usage();
+
+            try {
+                SchemaDataGenerator::generate(['type' => 'string', 'pattern' => $pattern], 1, seed: 1);
+                $this->fail('Expected the sequence to be refused.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('supported synthesis subset', $exception->getMessage());
+                $this->assertLessThan(memory_get_usage() + 1024 * 1024, memory_get_peak_usage());
+            }
+        }
+
+        $this->assertSame(
+            [str_repeat('0', 32)],
+            SchemaDataGenerator::generate(['type' => 'string', 'pattern' => '^' . str_repeat('[0-9]', 32) . '$'], 1, seed: 1),
+        );
+    }
+
+    #[Test]
+    #[DataProvider('provideKeeps_patterns_outside_the_class_sequence_subset_unsupportedCases')]
+    public function keeps_patterns_outside_the_class_sequence_subset_unsupported(string $pattern): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('supported synthesis subset');
+
+        SchemaDataGenerator::generate(['type' => 'string', 'pattern' => $pattern], 1, seed: 1);
+    }
+
+    #[Test]
+    public function keeps_the_values_earlier_strategies_gave_sequence_patterns(): void
+    {
+        $this->assertSame(['abc', 'abc', 'abc'], SchemaDataGenerator::generate(['type' => 'string', 'pattern' => '^[a-z]{1}[a-z]{2}$'], 3, seed: 1));
+        $schema = ['type' => 'string', 'pattern' => '^[a-z]{4}-[0-9]{1}$'];
+        foreach (range(0, 9) as $iteration) {
+            $this->assertSame('test-' . $iteration, SchemaDataGenerator::generateOne($schema, null, $iteration));
+        }
+        $this->assertSame(
+            ['test-0', 'test-1', 'test-2', 'test-3', 'test-4', 'test-5', 'test-6', 'test-7', 'test-8', 'test-9'],
+            SchemaDataGenerator::generate($schema, 10, seed: 1),
+        );
+    }
+
+    #[Test]
+    public function keeps_format_repair_draws_for_a_sequence_pattern_beside_a_format(): void
+    {
+        // Values from before class sequences were synthesized: the repair must not draw more.
+        $expected = [
+            1 => ['2018-01-14', '2011-02-24', '2002-02-18'],
+            2 => ['2013-08-16', '2014-12-17', '2015-02-12'],
+            3 => ['2016-05-19', '2009-08-04', '2003-09-27'],
+            7 => ['2000-12-10', '2013-05-31', '2018-06-19'],
+            42 => ['2019-08-17', '2001-06-24', '2001-03-26'],
+        ];
+        $schema = ['type' => 'string', 'format' => 'date', 'pattern' => '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$'];
+
+        foreach ($expected as $seed => $values) {
+            $this->assertSame($values, SchemaDataGenerator::generate($schema, 3, seed: $seed));
+        }
+    }
+
+    #[Test]
+    public function synthesizes_a_sibling_class_sequence_during_the_format_repair(): void
+    {
+        $schema = [
+            'type' => 'object',
+            'required' => ['target', 'month'],
+            'properties' => [
+                'target' => ['type' => 'string', 'format' => 'uri', 'pattern' => '^https://'],
+                'month' => ['type' => 'string', 'pattern' => '^[0-9]{4}-[0-9]{2}$'],
+            ],
+        ];
+
+        foreach (range(1, 5) as $seed) {
+            foreach (SchemaDataGenerator::generate($schema, 3, seed: $seed) as $value) {
+                $this->assertStringStartsWith('https://', $value['target']);
+                $this->assertMatchesRegularExpression('/^[0-9]{4}-[0-9]{2}$/', $value['month']);
+            }
+        }
     }
 }

@@ -441,11 +441,22 @@ fuzz generator defect` diagnostic instead of sending invalid data to the API.
 | Strategy | Valid generation | Targeted invalid mutation |
 |---|---|---|
 | Scalars | `type`, `const`, `enum`, nullable branches | wrong type (not for a string query, path, or header parameter: it travels as text, so a number is a valid string there), const/enum miss |
-| Strings | min/max length, common regex patterns (including anchored character classes with fixed or `+` quantifiers, FQDN labels with a fixed domain suffix, and phone-number alternations), Unicode code points, Faker-backed email/UUID/date/time/URI/host/IP formats | below/above length, pattern miss, invalid recognized format |
+| Strings | min/max length, common regex patterns (including anchored character classes with fixed or `+` quantifiers, anchored sequences of fixed-width character classes and literal characters such as `^[0-9]{4}-[0-9]{2}$`, FQDN labels with a fixed domain suffix, and phone-number alternations), Unicode code points, Faker-backed email/UUID/date/time/URI/host/IP formats | below/above length, pattern miss, invalid recognized format |
 | Numbers | inclusive/exclusive bounds and `multipleOf`, including OAS 3.0 boolean-exclusive lowering | outside/equal-exclusive bound, non-multiple |
 | Arrays | `items`, `prefixItems`, min/max items, `uniqueItems` | too few/many or duplicate items; wrong type, except in a parameter where one scalar item is valid, since a lone value arrives there as a one-item list |
 | Objects | properties, required, min/max properties, schema-valued/default additional properties | missing required, extra forbidden, too few/many properties, nested property constraint |
 | Composition | Request cases rotate `oneOf`/`anyOf` and conditional branches. Response payload exploration guarantees at least one case for every branch of every reachable composition, nullable, and optional-property choice point. Both merge `allOf`/range assertions and preserve lowered discriminator branches. | deterministic composition miss where one can be isolated |
+
+A sequence pattern is synthesized when it is anchored with `^` and `$` and
+consists only of character classes (`[...]` without a `]` inside, or `\d`),
+each with a fixed `{n}` quantifier or none, and literal characters: any
+character other than `\ ^ $ . | ? * + ( ) [ ] { }`, or one of those escaped
+with a backslash. It needs at least one class, at most 32 of them, and a total
+length of at most 10,000 characters that `minLength` and `maxLength` allow.
+`+`, `*`, `?`, `{n,m}`, groups, alternation, `\w` and `\s` inside a sequence
+are outside the subset, and such a pattern still fails with the `supported
+synthesis subset` diagnostic. A pattern beside a Faker-backed `format` is not
+synthesized this way.
 
 Arbitrary regex synthesis, recursive schemas, `contains`,
 `patternProperties`, `dependentSchemas`, and `unevaluated*` generation are not

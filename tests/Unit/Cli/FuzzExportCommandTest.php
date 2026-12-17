@@ -463,6 +463,18 @@ final class FuzzExportCommandTest extends TestCase
         $this->assertSame("[Gesso] Malformed 'paths' in 'malformed-paths-list' spec: expected object, got list.\n", $this->stderr);
     }
 
+    #[Test]
+    public function a_class_sequence_pattern_exports_every_operation(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/fuzz-class-sequence.json';
+
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . $spec, '--side=responses', '--seed=1']), $this->stderr);
+        $responses = array_column($this->document()['responses'], null, 'path');
+
+        $this->assertSame(['/ok', '/records'], array_keys($responses));
+        $this->assertMatchesRegularExpression('/^[0-9]{4}-[0-9]{2}$/', $responses['/records']['body']['value']);
+    }
+
     /**
      * The full export with only the rows of these operations, in the shape a
      * selection would write it.
