@@ -33,7 +33,7 @@ if (!\function_exists('expect') || !\class_exists(Expectation::class)) {
 }
 
 expect()->extend(
-    'toMatchOpenApiResponseSchema',
+    'toMatchOpenApiResponse',
     /**
      * @param string[] $skipResponseCodes
      */
@@ -56,7 +56,7 @@ expect()->extend(
 );
 
 expect()->extend(
-    'toMatchOpenApiRequestSchema',
+    'toMatchOpenApiRequest',
     function (
         ?string $spec = null,
         ?string $method = null,

@@ -961,7 +961,7 @@ final class StubRenderer
     {
         $lines = $this->laravelBody($operation, $tuple);
         $lines[count($lines) - 1] = sprintf(
-            'expect($response)->toMatchOpenApiResponseSchema(%s);',
+            'expect($response)->toMatchOpenApiResponse(%s);',
             $this->literal($this->specName),
         );
 

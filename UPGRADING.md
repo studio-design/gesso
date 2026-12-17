@@ -267,6 +267,18 @@ $this->assertResponseMatchesOpenApiSchema($request, $response);
 $this->assertOpenApiResponse($response, $request);
 ```
 
+### Pest expectations
+
+The Pest expectations lose their `Schema` suffix (deprecated in 2.12.0, which
+already has the new names). The arguments are unchanged.
+
+| v2 | v3 |
+| --- | --- |
+| `expect($response)->toMatchOpenApiResponseSchema(...)` | `expect($response)->toMatchOpenApiResponse(...)` |
+| `expect($request)->toMatchOpenApiRequestSchema(...)` | `expect($request)->toMatchOpenApiRequest(...)` |
+
+A test that still uses an old name fails with an undefined-method error.
+
 ### Server base paths
 
 A request path now matches the base paths the spec's `servers` declare

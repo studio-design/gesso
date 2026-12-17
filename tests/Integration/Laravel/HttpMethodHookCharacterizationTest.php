@@ -305,7 +305,7 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
     {
         $message = $this->failureOf(fn() => $this->runOpenApiRequestAssertion(Request::create('/v1/pets/search?limit=5', 'HEAD')));
 
-        $this->assertStringContainsString('toMatchOpenApiRequestSchema', $message);
+        $this->assertStringContainsString('toMatchOpenApiRequest', $message);
         $this->assertStringContainsString("'HEAD'", $message);
         $this->assertSame(['runOpenApiRequestAssertion:null'], $this->hookCalls);
     }
