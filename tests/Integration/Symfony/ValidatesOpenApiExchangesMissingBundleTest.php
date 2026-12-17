@@ -34,30 +34,52 @@ final class ValidatesOpenApiExchangesMissingBundleTest extends TestCase
     #[Test]
     public function a_missing_bundle_fails_its_test_without_breaking_the_next_one(): void
     {
-        $root = dirname(__DIR__, 3);
-        $dir = sys_get_temp_dir() . '/gesso-missing-bundle-' . uniqid();
-        mkdir($dir);
-
-        try {
-            file_put_contents($dir . '/phpunit.xml', sprintf(
-                '<?xml version="1.0" encoding="UTF-8"?>'
-                . '<phpunit bootstrap="%s/vendor/autoload.php" cacheDirectory="%s/.phpunit.cache" colors="false">'
-                . '<testsuites><testsuite name="scenario"><file>%s/tests/Integration/Symfony/Fixture/MissingBundleScenario.php</file></testsuite></testsuites>'
-                . '</phpunit>',
-                $root,
-                $dir,
-                $root,
-            ));
-            $output = $this->phpunit($root, $dir . '/phpunit.xml');
-        } finally {
-            (new Filesystem())->remove($dir);
-        }
+        $output = $this->runScenarios(['MissingBundleScenario']);
 
         $this->assertStringContainsString('Tests: 3', $output);
         $this->assertStringContainsString('Failures: 2', $output);
         $this->assertStringNotContainsString('Errors:', $output);
         $this->assertSame(2, substr_count($output, 'GessoBundle is not registered'));
         $this->assertStringNotContainsString('the_next_test_boots_normally', $output);
+    }
+
+    #[Test]
+    public function a_throwing_tear_down_does_not_leak_validation_into_the_next_test(): void
+    {
+        $output = $this->runScenarios(['ThrowingTearDownScenario', 'UnvalidatedScenario']);
+
+        $this->assertStringContainsString('Tests: 2', $output);
+        $this->assertStringContainsString('Errors: 1', $output);
+        $this->assertStringContainsString('user tearDown failed', $output);
+        $this->assertStringNotContainsString('Failures:', $output);
+    }
+
+    /** @param list<string> $scenarios Fixture classes, run in this order */
+    private function runScenarios(array $scenarios): string
+    {
+        $root = dirname(__DIR__, 3);
+        $dir = sys_get_temp_dir() . '/gesso-exchange-scenario-' . uniqid();
+        mkdir($dir);
+
+        try {
+            $files = '';
+            foreach ($scenarios as $scenario) {
+                $files .= sprintf('<file>%s/tests/Integration/Symfony/Fixture/%s.php</file>', $root, $scenario);
+            }
+            file_put_contents($dir . '/phpunit.xml', sprintf(
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                . '<phpunit bootstrap="%s/vendor/autoload.php" cacheDirectory="%s/.phpunit.cache" colors="false">'
+                . '<testsuites><testsuite name="scenario">%s</testsuite></testsuites>'
+                . '</phpunit>',
+                $root,
+                $dir,
+                $files,
+            ));
+
+            return $this->phpunit($root, $dir . '/phpunit.xml');
+        } finally {
+            (new Filesystem())->remove($dir);
+        }
     }
 
     private function phpunit(string $root, string $config): string

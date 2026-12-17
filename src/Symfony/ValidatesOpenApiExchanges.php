@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Symfony;
 
+use LogicException;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\PostCondition;
@@ -97,9 +98,15 @@ trait ValidatesOpenApiExchanges
 
         foreach ($kernel->getBundles() as $bundle) {
             if ($bundle instanceof GessoBundle) {
-                // ensureKernelShutdown() boots a stopped kernel the same way.
-                $kernel->boot();
-                $dispatcher = $kernel->getContainer()->get('event_dispatcher');
+                // No boot(): on a kernel that handled a request it runs
+                // services_resetter ahead of the user's tearDown(). A stopped
+                // kernel has no container, and the NOTE waits for a test
+                // that leaves it running.
+                try {
+                    $dispatcher = $kernel->getContainer()->get('event_dispatcher');
+                } catch (LogicException) {
+                    return;
+                }
                 if ($dispatcher instanceof EventDispatcherInterface) {
                     ExchangeListener::noteWhenNotListening($dispatcher);
                 }
@@ -114,7 +121,11 @@ trait ValidatesOpenApiExchanges
         );
     }
 
-    #[After]
+    /**
+     * Ahead of tearDown(): once an after hook throws, PHPUnit runs no more of
+     * them, and the closure would validate the next test's requests.
+     */
+    #[After(1000)]
     protected function stopValidatingOpenApiExchanges(): void
     {
         ExchangeListener::listen(null, null);
