@@ -250,6 +250,39 @@ class RuleRejectionIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function a_size_rule_on_a_list_of_files_is_reported(): void
+    {
+        config()->set('gesso.laravel.rule_rejections', 'fail');
+        config()->set('gesso.spec.default', 'non-json-content-schema');
+        Route::post('/multipart-file-list', static function (Request $request): void {
+            $request->validate(['files' => 'array|max:1']);
+        });
+
+        $message = $this->failureOf(fn() => $this->withHeaders(['Content-Type' => 'multipart/form-data', 'Accept' => 'application/json'])
+            ->post('/multipart-file-list', ['files' => [UploadedFile::fake()->create('a.txt', 1), UploadedFile::fake()->create('b.txt', 1)]]));
+
+        $this->assertStringContainsString('files: rejected by Laravel rule max:1', $message);
+    }
+
+    #[Test]
+    public function a_body_whose_decode_failure_the_baseline_demoted_is_not_checked(): void
+    {
+        config()->set('gesso.laravel.rule_rejections', 'fail');
+        $collector = new ViolationBaselineCollector();
+        ViolationBaselineCollector::setCurrent($collector);
+        // The PATCH body is optional, so the demoted (absent) body passes.
+        Route::patch('/v1/pets/{petId}', static function (Request $request): void {
+            $request->validate(['name' => 'required']);
+        });
+
+        $this->jsonRaw('PATCH', '/v1/pets/1', '{"name":')->assertStatus(422);
+
+        foreach ($collector->baseline()->sorted() as $entry) {
+            $this->assertNotSame('request.validation_rule', $entry->category);
+        }
+    }
+
+    #[Test]
     public function an_array_item_names_the_wildcard_field_and_the_real_attribute(): void
     {
         config()->set('gesso.laravel.rule_rejections', 'fail');

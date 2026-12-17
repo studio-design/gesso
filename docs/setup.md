@@ -852,6 +852,7 @@ Notes:
 - **Not seen**: a `FormRequest::failedValidation()` override that throws
   `HttpResponseException`, `withoutExceptionHandling()`, and an exception
   handler or middleware that replaces the response hide the validator.
+  A call through `withOpenApiTarget()` (webhooks, callbacks) is not checked.
 - **False positives**: a `Validator::make()` on data other than the request
   is reported as if it checked the request. Middleware such as `TrimStrings`
   and `ConvertEmptyStringsToNull` run before the rules, so a `required` or

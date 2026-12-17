@@ -46,6 +46,7 @@ use Studio\Gesso\Validation\Support\HeaderNormalizer;
 use Studio\Gesso\ValidationIssue;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use WeakMap;
@@ -920,6 +921,9 @@ trait ValidatesOpenApiSchema
     /**
      * @internal #886: the body of {@see self::runRequestAssertion()}, taking
      * the method as the string the core validator reads.
+     *
+     * @return null|OpenApiValidationResult null when the baseline replaced an
+     *                                      undecodable body, so the verdict says nothing about it
      */
     private function runRequestAssertionFor(
         Request $request,
@@ -927,7 +931,7 @@ trait ValidatesOpenApiSchema
         ?string $path,
         ?int $responseStatusCode,
         ?OpenApiPathItem $target = null,
-    ): OpenApiValidationResult {
+    ): ?OpenApiValidationResult {
         $specName = $this->resolveOpenApiSpec();
         if ($specName === '') {
             CleanTraceAssert::fail(self::EMPTY_SPEC_MESSAGE);
@@ -1019,7 +1023,7 @@ trait ValidatesOpenApiSchema
             $decodeFailureDemoted ? 'request.body' : null,
         );
 
-        return $result;
+        return $decodeFailureDemoted ? null : $result;
     }
 
     /**
@@ -1369,8 +1373,8 @@ trait ValidatesOpenApiSchema
         $issues = [];
         foreach ($exception->validator->failed() as $attribute => $rules) {
             $attribute = (string) $attribute;
-            // An uploaded file's size is not a schema value.
-            if (Arr::has($files, $attribute)) {
+            // An uploaded file's size is not a schema value; a list of files' count is.
+            if (Arr::get($files, $attribute) instanceof UploadedFile) {
                 continue;
             }
             $field = (string) preg_replace('/(?<=^|\.)\d+(?=\.|$)/', '*', $attribute);
