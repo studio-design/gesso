@@ -36,7 +36,6 @@ use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\DiscriminatorEnforcement;
 use Studio\Gesso\ValidationIssue;
 
-use function array_diff;
 use function array_filter;
 use function array_keys;
 use function array_map;
@@ -63,6 +62,7 @@ use function sort;
 use function sprintf;
 use function str_contains;
 use function str_replace;
+use function str_starts_with;
 use function trim;
 
 /**
@@ -430,8 +430,10 @@ final class TrafficCheckCommand
                 // A client written to the base spec cannot handle a response it forbids; a wider request breaks no one.
                 $add($before, $endpoint, 'rejected_by_base', $before['kind'] === 'response', null, $before['issues']);
             } elseif ($baseAccepts) {
-                foreach (array_diff($after['undeclared'], $before['undeclared']) as $pointer) {
-                    $add($before, $endpoint, 'undeclared_in_head', true, $pointer, []);
+                foreach ($after['undeclared'] as $pointer) {
+                    if (self::declaredIn($pointer, $before['undeclared'])) {
+                        $add($before, $endpoint, 'undeclared_in_head', true, $pointer, []);
+                    }
                 }
             }
         }
@@ -453,6 +455,25 @@ final class TrafficCheckCommand
     private static function exchanges(int $count): string
     {
         return $count === 1 ? '1 exchange' : "{$count} exchanges";
+    }
+
+    /**
+     * Whether the base spec declared the property at `$pointer`: neither it nor
+     * an ancestor is undeclared there. The inspector stops at an undeclared
+     * property, so a head spec that declares the parent moves the finding down
+     * from `/meta` to `/meta/x` without either spec declaring `x`.
+     *
+     * @param list<string> $baseUndeclared
+     */
+    private static function declaredIn(string $pointer, array $baseUndeclared): bool
+    {
+        foreach ($baseUndeclared as $undeclared) {
+            if ($pointer === $undeclared || str_starts_with($pointer, $undeclared . '/')) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

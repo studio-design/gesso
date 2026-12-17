@@ -172,6 +172,44 @@ final class TrafficCheckCommandTest extends TestCase
     }
 
     #[Test]
+    public function declaring_an_object_the_base_spec_left_undeclared_is_no_finding(): void
+    {
+        // The base spec reports `/meta`; this one reports `/meta/x`, which neither declares.
+        $this->head(static function (array $spec): array {
+            $spec['components']['schemas']['Pet']['properties']['meta'] = ['type' => 'object', 'properties' => ['a' => ['type' => 'string']]];
+
+            return $spec;
+        });
+        $this->recordResponse('GET', '/pets/1', 200, '{"id": 1, "name": "Tama", "meta": {"x": 1}}');
+
+        [$exit, $report] = $this->checkJson();
+
+        $this->assertSame(TrafficCheckCommand::EXIT_OK, $exit);
+        $this->assertSame([], $report['findings']);
+    }
+
+    #[Test]
+    public function removing_a_nested_declared_property_fails(): void
+    {
+        $this->spec('base', static function (array $spec): array {
+            $spec['components']['schemas']['Pet']['properties']['meta'] = ['type' => 'object', 'properties' => ['x' => ['type' => 'integer']]];
+
+            return $spec;
+        });
+        $this->head(static function (array $spec): array {
+            $spec['components']['schemas']['Pet']['properties']['meta'] = ['type' => 'object', 'properties' => ['a' => ['type' => 'string']]];
+
+            return $spec;
+        });
+        $this->recordResponse('GET', '/pets/1', 200, '{"id": 1, "name": "Tama", "meta": {"x": 1}}');
+
+        [$exit, $report] = $this->checkJson();
+
+        $this->assertSame(TrafficCheckCommand::EXIT_FAILURE, $exit);
+        $this->assertSame(['/meta/x'], array_column($report['findings'], 'pointer'));
+    }
+
+    #[Test]
     public function removing_a_property_from_a_closed_schema_is_rejected_by_the_head_spec(): void
     {
         $this->recordResponse('GET', '/pets/1', 200, self::PET);
