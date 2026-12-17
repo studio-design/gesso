@@ -32,7 +32,7 @@ final class CoverageMergeV3SpellingsTest extends TestCase
     {
         parent::setUp();
         Deprecations::resetForTesting();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         $this->dir = sys_get_temp_dir() . '/gesso-merge-v3-' . uniqid('', true);
         mkdir($this->dir . '/sidecars', 0o755, recursive: true);

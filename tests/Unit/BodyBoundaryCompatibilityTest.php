@@ -38,13 +38,13 @@ final class BodyBoundaryCompatibilityTest extends TestCase
     {
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
     }
 
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SchemaBranchTracker::resetCurrent();
         StrictAdditionalPropertiesTracker::resetCurrent();
     }

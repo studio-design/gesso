@@ -39,7 +39,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SecurityValidator::resetWarningStateForTesting();
         // The precedence tests below also enable the deprecated legacy flag,
         // which records into the process-wide deprecations channel; swallow
@@ -59,7 +59,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
         restore_error_handler();
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SecurityValidator::resetWarningStateForTesting();
         Deprecations::resetForTesting();
         parent::tearDown();
@@ -79,7 +79,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/apikey-cookie',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -94,7 +94,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/apikey-header',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -109,7 +109,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/apikey-query',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -126,7 +126,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/bearer',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -149,7 +149,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/apikey-cookie',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -171,7 +171,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/apikey-header',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -186,7 +186,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/apikey-query',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -210,7 +210,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/apikey-cookie',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -238,7 +238,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/apikey-header',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -256,7 +256,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/apikey-query',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -275,7 +275,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/and',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -296,7 +296,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/and-multi-apikey',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -313,7 +313,7 @@ class ValidatesOpenApiSchemaAutoInjectCredentialsTest extends TestCase
 
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::GET, '/v1/secure/apikey-cookie');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]

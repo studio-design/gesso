@@ -27,14 +27,14 @@ final class OpenApiHttpFakeTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
     }
 
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -47,7 +47,7 @@ final class OpenApiHttpFakeTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(7, $response->toArray()['id']);
         $this->assertSame(['req-1'], $response->getHeaders()['x-request-id']);
-        $this->assertArrayHasKey('GET /v1/pets/{id}', OpenApiCoverageTracker::getCovered()['consumer-fake'] ?? []);
+        $this->assertArrayHasKey('GET /v1/pets/{id}', OpenApiCoverageTracker::current()->getCoveredOn()['consumer-fake'] ?? []);
     }
 
     #[Test]
@@ -196,7 +196,7 @@ final class OpenApiHttpFakeTest extends TestCase
 
         $this->assertSame(200, $client->request('POST', 'https://subscriber.example/cb/data', ['json' => ['value' => 1.5]])->getStatusCode());
 
-        $row = array_column(OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/paths/~1subscribe/post/callbacks/onData/{$request.query.callbackUrl}~1data'];
+        $row = array_column(OpenApiCoverageTracker::current()->computeCoverageOn('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/paths/~1subscribe/post/callbacks/onData/{$request.query.callbackUrl}~1data'];
         $this->assertTrue($row['requestReached']);
         $this->assertSame(0, $row['responses'][0]['hits']);
     }

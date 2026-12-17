@@ -52,7 +52,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SdkExerciseCoverageTracker::resetCurrent();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
@@ -79,7 +79,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
             @rmdir($this->tmpDir);
         }
 
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SdkExerciseCoverageTracker::resetCurrent();
         OpenApiSpecLoader::reset();
         Deprecations::resetForTesting();
@@ -89,7 +89,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     #[Test]
     public function strict_threshold_miss_invokes_exit_handler_with_one(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -128,7 +128,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     #[Test]
     public function non_strict_threshold_miss_only_warns(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -169,7 +169,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         // In paratest the merge CLI is the gate. Worker subscribers must not
         // double-evaluate — that would short-circuit a worker before its
         // sidecar reaches the merge step.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -210,7 +210,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         // C2: a strict CI gate must not silently pass when zero contract
         // assertions ran. Pre-fix, the subscriber's `if ($results === [])`
         // early-return skipped the gate entirely → exit 0, missed signal.
-        // No `recordResponse()` call here — `computeAllResults()` returns [].
+        // No `recordResponseOn()` call here — `computeAllResults()` returns [].
 
         $exitCode = null;
         $stderr = '';
@@ -307,7 +307,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         // Symmetric coverage: the endpoint-only path is exercised above; pin
         // the response-only path so a future refactor that swaps
         // minEndpoint/minResponse parameters would surface here.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -347,7 +347,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     #[Test]
     public function passing_threshold_does_not_emit_anything(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -450,7 +450,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     #[Test]
     public function sdk_exercise_is_hidden_from_human_reports_when_the_suite_never_used_the_harness(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'sdk-exercise-coverage',
             'GET',
             '/pets',
@@ -652,7 +652,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         // any more than it can prove a strict_required intersection. The
         // gate must skip (with a NOTE naming the selection signal) instead
         // of failing a correct-but-partial run.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -696,7 +696,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     {
         // Issue #438 reproduction: `--testsuite=Unit` records zero contract
         // coverage — correctly — and the empty-results strict gate exited 1.
-        // No recordResponse() call here so computeAllResults() returns [].
+        // No recordResponseOn() call here so computeAllResults() returns [].
         $exitCode = null;
         $stderr = '';
         $subscriber = new CoverageReportSubscriber(
@@ -731,7 +731,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     {
         // The warn-only gate skips too: a subset rate compared against a
         // whole-suite threshold is noise, not signal. The NOTE replaces it.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',

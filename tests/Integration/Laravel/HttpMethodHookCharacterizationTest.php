@@ -142,7 +142,7 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
             ['maybeAutoValidateOpenApiRequest:GET', 'maybeAutoAssertOpenApiSchema:GET'],
             $this->hookCalls,
         );
-        $this->assertArrayHasKey('GET /v1/pets/search', OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? []);
+        $this->assertArrayHasKey('GET /v1/pets/search', OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? []);
     }
 
     /**
@@ -225,7 +225,7 @@ final class HttpMethodHookCharacterizationTest extends ValidatesOpenApiSchemaTes
             ['maybeAutoValidateOpenApiRequest:null', 'maybeAutoAssertOpenApiSchema:null'],
             $this->hookCalls,
         );
-        $this->assertSame([], OpenApiCoverageTracker::getCovered());
+        $this->assertSame([], OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     /**

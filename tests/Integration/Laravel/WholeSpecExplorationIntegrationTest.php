@@ -36,7 +36,7 @@ class WholeSpecExplorationIntegrationTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(dirname(__DIR__, 2) . '/fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         config()->set('gesso.spec.default', 'whole-spec-exploration');
         config()->set('gesso.laravel.auto_assert', true);
     }
@@ -44,7 +44,7 @@ class WholeSpecExplorationIntegrationTest extends TestCase
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -82,7 +82,7 @@ class WholeSpecExplorationIntegrationTest extends TestCase
 
         $this->assertSame(2, $summary->executedOperations);
         $this->assertSame(4, $summary->executedCases);
-        $covered = OpenApiCoverageTracker::getCovered()['whole-spec-exploration'] ?? [];
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn()['whole-spec-exploration'] ?? [];
         $this->assertArrayHasKey('GET /pets', $covered);
         $this->assertArrayHasKey('POST /pets', $covered);
     }

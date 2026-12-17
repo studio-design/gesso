@@ -50,7 +50,7 @@ class FixtureCoverageTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSchemaConverter::resetWarningStateForTesting();
         // Default ON; reset here so these end-to-end tests are not affected by
         // a prior test that toggled the process-global gate (#262).
@@ -62,7 +62,7 @@ class FixtureCoverageTest extends TestCase
 
     protected function tearDown(): void
     {
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         OpenApiSchemaConverter::resetWarningStateForTesting();
         DiscriminatorEnforcement::reset();

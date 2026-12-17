@@ -939,8 +939,8 @@ final class CoverageMergeCommand
         OpenApiSpecLoader::configure($specBasePath, $stripPrefixes);
 
         // Issue #229: each merge invocation owns its trackers. Installing
-        // them via setCurrent() routes the static facade (used by the
-        // StrictRequiredAsserter helpers) into these same instances, so the
+        // them via setCurrent() points current() (read by the
+        // StrictRequiredAsserter helpers) at these same instances, so the
         // gate evaluates against exactly the state this run aggregated.
         // resetCurrent() first drops any prior process-global state so the
         // setCurrent() overwrite-guard does not trip on a leftover instance

@@ -15,6 +15,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
 - Public class names and namespaces (anything not marked `@internal`)
 - Public method signatures (parameters, return types, visibility)
 - Public constants and their values
+- `OpenApiCoverageTracker::current()` (2.12.0+) and the tracker's public
+  instance methods, such as `recordRequestOn()` and `computeCoverageOn()`
 - Every non-`@internal` member composed by a public trait, including protected
   and private methods, properties, and constants
 - Enum cases (additions are minor; removals or renames are major)
@@ -292,7 +294,7 @@ written by `json_output` has its own `schema_version` contract documented in
 
 ## What's NOT covered by SemVer
 
-- Anything marked `@internal` — including the `Internal\` and `Validation\Support\` namespaces, the per-validator helpers under `Validation\Request\` / `Validation\Response\`, `Spec\OpenApiSchemaConverter` / `Spec\OpenApiPathMatcher` / `Spec\OpenApiRefResolver` / `Spec\OpenApiPathSuggester`, the PHPUnit `CoverageReportSubscriber`, `Cli\DoctorCommand`, `Cli\CoverageGateCommand`, `Cli\StubsCommand`, `Cli\ConfigMigrateCommand`, `Cli\FuzzExportCommand`, `Cli\BaselineDiffCommand`, `Config\ConfigMigrator`, the `Stubs\` namespace, `Coverage\CoverageMergeCommand` (the `gesso doctor`, `gesso coverage:gate`, `gesso coverage:merge`, `gesso stubs`, `gesso config:migrate`, `gesso fuzz:export`, and `gesso baseline:diff` CLI surfaces remain covered — these classes are their implementation details), and test seams (`*::resetWarningStateForTesting()`, `OpenApiSpecLoader::reset()`, `OpenApiCoverageTracker::reset()` / `exportState()` / `importState()`).
+- Anything marked `@internal` — including the `Internal\` and `Validation\Support\` namespaces, the per-validator helpers under `Validation\Request\` / `Validation\Response\`, `Spec\OpenApiSchemaConverter` / `Spec\OpenApiPathMatcher` / `Spec\OpenApiRefResolver` / `Spec\OpenApiPathSuggester`, the PHPUnit `CoverageReportSubscriber`, `Cli\DoctorCommand`, `Cli\CoverageGateCommand`, `Cli\StubsCommand`, `Cli\ConfigMigrateCommand`, `Cli\FuzzExportCommand`, `Cli\BaselineDiffCommand`, `Config\ConfigMigrator`, the `Stubs\` namespace, `Coverage\CoverageMergeCommand` (the `gesso doctor`, `gesso coverage:gate`, `gesso coverage:merge`, `gesso stubs`, `gesso config:migrate`, `gesso fuzz:export`, and `gesso baseline:diff` CLI surfaces remain covered — these classes are their implementation details), and test seams (`*::resetWarningStateForTesting()`, `OpenApiSpecLoader::reset()`).
 - Validator error message wording (we may improve them; assert on presence/category, not on exact strings).
 - The text-mode assertion failure layout — the header line, the error list,
   and the trailing `Reproduce:` curl line (including its redaction details).

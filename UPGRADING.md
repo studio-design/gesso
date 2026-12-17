@@ -791,6 +791,37 @@ OpenApiValidationResult::failure([$message], $path, issues: [
 `new ValidationIssue('unknown', $message)` is still valid and keeps the v2
 category and failure code (`GSO001`).
 
+### Static coverage tracker methods
+
+`OpenApiCoverageTracker`'s static `recordRequest()`, `recordResponse()`,
+`getCovered()` and `computeCoverage()` are gone; all four were deprecated in
+2.12.0. Call the `…On()` method on `OpenApiCoverageTracker::current()`, with the
+same arguments:
+
+```php
+// Before (v2)
+OpenApiCoverageTracker::recordRequest('front', 'GET', '/v1/pets');
+$coverage = OpenApiCoverageTracker::computeCoverage('front');
+$callback = OpenApiCoverageTracker::recordResponse(...);
+// After (v3)
+OpenApiCoverageTracker::current()->recordRequestOn('front', 'GET', '/v1/pets');
+$coverage = OpenApiCoverageTracker::current()->computeCoverageOn('front');
+$callback = static fn(mixed ...$args) => OpenApiCoverageTracker::current()->recordResponseOn(...$args);
+```
+
+Write a callable as a closure, as above, so it looks the tracker up when it
+runs. `OpenApiCoverageTracker::current()->recordResponseOn(...)` keeps the
+tracker that was current when it was created. A class constant, a property or
+parameter default, or an attribute argument cannot hold a closure on PHP 8.3:
+build the callable where it is used instead.
+
+The `@internal` statics `OpenApiCoverageTracker::reset()`, `exportState()`,
+`importState()` and `recordAttributeSkip()`, and `StrictRequiredTracker`'s
+`record()`, `reset()`, `getObservations()`, `exportState()` and
+`importState()`, are removed too. A `tearDown()` that called
+`OpenApiCoverageTracker::reset()` calls
+`OpenApiCoverageTracker::current()->resetOn()`.
+
 ### Laravel validator cache leftovers
 
 `ValidatesOpenApiSchema::resetValidatorCache()` (`@internal`) and the trait's

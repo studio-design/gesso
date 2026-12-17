@@ -28,7 +28,7 @@ use function dirname;
  *    gesso.php; here the `openApiSpec()` override below, because Testbench
  *    boots its own skeleton app that does not see this directory's gesso.php.
  *  - The static-state resets in `setUp()` / `tearDown()`
- *    (`OpenApiSpecLoader::reset`, `OpenApiCoverageTracker::reset`).
+ *    (`OpenApiSpecLoader::reset`, `OpenApiCoverageTracker::current()->resetOn`).
  *    Orchestra Testbench shares these
  *    statics across every `it(...)` in the file, so a real project running
  *    on a fresh per-test process boundary may not need them — but they
@@ -44,7 +44,7 @@ class TestCase extends TestbenchTestCase
 
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(dirname(__DIR__) . '/openapi');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
 
         // `auto_assert` and `auto_validate_request` are deliberately left at
         // their package defaults (false) so the example showcases the
@@ -62,7 +62,7 @@ class TestCase extends TestbenchTestCase
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
 
         parent::tearDown();
     }

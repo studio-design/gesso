@@ -24,7 +24,7 @@ class ExpectInvalidIntegrationTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(dirname(__DIR__, 2) . '/fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         config()->set('gesso.spec.default', 'petstore-3.0');
         config()->set('gesso.laravel.auto_assert', true);
         config()->set('gesso.laravel.auto_validate_request', true);
@@ -33,7 +33,7 @@ class ExpectInvalidIntegrationTest extends TestCase
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 

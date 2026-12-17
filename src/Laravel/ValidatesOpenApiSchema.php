@@ -1285,7 +1285,7 @@ trait ValidatesOpenApiSchema
             $matched = null;
         }
 
-        OpenApiCoverageTracker::recordAttributeSkip($specName, $matched === null ? null : $method, $matched['path'] ?? null, $reason);
+        OpenApiCoverageTracker::current()->recordAttributeSkipOn($specName, $matched === null ? null : $method, $matched['path'] ?? null, $reason);
     }
 
     /**

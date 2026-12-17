@@ -19,7 +19,7 @@ use function sprintf;
  * The rendered document is deterministic — fully sorted entries, no
  * timestamps — so re-generating an unchanged contract produces a
  * byte-identical file. Parsing validates the whole payload before returning
- * (mirroring `StrictRequiredTracker::importState()`), and re-normalizes
+ * (mirroring `StrictRequiredTracker::importStateOn()`), and re-normalizes
  * hand-edited entries (fixed-HTTP-method casing, instance-path
  * canonicalization) so a literal `/data/0/id` still matches its canonical
  * runtime form. OpenAPI 3.2 custom `additionalOperations` methods keep

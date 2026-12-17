@@ -80,7 +80,7 @@ final class StrictRequiredTrackerInstanceIsolationTest extends TestCase
         StrictRequiredTracker::setCurrent($injected);
 
         try {
-            StrictRequiredTracker::record('front', 'GET', '/x', '200', 'application/json', [
+            StrictRequiredTracker::current()->recordOn('front', 'GET', '/x', '200', 'application/json', [
                 '/' => ['a'],
             ]);
 
@@ -100,7 +100,7 @@ final class StrictRequiredTrackerInstanceIsolationTest extends TestCase
         StrictRequiredTracker::resetCurrent();
 
         try {
-            StrictRequiredTracker::record('front', 'GET', '/x', '200', 'application/json', [
+            StrictRequiredTracker::current()->recordOn('front', 'GET', '/x', '200', 'application/json', [
                 '/' => ['a'],
             ]);
 

@@ -119,17 +119,17 @@ final class OpenApiCoverageTracker
     public const ANY_CONTENT_TYPE = '*';
 
     /**
-     * Format version stamped on every {@see self::exportState()} payload.
+     * Format version stamped on every {@see self::exportStateOn()} payload.
      * Bumped on incompatible structural changes; importers must reject
      * unknown versions to avoid misinterpreting future shapes.
      */
     public const STATE_FORMAT_VERSION = 1;
 
     /**
-     * Service-locator slot for the static facade (Issue #229). The Laravel
-     * `ValidatesOpenApiSchema` trait cannot receive a tracker via DI (traits
-     * have no constructor), so the static methods route through whichever
-     * instance the host installed via {@see self::setCurrent()}. PHPUnit's
+     * Service-locator slot (Issue #229). The Laravel `ValidatesOpenApiSchema`
+     * trait cannot receive a tracker via DI (traits have no constructor), so
+     * recording call sites read whichever instance the host installed via
+     * {@see self::setCurrent()} at the moment they record. PHPUnit's
      * extension wires this up at bootstrap; outside of a PHPUnit-managed run
      * the locator lazily mints a default instance on first access.
      */
@@ -169,7 +169,7 @@ final class OpenApiCoverageTracker
     public function __construct() {}
 
     /**
-     * Return the tracker used by the static coverage methods in this process.
+     * Return the tracker the validators record into in this process.
      * The PHPUnit extension installs a fresh tracker at bootstrap. Without
      * the extension, the first call creates a tracker and later calls reuse it.
      */
@@ -233,145 +233,6 @@ final class OpenApiCoverageTracker
      * the same endpoint has been validated cleanly, subsequent skips do not
      * demote it.
      */
-    public static function recordRequest(
-        string $specName,
-        string $method,
-        string $path,
-        ?string $skipReason = null,
-    ): void {
-        self::current()->recordRequestOn($specName, $method, $path, $skipReason);
-    }
-
-    /**
-     * Record a response observation. `statusKey` is the spec key when the
-     * validator matched a declared response (e.g. `"200"`), or the literal
-     * HTTP status string when the response was skipped before lookup
-     * (e.g. `"503"` matched the `5\d\d` skip pattern). `contentTypeKey` is
-     * the spec media-type key (with the spec author's original casing) when
-     * a content lookup happened, or null for skipped / 204 / non-JSON-only
-     * responses — stored under {@see self::ANY_CONTENT_TYPE}.
-     *
-     * `validated` states win over `skipped` for the same (status, content)
-     * pair across multiple recordings; `hits` accumulates.
-     */
-    public static function recordResponse(
-        string $specName,
-        string $method,
-        string $path,
-        string $statusKey,
-        ?string $contentTypeKey,
-        bool $schemaValidated,
-        ?string $skipReason = null,
-    ): void {
-        self::current()->recordResponseOn(
-            $specName,
-            $method,
-            $path,
-            $statusKey,
-            $contentTypeKey,
-            $schemaValidated,
-            $skipReason,
-        );
-    }
-
-    /**
-     * Record one HTTP call whose automatic validation `#[SkipOpenApi]`
-     * suppressed (issue #741). A `null` method or path files it under the
-     * spec's unmatched bucket.
-     *
-     * @internal Called by the Laravel trait; the report fields are the contract.
-     */
-    public static function recordAttributeSkip(string $specName, ?string $method, ?string $path, string $reason): void
-    {
-        self::current()->recordAttributeSkipOn($specName, $method, $path, $reason);
-    }
-
-    /**
-     * Reset all recorded coverage to the empty state. Intended for test
-     * isolation between runs.
-     *
-     * @internal
-     */
-    public static function reset(): void
-    {
-        self::current()->resetOn();
-    }
-
-    /**
-     * Snapshot the current tracker state as a JSON-safe array. Used by the
-     * paratest worker sidecar writer; the merge CLI reconstructs state via
-     * {@see self::importState()}.
-     *
-     * Enums are serialized as their string `value`. The shape is otherwise
-     * a 1:1 mirror of the internal {@see self::$covered} representation, so
-     * round-tripping through JSON is lossless when no other writes occur.
-     *
-     * @internal Stable wire format for sidecar writers / merge CLI. The
-     * `version` field gates compatibility — see {@see self::STATE_FORMAT_VERSION}.
-     * Public users should not depend on the array shape.
-     *
-     * @return CoverageStatePayload
-     */
-    public static function exportState(): array
-    {
-        return self::current()->exportStateOn();
-    }
-
-    /**
-     * Union-merge an exported state into the live tracker. Used by the
-     * merge CLI to combine N paratest worker sidecars into a single report.
-     *
-     * Merge rules mirror the single-process {@see self::recordResponse()}
-     * promotion semantics — the two paths share
-     * {@see self::reconcileResponse()} so they cannot drift:
-     *
-     * - `requestReached` is OR-merged.
-     * - For each `(statusKey, contentTypeKey)` pair, hits accumulate.
-     * - `validated` wins over `skipped`. Once an existing entry is
-     *   validated, an incoming `skipped` does not demote it.
-     * - When both sides are `skipped`, the incoming `skipReason` wins
-     *   when non-null (latest-record-wins).
-     *
-     * Validation is two-pass: the entire payload is parsed and rejected
-     * up front before any state is mutated, so a malformed entry deep in
-     * the payload cannot leave the tracker in a partially-merged state.
-     *
-     * @internal Companion to {@see self::exportState()}. Used by the merge CLI
-     * and not part of the user-facing API.
-     *
-     * @param array<string, mixed> $state
-     *
-     * @throws InvalidArgumentException when the payload shape is unrecognised
-     */
-    public static function importState(array $state): void
-    {
-        self::current()->importStateOn($state);
-    }
-
-    /**
-     * Diagnostic accessor: which `"METHOD path"` keys have any recorded
-     * activity (request reached or any response observation), grouped by spec.
-     * Intended for tests and CLI tooling that only need an "endpoint touched"
-     * predicate; richer shape is available via {@see self::computeCoverage()}.
-     *
-     * @return array<string, array<string, true>>
-     */
-    public static function getCovered(): array
-    {
-        return self::current()->getCoveredOn();
-    }
-
-    /**
-     * @return CoverageResult
-     */
-    public static function computeCoverage(string $specName): array
-    {
-        return self::current()->computeCoverageOn($specName);
-    }
-
-    /**
-     * Instance counterpart of {@see self::recordRequest()} (Issue #229).
-     */
     public function recordRequestOn(
         string $specName,
         string $method,
@@ -414,7 +275,16 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::recordResponse()} (Issue #229).
+     * Record a response observation. `statusKey` is the spec key when the
+     * validator matched a declared response (e.g. `"200"`), or the literal
+     * HTTP status string when the response was skipped before lookup
+     * (e.g. `"503"` matched the `5\d\d` skip pattern). `contentTypeKey` is
+     * the spec media-type key (with the spec author's original casing) when
+     * a content lookup happened, or null for skipped / 204 / non-JSON-only
+     * responses — stored under {@see self::ANY_CONTENT_TYPE}.
+     *
+     * `validated` states win over `skipped` for the same (status, content)
+     * pair across multiple recordings; `hits` accumulates.
      *
      * Every call counts one observation. The tuple carries no exchange
      * identity, so the tracker never infers that a manual record refers to
@@ -445,9 +315,9 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::reset()} (Issue #229). Direct
-     * callers can also just drop the instance — there is no global state
-     * to clear.
+     * Reset all recorded coverage to the empty state. Intended for test
+     * isolation between runs; callers that own the instance can also just
+     * drop it.
      */
     public function resetOn(): void
     {
@@ -457,10 +327,12 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::recordAttributeSkip()}. The reason
-     * is trimmed; an empty one is stored as `null`.
+     * Record one HTTP call whose automatic validation `#[SkipOpenApi]`
+     * suppressed (issue #741). A `null` method or path files it under the
+     * spec's unmatched bucket. The reason is trimmed; an empty one is stored as
+     * `null`.
      *
-     * @internal
+     * @internal Called by the Laravel trait; the report fields are the contract.
      */
     public function recordAttributeSkipOn(string $specName, ?string $method, ?string $path, string $reason): void
     {
@@ -516,7 +388,17 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::exportState()} (Issue #229).
+     * Snapshot the current tracker state as a JSON-safe array. Used by the
+     * paratest worker sidecar writer; the merge CLI reconstructs state via
+     * {@see self::importStateOn()}.
+     *
+     * Enums are serialized as their string `value`. The shape is otherwise
+     * a 1:1 mirror of the internal {@see self::$covered} representation, so
+     * round-tripping through JSON is lossless when no other writes occur.
+     *
+     * Stable wire format for sidecar writers / merge CLI. The `version`
+     * field gates compatibility — see {@see self::STATE_FORMAT_VERSION}.
+     * Public users should not depend on the array shape.
      *
      * @return CoverageStatePayload
      */
@@ -558,7 +440,23 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::importState()} (Issue #229).
+     * Union-merge an exported state into the tracker. Used by the
+     * merge CLI to combine N paratest worker sidecars into a single report.
+     *
+     * Merge rules mirror the single-process {@see self::recordResponseOn()}
+     * promotion semantics — the two paths share
+     * {@see self::reconcileResponse()} so they cannot drift:
+     *
+     * - `requestReached` is OR-merged.
+     * - For each `(statusKey, contentTypeKey)` pair, hits accumulate.
+     * - `validated` wins over `skipped`. Once an existing entry is
+     *   validated, an incoming `skipped` does not demote it.
+     * - When both sides are `skipped`, the incoming `skipReason` wins
+     *   when non-null (latest-record-wins).
+     *
+     * Validation is two-pass: the entire payload is parsed and rejected
+     * up front before any state is mutated, so a malformed entry deep in
+     * the payload cannot leave the tracker in a partially-merged state.
      *
      * @param array<string, mixed> $state
      *
@@ -650,7 +548,10 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::getCovered()} (Issue #229).
+     * Diagnostic accessor: which `"METHOD path"` keys have any recorded
+     * activity (request reached or any response observation), grouped by spec.
+     * Intended for tests and CLI tooling that only need an "endpoint touched"
+     * predicate; richer shape is available via {@see self::computeCoverageOn()}.
      *
      * @return array<string, array<string, true>>
      */
@@ -671,8 +572,6 @@ final class OpenApiCoverageTracker
     }
 
     /**
-     * Instance counterpart of {@see self::computeCoverage()} (Issue #229).
-     *
      * @return CoverageResult
      */
     public function computeCoverageOn(string $specName): array
@@ -896,8 +795,8 @@ final class OpenApiCoverageTracker
      * Apply one (statusKey, contentTypeKey) observation onto an existing
      * recorded entry (or create a new one). The single source of truth for
      * the tracker's promotion semantics — shared between
-     * {@see self::recordResponse()} (single-record path) and the bulk-merge
-     * path used by {@see self::importState()} so the two cannot drift.
+     * {@see self::recordResponseOn()} (single-record path) and the bulk-merge
+     * path used by {@see self::importStateOn()} so the two cannot drift.
      *
      * Rules:
      * - new entry: store as-is, with `skipReason` cleared on Validated;

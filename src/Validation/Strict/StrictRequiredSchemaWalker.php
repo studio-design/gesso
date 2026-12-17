@@ -54,7 +54,7 @@ final class StrictRequiredSchemaWalker
      * Tolerates hand-built keys without a space by treating the whole
      * string as the method and defaulting the path to `/`. Production
      * tracker output always contains a space (see
-     * {@see StrictRequiredTracker::record()}) so this fallback is reached
+     * {@see StrictRequiredTracker::recordOn()}) so this fallback is reached
      * only from direct test inputs — surfacing a sensible default keeps
      * unit tests terse without obscuring real malformed keys via a hidden
      * throw.

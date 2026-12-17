@@ -8,7 +8,10 @@ use const E_USER_WARNING;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use ReflectionMethod;
 use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
@@ -20,13 +23,15 @@ use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
+use function array_column;
+use function array_filter;
 use function array_keys;
-use function array_map;
 use function file_put_contents;
 use function getenv;
 use function glob;
@@ -205,18 +210,15 @@ final class TrackerSlotsCharacterizationTest extends TestCase
     }
 
     /**
-     * The static recording facades look the tracker up when called, so every
-     * callable form of them records into the tracker installed afterwards;
-     * a callable bound to the `current()` instance keeps the old one. B3
-     * removes the statics and must keep the first three rows as they are.
+     * The closure the V3 Rector set writes for a v2 callable looks the tracker
+     * up when called, so it records into the tracker installed afterwards; a
+     * callable bound to the `current()` instance keeps the old one.
      */
     #[Test]
     public function a_callable_taken_before_a_set_current_swap(): void
     {
         $callables = [
-            'first-class callable' => OpenApiCoverageTracker::recordResponse(...),
-            'array callable' => [OpenApiCoverageTracker::class, 'recordResponse'],
-            'string callable' => OpenApiCoverageTracker::class . '::recordResponse',
+            'closure over current()' => static fn(mixed ...$args) => OpenApiCoverageTracker::current()->recordResponseOn(...$args),
             'bound to current()' => OpenApiCoverageTracker::current()->recordResponseOn(...),
         ];
         $before = OpenApiCoverageTracker::current();
@@ -229,16 +231,12 @@ final class TrackerSlotsCharacterizationTest extends TestCase
             $callable('svc', 'GET', $paths[$form], '200', null, true);
         }
 
-        $this->assertSame(array_map(static fn(string $path): string => 'GET ' . $path, [
-            $paths['first-class callable'],
-            $paths['array callable'],
-            $paths['string callable'],
-        ]), array_keys($after->getCoveredOn()['svc'] ?? []));
+        $this->assertSame(['GET ' . $paths['closure over current()']], array_keys($after->getCoveredOn()['svc'] ?? []));
         $this->assertSame(['GET ' . $paths['bound to current()']], array_keys($before->getCoveredOn()['svc'] ?? []));
     }
 
     /**
-     * A validator records coverage through the static facade at validation
+     * A validator records coverage through `current()` at validation
      * time, so one built before the swap records into the new tracker.
      */
     #[Test]
@@ -246,6 +244,7 @@ final class TrackerSlotsCharacterizationTest extends TestCase
     {
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
         $validator = new OpenApiResponseValidator();
+        $requestValidator = new OpenApiRequestValidator();
         $before = OpenApiCoverageTracker::current();
         $after = new OpenApiCoverageTracker();
         OpenApiCoverageTracker::setCurrent($after);
@@ -253,7 +252,29 @@ final class TrackerSlotsCharacterizationTest extends TestCase
         $this->assertTrue($validator->validate('psr7', 'GET', '/body/scalar', 200, DecodedBody::present(1), 'application/json')->isValid());
 
         $this->assertSame(['GET /body/scalar'], array_keys($after->getCoveredOn()['psr7'] ?? []));
+
+        $afterRequest = new OpenApiCoverageTracker();
+        OpenApiCoverageTracker::resetCurrent();
+        OpenApiCoverageTracker::setCurrent($afterRequest);
+
+        $this->assertTrue($requestValidator->validate('psr7', 'GET', '/body/scalar', [], [], DecodedBody::absent())->isValid());
+
+        $this->assertSame(['GET /body/scalar'], array_keys($afterRequest->getCoveredOn()['psr7'] ?? []));
         $this->assertSame([], $before->getCoveredOn());
+    }
+
+    /** @param class-string $tracker */
+    #[Test]
+    #[TestWith([OpenApiCoverageTracker::class])]
+    #[TestWith([StrictRequiredTracker::class])]
+    public function the_slot_accessors_are_the_only_public_statics(string $tracker): void
+    {
+        $statics = array_filter(
+            (new ReflectionClass($tracker))->getMethods(ReflectionMethod::IS_PUBLIC),
+            static fn(ReflectionMethod $method): bool => $method->isStatic(),
+        );
+
+        $this->assertSame(['current', 'setCurrent', 'resetCurrent'], array_column($statics, 'name'));
     }
 
     /** @return array<string, object> */

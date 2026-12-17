@@ -43,20 +43,20 @@ final class WebhookCallbackCoverageTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
     }
 
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
     #[Test]
     public function webhook_and_callback_operations_are_listed_under_their_address(): void
     {
-        $endpoints = array_column(OpenApiCoverageTracker::computeCoverage(self::SPEC)['endpoints'], 'endpoint');
+        $endpoints = array_column(OpenApiCoverageTracker::current()->computeCoverageOn(self::SPEC)['endpoints'], 'endpoint');
 
         // `x-internal` is a webhook name, not an extension; the `x-note`
         // callback key and the nested callback under `nested` are not rows;
@@ -118,7 +118,7 @@ final class WebhookCallbackCoverageTest extends TestCase
         $this->assertSame([
             'POST #/paths/~1subscribe/post/callbacks/onEvent/{$request.body#~1callbackUrl}',
             'POST /subscribe',
-        ], array_column(OpenApiCoverageTracker::computeCoverage('callbacks-3.0')['endpoints'], 'endpoint'));
+        ], array_column(OpenApiCoverageTracker::current()->computeCoverageOn('callbacks-3.0')['endpoints'], 'endpoint'));
     }
 
     #[Test]
@@ -127,7 +127,7 @@ final class WebhookCallbackCoverageTest extends TestCase
         $this->assertSame([
             'COPY /files',
             'POST #/paths/~1files/additionalOperations/COPY/callbacks/onCopied/{$request.header.X-Callback}',
-        ], array_column(OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.2')['endpoints'], 'endpoint'));
+        ], array_column(OpenApiCoverageTracker::current()->computeCoverageOn('webhooks-callbacks-3.2')['endpoints'], 'endpoint'));
     }
 
     #[Test]
@@ -135,7 +135,7 @@ final class WebhookCallbackCoverageTest extends TestCase
     {
         $this->assertSame(
             ['POST #/webhooks/ping'],
-            array_column(OpenApiCoverageTracker::computeCoverage('webhooks-only-3.1')['endpoints'], 'endpoint'),
+            array_column(OpenApiCoverageTracker::current()->computeCoverageOn('webhooks-only-3.1')['endpoints'], 'endpoint'),
         );
     }
 
@@ -150,7 +150,7 @@ final class WebhookCallbackCoverageTest extends TestCase
         });
 
         try {
-            $result = OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-malformed');
+            $result = OpenApiCoverageTracker::current()->computeCoverageOn('webhooks-callbacks-malformed');
         } finally {
             restore_error_handler();
         }
@@ -170,7 +170,7 @@ final class WebhookCallbackCoverageTest extends TestCase
     public function an_operation_without_responses_never_counts_as_fully_covered(): void
     {
         (new OpenApiRequestValidator())->validate(self::SPEC, 'POST', '/hook', [], [], DecodedBody::present(['id' => 1]), 'application/json', target: OpenApiPathItem::webhook('petDeleted'));
-        $results = [self::SPEC => OpenApiCoverageTracker::computeCoverage(self::SPEC)];
+        $results = [self::SPEC => OpenApiCoverageTracker::current()->computeCoverageOn(self::SPEC)];
 
         $endpoint = $this->endpoint(self::SPEC, 'POST #/webhooks/petDeleted');
         $this->assertSame(EndpointCoverageState::RequestOnly, $endpoint['state']);
@@ -185,7 +185,7 @@ final class WebhookCallbackCoverageTest extends TestCase
     #[Test]
     public function the_coverage_baseline_round_trips_address_rows(): void
     {
-        $results = [self::SPEC => OpenApiCoverageTracker::computeCoverage(self::SPEC)];
+        $results = [self::SPEC => OpenApiCoverageTracker::current()->computeCoverageOn(self::SPEC)];
         $baseline = CoverageBaselineFile::parse(CoverageBaselineFile::render(CoverageBaselineEvaluator::collect($results)));
 
         $this->assertSame([], CoverageBaselineEvaluator::evaluate($baseline, $results)['regressions']);
@@ -199,14 +199,14 @@ final class WebhookCallbackCoverageTest extends TestCase
         $validator = new OpenApiResponseValidator(new StrictRequiredTracker());
         $states = [];
         for ($worker = 0; $worker < 2; $worker++) {
-            OpenApiCoverageTracker::reset();
+            OpenApiCoverageTracker::current()->resetOn();
             $validator->validate(self::SPEC, 'POST', '/hook', 200, DecodedBody::absent(), null, [], $target);
-            $states[] = OpenApiCoverageTracker::exportState();
+            $states[] = OpenApiCoverageTracker::current()->exportStateOn();
         }
 
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         foreach ($states as $state) {
-            OpenApiCoverageTracker::importState($state);
+            OpenApiCoverageTracker::current()->importStateOn($state);
         }
 
         $this->assertSame(2, $this->endpoint(self::SPEC, 'POST #/webhooks/default')['responses'][0]['hits']);
@@ -215,7 +215,7 @@ final class WebhookCallbackCoverageTest extends TestCase
     #[Test]
     public function every_renderer_prints_the_address_and_markdown_escapes_it(): void
     {
-        $results = ['webhooks-pipe-3.1' => OpenApiCoverageTracker::computeCoverage('webhooks-pipe-3.1')];
+        $results = ['webhooks-pipe-3.1' => OpenApiCoverageTracker::current()->computeCoverageOn('webhooks-pipe-3.1')];
 
         $this->assertStringContainsString('#/webhooks/a|b', ConsoleCoverageRenderer::render($results));
         $this->assertStringContainsString('#/webhooks/a|b', JsonCoverageRenderer::render($results));
@@ -231,7 +231,7 @@ final class WebhookCallbackCoverageTest extends TestCase
      */
     private function endpoint(string $specName, string $endpointKey): array
     {
-        foreach (OpenApiCoverageTracker::computeCoverage($specName)['endpoints'] as $endpoint) {
+        foreach (OpenApiCoverageTracker::current()->computeCoverageOn($specName)['endpoints'] as $endpoint) {
             if ($endpoint['endpoint'] === $endpointKey) {
                 return $endpoint;
             }

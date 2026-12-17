@@ -40,7 +40,7 @@ class ValidatesOpenApiSchemaAcknowledgedSchemesTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SecurityValidator::resetWarningStateForTesting();
         AcknowledgedSecuritySchemes::reset();
         $GLOBALS['__openapi_testing_config'] = [
@@ -53,7 +53,7 @@ class ValidatesOpenApiSchemaAcknowledgedSchemesTest extends TestCase
     {
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SecurityValidator::resetWarningStateForTesting();
         AcknowledgedSecuritySchemes::reset();
         parent::tearDown();
@@ -80,7 +80,7 @@ class ValidatesOpenApiSchemaAcknowledgedSchemesTest extends TestCase
         $this->assertSame([], $warnings);
         $this->assertArrayHasKey(
             'GET /v1/secure/oauth2-only',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
             'silent-pass semantics must be preserved: the endpoint still validates and is covered',
         );
     }

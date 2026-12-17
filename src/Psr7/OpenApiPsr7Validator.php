@@ -139,7 +139,7 @@ final class OpenApiPsr7Validator
         );
 
         if ($result->matchedPath() !== null) {
-            OpenApiCoverageTracker::recordRequest(
+            OpenApiCoverageTracker::current()->recordRequestOn(
                 $this->specName,
                 $method,
                 $result->matchedPath(),
@@ -203,7 +203,7 @@ final class OpenApiPsr7Validator
         );
 
         if ($result->matchedPath() !== null) {
-            OpenApiCoverageTracker::recordResponse(
+            OpenApiCoverageTracker::current()->recordResponseOn(
                 $this->specName,
                 $method,
                 $result->matchedPath(),

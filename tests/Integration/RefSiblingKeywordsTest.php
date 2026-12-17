@@ -34,7 +34,7 @@ class RefSiblingKeywordsTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
         $this->validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
         $this->requestValidator = new OpenApiRequestValidator();
@@ -42,7 +42,7 @@ class RefSiblingKeywordsTest extends TestCase
 
     protected function tearDown(): void
     {
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }

@@ -77,7 +77,7 @@ final class CoverageSidecarWriter
     }
 
     /**
-     * @param array<string, mixed> $state from {@see OpenApiCoverageTracker::exportState()}
+     * @param array<string, mixed> $state from {@see OpenApiCoverageTracker::exportStateOn()}
      *
      * @throws RuntimeException when the sidecar cannot be created or persisted
      */

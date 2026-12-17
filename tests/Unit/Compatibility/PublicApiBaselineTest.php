@@ -2006,7 +2006,15 @@ final class PublicApiBaselineTest extends TestCase
 
         // v3.0: the static hasAnyCoverage() forwarder, deprecated in 2.7.0,
         // is removed; hasAnyCoverageOn() on the instance replaces it.
-        unset($expected[OpenApiCoverageTracker::class]['methods']['hasAnyCoverage'], $expected[BoundToOpenApiEnum::class]['properties']['specPath']);
+        unset($expected[OpenApiCoverageTracker::class]['methods']['hasAnyCoverage'], $expected[BoundToOpenApiEnum::class]['properties']['specPath'],
+            $expected[OpenApiCoverageTracker::class]['methods']['recordRequest'],
+            $expected[OpenApiCoverageTracker::class]['methods']['recordResponse'],
+            $expected[OpenApiCoverageTracker::class]['methods']['getCovered'],
+            $expected[OpenApiCoverageTracker::class]['methods']['computeCoverage'],
+        );
+
+        // #893: so are the static record and query methods deprecated in
+        // 2.12.0; their ...On() instance methods replace them.
 
         // #1029: the documented replacement uses the public current() accessor.
         $expected[OpenApiCoverageTracker::class]['methods']['current'] = $actual[OpenApiCoverageTracker::class]['methods']['current'];

@@ -43,8 +43,8 @@ class CoverageMergeCommandCoverageBaselineTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         LegacyIdentity::resetEnvForTesting('GESSO_BASELINE_GENERATE');
 
@@ -70,9 +70,9 @@ class CoverageMergeCommandCoverageBaselineTest extends TestCase
         }
 
         OpenApiCoverageTracker::resetCurrent();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         StrictRequiredTracker::resetCurrent();
-        StrictRequiredTracker::reset();
+        StrictRequiredTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -353,7 +353,7 @@ class CoverageMergeCommandCoverageBaselineTest extends TestCase
         foreach (glob($this->sidecarDir . '/*') ?: [] as $path) {
             @unlink($path);
         }
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
     }
 
     /**
@@ -361,10 +361,10 @@ class CoverageMergeCommandCoverageBaselineTest extends TestCase
      */
     private function writeWorkerSidecar(string $token, array $covered): void
     {
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         foreach ($covered as [$method, $path, $status, $contentType]) {
-            OpenApiCoverageTracker::recordResponse(
+            OpenApiCoverageTracker::current()->recordResponseOn(
                 'petstore-3.0',
                 $method,
                 $path,
@@ -375,11 +375,11 @@ class CoverageMergeCommandCoverageBaselineTest extends TestCase
         }
 
         CoverageSidecarWriter::write($this->sidecarDir, $token, CoverageSidecarEnvelope::build(
-            OpenApiCoverageTracker::exportState(),
-            StrictRequiredTracker::exportState(),
+            OpenApiCoverageTracker::current()->exportStateOn(),
+            StrictRequiredTracker::current()->exportStateOn(),
         ));
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
     }
 
     private function entry(string $method, string $path, string $status, string $contentType): CoverageBaselineEntry

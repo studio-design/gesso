@@ -27,7 +27,7 @@ final class CoverageReportSubscriberDeprecationsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
         Deprecations::resetForTesting();
@@ -38,7 +38,7 @@ final class CoverageReportSubscriberDeprecationsTest extends TestCase
     {
         restore_error_handler();
         Deprecations::resetForTesting();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }

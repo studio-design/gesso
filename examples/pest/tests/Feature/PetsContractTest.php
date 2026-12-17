@@ -54,7 +54,7 @@ it('records covered endpoints in the coverage tracker', function (): void {
     $response = $this->getJson('/v1/pets');
     expect($response)->toMatchOpenApiResponse();
 
-    $covered = OpenApiCoverageTracker::getCovered();
+    $covered = OpenApiCoverageTracker::current()->getCoveredOn();
 
     expect($covered)
         ->toHaveKey('petstore')
