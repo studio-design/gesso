@@ -148,6 +148,8 @@ nothing there.
 | 2.7.0 | `Studio\Gesso\Fuzz\ContractCheckSkip` | `Studio\Gesso\Contract\ContractCheckSkip` | 3.0 |
 | 2.7.0 | `Studio\Gesso\Fuzz\ContractCheckSummary` | `Studio\Gesso\Contract\ContractCheckSummary` | 3.0 |
 | 2.7.0 | `Studio\Gesso\Fuzz\OpenApiContractChecks` | `Studio\Gesso\Contract\OpenApiContractChecks` | 3.0 |
+| 2.12.0 | `OpenApiRequestValidator::validate()` with a body that is not a `DecodedBody` (a bare array, scalar, or `null`) | `DecodedBody::present($value)` when a body was sent, `DecodedBody::absent()` when none was; `DecodedBody::fromLegacy($value)` converts any value the way 2.x reads it | 3.0 |
+| 2.12.0 | `OpenApiResponseValidator::validate()` with a body that is not a `DecodedBody` (a bare array, scalar, or `null`) | `DecodedBody::present($value)` when a body was sent, `DecodedBody::absent()` when none was; `DecodedBody::fromLegacy($value)` converts any value the way 2.x reads it | 3.0 |
 | 2.8.0 | `enum_spec_base_path` (PHPUnit parameter) | none — delete it; enum bindings resolve by `components.schemas` name | 3.0 |
 | 2.8.0 | `OpenApiSpecLoader::configure(enumBasePath:)` / `getEnumBasePath()` | `configure()` without the argument | 3.0 |
 | 2.8.0 | `#[BoundToOpenApiEnum('path/to/file.json')]` (file-path binding) | `#[BoundToOpenApiEnum(component: 'Name')]`, or no attribute when the component is named after the class | 3.0 |

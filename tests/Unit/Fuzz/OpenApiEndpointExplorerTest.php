@@ -12,6 +12,7 @@ use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Fuzz\ExplorationCaseKind;
 use Studio\Gesso\Fuzz\ExplorationCases;
@@ -218,7 +219,7 @@ class OpenApiEndpointExplorerTest extends TestCase
                 $path,
                 $query,
                 [],
-                $case->body,
+                DecodedBody::fromLegacy($case->body),
                 'application/json',
             );
 
@@ -264,7 +265,7 @@ class OpenApiEndpointExplorerTest extends TestCase
                 $path,
                 $query,
                 [],
-                null,
+                DecodedBody::absent(),
             );
             $this->assertTrue($result->isValid(), $result->errorMessage());
         }
@@ -307,7 +308,7 @@ class OpenApiEndpointExplorerTest extends TestCase
         foreach ($cases as $case) {
             $uri = $case->uri();
             $uris[] = $uri;
-            $result = $validator->validate('fuzz-boolean-path', 'GET', $uri, [], [], null);
+            $result = $validator->validate('fuzz-boolean-path', 'GET', $uri, [], [], DecodedBody::absent());
 
             $this->assertTrue($result->isValid(), $result->errorMessage());
         }
@@ -425,7 +426,7 @@ class OpenApiEndpointExplorerTest extends TestCase
             $this->assertSame('application/x-www-form-urlencoded', $case->contentType);
             $this->assertIsString($case->bodyAsFormFields()['grant_type'] ?? null);
 
-            $result = $validator->validate('contract-checks', 'POST', '/oauth/token', [], [], $case->bodyAsString(), $case->contentType);
+            $result = $validator->validate('contract-checks', 'POST', '/oauth/token', [], [], DecodedBody::fromLegacy($case->bodyAsString()), $case->contentType);
             $this->assertTrue($result->isValid(), $result->errorMessage());
             $this->assertFalse($result->isSkipped());
         }
@@ -460,7 +461,7 @@ class OpenApiEndpointExplorerTest extends TestCase
             foreach (OpenApiEndpointExplorer::exploreInvalid('contract-checks', 'POST', $path, [4], 30, seed: 7) as $case) {
                 $this->assertSame('application/x-www-form-urlencoded', $case->contentType);
                 if ($case->body !== null) {
-                    $result = $validator->validate('contract-checks', 'POST', $path, [], ['X-Api-Key' => 'k'], $case->bodyAsString(), $case->contentType);
+                    $result = $validator->validate('contract-checks', 'POST', $path, [], ['X-Api-Key' => 'k'], DecodedBody::fromLegacy($case->bodyAsString()), $case->contentType);
                     $this->assertFalse($result->isValid(), "{$path} {$case->targetPointer} {$case->targetKeyword}");
                 }
                 $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
@@ -550,7 +551,7 @@ class OpenApiEndpointExplorerTest extends TestCase
     {
         $validator = new OpenApiRequestValidator();
         foreach (OpenApiEndpointExplorer::explore('contract-checks', 'POST', '/oauth/form-shapes', 5, seed: 7) as $case) {
-            $result = $validator->validate('contract-checks', 'POST', '/oauth/form-shapes', [], [], $case->bodyAsString(), $case->contentType);
+            $result = $validator->validate('contract-checks', 'POST', '/oauth/form-shapes', [], [], DecodedBody::fromLegacy($case->bodyAsString()), $case->contentType);
             $this->assertTrue($result->isValid(), $result->errorMessage());
             $this->assertStringContainsString('meta=%7B', $case->bodyAsString());
         }
@@ -605,7 +606,7 @@ class OpenApiEndpointExplorerTest extends TestCase
             $headers[$name] = (string) $value;
         }
 
-        $result = (new OpenApiRequestValidator())->validate('fuzz-string-parameters', 'GET', $path, $query, $headers, null);
+        $result = (new OpenApiRequestValidator())->validate('fuzz-string-parameters', 'GET', $path, $query, $headers, DecodedBody::absent());
         $this->assertFalse($result->isValid(), "{$uri} {$case->targetPointer} {$case->targetKeyword}");
 
         return [$uri, $path, $query, $headers];

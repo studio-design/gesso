@@ -25,6 +25,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Psr7\OpenApiPsr7Validator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\BodyBoundaryCases;
@@ -42,14 +43,23 @@ final class OpenApiPsr7ValidatorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Deprecations::resetForTesting();
         OpenApiSpecLoader::reset();
         OpenApiCoverageTracker::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
         $this->validator = new OpenApiPsr7Validator('psr7');
     }
 
+    protected function assertPostConditions(): void
+    {
+        // Adapters hand the validators an envelope, so their traffic must not
+        // raise the bare-body notice (#877).
+        $this->assertSame([], Deprecations::counts());
+    }
+
     protected function tearDown(): void
     {
+        Deprecations::resetForTesting();
         OpenApiSpecLoader::reset();
         OpenApiCoverageTracker::reset();
         parent::tearDown();

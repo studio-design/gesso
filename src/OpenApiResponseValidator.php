@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Validation\Response\ResponseBodyValidationResult;
@@ -87,13 +88,11 @@ final class OpenApiResponseValidator
     }
 
     /**
-     * @param mixed $responseBody the decoded response body. Accepts either a
-     *                            {@see DecodedBody} envelope (what the framework
-     *                            adapters pass) or a bare decoded value for
-     *                            backward compatibility. A bare `null` is read
-     *                            as an absent body; a caller that needs to
-     *                            assert a literal JSON `null` body must pass
-     *                            `DecodedBody::present(null)` explicitly.
+     * @param mixed $responseBody the decoded response body as a {@see DecodedBody}.
+     *                            A bare value is deprecated and removed in 3.0;
+     *                            until then a bare `null` is read as an absent
+     *                            body, and any other value as a present one. A
+     *                            literal JSON `null` body is `DecodedBody::present(null)`.
      * @param null|array<array-key, mixed> $responseHeaders the response's actual headers
      *                                                      (as returned by HeaderBag::all() — a map of name to list-of-values
      *                                                      or to a single string). When null, header validation is skipped
@@ -166,11 +165,20 @@ final class OpenApiResponseValidator
         ?array $responseHeaders = null,
         bool $bodyDecodeFailed = false,
     ): OpenApiValidationResult {
-        // The `mixed` body parameter is kept for backward compatibility.
-        // Framework adapters now pass a DecodedBody envelope directly; legacy
-        // direct callers pass a bare value, which fromLegacy() normalizes
-        // (a plain `null` becomes an absent body — see {@see DecodedBody}).
-        $body = DecodedBody::fromLegacy($responseBody);
+        // Framework adapters pass a DecodedBody envelope. A bare value from a
+        // direct caller is normalized by fromLegacy() (a plain `null` becomes
+        // an absent body) until 3.0 types the parameter.
+        if ($responseBody instanceof DecodedBody) {
+            $body = $responseBody;
+        } else {
+            Deprecations::notice(
+                id: 'validator.response.bare_body',
+                subject: 'Passing a body that is not a DecodedBody to OpenApiResponseValidator::validate()',
+                replacement: 'DecodedBody::present($value), DecodedBody::absent(), or DecodedBody::fromLegacy($value)',
+                removedIn: '3.0',
+            );
+            $body = DecodedBody::fromLegacy($responseBody);
+        }
 
         // Spec traversal — the `paths` guard, path matching, operation
         // lookup, and the `responses`-map guard — is shared with every other

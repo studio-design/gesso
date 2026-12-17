@@ -155,6 +155,7 @@ final class SharedConfigurationTest extends TestCase
             use Illuminate\Config\Repository;
             use Illuminate\Foundation\Application;
             use PHPUnit\Framework\TestCase;
+            use Studio\Gesso\DecodedBody;
             use Studio\Gesso\Laravel\GessoServiceProvider;
             use Studio\Gesso\OpenApiRequestValidator;
             use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -169,7 +170,7 @@ final class SharedConfigurationTest extends TestCase
                     self::assertSame('remote', OpenApiSpecLoader::load('api')['info']['title']);
                     self::assertCount(2, $GLOBALS['sharedConfigHttpClient']->sentUrls());
                     $result = (new OpenApiRequestValidator())->validate(
-                        'api', 'GET', ($expected[0] ?? '') . '/v1/pets', [], [], null,
+                        'api', 'GET', ($expected[0] ?? '') . '/v1/pets', [], [], DecodedBody::absent(),
                     );
                     self::assertTrue($result->isValid());
                     self::assertSame('/v1/pets', $result->matchedPath());

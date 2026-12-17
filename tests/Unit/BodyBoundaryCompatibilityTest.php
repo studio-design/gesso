@@ -8,10 +8,12 @@ use const JSON_THROW_ON_ERROR;
 
 use JsonException;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -31,11 +33,13 @@ final class BodyBoundaryCompatibilityTest extends TestCase
 
     protected function tearDown(): void
     {
+        Deprecations::resetForTesting();
         OpenApiSpecLoader::reset();
         OpenApiCoverageTracker::reset();
     }
 
     #[Test]
+    #[IgnoreDeprecations]
     public function legacy_empty_array_remains_compatible_with_object_schemas(): void
     {
         foreach ([[], DecodedBody::present([])] as $body) {

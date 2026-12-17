@@ -579,7 +579,7 @@ class DoctorCommandTest extends TestCase
         try {
             $report = $this->runJsonDoctor($spec, $exit);
             OpenApiSpecLoader::configure($this->workDir);
-            $result = (new OpenApiRequestValidator())->validate('reserved-headers', 'GET', '/pets', [], [], null, null);
+            $result = (new OpenApiRequestValidator())->validate('reserved-headers', 'GET', '/pets', [], [], DecodedBody::absent(), null);
         } finally {
             OpenApiSpecLoader::reset();
         }
@@ -1412,7 +1412,7 @@ class DoctorCommandTest extends TestCase
         $this->assertSkippedFeature($this->operationSpec(['parameters' => [$parameter]]), ['cookie.session', 'GET /pets']);
 
         // Runtime accepts the request without the required cookie.
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', [], [], null);
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', [], [], DecodedBody::absent());
         $this->assertTrue($result->isValid() && !$result->isSkipped());
     }
 
@@ -1426,7 +1426,7 @@ class DoctorCommandTest extends TestCase
             ['query.filter', 'GET /pets', '`content`'],
         );
 
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', ['filter' => 'not-json'], [], null);
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'GET', '/pets', ['filter' => 'not-json'], [], DecodedBody::absent());
         $this->assertTrue($result->isValid() && !$result->isSkipped());
     }
 
@@ -1447,7 +1447,7 @@ class DoctorCommandTest extends TestCase
         $operation = ['requestBody' => ['content' => ['application/jsonl' => ['itemSchema' => ['type' => 'object']]]]];
         $this->assertSkippedFeature($this->operationSpec($operation, '3.2.0', 'post'), ['application/jsonl', 'POST /pets request body', 'itemSchema']);
 
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], '1', 'application/jsonl');
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('1'), 'application/jsonl');
         $this->assertTrue($result->isSkipped());
     }
 
@@ -1466,7 +1466,7 @@ class DoctorCommandTest extends TestCase
             $this->operationSpec($operation, method: 'post'),
             ['application/json; charset=utf-8', 'POST /pets request body', 'media-type parameters'],
         );
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], '{}', 'application/json');
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('{}'), 'application/json');
         $this->assertTrue($result->isValid());
     }
 
@@ -1499,7 +1499,7 @@ class DoctorCommandTest extends TestCase
         $operation = ['requestBody' => ['content' => ['text/plain' => ['schema' => ['type' => 'string']]]]];
         $this->assertSkippedFeature($this->operationSpec($operation, method: 'post'), ['text/plain', 'POST /pets request body', 'non-JSON schema']);
 
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], 'hello', 'text/plain');
+        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('hello'), 'text/plain');
         $this->assertTrue($result->isSkipped());
     }
 
@@ -1615,7 +1615,7 @@ class DoctorCommandTest extends TestCase
 
     private function runtimeResponse(string $body, string $contentType): OpenApiValidationResult
     {
-        return (new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording('parity', 'GET', '/pets', 200, $body, $contentType);
+        return (new OpenApiResponseValidator(new StrictRequiredTracker()))->validateWithoutRecording('parity', 'GET', '/pets', 200, DecodedBody::fromLegacy($body), $contentType);
     }
 
     /**

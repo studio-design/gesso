@@ -8,6 +8,7 @@ use LogicException;
 use RuntimeException;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Validation\Request\HeaderParameterValidator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Request\PathParameterValidator;
@@ -112,13 +113,11 @@ final class OpenApiRequestValidator
      * @param array<string, mixed> $queryParams parsed query string (string|array<string> per key)
      * @param array<array-key, mixed> $headers request headers (string|array<string> per key, case-insensitive name match; non-string keys are silently dropped)
      * @param array<string, mixed> $cookies request cookies (string values per key). Used for apiKey security schemes with `in: cookie`. Caller is expected to pass framework-parsed cookies (e.g. Laravel's `$request->cookies->all()`) — this validator does not parse a `Cookie` header.
-     * @param mixed $requestBody the decoded request body. Accepts either a
-     *                           {@see DecodedBody} envelope (what the framework
-     *                           adapters pass) or a bare decoded value for
-     *                           backward compatibility. A bare `null` is read
-     *                           as an absent body; a caller that needs to
-     *                           assert a literal JSON `null` body must pass
-     *                           `DecodedBody::present(null)` explicitly.
+     * @param mixed $requestBody the decoded request body as a {@see DecodedBody}.
+     *                           A bare value is deprecated and removed in 3.0;
+     *                           until then a bare `null` is read as an absent
+     *                           body, and any other value as a present one. A
+     *                           literal JSON `null` body is `DecodedBody::present(null)`.
      * @param null|int $responseStatusCode optional response status the request produced; enables the documented-4xx downgrade when set
      * @param null|string $rawQueryString the request's percent-encoded query string as sent on the wire (e.g. `role=owner%2Cadmin,member`). Optional: when supplied, non-exploded query styles (`form` + `explode: false`, `pipeDelimited`, `spaceDelimited`) are split before percent-decoding. For `form` this keeps a `%2C` inside a value data; the `pipeDelimited` / `spaceDelimited` delimiters cannot be represented inside a value (OAS Appendix E leaves that undefined) — both their encoded and literal forms split. The raw value is only consulted when it decodes to the parsed value in `$queryParams`. Without it the decoded value is split as a best effort.
      */
@@ -189,11 +188,20 @@ final class OpenApiRequestValidator
         bool $bodyDecodeFailed = false,
         ?DeferredBodyPresence $bodyPresence = null,
     ): OpenApiValidationResult {
-        // The `mixed` body parameter is kept for backward compatibility.
-        // Framework adapters now pass a DecodedBody envelope directly; legacy
-        // direct callers pass a bare value, which fromLegacy() normalizes
-        // (a plain `null` becomes an absent body — see {@see DecodedBody}).
-        $body = DecodedBody::fromLegacy($requestBody);
+        // Framework adapters pass a DecodedBody envelope. A bare value from a
+        // direct caller is normalized by fromLegacy() (a plain `null` becomes
+        // an absent body) until 3.0 types the parameter.
+        if ($requestBody instanceof DecodedBody) {
+            $body = $requestBody;
+        } else {
+            Deprecations::notice(
+                id: 'validator.request.bare_body',
+                subject: 'Passing a body that is not a DecodedBody to OpenApiRequestValidator::validate()',
+                replacement: 'DecodedBody::present($value), DecodedBody::absent(), or DecodedBody::fromLegacy($value)',
+                removedIn: '3.0',
+            );
+            $body = DecodedBody::fromLegacy($requestBody);
+        }
 
         $resolution = $this->operationResolver->locateOperation($specName, $method, $requestPath);
 

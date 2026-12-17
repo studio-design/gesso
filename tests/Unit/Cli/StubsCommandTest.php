@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use Studio\Gesso\Cli\StubsCommand;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -537,7 +538,7 @@ class StubsCommandTest extends TestCase
             '/avatars',
             [],
             ['Content-Type' => 'multipart/form-data'],
-            ['avatar' => 'binary'],
+            DecodedBody::present(['avatar' => 'binary']),
             'multipart/form-data',
         );
 
@@ -552,7 +553,7 @@ class StubsCommandTest extends TestCase
             '/avatars',
             [],
             ['Content-Type' => 'application/x-www-form-urlencoded'],
-            ['avatar' => 'binary'],
+            DecodedBody::present(['avatar' => 'binary']),
             'application/x-www-form-urlencoded',
         );
 
@@ -617,7 +618,7 @@ class StubsCommandTest extends TestCase
             '/things',
             [],
             ['Content-Type' => 'application/vnd.acme+json'],
-            ['a' => 1],
+            DecodedBody::present(['a' => 1]),
             'application/vnd.acme+json',
         );
         $this->assertTrue($result->isValid(), $result->errorMessage());
@@ -678,10 +679,10 @@ class StubsCommandTest extends TestCase
         OpenApiSpecLoader::configure($this->workDir);
         $validator = new OpenApiResponseValidator(new StrictRequiredTracker());
         $this->assertTrue(
-            $validator->validate('respwildcard', 'GET', '/things', 200, ['a' => 'WRONG'], 'application/*')->isValid(),
+            $validator->validate('respwildcard', 'GET', '/things', 200, DecodedBody::present(['a' => 'WRONG']), 'application/*')->isValid(),
         );
         $this->assertFalse(
-            $validator->validate('respwildcard', 'GET', '/things', 200, ['a' => 'WRONG'], 'application/json')->isValid(),
+            $validator->validate('respwildcard', 'GET', '/things', 200, DecodedBody::present(['a' => 'WRONG']), 'application/json')->isValid(),
         );
     }
 
@@ -717,11 +718,11 @@ class StubsCommandTest extends TestCase
         $validator = new OpenApiResponseValidator(new StrictRequiredTracker());
         foreach (['application/json', 'application/vnd.acme+json'] as $contentType) {
             $this->assertTrue(
-                $validator->validate('siblings', 'GET', '/things', 200, ['exact' => 1], $contentType)->isValid(),
+                $validator->validate('siblings', 'GET', '/things', 200, DecodedBody::present(['exact' => 1]), $contentType)->isValid(),
                 $contentType,
             );
             $this->assertFalse(
-                $validator->validate('siblings', 'GET', '/things', 200, ['range' => 1], $contentType)->isValid(),
+                $validator->validate('siblings', 'GET', '/things', 200, DecodedBody::present(['range' => 1]), $contentType)->isValid(),
                 $contentType,
             );
         }
@@ -839,7 +840,7 @@ class StubsCommandTest extends TestCase
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure($this->workDir);
         $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))
-            ->validate('schemaless', 'GET', '/things', 200, ['anything' => true], 'application/vnd.gesso-stub');
+            ->validate('schemaless', 'GET', '/things', 200, DecodedBody::present(['anything' => true]), 'application/vnd.gesso-stub');
         $this->assertTrue($result->isValid());
         $this->assertFalse($result->isSkipped());
         $this->assertSame('application/*', $result->matchedContentType());
@@ -874,7 +875,7 @@ class StubsCommandTest extends TestCase
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure($this->workDir);
         $result = (new OpenApiRequestValidator())
-            ->validate('formrange', 'POST', '/things', [], [], ['a' => 'not-an-integer'], 'multipart/form-data');
+            ->validate('formrange', 'POST', '/things', [], [], DecodedBody::present(['a' => 'not-an-integer']), 'multipart/form-data');
         $this->assertFalse($result->isValid());
     }
 
@@ -908,10 +909,10 @@ class StubsCommandTest extends TestCase
         OpenApiSpecLoader::configure($this->workDir);
         $validator = new OpenApiRequestValidator();
         $this->assertTrue(
-            $validator->validate('skippablebody', 'POST', '/things', [], [], ['a' => 'nope'], 'application/xml')->isSkipped(),
+            $validator->validate('skippablebody', 'POST', '/things', [], [], DecodedBody::present(['a' => 'nope']), 'application/xml')->isSkipped(),
         );
         $this->assertFalse(
-            $validator->validate('skippablebody', 'POST', '/things', [], [], ['a' => 'nope'], 'multipart/form-data')->isValid(),
+            $validator->validate('skippablebody', 'POST', '/things', [], [], DecodedBody::present(['a' => 'nope']), 'multipart/form-data')->isValid(),
         );
     }
 
@@ -972,7 +973,7 @@ class StubsCommandTest extends TestCase
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure($this->workDir);
         $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))
-            ->validate('claimed', 'GET', '/things', 200, ['a' => 1], 'application/vnd.gesso-stub6');
+            ->validate('claimed', 'GET', '/things', 200, DecodedBody::present(['a' => 1]), 'application/vnd.gesso-stub6');
         $this->assertSame('application/*', $result->matchedContentType());
     }
 
@@ -1002,7 +1003,7 @@ class StubsCommandTest extends TestCase
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure($this->workDir);
         $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))
-            ->validate('wildcards', 'GET', '/any', 200, ['a' => 1], 'image/vnd.gesso-stub');
+            ->validate('wildcards', 'GET', '/any', 200, DecodedBody::present(['a' => 1]), 'image/vnd.gesso-stub');
         $this->assertSame('*/*', $result->matchedContentType());
     }
 
@@ -1030,7 +1031,7 @@ class StubsCommandTest extends TestCase
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure($this->workDir);
         $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))
-            ->validate('streaming', 'GET', '/events', 200, ['a' => 1], 'application/jsonl');
+            ->validate('streaming', 'GET', '/events', 200, DecodedBody::present(['a' => 1]), 'application/jsonl');
         $this->assertTrue($result->isSkipped());
     }
 
@@ -1564,8 +1565,9 @@ class StubsCommandTest extends TestCase
 
         $code = (string) file_get_contents($this->workDir . '/out/DeletePetsPetIdTest.php');
         $this->assertStringContainsString('test_delete_pets_pet_id_204_no_content', $code);
-        // The core validator takes a null body and no content type for a 204.
-        $this->assertStringContainsString("            204,\n            null,\n        );", $code);
+        // The core validator takes an absent body and no content type for a 204.
+        $this->assertStringContainsString("            204,\n            DecodedBody::absent(),\n        );", $code);
+        $this->assertGeneratedTestRunsClean($this->workDir . '/out/DeletePetsPetIdTest.php');
     }
 
     #[Test]
@@ -1620,18 +1622,7 @@ class StubsCommandTest extends TestCase
                     $this->assertStringContainsString($adapter === 'phpunit' ? '(object) []' : "'{}'", $code);
                 }
                 if ($adapter === 'phpunit' || $adapter === 'symfony') {
-                    // Execute the emitted test, not a reimplementation of its
-                    // literals. No application is needed for these adapters.
-                    file_put_contents($output . '/' . $files[0], preg_replace('/^.*\$this->markTestIncomplete\(.*\);\R/m', '', $code));
-                    $bootstrap = $this->workDir . '/bootstrap.php';
-                    file_put_contents($bootstrap, '<?php require ' . var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true)
-                        . '; \\Studio\\Gesso\\Spec\\OpenApiSpecLoader::configure(' . var_export($this->workDir, true) . ');');
-                    $lines = [];
-                    $status = 0;
-                    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 3) . '/vendor/bin/phpunit')
-                        . ' --no-configuration --no-progress --bootstrap ' . escapeshellarg($bootstrap)
-                        . ' ' . escapeshellarg($output . '/' . $files[0]) . ' 2>&1', $lines, $status);
-                    $this->assertSame(0, $status, implode("\n", $lines));
+                    $this->assertGeneratedTestRunsClean($output . '/' . $files[0]);
                 }
             }
             OpenApiSpecLoader::reset();
@@ -1868,6 +1859,24 @@ class StubsCommandTest extends TestCase
         sort($files);
 
         return $files;
+    }
+
+    /**
+     * Execute the emitted test, not a reimplementation of its literals. Only
+     * the adapters that need no application (phpunit, symfony) can run here.
+     */
+    private function assertGeneratedTestRunsClean(string $file): void
+    {
+        file_put_contents($file, preg_replace('/^.*\$this->markTestIncomplete\(.*\);\R/m', '', (string) file_get_contents($file)));
+        $bootstrap = $this->workDir . '/bootstrap.php';
+        file_put_contents($bootstrap, '<?php require ' . var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true)
+            . '; \\Studio\\Gesso\\Spec\\OpenApiSpecLoader::configure(' . var_export($this->workDir, true) . ');');
+        $lines = [];
+        $status = 0;
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 3) . '/vendor/bin/phpunit')
+            . ' --no-configuration --no-progress --fail-on-deprecation --display-deprecations --bootstrap ' . escapeshellarg($bootstrap)
+            . ' ' . escapeshellarg($file) . ' 2>&1', $lines, $status);
+        $this->assertSame(0, $status, implode("\n", $lines));
     }
 
     private function lint(string $file): int

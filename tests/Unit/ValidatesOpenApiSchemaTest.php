@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Attribute\OpenApiSpec;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\HttpMethod;
+use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\BodyBoundaryCases;
@@ -31,13 +32,22 @@ class ValidatesOpenApiSchemaTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Deprecations::resetForTesting();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
         OpenApiCoverageTracker::reset();
     }
 
+    protected function assertPostConditions(): void
+    {
+        // Adapters hand the validators an envelope, so their traffic must not
+        // raise the bare-body notice (#877).
+        $this->assertSame([], Deprecations::counts());
+    }
+
     protected function tearDown(): void
     {
+        Deprecations::resetForTesting();
         OpenApiSpecLoader::reset();
         OpenApiCoverageTracker::reset();
         parent::tearDown();

@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Validation\Support;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -85,7 +86,7 @@ class ValidationPolicyDefaultsTest extends TestCase
         ValidationPolicyDefaults::configure(maxErrors: 1);
         $validator = new OpenApiResponseValidator(new StrictRequiredTracker());
 
-        $result = $validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, ['data' => $items]);
+        $result = $validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::present(['data' => $items]));
 
         $this->assertFalse($result->isValid());
         $this->assertCount(1, $result->errors());
@@ -102,7 +103,7 @@ class ValidationPolicyDefaultsTest extends TestCase
         ValidationPolicyDefaults::configure(maxErrors: 1);
         $validator = new OpenApiResponseValidator(new StrictRequiredTracker(), maxErrors: 2);
 
-        $result = $validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, ['data' => $items]);
+        $result = $validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::present(['data' => $items]));
 
         $this->assertFalse($result->isValid());
         $this->assertGreaterThan(1, count($result->errors()));
@@ -119,7 +120,7 @@ class ValidationPolicyDefaultsTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 'not-an-int', 'name' => 123]]],
+            DecodedBody::present(['data' => [['id' => 'not-an-int', 'name' => 123]]]),
         );
 
         $this->assertTrue($result->isValid(), 'a skip-pattern hit must not fail');
@@ -137,7 +138,7 @@ class ValidationPolicyDefaultsTest extends TestCase
             'GET',
             '/v1/pets',
             200,
-            ['data' => [['id' => 'not-an-int', 'name' => 123]]],
+            DecodedBody::present(['data' => [['id' => 'not-an-int', 'name' => 123]]]),
         );
 
         $this->assertFalse($result->isValid(), 'an explicit empty pattern set must validate every status');
@@ -155,7 +156,7 @@ class ValidationPolicyDefaultsTest extends TestCase
             '/exact-422',
             [],
             [],
-            [], // missing required `name` → request validation MUST fail
+            DecodedBody::present([]), // missing required `name` → request validation MUST fail
             'application/json',
             responseStatusCode: 422,
         );
@@ -175,7 +176,7 @@ class ValidationPolicyDefaultsTest extends TestCase
             '/exact-422',
             [],
             [],
-            [],
+            DecodedBody::present([]),
             'application/json',
             responseStatusCode: 422,
         );
