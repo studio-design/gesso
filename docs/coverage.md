@@ -263,18 +263,19 @@ validator accepts is walked against its schema, and the report names each
 location with an outcome no response showed:
 
 ```
-Schema branches: 4 of 41 observed location(s) have an outcome no response showed
+Schema branches: 5 of 41 observed location(s) have an outcome no response showed
   GET /v1/pets  200  application/json
     /properties/data/items  array: never empty
     /properties/data/items/properties/nickname/type  nullable: never null
     /properties/next_cursor  property: never present
     /properties/owner/type  nullable: never non-null
+    /properties/payment/oneOf  oneOf: never 2
     /properties/status/enum  enum: never "archived", "draft"
   3 reached location(s) not judged: no response or counterfactual showed their other outcome
   1 location(s) incomplete: the proof budget ran out, a probe failed, or a worker does not record the kind
 ```
 
-Four kinds of location are recorded:
+Six kinds of location are recorded:
 
 | Kind | Location | Outcomes |
 |---|---|---|
@@ -282,6 +283,7 @@ Four kinds of location are recorded:
 | `array` | `<node>/items` of an array node that declares `items` (a schema or a boolean) | `empty`, `non_empty` |
 | `property` | `<node>/properties/<name>` of each declared property the node does not list in `required` | `present`, `absent` |
 | `enum` | `<node>/enum` of a node whose `enum` is a non-empty list | the JSON text of each declared value: `"draft"`, `1`, `null` |
+| `oneOf`, `anyOf` | `<node>/oneOf`, `<node>/anyOf` of a union of two or more branches (see below) | the index of each branch: `0`, `1`, … |
 
 `<node>` is the schema pointer relative to the media-type schema; items of a
 list share one `/items` pointer. For an array with `prefixItems`, the `array`
@@ -319,6 +321,34 @@ never listed as "never", so an `enum` of more than 33 values is always
 incomplete. `array`, `property` and `nullable` proofs do not count against
 the budget.
 
+A `oneOf` / `anyOf` branch is seen when an instance matches that branch and no
+other. Which branches an instance matches is found by validating it against
+each branch on its own, so a union is recorded only where that gives the
+answer the whole schema gave:
+
+- the node has none of the keywords that stop the walk (listed below) besides
+  `oneOf` and `anyOf`, so no `discriminator` narrows the branches;
+- no branch contains `$ref`, `$dynamicRef`, `$recursiveRef`, `$id`,
+  `$anchor`, `$dynamicAnchor`, `$recursiveAnchor`, `discriminator` or `$data`
+  anywhere inside it;
+- each branch is a schema or a boolean. Boolean branches are decided without
+  a validation, and in OpenAPI 3.1 / 3.2 a branch is validated in the
+  `$schema` dialect declared nearest above it.
+
+An instance that matches several branches, or none, records nothing; so does
+the `null` that OpenAPI 3.0 accepts through `nullable: true` on a union node
+without a `type`. A branch is listed as unseen only when the first instance in
+a body, replaced by a candidate value of that branch (as for `property`), matches that
+branch alone and passes the whole-body validation. So in
+`oneOf: [{type: number}, {type: integer}]`, where every integer matches both
+branches, the integer branch is never listed. These proofs share
+`PROOF_BUDGET` with `enum`. The branch validations share a second budget of
+512 per body (`PROBE_BUDGET`). Both are charged in walk order, whatever earlier
+responses showed: one validation per schema branch for each instance, and for
+each candidate value of a branch not yet seen in the body, one whole-body
+validation and one validation per schema branch; a union row the budget leaves undecided, or whose
+validation threw, is incomplete.
+
 - A property counts as `null` or not only when it is present. An absent
   property says nothing about `null`, so a response that leaves `nickname`
   out keeps the `nullable` row.
@@ -348,9 +378,6 @@ the budget.
   counts for all. See [Parallel](parallel.md#sidecar-compatibility).
 - It reports and never gates. There is no percentage and no threshold.
 
-`oneOf` / `anyOf` branches are not recorded yet
-([#867](https://github.com/studio-design/gesso/issues/867)).
-
 The walk follows plain `properties` and schema-form `items` only, and skips a
 location when one side may be impossible by the schema itself, because there
 "never null" would describe the schema rather than a gap in the tests:
@@ -358,7 +385,8 @@ location when one side may be impossible by the schema itself, because there
 - a node with `allOf`, `anyOf`, `oneOf`, `not`, `if` / `then` / `else`,
   `dependentSchemas`, `patternProperties`, `contains` / `minContains` /
   `maxContains`, `discriminator` or `const`, and everything below it (an
-  `enum` node gets its own row and nothing below it is walked).
+  `enum` node, and a `oneOf` / `anyOf` node that meets the conditions above,
+  gets its own row, and nothing below it is walked).
   The check runs on the schema after reference resolution. An OpenAPI 3.1 /
   3.2 `$ref` with sibling keywords usually resolves to one merged schema,
   which is walked; only when the siblings cannot be merged without changing
@@ -376,8 +404,9 @@ copy of the whole body for each optional property or array whose other
 outcome the response has not shown or proven yet, and again on every response
 while a candidate keeps failing (an invalid `example`, or a constraint from
 elsewhere in the schema). A property is never added to an object already at its
-`maxProperties`, which would always fail. An `enum` adds at most
-`PROOF_BUDGET` (32) such validations per body. With the setting off the validator
+`maxProperties`, which would always fail. `enum` values and union branches
+add at most `PROOF_BUDGET` (32) such validations per body, and union branches
+at most `PROBE_BUDGET` (512) validations of one instance against one branch. With the setting off the validator
 does no extra work. See the [benchmark](benchmarks/schema-branches.md).
 
 ## Coverage threshold gate

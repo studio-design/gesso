@@ -72,7 +72,7 @@ final class SchemaBranchTrackerTest extends TestCase
 
         $this->assertSame(self::wire([
             'version' => 2,
-            'kinds' => ['array', 'enum', 'nullable', 'property'],
+            'kinds' => ['anyOf', 'array', 'enum', 'nullable', 'oneOf', 'property'],
             'observations' => ['api' => ['GET /pets' => ['200:application/json' => [
                 '/a' => ['kind' => 'nullable', 'outcomes' => [['token' => 'non_null', 'seen' => false], ['token' => 'null', 'seen' => true]]],
                 '/b' => ['kind' => 'nullable', 'outcomes' => [['token' => 'non_null', 'seen' => true], ['token' => 'null', 'seen' => false]]],
@@ -142,7 +142,7 @@ final class SchemaBranchTrackerTest extends TestCase
         $empty->recordOn('api', 'GET', '/pets', '200', 'application/json', ['/e/enum' => ['kind' => 'enum', 'outcomes' => [], 'incomplete' => true]]);
 
         $this->assertSame(
-            '{"version":2,"kinds":["array","enum","nullable","property"],"observations":{"api":{"GET \/pets":{"200:application\/json":{"\/e\/enum":{"kind":"enum","outcomes":[{"token":"\"a\"","seen":true}],"incomplete":true}}}}}}',
+            '{"version":2,"kinds":["anyOf","array","enum","nullable","oneOf","property"],"observations":{"api":{"GET \/pets":{"200:application\/json":{"\/e\/enum":{"kind":"enum","outcomes":[{"token":"\"a\"","seen":true}],"incomplete":true}}}}}}',
             self::wire($cut->exportStateOn()),
         );
         $alone = new SchemaBranchTracker();
@@ -179,7 +179,7 @@ final class SchemaBranchTrackerTest extends TestCase
             $merged = new SchemaBranchTracker();
             $merged->importStateOn($first);
             $merged->importStateOn($second);
-            $this->assertSame(['enum' => 1], $merged->unrecordedKinds());
+            $this->assertSame(['anyOf' => 1, 'enum' => 1, 'oneOf' => 1], $merged->unrecordedKinds());
             $report = $merged->reportOn('api');
             $this->assertSame([1, 1, 1], [$report['locationsObserved'], $report['locationsOneSided'], $report['locationsIncomplete']]);
             $this->assertSame('/n', $report['oneSided'][0]['schemaPointer']);

@@ -7,10 +7,12 @@ use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiVersion;
+use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\ObjectConverter;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 require \dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -30,7 +32,14 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // shown value fits, so every proof fails, and runs again, on every call.
 // "IntEnum2000" has a 2,000-value integer `enum`: the cost of finding each
 // value among the others.
-// "proofs" counts the whole-body validations one "first" call adds.
+// "Union3" has a `oneOf` of a string, an integer and a boolean branch (issue
+// #867): each instance is checked against every branch, and the two branches
+// the body does not show are proven once per tracker. "Union50 pinned" has
+// 50 `const` branches and a `maxLength` only the shown value fits: a list
+// spends the whole probe budget on every call, and a single object every
+// proof the probe budget leaves room for.
+// "proofs" counts the whole-body validations one "first" call adds, and
+// "probes" the branch validations.
 // It only uses the public validators, so on a revision without the feature it
 // prints the "off" rows alone.
 $asJson = \in_array('--json', $argv, true);
@@ -97,6 +106,17 @@ foreach (['Enum50' => $enum($values), 'Enum50pinned' => $enum(['a', ...\array_sl
     $spec['paths']["/{$name}"] = ['get' => ['responses' => $json(['$ref' => "#/components/schemas/{$name}"])]];
     $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
 }
+$union = static fn(array $branches, array $sibling = []): array => [
+    'type' => 'object',
+    'required' => ['id', 'kind'],
+    'properties' => ['id' => ['type' => 'integer'], 'kind' => ['oneOf' => $branches] + $sibling],
+];
+$consts = \array_map(static fn(string $value): array => ['const' => $value], ['a', ...\array_slice($values, 1)]);
+foreach (['Union3' => $union([['type' => 'string'], ['type' => 'integer'], ['type' => 'boolean']]), 'Union50pinned' => $union($consts, ['maxLength' => 1])] as $name => $schema) {
+    $spec['components']['schemas'][$name] = $schema;
+    $spec['paths']["/{$name}"] = ['get' => ['responses' => $json(['$ref' => "#/components/schemas/{$name}"])]];
+    $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
+}
 \file_put_contents("{$dir}/bench.json", \json_encode($spec, \JSON_THROW_ON_ERROR));
 OpenApiSpecLoader::configure($dir);
 OpenApiSpecLoader::load('bench');
@@ -130,6 +150,12 @@ foreach ([10, 100] as $width) {
 foreach (['Enum50' => 's00', 'Enum50 pinned' => 'a', 'IntEnum2000' => 0] as $label => $status) {
     $path = '/' . \str_replace(' ', '', $label);
     $make = static fn(int $id): array => ['id' => $id, 'status' => $status];
+    $scenarios["Single object, {$label}"] = [$path, $make(1)];
+    $scenarios["100-item list, {$label}"] = ["{$path}s", \array_map($make, \range(1, 100))];
+}
+foreach (['Union3' => 'a', 'Union50 pinned' => 'a'] as $label => $kind) {
+    $path = '/' . \str_replace(' ', '', $label);
+    $make = static fn(int $id): array => ['id' => $id, 'kind' => $kind];
     $scenarios["Single object, {$label}"] = [$path, $make(1)];
     $scenarios["100-item list, {$label}"] = ["{$path}s", \array_map($make, \range(1, 100))];
 }
@@ -184,6 +210,8 @@ foreach ($scenarios as $label => [$path, $body]) {
         $name = \ucfirst(\rtrim(\substr($path, 1), 's'));
         $schema = $spec['components']['schemas'][$name];
         $proofs = 0;
+        $probes = 0;
+        $runner = new SchemaValidatorRunner(1);
         SchemaBranchObserver::observe(
             ObjectConverter::convert($body),
             \array_is_list($body) ? ['type' => 'array', 'items' => $schema] : $schema,
@@ -193,9 +221,16 @@ foreach ($scenarios as $label => [$path, $body]) {
 
                 return (new OpenApiResponseValidator($strictRequired))->validateWithoutRecording('bench', 'GET', $path, 200, DecodedBody::fromLegacy($copy), 'application/json')->isValid();
             },
+            acceptsBranch: static function (string $key, array $branch, mixed $value) use (&$probes, $runner): bool {
+                $probes++;
+
+                return $runner->acceptsAt(null, static fn(): mixed => ObjectConverter::convert(OpenApiSchemaConverter::convert($branch, OpenApiVersion::V3_1)), $value);
+            },
         );
         $metrics["{$label}, proofs (count)"] = $proofs;
+        $metrics["{$label}, probes (count)"] = $probes;
         \printf("%-40s %-6s %9d\n", $label, 'proofs', $proofs);
+        \printf("%-40s %-6s %9d\n", $label, 'probes', $probes);
     }
 }
 if ($asJson) {
