@@ -40,11 +40,14 @@ final class SymfonyRouteInputs
                 $methods[] = 'HEAD';
             }
             $host = $route->getHost();
+            // Compiling a localized route (`_canonical_route` with a fixed
+            // `_locale`) rewrites its path, so read the URI after it.
+            $paths = self::paths($route);
 
             yield [
                 'methods' => $methods,
                 'uri' => $route->getPath(),
-                'paths' => self::paths($route),
+                'paths' => $paths,
                 'name' => (string) $name,
                 'domain' => $host === '' ? null : $host,
                 'fallback' => false,
