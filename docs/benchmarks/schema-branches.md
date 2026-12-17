@@ -141,6 +141,45 @@ Wide100 "skipped" lists; 7 rounds, the Wide100 "bad example" list), every
 mode differed by -2.2% to +1.2%; in the run above, main against itself
 differed by up to 4.8%.
 
+## `oneOf` / `anyOf` branches (#867)
+
+Measured on 2026-12-18 with the same PHP, opis and `pcre.jit` settings.
+"enum" is 0ede919d, which records `enum` but not unions. enum, the union
+branch and enum again ran in a rotated order seven times; each value is the
+median (lists: 30 calls per batch; single objects, in a separate run: 400).
+
+"Union3" has a required `kind` with a `oneOf` of a string, an integer and a
+boolean branch, and the bodies show a string. "Union50 pinned" has 50
+`const` branches and a `maxLength: 1` on the union node that only the shown
+`"a"` fits: every proof matches its branch alone and then fails the whole
+body, on every response. "Probes" counts the validations of one instance
+against one branch that one "first" response adds.
+
+| Body | proofs | probes | enum off | union off | enum on | union on | enum first | union first |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Union3, single | 2 | 9 | 16.1 | 16.6 | 17.8 | 34.7 | 18.8 | 74.5 |
+| Union3, list | 3 | 306 | 738.3 | 724.0 | 830.7 | 1,605.7 | 844.3 | 3,062.2 |
+| Union50 pinned, single | 9 | 512 | 77.4 | 76.3 | 79.2 | 1,487.3 | 80.4 | 1,471.9 |
+| Union50 pinned, list | 1 | 512 | 6,552.0 | 6,600.2 | 6,686.4 | 7,958.7 | 6,815.4 | 8,093.8 |
+
+Every instance of a union is validated against each schema branch on every
+response, since only that tells which branch it matched: about 2.5 µs per
+branch and instance here, so the Union3 list costs 0.8 ms more in "on" mode.
+These validations share a budget of
+512 per body (`SchemaBranchObserver::PROBE_BUDGET`), and the proofs of unseen
+branches share `PROOF_BUDGET` (32 whole-body validations) with `enum`. In
+Union50 pinned, the list spends the probe budget on its first eleven items
+and the row stays incomplete; the single object spends it on 9 proofs of 51
+validations each. Both stay at about 1.3 to 1.4 ms over the validation itself,
+below the 15 ms of the Enum50 pinned list and the 52 ms of the Wide100 "bad
+example" list.
+
+Bodies without a union did not change: every existing row above, in every
+mode, differed from enum by -4.9% to +5.4%, and enum against itself by -4.6%
+to +4.2%. The two rows at the edge (Wide10 and Wide100 "skipped" lists) ran
+again with the order alternating, 11 rounds: -1.2% to +2.9%.
+`benchmarks/validate-response.php` differed by -2.4% to -0.1%.
+
 Reproduce with:
 
 ```bash
