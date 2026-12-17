@@ -10,6 +10,7 @@ use InvalidArgumentException;
 use stdClass;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 
 use function array_is_list;
@@ -104,7 +105,9 @@ final class TestIndexTracker
 
     /**
      * Whether {@see OpenApiResponseValidator} records into this tracker. Off
-     * unless the PHPUnit extension turns it on.
+     * unless the PHPUnit extension turns it on; the extension then also
+     * installs it, so a run without the index leaves the slot empty and the
+     * validators skip it without a call.
      */
     public function isRecording(): bool
     {
@@ -114,6 +117,21 @@ final class TestIndexTracker
     public function setRecording(bool $recording): void
     {
         $this->recording = $recording;
+    }
+
+    /**
+     * Index one result whose path matched. Only a declaration the response
+     * was checked against counts: a skipped body or an unresolved status
+     * names no contract to rerun for.
+     */
+    public function recordResult(string $specName, string $method, OpenApiValidationResult $result): void
+    {
+        $path = $result->matchedPath();
+        $status = $result->matchedStatusCode();
+        if (!$this->recording || $path === null || $status === null || $result->isSkipped()) {
+            return;
+        }
+        $this->recordOn($specName, $method, $path, $status, $result->matchedContentType() ?? OpenApiCoverageTracker::ANY_CONTENT_TYPE);
     }
 
     /**

@@ -404,7 +404,7 @@ the index names the tests to rerun first; see the
   at `generated_at`. A test renamed or removed since then selects nothing.
 - It reports and never gates.
 
-With the setting off the validator checks one flag per response. See the
+With the setting off the slot stays empty, and the validator adds one null check per response. See the
 [benchmark](benchmarks/test-index.md).
 
 ## Coverage threshold gate

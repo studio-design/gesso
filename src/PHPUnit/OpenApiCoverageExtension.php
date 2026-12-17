@@ -563,15 +563,18 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         StrictAdditionalPropertiesTracker::setCurrent($strictAdditionalPropertiesTracker);
         SdkExerciseCoverageTracker::setCurrent($sdkExerciseCoverageTracker);
         SchemaBranchTracker::setCurrent($schemaBranchTracker);
-        TestIndexTracker::setCurrent($testIndexTracker);
         // Issue #742: opt-in, so a run that did not ask walks no bodies.
         $schemaBranchTracker->setRecording(self::resolveBooleanFlag($parameters, 'schema_branches', false));
         // Issue #1014: opt-in, so a run that did not ask computes no digest.
         $specDigest = self::resolveBooleanFlag($parameters, 'spec_digest', false);
 
         $child['trafficDir'] = self::installTrafficRecorder($parameters);
-        // Issue #1015: opt-in, so a run that did not ask registers no per-test subscribers.
+        // Issue #1015: opt-in. Installed only when on, so a run that did not
+        // ask leaves the slot empty and registers no per-test subscribers.
         $testIndexTracker->setRecording(self::resolveBooleanFlag($parameters, 'test_index', false));
+        if ($testIndexTracker->isRecording()) {
+            TestIndexTracker::setCurrent($testIndexTracker);
+        }
 
         // Issue #224: schema under-description detection mode is read from
         // phpunit.xml here so a misspelled `strict_required=` value
