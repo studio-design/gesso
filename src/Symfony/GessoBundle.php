@@ -53,6 +53,8 @@ final class GessoBundle extends AbstractBundle
         $configurator->services()
             ->set('gesso.exchange_listener', ExchangeListener::class)
             ->args([$validateRequest, $assertResponse])
-            ->tag('kernel.event_listener', ['event' => 'kernel.terminate', 'priority' => -2048]);
+            ->tag('kernel.event_listener', ['event' => 'kernel.terminate', 'priority' => -2048])
+            // Ahead of every framework kernel.request listener, which can throw.
+            ->tag('kernel.event_listener', ['event' => 'kernel.request', 'method' => 'onRequest', 'priority' => 4096]);
     }
 }

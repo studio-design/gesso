@@ -9,6 +9,7 @@ use Studio\Gesso\Internal\Diagnostics;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\TerminateEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
@@ -30,6 +31,9 @@ final class ExchangeListener
      * @var null|Closure(Request, Response, bool, bool): void
      */
     private static ?Closure $validate = null;
+
+    /** @var null|Closure(): void */
+    private static ?Closure $begin = null;
     private static bool $offNoted = false;
 
     public function __construct(
@@ -44,9 +48,13 @@ final class ExchangeListener
         }
     }
 
-    /** @param null|Closure(Request, Response, bool, bool): void $validate */
-    public static function listen(?Closure $validate): void
+    /**
+     * @param null|Closure(): void $begin
+     * @param null|Closure(Request, Response, bool, bool): void $validate
+     */
+    public static function listen(?Closure $begin, ?Closure $validate): void
     {
+        self::$begin = $begin;
         self::$validate = $validate;
     }
 
@@ -72,7 +80,20 @@ final class ExchangeListener
 
     public static function reset(): void
     {
+        self::$begin = null;
         self::$validate = null;
         self::$offNoted = false;
+    }
+
+    /**
+     * On `kernel.request` before any listener that can throw, so a request
+     * that never reaches `kernel.terminate` still spends the test's
+     * next-request opt-outs.
+     */
+    public function onRequest(RequestEvent $event): void
+    {
+        if (self::$begin !== null && $event->isMainRequest()) {
+            (self::$begin)();
+        }
     }
 }

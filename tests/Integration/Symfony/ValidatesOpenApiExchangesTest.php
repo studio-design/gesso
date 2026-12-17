@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Integration\Symfony;
 
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 use stdClass;
 use Studio\Gesso\Attribute\OpenApiSpec;
 use Studio\Gesso\Attribute\SkipOpenApi;
@@ -74,21 +75,30 @@ final class ValidatesOpenApiExchangesTest extends ExchangeWebTestCase
     }
 
     #[Test]
-    public function a_kernel_without_the_bundle_fails_the_test(): void
+    public function a_skip_is_spent_by_a_request_that_threw_before_terminate(): void
     {
-        $this->clientAnswering(self::validPets(), ['bundle' => false])->request('GET', '/v1/pets');
+        $thrown = false;
+        $client = $this->clientAnswering(static function () use (&$thrown): Response {
+            if (!$thrown) {
+                $thrown = true;
 
-        $message = null;
+                throw new RuntimeException('controller failed');
+            }
+
+            return new JsonResponse(['wrong_key' => 'value']);
+        });
+        $client->catchExceptions(false);
+
+        $this->withoutValidation();
 
         try {
-            $this->stopValidatingOpenApiExchanges();
-        } catch (AssertionFailedError $e) {
-            $message = $e->getMessage();
-        } finally {
-            static::ensureKernelShutdown();
+            $client->request('GET', '/v1/pets');
+        } catch (RuntimeException) {
         }
 
-        $this->assertStringContainsString('GessoBundle is not registered', (string) $message);
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('OpenAPI schema validation failed for GET /v1/pets');
+        $client->request('GET', '/v1/pets');
     }
 
     #[Test]
@@ -158,8 +168,8 @@ final class ValidatesOpenApiExchangesTest extends ExchangeWebTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertFalse(self::listensOnTerminate(self::dispatcher()));
-        $this->stopValidatingOpenApiExchanges();
-        $this->stopValidatingOpenApiExchanges();
+        $this->assertOpenApiExchangesWereValidated();
+        $this->assertOpenApiExchangesWereValidated();
         rewind($stderr);
         $this->assertSame(1, substr_count((string) stream_get_contents($stderr), '[Gesso] NOTE: ValidatesOpenApiExchanges is in use but'));
     }
