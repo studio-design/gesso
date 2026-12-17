@@ -17,6 +17,7 @@ use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\LaravelConfig;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 use function base_path;
 use function config;
@@ -29,6 +30,7 @@ final class GessoServiceProviderIntegrationTest extends TestCase
     protected function tearDown(): void
     {
         SchemaValueValidator::configureCacheMemory(null);
+        SchemaValidatorRunner::configureSharedBudget(null);
         parent::tearDown();
     }
 
@@ -144,6 +146,29 @@ final class GessoServiceProviderIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function provider_applies_the_schema_cache_setting_after_the_phpunit_extension(): void
+    {
+        SchemaValidatorRunner::configureSharedBudget(256);
+        config()->set('gesso', ['validation' => ['schema_cache_kb' => 48]]);
+
+        $this->provider()->register();
+        $this->provider()->boot();
+
+        $this->assertSame(48 * 1024, self::sharedSchemaBudget());
+
+        // As an environment variable would deliver it.
+        config()->set('gesso.validation.schema_cache_kb', '64');
+        $this->provider()->boot();
+
+        $this->assertSame(64 * 1024, self::sharedSchemaBudget());
+
+        config()->set('gesso.validation.schema_cache_kb', 'lots');
+        $this->provider()->boot();
+
+        $this->assertSame(SchemaValidatorRunner::DEFAULT_MAX_SHARED_BYTES, self::sharedSchemaBudget());
+    }
+
+    #[Test]
     public function provider_publishes_a_root_gesso_php_under_the_gesso_tag(): void
     {
         $source = dirname(__DIR__, 3) . '/src/Laravel/config.php';
@@ -187,6 +212,12 @@ final class GessoServiceProviderIntegrationTest extends TestCase
         $this->expectExceptionMessage('legacy Laravel configuration key "openapi-contract-testing"');
 
         $this->provider()->register();
+    }
+
+    private static function sharedSchemaBudget(): int
+    {
+        /** @var int */
+        return (new ReflectionProperty(SchemaValidatorRunner::class, 'maxSharedBytes'))->getValue();
     }
 
     private static function fuzzCacheBudget(): int

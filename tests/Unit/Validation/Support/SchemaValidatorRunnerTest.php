@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Tests\Unit\Validation\Support;
 
 use const JSON_THROW_ON_ERROR;
+use const PHP_INT_MAX;
 
 use InvalidArgumentException;
 use Opis\JsonSchema\Exceptions\DuplicateSchemaIdException;
@@ -29,13 +30,16 @@ use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\SchemaViolation;
 use WeakReference;
 
+use function array_column;
 use function array_fill;
 use function array_filter;
 use function array_map;
 use function array_pop;
+use function array_unique;
 use function array_values;
 use function count;
 use function gc_collect_cycles;
+use function get_object_vars;
 use function implode;
 use function intdiv;
 use function json_encode;
@@ -56,6 +60,7 @@ class SchemaValidatorRunnerTest extends TestCase
 
     protected function tearDown(): void
     {
+        SchemaValidatorRunner::configureSharedBudget(null);
         SchemaValidatorRunner::clearShared();
         parent::tearDown();
     }
@@ -442,8 +447,7 @@ class SchemaValidatorRunnerTest extends TestCase
     #[Test]
     public function the_least_recently_used_schema_is_dropped_once_the_budget_is_exceeded(): void
     {
-        $budget = (new ReflectionClassConstant(SchemaValidatorRunner::class, 'MAX_SHARED_BYTES'))->getValue();
-        $this->assertIsInt($budget);
+        $budget = SchemaValidatorRunner::DEFAULT_MAX_SHARED_BYTES;
         $runner = new SchemaValidatorRunner(20);
         // Three of these fit in the budget, four do not.
         $validate = function (string $name) use ($runner, $budget): void {
@@ -474,10 +478,92 @@ class SchemaValidatorRunnerTest extends TestCase
     }
 
     #[Test]
+    public function a_lower_budget_drops_schemas_the_default_keeps(): void
+    {
+        $runner = new SchemaValidatorRunner(20);
+        // About 400 bytes charged each: three fit in the default, two in 1 KiB.
+        $validateAll = function () use ($runner): void {
+            foreach (['a', 'b', 'c'] as $name) {
+                $schema = ObjectConverter::convert(['const' => $name, 'description' => str_repeat('x', 250)]);
+                $this->assertSame([], self::groupedErrors($runner, $schema, $name));
+            }
+        };
+
+        $validateAll();
+        $this->assertCount(3, self::sharedSchemas());
+
+        SchemaValidatorRunner::configureSharedBudget(1);
+        $validateAll();
+        $this->assertSame(['b', 'c'], array_map(static fn(array $entry): string => $entry[1]->const, array_values(self::sharedSchemas())));
+        $this->assertLessThanOrEqual(1024, self::sharedBytes());
+    }
+
+    #[Test]
+    public function changing_the_budget_forgets_every_schema_and_location(): void
+    {
+        $runner = new SchemaValidatorRunner(20);
+        $this->assertSame([], $runner->validateAt('here', static fn(): mixed => ObjectConverter::convert(['type' => 'integer']), 1));
+
+        SchemaValidatorRunner::configureSharedBudget(512);
+        $this->assertCount(1, self::sharedSchemas(), 'Applying the budget in force again keeps the cache.');
+        $this->assertCount(1, self::locations());
+
+        SchemaValidatorRunner::configureSharedBudget(128);
+        $this->assertSame([], self::sharedSchemas());
+        $this->assertSame([], self::locations());
+        $this->assertSame(0, self::sharedBytes());
+    }
+
+    #[Test]
+    public function the_budget_is_kept_across_spec_resets_and_null_restores_the_default(): void
+    {
+        $budget = new ReflectionProperty(SchemaValidatorRunner::class, 'maxSharedBytes');
+
+        SchemaValidatorRunner::configureSharedBudget(PHP_INT_MAX);
+        $this->assertSame((PHP_INT_MAX >> 10) << 10, $budget->getValue());
+
+        SchemaValidatorRunner::configureSharedBudget(64);
+        OpenApiSpecLoader::reset();
+        OpenApiSpecLoader::clearCache();
+        $this->assertSame(64 * 1024, $budget->getValue());
+
+        SchemaValidatorRunner::configureSharedBudget(null);
+        $this->assertSame(SchemaValidatorRunner::DEFAULT_MAX_SHARED_BYTES, $budget->getValue());
+    }
+
+    #[Test]
+    public function a_zero_budget_keeps_the_latest_schema_and_reports_as_the_default_does(): void
+    {
+        $schemas = [
+            ObjectConverter::convert(['type' => 'object', 'required' => ['a', 'b'], 'properties' => ['a' => ['type' => 'integer'], 'b' => ['type' => 'integer']]]),
+            ObjectConverter::convert(['type' => 'array', 'items' => ['type' => 'string'], 'description' => str_repeat('x', 2048)]),
+        ];
+        $data = [ObjectConverter::convert(['a' => 'x', 'b' => 'y']), ['x', 1, 2]];
+        $calls = static function () use ($schemas, $data): array {
+            $seen = [];
+            foreach ([1, 20, 1, 20] as $maxErrors) {
+                $runner = new SchemaValidatorRunner($maxErrors);
+                foreach ([0, 1, 0] as $i) {
+                    $seen[] = [array_map(get_object_vars(...), $runner->validateStructured($schemas[$i], $data[$i])), count(self::sharedSchemas())];
+                }
+            }
+
+            return $seen;
+        };
+
+        $default = $calls();
+        SchemaValidatorRunner::configureSharedBudget(0);
+        $zero = $calls();
+
+        $this->assertSame(array_column($default, 0), array_column($zero, 0));
+        $this->assertSame([1], array_values(array_unique(array_column($zero, 1))));
+        $this->assertNotSame($default[0][0], $default[3][0], 'max_errors 1 and 20 must report differently, or the test proves nothing.');
+    }
+
+    #[Test]
     public function a_schema_larger_than_the_budget_is_kept_until_another_one_is_used(): void
     {
-        $budget = (new ReflectionClassConstant(SchemaValidatorRunner::class, 'MAX_SHARED_BYTES'))->getValue();
-        $this->assertIsInt($budget);
+        $budget = SchemaValidatorRunner::DEFAULT_MAX_SHARED_BYTES;
         $runner = new SchemaValidatorRunner(20);
         $oversized = ObjectConverter::convert(['type' => 'string', 'description' => str_repeat('x', $budget)]);
 
@@ -639,8 +725,7 @@ class SchemaValidatorRunnerTest extends TestCase
     #[Test]
     public function a_location_whose_schema_was_dropped_builds_it_again(): void
     {
-        $budget = (new ReflectionClassConstant(SchemaValidatorRunner::class, 'MAX_SHARED_BYTES'))->getValue();
-        $this->assertIsInt($budget);
+        $budget = SchemaValidatorRunner::DEFAULT_MAX_SHARED_BYTES;
         $runner = new SchemaValidatorRunner(20);
         $built = [];
         // Three of these fit in the budget, four do not.
@@ -1937,6 +2022,12 @@ class SchemaValidatorRunnerTest extends TestCase
     {
         /** @var array<string, string> */
         return (new ReflectionProperty(SchemaValidatorRunner::class, 'locations'))->getValue();
+    }
+
+    private static function sharedBytes(): int
+    {
+        /** @var int */
+        return (new ReflectionProperty(SchemaValidatorRunner::class, 'sharedBytes'))->getValue();
     }
 
     /**

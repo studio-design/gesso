@@ -44,6 +44,7 @@ use function is_object;
 use function is_scalar;
 use function is_string;
 use function json_encode;
+use function min;
 use function preg_replace;
 use function property_exists;
 use function serialize;
@@ -71,8 +72,11 @@ final class SchemaValidatorRunner
      * about 14 MB. Over budget, the least recently used schemas are dropped
      * one at a time and parsed again when they come back; a single schema
      * larger than the budget is still kept while it is the latest one.
+     *
+     * The default of `validation.schema_cache_kb`; see
+     * {@see self::configureSharedBudget()}.
      */
-    private const MAX_SHARED_BYTES = 512 * 1024;
+    public const DEFAULT_MAX_SHARED_BYTES = 512 * 1024;
 
     /** Charged per cached schema on top of its length: a tiny schema still retains about 3.5 KB. */
     private const SHARED_ENTRY_BYTES = 128;
@@ -98,6 +102,7 @@ final class SchemaValidatorRunner
      */
     private static array $shared = [];
     private static int $sharedBytes = 0;
+    private static int $maxSharedBytes = self::DEFAULT_MAX_SHARED_BYTES;
 
     /**
      * Where in a loaded spec a schema sits, to the entry that holds it
@@ -139,6 +144,23 @@ final class SchemaValidatorRunner
         self::$shared = [];
         self::$sharedBytes = 0;
         self::$locations = [];
+    }
+
+    /**
+     * `validation.schema_cache_kb`: kibibytes of serialized schema the shared
+     * cache is charged for. `null` restores the default. A change empties the
+     * cache; setting the same value again keeps it, since Laravel applies the
+     * setting on every application boot.
+     */
+    public static function configureSharedBudget(?int $kibibytes): void
+    {
+        $bytes = $kibibytes === null
+            ? self::DEFAULT_MAX_SHARED_BYTES
+            : min($kibibytes, PHP_INT_MAX >> 10) << 10;
+        if ($bytes !== self::$maxSharedBytes) {
+            self::$maxSharedBytes = $bytes;
+            self::clearShared();
+        }
     }
 
     /**
@@ -586,7 +608,7 @@ final class SchemaValidatorRunner
             self::$shared[$key] = $entry ?? [$validator, $jsonSchema, strlen($serialized) + self::SHARED_ENTRY_BYTES];
             if ($entry === null) {
                 self::$sharedBytes += self::$shared[$key][2];
-                while (self::$sharedBytes > self::MAX_SHARED_BYTES && count(self::$shared) > 1) {
+                while (self::$sharedBytes > self::$maxSharedBytes && count(self::$shared) > 1) {
                     $oldest = array_key_first(self::$shared);
                     self::$sharedBytes -= self::$shared[$oldest][2];
                     unset(self::$shared[$oldest]);

@@ -14,6 +14,7 @@ use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Validation\Strict\ConfigEnumParser;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\StatusCodePatternSet;
 use Throwable;
 
@@ -121,6 +122,7 @@ final class GessoConfig
                 'items' => 'status_code_pattern',
                 'default' => OpenApiRequestValidator::DEFAULT_SKIP_REQUEST_VALIDATION_RESPONSE_CODES,
             ],
+            'schema_cache_kb' => ['type' => 'int', 'default' => SchemaValidatorRunner::DEFAULT_MAX_SHARED_BYTES >> 10],
         ],
         'strict' => [
             'required' => [

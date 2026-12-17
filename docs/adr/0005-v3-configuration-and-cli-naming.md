@@ -244,6 +244,19 @@ as the `constrained_response` member of the existing `--min-coverage` flag, so
 the flag count is unchanged. Under rule 2 the name describes the value, the
 share of constrained responses, rather than the unconstrained rows it rejects.
 
+Amendment, 2026-12-17: `validation.schema_cache_kb` (#1037) is a new leaf with
+no v2 spelling: a non-negative integer, default `512`. It bounds the parsed
+schemas request and response validation keeps for the process. It sits under
+`validation` because validation is what reads it, the reasoning that puts
+`require_skip_reason` under `laravel`. This narrows the 2026-11-12 amendment:
+`fuzz.cache_memory_mb` is a `fuzz` leaf because only the explorers read it,
+not because a `validation` leaf must change what validation reports. A cache
+bound belongs to the section of the feature whose cost it bounds; there is no
+`cache` section. The name carries no `memory`: the budget counts kibibytes of
+serialized schema, of which a parsed schema retains up to 28 times, whereas
+the explorers' budget counts measured memory. Kibibytes, because the default
+is below one megabyte.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

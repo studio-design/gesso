@@ -8,13 +8,15 @@ use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 require \dirname(__DIR__) . '/vendor/autoload.php';
 
 // What a suite pays when every test case builds its own validators, as the
 // framework adapters do: retained memory after one pass over every response
 // schema, then the time for a batch of validations (issue #723). It only uses
-// the public validators, so the same script measures any revision.
+// the public validators, so the same script measures any revision; only the
+// optional third argument, `validation.schema_cache_kb`, needs one that has it.
 $asJson = \in_array('--json', $argv, true);
 $argv = \array_values(\array_diff($argv, ['--json']));
 $asJson && \ob_start();
@@ -22,6 +24,14 @@ $metrics = [];
 $resources = isset($argv[1]) ? \max(1, (int) $argv[1]) : 100;
 $validations = isset($argv[2]) ? \max(1, (int) $argv[2]) : 1_000;
 $rounds = 5;
+if (isset($argv[3])) {
+    if (!\method_exists(SchemaValidatorRunner::class, 'configureSharedBudget')) {
+        \fwrite(\STDERR, "This revision has no validation.schema_cache_kb setting.\n");
+
+        exit(1);
+    }
+    SchemaValidatorRunner::configureSharedBudget(\max(0, (int) $argv[3]));
+}
 
 $schemas = [];
 $paths = [];
@@ -79,6 +89,9 @@ $specBytes = \file_put_contents("{$dir}/bench.json", \json_encode([
 ], \JSON_THROW_ON_ERROR));
 OpenApiSpecLoader::configure($dir);
 OpenApiSpecLoader::load('bench');
+// Loading the spec sets a floor under the process peak that no cache budget
+// can lower.
+$metrics['load peak (bytes)'] = \memory_get_peak_usage();
 \unlink("{$dir}/bench.json");
 \rmdir($dir);
 
