@@ -196,6 +196,13 @@ final class OpenApiCoverageExtension implements ChildProcessHook
      * pays nothing; the parent resolved every setting already, so the child
      * reads neither gesso.php nor the baseline file up front.
      *
+     * If the run state is already loaded (a preloaded or restored parent's
+     * files, a bootstrap that used Gesso), a later Gesso autoload may never
+     * come, so the settings apply at once. Every adapter assertion reaches
+     * the run state before it validates (the trackers, the baseline slots
+     * and `ViolationBaselineCollector::uncap()` live there), which makes it
+     * the one class worth checking.
+     *
      * @internal
      */
     public function bootstrapChildProcess(Configuration $configuration, ChildProcessFacade $facade, ParameterCollection $parameters): void
@@ -206,7 +213,20 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         }
 
         $this->childSettings = null;
-        $hook = function (string $class) use ($raw, &$hook): void {
+        $apply = function () use ($raw): void {
+            $settings = json_decode($raw, true);
+            if (is_array($settings)) {
+                $this->childSettings = $settings;
+                self::applyChildSettings($settings);
+            }
+        };
+        if (class_exists(RunState::class, false)) {
+            $apply();
+
+            return;
+        }
+
+        $hook = static function (string $class) use ($apply, &$hook): void {
             if (!str_starts_with($class, 'Studio\\Gesso\\')) {
                 return;
             }
@@ -214,11 +234,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             // Declared first: PHP refuses a nested autoload of a class that is
             // being autoloaded, and the settings may use this very class.
             spl_autoload_call($class);
-            $settings = json_decode($raw, true);
-            if (is_array($settings)) {
-                $this->childSettings = $settings;
-                self::applyChildSettings($settings);
-            }
+            $apply();
         };
         spl_autoload_register($hook, prepend: true);
     }
@@ -255,6 +271,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             'schemaBranches' => $slots->schemaBranches?->isRecording() === true ? $slots->schemaBranches->exportStateOn() : null,
             'violations' => $collected === null || $collected->count() === 0 ? null : ViolationBaselineFile::toDocument($collected),
             'hits' => $slots->baselineEnforcer?->hitKeys() ?: null,
+            'diagnostics' => $slots->childDiagnostics ?: null,
         ], static fn(mixed $half): bool => $half !== null));
     }
 
@@ -777,6 +794,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
      */
     private static function applyChildSettings(array $settings): void
     {
+        RunState::slots()->childDiagnostics = [];
         if (isset($settings['basePath']) || isset($settings['stripPrefixes'])) {
             self::configureSpecLoader($settings['basePath'] ?? null, $settings['stripPrefixes'] ?? null);
         }

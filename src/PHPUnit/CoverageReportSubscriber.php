@@ -37,6 +37,7 @@ use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesMode;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredAsserter;
 use Studio\Gesso\Validation\Strict\StrictRequiredMode;
+use Studio\Gesso\Validation\Strict\StrictRequiredPerCallChecker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function count;
@@ -675,6 +676,16 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         if (isset($payload['violations']) && $collector !== null) {
             foreach (ViolationBaselineFile::parseDocument(self::childHalf($payload, 'violations'))->sorted() as $fingerprint) {
                 $collector->record($fingerprint);
+            }
+        }
+        foreach (isset($payload['diagnostics']) ? self::childHalf($payload, 'diagnostics') : [] as $diagnostic) {
+            if (!is_array($diagnostic) || !is_string($diagnostic[0] ?? null) || !(is_string($diagnostic[1] ?? null) || ($diagnostic[1] ?? null) === null)) {
+                throw new InvalidArgumentException('Child sidecar "diagnostics" must list [message, note key] pairs.');
+            }
+            if ($diagnostic[1] === null) {
+                $this->writeStderr($diagnostic[0]);
+            } else {
+                StrictRequiredPerCallChecker::replayNote($diagnostic[1], $diagnostic[0]);
             }
         }
         if (isset($payload['hits'])) {
