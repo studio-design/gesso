@@ -120,7 +120,7 @@ final class OpenApiResponseValidator
 
         // Issue #535: the validator records its own coverage observation, so
         // the framework-independent path feeds the coverage table without a
-        // manual recordResponse() call. One exchange gets exactly one
+        // manual recordResponseOn() call. One exchange gets exactly one
         // recording site: adapters that post-process results before returning
         // them (PSR-7) call validateWithoutRecording() and record their final
         // result themselves; everything else records here.
@@ -131,7 +131,7 @@ final class OpenApiResponseValidator
         // stands in when status resolution never produced a spec key.
         $matchedPath = $result->matchedPath();
         if ($matchedPath !== null) {
-            OpenApiCoverageTracker::recordResponse(
+            OpenApiCoverageTracker::current()->recordResponseOn(
                 $specName,
                 $method,
                 $matchedPath,

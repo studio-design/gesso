@@ -16,7 +16,7 @@ use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 /**
  * Issue #535: the framework-independent validator records its own coverage
  * observation, so the minimal Core/PHPUnit setup prints the coverage table
- * without a manual {@see OpenApiCoverageTracker::recordResponse()} call.
+ * without a manual {@see OpenApiCoverageTracker::recordResponseOn()} call.
  *
  * The recording contract deliberately mirrors what the Laravel, Symfony, and
  * PSR-7 adapters did by hand before the wiring moved here: record whenever the
@@ -175,7 +175,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             'application/json',
         );
 
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             $result->matchedPath() ?? '/v1/pets',
@@ -199,8 +199,8 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
         $body = ['data' => [['id' => 1, 'name' => 'Fido']]];
         $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
         $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
 
         $this->assertSame(
             ['200:application/json' => ['state' => 'validated', 'hits' => 4, 'skipReason' => null]],
@@ -245,7 +245,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
     {
         // Manual recording without a validator call (observations that never
         // went through validate()) must keep working unchanged.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',

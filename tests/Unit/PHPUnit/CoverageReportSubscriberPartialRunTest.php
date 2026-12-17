@@ -337,7 +337,7 @@ class CoverageReportSubscriberPartialRunTest extends TestCase
 
     private function recordOneEndpoint(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',

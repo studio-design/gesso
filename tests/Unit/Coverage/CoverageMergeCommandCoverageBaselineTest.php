@@ -326,7 +326,7 @@ class CoverageMergeCommandCoverageBaselineTest extends TestCase
         OpenApiCoverageTracker::reset();
         StrictRequiredTracker::reset();
         foreach ($covered as [$method, $path, $status, $contentType]) {
-            OpenApiCoverageTracker::recordResponse(
+            OpenApiCoverageTracker::current()->recordResponseOn(
                 'petstore-3.0',
                 $method,
                 $path,

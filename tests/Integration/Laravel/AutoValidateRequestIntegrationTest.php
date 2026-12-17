@@ -56,7 +56,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
         $response = $this->postJson('/v1/pets', ['name' => 'Buddy']);
         $response->assertCreated();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('POST /v1/pets', $covered['petstore-3.0'] ?? []);
     }
 
@@ -83,7 +83,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
         $response = $this->jsonRaw('PATCH', '/v1/pets/42', '{}');
         $response->assertOk();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('PATCH /v1/pets/{petId}', $covered['petstore-3.0'] ?? []);
     }
 
@@ -122,7 +122,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
         $response = $this->postJson('/v1/pets', ['not_name' => 'x']);
         $response->assertCreated();
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -136,7 +136,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
         $response = $this->withoutRequestValidation()->postJson('/v1/pets', ['not_name' => 'x']);
         $response->assertCreated();
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -167,7 +167,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
         $response = $this->get('/v1/secure/bearer');
         $response->assertOk();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('GET /v1/secure/bearer', $covered['petstore-3.0'] ?? []);
     }
 
@@ -198,7 +198,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
         $response = $this->postJson('/v1/pets', ['name' => 'Buddy']);
         $response->assertCreated();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('POST /v1/pets', $covered['petstore-3.0']);
         // Tracker de-dupes by (spec,method,path) — exactly one entry, not two.
@@ -235,7 +235,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
 
         $response->assertNoContent();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey(
             'POST /multipart-required',
             $covered['non-json-content-schema'] ?? [],
@@ -396,7 +396,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
         $response = $this->get('/filter?role=owner%2Cadmin,member');
         $response->assertNoContent();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('GET /filter', $covered['psr7'] ?? []);
     }
 

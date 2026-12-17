@@ -176,7 +176,7 @@ final class CoverageMergeV3SpellingsTest extends TestCase
     #[Test]
     public function both_spellings_produce_the_same_reports(): void
     {
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
         CoverageSidecarWriter::write($this->dir . '/sidecars', '1', OpenApiCoverageTracker::exportState());
         OpenApiCoverageTracker::reset();
 

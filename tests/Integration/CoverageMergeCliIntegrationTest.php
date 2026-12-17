@@ -88,7 +88,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
     {
         // Worker 1.
         OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -100,7 +100,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
 
         // Worker 2.
         OpenApiCoverageTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'POST',
             '/v1/pets',
@@ -144,7 +144,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
     public function bin_writes_deprecations_and_unknown_flags_to_stderr_not_into_the_report(): void
     {
         OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
         CoverageSidecarWriter::write($this->sidecarDir, '1', OpenApiCoverageTracker::exportState());
         OpenApiCoverageTracker::reset();
         OpenApiSpecLoader::reset();
@@ -211,7 +211,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
     public function bin_no_cleanup_preserves_sidecars(): void
     {
         OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -256,7 +256,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
     public function bin_exits_one_when_worker_failure_marker_present(): void
     {
         OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -310,7 +310,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
     {
         OpenApiCoverageTracker::reset();
         StrictRequiredTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'under-described',
             'PUT',
             '/signed-url',

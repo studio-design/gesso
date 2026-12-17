@@ -118,7 +118,7 @@ class OpenApiHttpFakeIntegrationTest extends TestCase
         Http::fake(OpenApiHttpFake::respond('consumer-fake'));
         Http::get('https://pets.example/v1/pets/7');
 
-        $this->assertArrayHasKey('GET /v1/pets/{id}', OpenApiCoverageTracker::getCovered()['consumer-fake'] ?? []);
+        $this->assertArrayHasKey('GET /v1/pets/{id}', OpenApiCoverageTracker::current()->getCoveredOn()['consumer-fake'] ?? []);
     }
 
     private function assertRecordedExchangesMatchSpec(): void

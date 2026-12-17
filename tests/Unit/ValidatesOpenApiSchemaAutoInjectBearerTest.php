@@ -91,7 +91,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/bearer',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -173,7 +173,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/oauth2-only',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -210,7 +210,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
 
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::GET, '/v1/secure/bearer');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -271,7 +271,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
         // Valid bearer → covered. The dummy was not substituted.
         $this->assertArrayHasKey(
             'GET /v1/secure/bearer',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 }

@@ -124,6 +124,10 @@ nothing there.
 | 2.12.0 | `OpenApiValidationResult::failure()` without `issues` | `OpenApiValidationResult::failure($errors, issues: $issues)`, with one `ValidationIssue` per error and the same messages; `new ValidationIssue('unknown', $message)` keeps today's category | 3.0 |
 | 2.7.0 | `shouldSkipOpenApi()` (private, via `ValidatesOpenApiSchema`) | `$this->findSkipOpenApiAttribute() !== null` | 3.0 |
 | 2.7.0 | `OpenApiCoverageTracker::hasAnyCoverage()` (static) | `OpenApiCoverageTracker::current()->hasAnyCoverageOn()` | 3.0 |
+| 2.12.0 | `OpenApiCoverageTracker::recordRequest()` (static) | `OpenApiCoverageTracker::current()->recordRequestOn()` | 3.0 |
+| 2.12.0 | `OpenApiCoverageTracker::recordResponse()` (static) | `OpenApiCoverageTracker::current()->recordResponseOn()` | 3.0 |
+| 2.12.0 | `OpenApiCoverageTracker::getCovered()` (static) | `OpenApiCoverageTracker::current()->getCoveredOn()` | 3.0 |
+| 2.12.0 | `OpenApiCoverageTracker::computeCoverage()` (static) | `OpenApiCoverageTracker::current()->computeCoverageOn()` | 3.0 |
 | 2.8.0 | `strict_required` (PHPUnit parameter) | `strict.required['run']` in `gesso.php` | 3.0 |
 | 2.8.0 | `strict_required_per_call` (PHPUnit parameter) | `strict.required['per_call']` in `gesso.php` | 3.0 |
 | 2.8.0 | `strict_additional_properties` (PHPUnit parameter) | `strict.additional_properties['run']` in `gesso.php` | 3.0 |

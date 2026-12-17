@@ -67,7 +67,7 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
 
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }
@@ -95,7 +95,7 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
 
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayNotHasKey('petstore-3.0', $covered);
     }
 
@@ -107,7 +107,7 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
 
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayNotHasKey('petstore-3.0', $covered);
     }
 
@@ -146,7 +146,7 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
 
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $this->assertArrayHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -161,7 +161,7 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
         $this->assertOpenApiResponse($response, HttpMethod::GET, '/v1/pets');
         $this->assertOpenApiResponse($response, HttpMethod::GET, '/v1/pets');
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertCount(1, $covered['petstore-3.0']);
     }
@@ -178,11 +178,11 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
         $response = $this->makeTestResponse($body, 200);
 
         $this->assertOpenApiResponse($response, HttpMethod::GET, '/v1/pets');
-        $countBefore = count(OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? []);
+        $countBefore = count(OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? []);
 
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $this->assertCount($countBefore, OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? []);
+        $this->assertCount($countBefore, OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? []);
     }
 
     #[Test]
@@ -202,7 +202,7 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
         $this->assertOpenApiResponse($response, HttpMethod::GET, '/v1/pets');
 
-        $this->assertCount(1, OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? []);
+        $this->assertCount(1, OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? []);
     }
 
     #[Test]
@@ -239,7 +239,7 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
 
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }

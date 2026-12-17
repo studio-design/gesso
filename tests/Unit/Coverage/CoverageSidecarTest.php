@@ -85,7 +85,7 @@ class CoverageSidecarTest extends TestCase
     #[Test]
     public function writer_writes_a_filename_with_test_token_and_pid(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -234,7 +234,7 @@ class CoverageSidecarTest extends TestCase
     public function reader_round_trips_state_via_filesystem(): void
     {
         // Capture worker A's recorded state.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -246,7 +246,7 @@ class CoverageSidecarTest extends TestCase
 
         // Capture worker B's recorded state.
         OpenApiCoverageTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'POST',
             '/v1/pets',
@@ -279,7 +279,7 @@ class CoverageSidecarTest extends TestCase
         // After merging via the envelope, the tracker must hold the
         // intersection-of-intersections — pin that the sidecar carries the
         // strict_required half end-to-end.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -296,7 +296,7 @@ class CoverageSidecarTest extends TestCase
         OpenApiCoverageTracker::reset();
         StrictRequiredTracker::reset();
 
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -365,7 +365,7 @@ class CoverageSidecarTest extends TestCase
         // payload (no envelopeVersion). The reader returns it verbatim;
         // the envelope parser yields a null strictRequired half so the
         // merge CLI can mix versioned sidecars during an upgrade window.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',

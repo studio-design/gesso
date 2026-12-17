@@ -54,7 +54,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->get('/v1/pets');
         $response->assertOk();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }
@@ -82,7 +82,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->postJson('/v1/pets', ['name' => 'Buddy']);
         $response->assertCreated();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('POST /v1/pets', $covered['petstore-3.0'] ?? []);
     }
 
@@ -105,7 +105,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->get('/v1/pets?bad=1');
         $response->assertOk();
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -114,7 +114,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->get('/v1/pets?bad=1');
         $response->assertOk();
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -143,7 +143,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->get('/v1/pets');
         $response->assertOk();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0'] ?? []);
     }
 
@@ -155,7 +155,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->get('/v1/pets');
         $this->assertOpenApiResponse($response);
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertCount(1, $covered['petstore-3.0'] ?? []);
     }
 
@@ -171,7 +171,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->get('/v1/pets');
         $response->assertOk();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.1', $covered);
         $this->assertArrayNotHasKey('petstore-3.0', $covered);
     }
@@ -185,7 +185,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->get('/v1/pets');
         $response->assertOk();
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('openapi-3.2', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['openapi-3.2']);
     }
@@ -202,7 +202,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->get('/v1/pets?bad=1');
         $response->assertOk();
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -217,7 +217,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->postJson('/v1/pets', ['name' => 'Buddy']);
         $response->assertCreated();
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -233,7 +233,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response->assertOk();
 
         // No coverage from the skipped call.
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -260,7 +260,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->withoutResponseValidation()->get('/v1/pets?bad=1');
         $response->assertOk();
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -294,7 +294,7 @@ class AutoAssertIntegrationTest extends TestCase
         $response = $this->skipResponseCode(503)->get('/v1/health');
         $response->assertStatus(503);
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('GET /v1/health', $covered['petstore-3.0'] ?? []);
     }
 

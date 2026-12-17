@@ -304,7 +304,7 @@ final class OpenApiFakeResponseTest extends TestCase
         OpenApiFakeResponse::for('consumer-fake', 'POST', '/v1/pets');
         OpenApiFakeResponse::for('consumer-fake', 'GET', '/v1/anything');
 
-        $this->assertArrayNotHasKey('consumer-fake', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('consumer-fake', OpenApiCoverageTracker::current()->getCoveredOn());
         $this->assertSame([], SdkExerciseCoverageTracker::current()->observationsForSpecOn('consumer-fake'));
     }
 

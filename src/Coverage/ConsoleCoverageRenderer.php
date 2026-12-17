@@ -131,7 +131,7 @@ final class ConsoleCoverageRenderer
      *
      * Counts only declared-endpoint activity. Recordings whose endpoint key
      * is absent from the live spec (e.g. an orphan in a paratest sidecar
-     * after a mid-run spec edit) are dropped by `computeCoverage` and so do
+     * after a mid-run spec edit) are dropped by `computeCoverageOn` and so do
      * not flip a spec to active here either.
      *
      * @param null|CoverageResult $result

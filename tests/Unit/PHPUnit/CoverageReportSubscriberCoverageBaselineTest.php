@@ -161,7 +161,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
         // this run does not cover it, so the row itself is reported.
         $baseline = $this->generatedBaseline();
         OpenApiCoverageTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets/search',
@@ -433,7 +433,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
 
     private function recordCoveredPetsList(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
