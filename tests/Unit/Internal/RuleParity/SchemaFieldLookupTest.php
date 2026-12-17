@@ -80,4 +80,27 @@ final class SchemaFieldLookupTest extends TestCase
         $this->assertSame(['schema' => null, 'required' => null, 'stop' => null], SchemaFieldLookup::find($schema, 'missing'));
         $this->assertSame(['schema' => null, 'required' => null, 'stop' => null], SchemaFieldLookup::find($schema, 'a.b'));
     }
+
+    #[Test]
+    public function disjunction_inside_all_of_stops_on_the_way_and_at_the_leaf(): void
+    {
+        $union = ['anyOf' => [['type' => 'string'], ['type' => 'integer']]];
+        $schema = ['type' => 'object', 'properties' => [
+            'leaf' => ['allOf' => [$union]],
+            'mid' => ['allOf' => [['oneOf' => [['type' => 'object', 'properties' => ['b' => []]], ['type' => 'string']]]]],
+        ]];
+
+        $this->assertSame('schema_disjunction', SchemaFieldLookup::find($schema, 'leaf')['stop']);
+        $this->assertSame('schema_disjunction', SchemaFieldLookup::find($schema, 'mid.b')['stop']);
+    }
+
+    #[Test]
+    public function additional_properties_resolve_through_all_of_and_nullable_unions(): void
+    {
+        $map = ['type' => 'object', 'additionalProperties' => ['type' => 'string']];
+
+        $this->assertSame(['type' => 'string'], SchemaFieldLookup::find(['allOf' => [$map]], '*')['schema']);
+        $this->assertSame(['type' => 'string'], SchemaFieldLookup::find(['anyOf' => [$map, ['type' => 'null']]], '*')['schema']);
+        $this->assertSame(['type' => 'string'], SchemaFieldLookup::find(['allOf' => [$map]], 'key')['schema']);
+    }
 }

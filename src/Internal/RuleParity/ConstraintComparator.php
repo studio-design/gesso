@@ -6,12 +6,13 @@ namespace Studio\Gesso\Internal\RuleParity;
 
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
+use const SORT_STRING;
 
 use Studio\Gesso\OpenApiVersion;
-use Studio\Gesso\Validation\Strict\StrictRequiredSchemaWalker;
 
 use function array_diff;
 use function array_filter;
+use function array_intersect;
 use function array_key_exists;
 use function array_map;
 use function array_unique;
@@ -24,6 +25,7 @@ use function is_int;
 use function is_string;
 use function json_encode;
 use function sort;
+use function str_starts_with;
 
 /**
  * Compares one field's rule constraints with the schema the lookup found.
@@ -39,6 +41,7 @@ use function sort;
  *
  * @phpstan-type Mismatch array{field: string, keyword: string, rule: ?string, schema: ?string, direction: string}
  * @phpstan-type Unanalysed array{field: string, reason: string}
+ * @phpstan-type Conjoined array{type?: list<string>, enum?: list<string>, bounds: array<string, array{float|int, bool}>}
  */
 final class ConstraintComparator
 {
@@ -68,8 +71,12 @@ final class ConstraintComparator
             return ['mismatches' => [self::mismatch($field, 'field', $field, null, 'different')], 'unanalysed' => []];
         }
 
-        $schema = self::flatten($raw);
-        $types = SchemaFieldLookup::types($schema);
+        $schema = self::conjoin(SchemaFieldLookup::conjuncts($raw));
+        if ($schema === null) {
+            // allOf branches that no value satisfies leave nothing to compare with.
+            return ['mismatches' => [], 'unanalysed' => [['field' => $field, 'reason' => 'not_compared']]];
+        }
+        $types = $schema['type'] ?? [];
         $mismatches = [];
         $unanalysed = [];
         $emit = static function (string $keyword, ?string $ruleSide, ?string $schemaSide, string $direction) use (&$mismatches, $rule, $field): void {
@@ -87,7 +94,7 @@ final class ConstraintComparator
         }
 
         if ($location === 'body') {
-            $specNullable = self::schemaNullable($raw, $schema, $types, $version);
+            $specNullable = self::acceptsNull($raw, $version);
             if ($rule->nullable !== null && $specNullable !== null && $rule->nullable !== $specNullable) {
                 $rule->nullable
                     ? $emit('nullable', 'nullable', 'not nullable', 'spec_stricter')
@@ -114,7 +121,7 @@ final class ConstraintComparator
     }
 
     /**
-     * @param array<string, mixed> $schema
+     * @param Conjoined $schema
      * @param list<string> $types
      * @param callable(string, ?string, ?string, string): void $emit
      */
@@ -130,7 +137,7 @@ final class ConstraintComparator
         }
         if ($schemaSide === null) {
             // An untyped enum still fixes the values; the enum check covers it.
-            if (!array_key_exists('enum', $schema) && !array_key_exists('const', $schema)) {
+            if (!isset($schema['enum'])) {
                 $emit('type', $rule->type, null, 'rule_stricter');
             }
 
@@ -142,18 +149,12 @@ final class ConstraintComparator
     }
 
     /**
-     * @param array<string, mixed> $schema
+     * @param Conjoined $schema
      * @param callable(string, ?string, ?string, string): void $emit
      */
     private static function compareEnum(FieldConstraints $rule, array $schema, callable $emit): void
     {
-        $values = array_key_exists('const', $schema) ? [$schema['const']] : ($schema['enum'] ?? null);
-        $specEnum = null;
-        if (is_array($values)) {
-            // A null member is the nullable check's business, not the value set's.
-            $specEnum = self::normaliseSet(array_map(self::stringify(...), array_values(array_filter($values, static fn(mixed $v): bool => $v !== null))));
-            $specEnum = $specEnum === [] ? null : $specEnum;
-        }
+        $specEnum = isset($schema['enum']) ? self::normaliseSet($schema['enum']) : null;
         $ruleEnum = $rule->enum === null ? null : self::normaliseSet($rule->enum);
         if ($ruleEnum === $specEnum) {
             return;
@@ -164,33 +165,31 @@ final class ConstraintComparator
     }
 
     /**
-     * @param array<string, mixed> $schema
+     * @param Conjoined $schema
      * @param callable(string, ?string, ?string, string): void $emit
      */
     private static function compareBound(string $keyword, null|float|int $ruleValue, string $schemaKeyword, array $schema, callable $emit): void
     {
         $ruleSide = $ruleValue === null ? null : $keyword . ':' . (string) $ruleValue;
-        if ($schemaKeyword === 'minimum' || $schemaKeyword === 'maximum') {
-            $exclusiveKeyword = $schemaKeyword === 'minimum' ? 'exclusiveMinimum' : 'exclusiveMaximum';
-            $exclusive = $schema[$exclusiveKeyword] ?? null;
-            // 3.1 writes the bound itself; 3.0 flags `minimum` / `maximum` with `true`.
-            $bound = $exclusive === true ? ($schema[$schemaKeyword] ?? null) : $exclusive;
-            if (is_int($bound) || is_float($bound)) {
-                $emit($keyword, $ruleSide, $exclusiveKeyword . ': ' . (string) $bound, $ruleSide === null ? 'spec_stricter' : 'different');
-
-                return;
+        $bound = $schema['bounds'][$schemaKeyword] ?? null;
+        if ($bound === null) {
+            if ($ruleSide !== null) {
+                $emit($keyword, $ruleSide, null, 'rule_stricter');
             }
-        }
-        $specValue = $schema[$schemaKeyword] ?? null;
-        $specValue = is_int($specValue) || is_float($specValue) ? $specValue : null;
-        if ($ruleValue === null && $specValue === null) {
+
             return;
         }
-        if ($ruleValue !== null && $specValue !== null && (float) $ruleValue === (float) $specValue) {
+        [$specValue, $exclusive] = $bound;
+        if ($exclusive) {
+            $exclusiveKeyword = $schemaKeyword === 'minimum' ? 'exclusiveMinimum' : 'exclusiveMaximum';
+            $emit($keyword, $ruleSide, $exclusiveKeyword . ': ' . (string) $specValue, $ruleSide === null ? 'spec_stricter' : 'different');
+
             return;
         }
-        $schemaSide = $specValue === null ? null : $schemaKeyword . ': ' . (string) $specValue;
-        $emit($keyword, $ruleSide, $schemaSide, self::direction($ruleSide, $schemaSide));
+        if ($ruleValue !== null && (float) $ruleValue === (float) $specValue) {
+            return;
+        }
+        $emit($keyword, $ruleSide, $schemaKeyword . ': ' . (string) $specValue, $ruleSide === null ? 'spec_stricter' : 'different');
     }
 
     /**
@@ -221,56 +220,140 @@ final class ConstraintComparator
     }
 
     /**
-     * @param array<string, mixed> $raw
+     * Whether null passes every constraint of the schema, or null when nothing
+     * in it speaks to null: an untyped schema accepts null, but reading that
+     * as "nullable" would flag every loosely written spec.
+     *
      * @param array<string, mixed> $schema
-     * @param list<string> $types
      */
-    private static function schemaNullable(array $raw, array $schema, array $types, OpenApiVersion $version): ?bool
+    private static function acceptsNull(array $schema, OpenApiVersion $version): ?bool
     {
-        if ($version === OpenApiVersion::V3_0) {
-            if (($schema['nullable'] ?? false) === true) {
-                return true;
+        $verdicts = [];
+        $type = $schema['type'] ?? null;
+        if (is_string($type) || is_array($type)) {
+            $verdicts[] = in_array('null', (array) $type, true) ||
+                ($version === OpenApiVersion::V3_0 && ($schema['nullable'] ?? false) === true);
+        }
+        if (array_key_exists('const', $schema)) {
+            $verdicts[] = $schema['const'] === null;
+        } elseif (is_array($schema['enum'] ?? null)) {
+            $verdicts[] = in_array(null, $schema['enum'], true);
+        }
+        foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $branch) {
+            $verdict = is_array($branch) ? self::acceptsNull($branch, $version) : null;
+            if ($verdict !== null) {
+                $verdicts[] = $verdict;
             }
-        } elseif (is_array($schema['type'] ?? null) && in_array('null', $schema['type'], true)) {
-            return true;
         }
-        // The lookup leaves only foldable unions at the leaf, so a fold means a null branch.
-        if (StrictRequiredSchemaWalker::foldNullableUnions($raw) !== $raw) {
-            return true;
-        }
-        $values = array_key_exists('const', $schema) ? [$schema['const']] : ($schema['enum'] ?? null);
-        if (is_array($values)) {
-            return in_array(null, $values, true);
+        foreach (['anyOf', 'oneOf'] as $keyword) {
+            if (!is_array($schema[$keyword] ?? null)) {
+                continue;
+            }
+            $accepted = false;
+            foreach ($schema[$keyword] as $branch) {
+                // A branch that says nothing about null accepts it.
+                $accepted = $accepted || (is_array($branch) && self::acceptsNull($branch, $version) !== false);
+            }
+            $verdicts[] = $accepted;
         }
 
-        // An untyped schema accepts null, but reading that as "nullable" would
-        // flag every loosely written spec; leave it undecided.
-        return $types === [] ? null : false;
+        return $verdicts === [] ? null : !in_array(false, $verdicts, true);
     }
 
     /**
-     * Merge a node with its `allOf` branches (and a folded nullable union's
-     * remaining branch) so keywords can be read from one array.
+     * Read every conjunct's constraints as one: types and enums intersect,
+     * lower bounds take the highest and upper bounds the lowest, and an
+     * exclusive bound wins a tie with an inclusive one. Null when no value
+     * can satisfy all of them.
      *
-     * @param array<string, mixed> $schema
+     * @param list<array<string, mixed>> $nodes
      *
-     * @return array<string, mixed>
+     * @return null|Conjoined
      */
-    private static function flatten(array $schema): array
+    private static function conjoin(array $nodes): ?array
     {
-        $schema = StrictRequiredSchemaWalker::foldNullableUnions($schema);
-        $branches = $schema['allOf'] ?? null;
-        unset($schema['allOf']);
-        $merged = [];
-        if (is_array($branches)) {
-            foreach ($branches as $branch) {
-                if (is_array($branch)) {
-                    $merged = [...$merged, ...self::flatten($branch)];
+        $out = ['bounds' => []];
+        foreach ($nodes as $node) {
+            $types = SchemaFieldLookup::types($node);
+            if ($types !== []) {
+                $out['type'] = isset($out['type']) ? self::intersectTypes($out['type'], $types) : $types;
+                if ($out['type'] === []) {
+                    return null;
+                }
+            }
+            $values = array_key_exists('const', $node) ? [$node['const']] : ($node['enum'] ?? null);
+            if (is_array($values)) {
+                // A null member is the nullable check's business, not the value set's.
+                $set = array_values(array_unique(array_map(self::stringify(...), array_filter($values, static fn(mixed $v): bool => $v !== null))));
+                if ($set !== []) {
+                    $out['enum'] = isset($out['enum']) ? array_values(array_intersect($out['enum'], $set)) : $set;
+                    if ($out['enum'] === []) {
+                        return null;
+                    }
+                }
+            }
+            foreach (['minLength', 'minItems', 'minProperties', 'maxLength', 'maxItems', 'maxProperties'] as $keyword) {
+                $value = $node[$keyword] ?? null;
+                if (is_int($value) || is_float($value)) {
+                    $out['bounds'][$keyword] = self::tighter($out['bounds'][$keyword] ?? null, [$value, false], str_starts_with($keyword, 'min'));
+                }
+            }
+            foreach (['minimum' => 'exclusiveMinimum', 'maximum' => 'exclusiveMaximum'] as $keyword => $exclusiveKeyword) {
+                $inclusive = $node[$keyword] ?? null;
+                $exclusive = $node[$exclusiveKeyword] ?? null;
+                $candidates = [];
+                if ($exclusive === true) {
+                    // 3.0 flags `minimum` / `maximum` itself as exclusive.
+                    $candidates[] = is_int($inclusive) || is_float($inclusive) ? [$inclusive, true] : null;
+                } else {
+                    $candidates[] = is_int($inclusive) || is_float($inclusive) ? [$inclusive, false] : null;
+                    $candidates[] = is_int($exclusive) || is_float($exclusive) ? [$exclusive, true] : null;
+                }
+                foreach ($candidates as $candidate) {
+                    if ($candidate !== null) {
+                        $out['bounds'][$keyword] = self::tighter($out['bounds'][$keyword] ?? null, $candidate, $keyword === 'minimum');
+                    }
                 }
             }
         }
 
-        return [...$merged, ...$schema];
+        return $out;
+    }
+
+    /**
+     * @param null|array{float|int, bool} $current
+     * @param array{float|int, bool} $candidate
+     *
+     * @return array{float|int, bool}
+     */
+    private static function tighter(?array $current, array $candidate, bool $lower): array
+    {
+        if ($current === null || ($lower ? $candidate[0] > $current[0] : $candidate[0] < $current[0])) {
+            return $candidate;
+        }
+
+        return (float) $candidate[0] === (float) $current[0] ? [$current[0], $current[1] || $candidate[1]] : $current;
+    }
+
+    /**
+     * @param list<string> $a
+     * @param list<string> $b
+     *
+     * @return list<string>
+     */
+    private static function intersectTypes(array $a, array $b): array
+    {
+        $out = [];
+        foreach ($a as $type) {
+            if (in_array($type, $b, true)) {
+                $out[] = $type;
+            } elseif (($type === 'integer' && in_array('number', $b, true)) || ($type === 'number' && in_array('integer', $b, true))) {
+                // An integer is a number, so the overlap is the integers.
+                $out[] = 'integer';
+            }
+        }
+
+        return array_values(array_unique($out));
     }
 
     /**
@@ -281,7 +364,7 @@ final class ConstraintComparator
     private static function normaliseSet(array $values): array
     {
         $values = array_values(array_unique($values));
-        sort($values);
+        sort($values, SORT_STRING);
 
         return $values;
     }

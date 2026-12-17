@@ -42,8 +42,8 @@ use function strtoupper;
  * relying on those constructs.
  *
  * @internal Consumed by the strict-required asserter / per-call checker and by
- *           the rule-parity field lookup, which reuses the composition helpers
- *           so both read `allOf` / nullable unions the same way.
+ *           the rule-parity field lookup, which reuses the nullable-union fold
+ *           so both read OpenAPI 3.1 nullable unions the same way.
  */
 final class StrictRequiredSchemaWalker
 {
@@ -308,92 +308,6 @@ final class StrictRequiredSchemaWalker
     }
 
     /**
-     * Union of `required` arrays at this schema node, walking `allOf`
-     * branches so nested descent inherits AND-semantic `required`
-     * composition.
-     *
-     * @param array<string, mixed> $schema
-     *
-     * @return list<string>
-     */
-    public static function collectRequiredFromSchema(array $schema): array
-    {
-        $collected = is_array($schema['required'] ?? null)
-            ? array_values(array_filter($schema['required'], is_string(...)))
-            : [];
-        if (isset($schema['allOf']) && is_array($schema['allOf'])) {
-            foreach ($schema['allOf'] as $branch) {
-                if (is_array($branch)) {
-                    array_push($collected, ...self::collectRequiredFromSchema($branch));
-                }
-            }
-        }
-
-        return array_values(array_unique($collected));
-    }
-
-    /**
-     * Yield `propertyName => propertySchema` from this schema node plus any
-     * `allOf` branches' properties. Later branches override earlier ones —
-     * matches the OpenAPI composition convention.
-     *
-     * @param array<string, mixed> $schema
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    public static function collectPropertyBranches(array $schema): array
-    {
-        $out = [];
-        $properties = $schema['properties'] ?? null;
-        if (is_array($properties)) {
-            foreach ($properties as $name => $sub) {
-                if (is_string($name) && is_array($sub)) {
-                    $out[$name] = $sub;
-                }
-            }
-        }
-        if (isset($schema['allOf']) && is_array($schema['allOf'])) {
-            foreach ($schema['allOf'] as $branch) {
-                if (!is_array($branch)) {
-                    continue;
-                }
-                $out = [...$out, ...self::collectPropertyBranches($branch)];
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * Resolve the `items` schema for an array node, looking through `allOf`
-     * branches if the direct `items` field is absent.
-     *
-     * @param array<string, mixed> $schema
-     *
-     * @return null|array<string, mixed>
-     */
-    public static function collectItemsSchema(array $schema): ?array
-    {
-        $items = $schema['items'] ?? null;
-        if (is_array($items)) {
-            return $items;
-        }
-        if (isset($schema['allOf']) && is_array($schema['allOf'])) {
-            foreach ($schema['allOf'] as $branch) {
-                if (!is_array($branch)) {
-                    continue;
-                }
-                $branchItems = self::collectItemsSchema($branch);
-                if ($branchItems !== null) {
-                    return $branchItems;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * @param array<string, mixed> $schema
      * @param array<string, list<string>> $walked
      * @param list<array{pointer: string, reason: string}> $disjunctions
@@ -603,6 +517,92 @@ final class StrictRequiredSchemaWalker
         }
 
         return false;
+    }
+
+    /**
+     * Union of `required` arrays at this schema node, walking `allOf`
+     * branches so nested descent inherits AND-semantic `required`
+     * composition.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return list<string>
+     */
+    private static function collectRequiredFromSchema(array $schema): array
+    {
+        $collected = is_array($schema['required'] ?? null)
+            ? array_values(array_filter($schema['required'], is_string(...)))
+            : [];
+        if (isset($schema['allOf']) && is_array($schema['allOf'])) {
+            foreach ($schema['allOf'] as $branch) {
+                if (is_array($branch)) {
+                    array_push($collected, ...self::collectRequiredFromSchema($branch));
+                }
+            }
+        }
+
+        return array_values(array_unique($collected));
+    }
+
+    /**
+     * Yield `propertyName => propertySchema` from this schema node plus any
+     * `allOf` branches' properties. Later branches override earlier ones —
+     * matches the OpenAPI composition convention.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function collectPropertyBranches(array $schema): array
+    {
+        $out = [];
+        $properties = $schema['properties'] ?? null;
+        if (is_array($properties)) {
+            foreach ($properties as $name => $sub) {
+                if (is_string($name) && is_array($sub)) {
+                    $out[$name] = $sub;
+                }
+            }
+        }
+        if (isset($schema['allOf']) && is_array($schema['allOf'])) {
+            foreach ($schema['allOf'] as $branch) {
+                if (!is_array($branch)) {
+                    continue;
+                }
+                $out = [...$out, ...self::collectPropertyBranches($branch)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Resolve the `items` schema for an array node, looking through `allOf`
+     * branches if the direct `items` field is absent.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return null|array<string, mixed>
+     */
+    private static function collectItemsSchema(array $schema): ?array
+    {
+        $items = $schema['items'] ?? null;
+        if (is_array($items)) {
+            return $items;
+        }
+        if (isset($schema['allOf']) && is_array($schema['allOf'])) {
+            foreach ($schema['allOf'] as $branch) {
+                if (!is_array($branch)) {
+                    continue;
+                }
+                $branchItems = self::collectItemsSchema($branch);
+                if ($branchItems !== null) {
+                    return $branchItems;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

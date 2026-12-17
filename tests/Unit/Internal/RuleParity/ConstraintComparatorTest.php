@@ -11,6 +11,8 @@ use Studio\Gesso\Internal\RuleParity\FieldConstraints;
 use Studio\Gesso\Internal\RuleParity\SchemaFieldLookup;
 use Studio\Gesso\OpenApiVersion;
 
+use function array_reverse;
+
 final class ConstraintComparatorTest extends TestCase
 {
     #[Test]
@@ -160,6 +162,69 @@ final class ConstraintComparatorTest extends TestCase
             ['mismatches' => [], 'unanalysed' => [['field' => 'a.b', 'reason' => 'schema_disjunction']]],
             self::compare(new FieldConstraints('a.b', 'required'), ['properties' => ['a' => ['anyOf' => [['type' => 'object'], ['type' => 'array']]]]]),
         );
+    }
+
+    #[Test]
+    public function all_of_branches_are_conjoined_in_any_order(): void
+    {
+        $rule = new FieldConstraints('s', type: 'string', sizeOf: 'string', max: 10, complete: true);
+        $branches = [['type' => 'string', 'maxLength' => 5], ['maxLength' => 10]];
+        $expected = [['field' => 's', 'keyword' => 'max', 'rule' => 'max:10', 'schema' => 'maxLength: 5', 'direction' => 'different']];
+
+        $this->assertSame($expected, self::compare($rule, ['properties' => ['s' => ['allOf' => $branches]]])['mismatches']);
+        $this->assertSame($expected, self::compare($rule, ['properties' => ['s' => ['allOf' => array_reverse($branches)]]])['mismatches']);
+        // The same property declared by two branches is conjoined too.
+        $this->assertSame($expected, self::compare($rule, ['allOf' => [
+            ['properties' => ['s' => $branches[0]]],
+            ['properties' => ['s' => $branches[1]]],
+        ]])['mismatches']);
+
+        $this->assertSame([], self::compare(
+            new FieldConstraints('e', type: 'string', enum: ['b', 'c'], complete: true),
+            ['properties' => ['e' => ['type' => 'string', 'allOf' => [['enum' => ['a', 'b', 'c']], ['enum' => ['b', 'c', 'd']]]]]],
+        )['mismatches']);
+        $this->assertSame(
+            ['mismatches' => [], 'unanalysed' => [['field' => 'e', 'reason' => 'not_compared']]],
+            self::compare(new FieldConstraints('e', enum: ['a']), ['properties' => ['e' => ['allOf' => [['enum' => ['a']], ['enum' => ['b']]]]]]),
+        );
+    }
+
+    #[Test]
+    public function nullable_needs_null_to_pass_every_constraint(): void
+    {
+        $rejects = new FieldConstraints('s', nullable: false, type: 'string', enum: ['a'], complete: true);
+        $this->assertSame([], self::compare($rejects, ['properties' => ['s' => ['type' => ['string', 'null'], 'enum' => ['a']]]])['mismatches']);
+
+        $accepts = new FieldConstraints('s', nullable: true, type: 'string', complete: true);
+        $this->assertSame(
+            [['keyword' => 'nullable', 'direction' => 'spec_stricter']],
+            self::keywords(self::compare($accepts, ['properties' => ['s' => ['anyOf' => [['type' => 'string']]]]])),
+        );
+    }
+
+    #[Test]
+    public function inclusive_and_exclusive_bounds_resolve_to_the_tighter_one(): void
+    {
+        $this->assertSame([], self::compare(
+            new FieldConstraints('n', sizeOf: 'numeric', min: 10, complete: true),
+            ['properties' => ['n' => ['minimum' => 10, 'exclusiveMinimum' => 0]]],
+        )['mismatches']);
+        $this->assertSame(
+            [['field' => 'n', 'keyword' => 'max', 'rule' => 'max:5', 'schema' => 'exclusiveMaximum: 5', 'direction' => 'different']],
+            self::compare(
+                new FieldConstraints('n', sizeOf: 'numeric', max: 5, complete: true),
+                ['properties' => ['n' => ['maximum' => 5, 'exclusiveMaximum' => 5]]],
+            )['mismatches'],
+        );
+    }
+
+    #[Test]
+    public function enum_sets_sort_as_strings(): void
+    {
+        $this->assertSame([], self::compare(
+            new FieldConstraints('n', enum: ['1', '01'], complete: true),
+            ['properties' => ['n' => ['enum' => ['01', '1']]]],
+        )['mismatches']);
     }
 
     /**

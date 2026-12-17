@@ -6,7 +6,9 @@ namespace Studio\Gesso\Internal\RuleParity;
 
 use Studio\Gesso\Validation\Strict\StrictRequiredSchemaWalker;
 
-use function array_key_exists;
+use function array_diff;
+use function array_push;
+use function count;
 use function in_array;
 use function is_array;
 use function is_string;
@@ -39,14 +41,13 @@ final class SchemaFieldLookup
         $node = $rootSchema;
         $required = null;
         foreach (self::split($path) as $segment) {
-            $folded = StrictRequiredSchemaWalker::foldNullableUnions($node);
-            if (self::isDisjunction($folded)) {
+            $nodes = self::conjuncts($node);
+            if (self::hasDisjunction($nodes)) {
                 return self::stop('schema_disjunction');
             }
-            $additional = $folded['additionalProperties'] ?? null;
+            $additional = self::subschemas($nodes, 'additionalProperties');
             if ($segment === '*') {
-                $items = StrictRequiredSchemaWalker::collectItemsSchema($folded);
-                $next = $items ?? (is_array($additional) ? $additional : null);
+                $next = self::conjoin(self::subschemas($nodes, 'items')) ?? self::conjoin($additional);
                 if ($next === null) {
                     return self::stop('not_compared');
                 }
@@ -55,28 +56,59 @@ final class SchemaFieldLookup
 
                 continue;
             }
-            $properties = StrictRequiredSchemaWalker::collectPropertyBranches($folded);
-            if (array_key_exists($segment, $properties) || is_array($additional)) {
-                $node = $properties[$segment] ?? $additional;
-                $required = in_array($segment, StrictRequiredSchemaWalker::collectRequiredFromSchema($folded), true);
+            $next = self::conjoin(self::subschemas($nodes, 'properties', $segment)) ?? self::conjoin($additional);
+            if ($next !== null) {
+                $node = $next;
+                $required = false;
+                foreach ($nodes as $conjunct) {
+                    $required = $required || (is_array($conjunct['required'] ?? null) && in_array($segment, $conjunct['required'], true));
+                }
 
                 continue;
             }
             // A free-form object (or an untyped node) accepts any key, and a
             // named key on an array is an index: neither says the field is missing.
-            $types = self::types($folded);
-            if (in_array('array', $types, true) || ($properties === [] && $additional !== false && ($types === [] || $types === ['object']))) {
+            $types = [];
+            $declaresProperties = false;
+            $closed = false;
+            foreach ($nodes as $conjunct) {
+                $types = [...$types, ...self::types($conjunct)];
+                $declaresProperties = $declaresProperties || (is_array($conjunct['properties'] ?? null) && $conjunct['properties'] !== []);
+                $closed = $closed || ($conjunct['additionalProperties'] ?? null) === false;
+            }
+            if (in_array('array', $types, true) || (!$declaresProperties && !$closed && array_diff($types, ['object']) === [])) {
                 return self::stop('not_compared');
             }
 
             return ['schema' => null, 'required' => null, 'stop' => null];
         }
 
-        if (self::isDisjunction(StrictRequiredSchemaWalker::foldNullableUnions($node))) {
+        if (self::hasDisjunction(self::conjuncts($node))) {
             return self::stop('schema_disjunction');
         }
 
         return ['schema' => $node, 'required' => $required, 'stop' => null];
+    }
+
+    /**
+     * The node and every `allOf` branch beneath it, each with its nullable
+     * union folded, so their keywords can be read as one conjunction.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function conjuncts(array $schema): array
+    {
+        $schema = StrictRequiredSchemaWalker::foldNullableUnions($schema);
+        $out = [$schema];
+        foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $branch) {
+            if (is_array($branch)) {
+                array_push($out, ...self::conjuncts($branch));
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -127,11 +159,57 @@ final class SchemaFieldLookup
     }
 
     /**
-     * @param array<string, mixed> $schema
+     * A union left after folding, at any depth of `allOf`, has no single
+     * schema to compare with.
+     *
+     * @param list<array<string, mixed>> $nodes
      */
-    private static function isDisjunction(array $schema): bool
+    private static function hasDisjunction(array $nodes): bool
     {
-        return is_array($schema['anyOf'] ?? null) || is_array($schema['oneOf'] ?? null);
+        foreach ($nodes as $node) {
+            if (is_array($node['anyOf'] ?? null) || is_array($node['oneOf'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Schema-valued `$keyword` (or `$keyword[$name]`) of every conjunct.
+     *
+     * @param list<array<string, mixed>> $nodes
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function subschemas(array $nodes, string $keyword, ?string $name = null): array
+    {
+        $out = [];
+        foreach ($nodes as $node) {
+            $value = $node[$keyword] ?? null;
+            if ($name !== null) {
+                $value = is_array($value) ? ($value[$name] ?? null) : null;
+            }
+            if (is_array($value)) {
+                $out[] = $value;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $schemas
+     *
+     * @return null|array<string, mixed>
+     */
+    private static function conjoin(array $schemas): ?array
+    {
+        return match (count($schemas)) {
+            0 => null,
+            1 => $schemas[0],
+            default => ['allOf' => $schemas],
+        };
     }
 
     /**
