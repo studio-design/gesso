@@ -17,6 +17,7 @@ use TypeError;
 
 use function array_filter;
 use function array_keys;
+use function array_slice;
 use function in_array;
 use function is_int;
 use function is_string;
@@ -263,15 +264,75 @@ final class SchemaBranchObserverTest extends TestCase
             $accepts,
         )['/properties/p']['outcomes'];
 
-        foreach ([['type' => 'string', 'format' => 'date-time'], ['type' => 'object', 'required' => ['id']], ['type' => 'string', 'writeOnly' => true], false] as $child) {
+        foreach ([
+            ['type' => 'string', 'format' => 'date-time', 'maxLength' => 10],
+            ['type' => 'string', 'format' => 'email', 'pattern' => '^x'],
+            ['type' => 'object', 'required' => ['id']],
+            ['type' => 'string', 'writeOnly' => true],
+            false,
+        ] as $child) {
             $this->assertSame(['absent' => true], $outcomes($child));
         }
         $this->assertSame(0, $calls, 'nothing was validated');
 
-        foreach ([[], true, ['type' => 'string', 'maxLength' => 3, 'x-note' => 1], ['type' => 'string', 'format' => 'date-time', 'example' => '2026-01-01T00:00:00Z']] as $child) {
+        foreach ([
+            [], true, ['type' => 'string', 'maxLength' => 3, 'x-note' => 1],
+            ['type' => 'string', 'format' => 'date-time', 'example' => '2026-01-01T00:00:00Z'],
+            ['type' => 'string', 'format' => 'date-time', 'maxLength' => 20.0],
+        ] as $child) {
             $this->assertSame(['absent' => true, 'present' => false], $outcomes($child));
         }
-        $this->assertSame(4, $calls);
+        $this->assertSame(5, $calls);
+    }
+
+    #[Test]
+    public function a_format_the_empty_string_fails_is_tried_with_its_sample_value(): void
+    {
+        $schema = ['type' => 'object', 'properties' => [
+            'at' => ['type' => ['null', 'string'], 'format' => 'date-time'],
+            'id' => ['type' => 'integer', 'format' => 'int64'],
+            'ref' => ['type' => 'string', 'format' => 'uri-reference'],
+            'odd' => ['type' => 'string', 'format' => 'x-custom'],
+        ]];
+
+        $this->assertSame(
+            ['{"at":"1970-01-01T00:00:00Z"}', '{"id":0}', '{"ref":""}', '{"odd":""}'],
+            self::tried(new stdClass(), $schema)[1],
+        );
+    }
+
+    #[Test]
+    public function array_and_property_proofs_stop_at_the_structure_budget_charged_before_known_rows(): void
+    {
+        $properties = [];
+        for ($i = 0; $i < 99; $i++) {
+            $properties["p{$i}"] = ['type' => 'string'];
+        }
+        // two candidates do not fit in the one validation left; the next location still does
+        $properties['two'] = ['type' => 'integer', 'example' => 5];
+        $properties['last'] = ['type' => 'string'];
+        $properties['past'] = ['type' => 'string'];
+        $schema = ['type' => 'object', 'properties' => $properties];
+        $tried = [];
+        $accepts = static function (mixed $copy) use (&$tried): bool {
+            $tried[] = array_keys((array) $copy);
+
+            return false;
+        };
+
+        SchemaBranchObserver::observe(new stdClass(), $schema, OpenApiVersion::V3_1, $accepts);
+        $this->assertCount(SchemaBranchObserver::STRUCTURE_PROOF_BUDGET, $tried);
+        $this->assertSame([['last']], array_slice($tried, -1));
+
+        // known locations are charged too, so a later body tries no other location
+        $known = [];
+        foreach (array_keys($properties) as $name) {
+            $known['/properties/' . $name] = ['kind' => 'property', 'outcomes' => ['absent' => true, 'present' => false]];
+        }
+        unset($known['/properties/past']);
+        $tried = [];
+        SchemaBranchObserver::observe(new stdClass(), $schema, OpenApiVersion::V3_1, $accepts, $known);
+        $this->assertSame([], $tried);
     }
 
     #[Test]
