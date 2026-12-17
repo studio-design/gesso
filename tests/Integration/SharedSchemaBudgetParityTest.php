@@ -12,6 +12,7 @@ use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
@@ -28,6 +29,7 @@ class SharedSchemaBudgetParityTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
+        StrictAdditionalPropertiesTracker::resetCurrent();
         OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
     }
@@ -35,6 +37,7 @@ class SharedSchemaBudgetParityTest extends TestCase
     protected function tearDown(): void
     {
         SchemaValidatorRunner::configureSharedBudget(null);
+        StrictAdditionalPropertiesTracker::resetCurrent();
         OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
