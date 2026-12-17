@@ -13,6 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use stdClass;
 use Studio\Gesso\Fuzz\ExploredCase;
 use Studio\Gesso\Fuzz\OpenApiSpecExploration;
 use Studio\Gesso\Fuzz\OpenApiSpecExplorer;
@@ -207,6 +208,48 @@ class RegressionTestWriterTest extends TestCase
         $this->assertStringNotContainsString('k-123', $code);
         $this->assertStringContainsString("'Authorization' => '<redacted>'", $code);
         $this->assertStringContainsString('(incomplete: sensitive values set by mutateCasesUsing() are redacted)', $message);
+    }
+
+    #[Test]
+    public function a_credential_a_hook_writes_into_a_generated_object_is_redacted(): void
+    {
+        $message = $this->failure($this->plan('createNested', static fn(ExploredCase $case): array => [
+            'status' => isset(((array) $case->body)['a']) ? 500 : 201,
+        ])->mutateCasesUsing(static function (ExploredCase $case): ExploredCase {
+            // Writes into the generated object itself, not a copy.
+            $generated = $case->body['a'];
+            $generated->password = 'p-s3cr3t';
+
+            return $case;
+        }));
+        $code = $this->written($message);
+
+        $this->assertStringNotContainsString('p-s3cr3t', $code);
+        $this->assertStringContainsString('(incomplete: sensitive values set by mutateCasesUsing() are redacted)', $message);
+    }
+
+    #[Test]
+    public function a_json_null_body_is_sent_and_no_body_is_not(): void
+    {
+        $null = $this->written($this->failure($this->plan('postNull', fn(): array => ['status' => 500])));
+        $this->assertStringContainsString("    content: 'null',", $null);
+        $this->assertStringContainsString("'Content-Type' => 'application/json'", $null);
+
+        $none = $this->written($this->failure($this->plan('listThings', fn(): array => ['status' => 500])));
+        $this->assertStringNotContainsString('content:', $none);
+        $this->assertStringNotContainsString('Content-Type', $none);
+    }
+
+    #[Test]
+    public function a_user_assertion_on_a_response_without_a_status_is_incomplete(): void
+    {
+        $message = $this->failure($this->plan('createItem', static fn(): object => new stdClass(), static function (): void {
+            throw new RuntimeException('the DTO lacks an id');
+        }));
+
+        $this->assertSame(1, $this->dispatches);
+        $this->assertStringContainsString('(incomplete: the failure carries no failure code or unexpected status to assert)', $message);
+        $this->assertCount(5, $this->contentKeys($this->written($message)));
     }
 
     #[Test]

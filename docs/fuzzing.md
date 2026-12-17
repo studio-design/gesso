@@ -663,7 +663,8 @@ fail for the same reason:
   (`Authorization`, `api_key`, …, as in `curlSnippet()`) is written as
   `<redacted>`; values the explorer generated are kept;
 - the failure has neither failure codes nor an unexpected status, for example
-  a user assertion on a 2xx response; such a case is not reduced either.
+  a user assertion on a 2xx response or on a value without a status; such a
+  case is not reduced either.
 
 An existing file is never overwritten (`(already exists)`); the name carries a
 digest of the operation, the case kind and target, and the failure, so the same

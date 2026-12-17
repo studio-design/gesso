@@ -37,6 +37,7 @@ use function str_starts_with;
 use function strpbrk;
 use function substr;
 use function ucfirst;
+use function unserialize;
 
 /**
  * Writes a failing whole-spec case out as a Laravel or Pest test: reduced,
@@ -94,6 +95,20 @@ final class RegressionTestWriter
     }
 
     /**
+     * A copy of `$case` that shares no object with it, so a mutation hook
+     * writing into a generated object cannot change what was generated.
+     */
+    public static function snapshot(ExploredCase $case): ExploredCase
+    {
+        $copy = unserialize(serialize($case));
+        if (!$copy instanceof ExploredCase) {
+            throw new RuntimeException('An explored case did not survive a copy.');
+        }
+
+        return $copy;
+    }
+
+    /**
      * Write the test and return the line the failure message gains. Never
      * throws: the original failure must reach the user whatever happens here.
      *
@@ -105,13 +120,14 @@ final class RegressionTestWriter
         ExploredCase $generated,
         ExploredCase $case,
         Throwable $failure,
+        bool $returned,
         mixed $response,
         callable $dispatch,
         ?callable $assert,
         bool $hooks,
     ): string {
         try {
-            return $this->writeOrThrow($operation, $generated, $case, $failure, $response, $dispatch, $assert, $hooks);
+            return $this->writeOrThrow($operation, $generated, $case, $failure, $returned, $response, $dispatch, $assert, $hooks);
         } catch (Throwable $e) {
             return 'Regression test: not written: ' . $e->getMessage();
         }
@@ -207,6 +223,7 @@ final class RegressionTestWriter
         ExploredCase $generated,
         ExploredCase $case,
         Throwable $failure,
+        bool $returned,
         mixed $response,
         callable $dispatch,
         ?callable $assert,
@@ -221,8 +238,9 @@ final class RegressionTestWriter
         // otherwise a returned response failed a user assertion this test cannot repeat.
         $statusIsReason = $codes === [] && $statusClass !== null &&
             ($invalid ? !in_array($statusClass, $case->expectedStatusClasses, true) : $statusClass !== 2);
+        // Only an exception from the dispatch itself is one sending the request throws again.
         $classified = $codes !== [] || $statusIsReason ||
-            ($status === null && !CleanTraceAssert::isAssertionFailure($failure));
+            (!$returned && !CleanTraceAssert::isAssertionFailure($failure));
 
         if ($classified && !$invalid) {
             $calls = 0;
@@ -291,6 +309,9 @@ final class RegressionTestWriter
             $case,
             $label,
             $case->replaySnippet($this->specName),
+            // A null body is JSON `null` when the operation has one, except in the missing-body probe.
+            OpenApiEndpointExplorer::generatesRequestBody($this->specName, $operation->method, $operation->path) &&
+                !($invalid && $case->targetKeyword === 'required' && $case->targetPointer === 'body'),
             $statusIsReason && !$invalid ? $status : null,
             $statusIsReason && $invalid ? $case->expectedStatusClasses : [],
             $incompleteReason,

@@ -267,7 +267,8 @@ final class StubRenderer
      * dispatcher does and fails until the recorded failure is fixed: the
      * status assertion (`$notStatus`, or `$statusClasses` for a negative
      * case), then the OpenAPI response assertion. With `$incomplete`, the
-     * test is marked incomplete / todo instead. Laravel and Pest only.
+     * test is marked incomplete / todo instead. `$hasBody` tells a JSON
+     * `null` body (sent) from none. Laravel and Pest only.
      *
      * @param list<int> $statusClasses
      */
@@ -276,6 +277,7 @@ final class StubRenderer
         ExploredCase $case,
         string $failure,
         string $replay,
+        bool $hasBody,
         ?int $notStatus,
         array $statusClasses,
         ?string $incomplete,
@@ -298,7 +300,7 @@ final class StubRenderer
         $headers = ['Accept' => 'application/json'];
         $form = null;
         $content = null;
-        if ($case->body !== null) {
+        if ($hasBody) {
             $headers['Content-Type'] = $case->contentType;
             if ($this->isFormMediaType($case->contentType)) {
                 $form = $case->bodyAsFormFields();

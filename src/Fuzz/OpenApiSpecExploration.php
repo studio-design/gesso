@@ -273,7 +273,12 @@ final class OpenApiSpecExploration
                 $case = $generatedCase;
                 $dispatch = $this->dispatch;
                 $sent = false;
+                $returned = false;
                 $response = null;
+                // A hook can write into the generated objects; keep what was generated for redaction.
+                $generated = $this->regressionWriter !== null && $this->mutateCase !== null
+                    ? RegressionTestWriter::snapshot($generatedCase)
+                    : $generatedCase;
 
                 try {
                     if ($this->mutateCase !== null) {
@@ -286,6 +291,7 @@ final class OpenApiSpecExploration
 
                     $sent = true;
                     $response = $dispatch($case, $operation);
+                    $returned = true;
                     if ($this->assertResponse !== null) {
                         ($this->assertResponse)($response, $case, $operation);
                     }
@@ -294,7 +300,7 @@ final class OpenApiSpecExploration
                     $message = $this->caseFailureMessage($operation, $case, $caseIndex);
                     if ($this->regressionWriter !== null) {
                         $message .= "\n" . ($sent
-                            ? $this->regressionWriter->write($operation, $generatedCase, $case, $e, $response, $dispatch, $this->assertResponse, $this->setUp !== null || $this->authenticate !== null)
+                            ? $this->regressionWriter->write($operation, $generated, $case, $e, $returned, $response, $dispatch, $this->assertResponse, $this->setUp !== null || $this->authenticate !== null)
                             : 'Regression test: not written: the case failed before it was dispatched');
                     }
 

@@ -106,6 +106,16 @@
                 "responses": {"200": {"description": "OK"}}
             }
         },
+        "/nullable": {
+            "post": {
+                "operationId": "postNull",
+                "requestBody": {
+                    "required": true,
+                    "content": {"application/json": {"schema": {"type": "null"}}}
+                },
+                "responses": {"201": {"description": "Created"}}
+            }
+        },
         "/odd*/items": {
             "get": {
                 "operationId": "oddPath",
