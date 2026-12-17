@@ -356,6 +356,10 @@ sensitive properties inside a non-exploded object (`creds=password%2C<redacted>`
 pass
 `redactSensitiveHeaders: false` to keep the raw values.
 
+The token and seeds are generator inputs; a test written by
+[`writeRegressionTestsTo()`](#write-a-failing-case-out-as-a-regression-test)
+holds the request itself and depends on neither.
+
 Summaries are local immutable values; the explorer adds no process-global
 aggregation. Run one plan per parallel worker partition and use the existing
 coverage sidecar/merge workflow to aggregate validated response rows.
@@ -414,7 +418,8 @@ immediate read-back proves nothing.
 A violation throws immediately with the ordered chain (`1. POST /pets → 201
 (case 0, operation seed …)`, `2. [GetPet] GET /pets/1 → 404`), the replay call
 for the root case, and a curl command for the last request. Chains are reported,
-not reduced: `FailureReducer` keeps its single-case contract.
+not reduced: `FailureReducer` keeps its single-case contract, and no
+regression test is written for them.
 
 Links are opt-in: plans without `followLinksUsing()`, specs without `links`, and
 `negativeCases()` plans behave exactly as before. A link with both or neither of
@@ -580,6 +585,98 @@ members only while the callback returns the original non-empty classification.
 Use a stable value such as `status:500` or an exception class. Reduction is
 deliberately classification-preserving; it never equates every failure.
 
+### Write a failing case out as a regression test
+
+Opt in with `writeRegressionTestsTo()` and a whole-spec plan writes each case
+that fails dispatch or `assertResponseUsing()` to a test file you can commit:
+
+```php
+$this->exploreSpec(casesPerOperation: 20, seed: 7)
+    ->writeRegressionTestsTo('tests/Feature/Regression', 'laravel', namespace: 'Tests\Feature\Regression', requestPrefix: '/api')
+    ->dispatchUsing($dispatch)
+    ->assertResponses();
+```
+
+The adapter is `laravel` (a PHPUnit class extending `$baseClass`, default
+`Tests\TestCase`) or `pest` (an `it()` block; bind its directory with
+`uses(TestCase::class, ValidatesOpenApiSchema::class)` in `tests/Pest.php`).
+A relative directory is resolved against the working directory. The failure
+message gains one line naming the file:
+
+```text
+Regression test: /app/tests/Feature/Regression/PostV1PetsRegressionA1b2c3dTest.php
+```
+
+```php
+/**
+ * Regression test for `POST /v1/pets`, written by Gesso from a failing explored case.
+ * Recorded failure: status 500
+ * Replay: OpenApiEndpointExplorer::explore('front', 'POST', '/v1/pets', cases: 4, seed: 123, querySyntax: QuerySyntax::Php)
+ */
+#[OpenApiSpec('front')]
+final class PostV1PetsRegressionA1b2c3dTest extends TestCase
+{
+    use ValidatesOpenApiSchema;
+
+    public function test_post_v1_pets_regression(): void
+    {
+        $response = $this->call(
+            'POST',
+            '/api/v1/pets',
+            server: $this->transformHeadersToServerVars([
+                'Accept' => 'application/json',
+                'Content-Type' => 'application/json',
+            ]),
+            content: '{"name":"a"}',
+        );
+
+        self::assertNotSame(500, $response->getStatusCode());
+        $this->assertOpenApiResponse($response);
+    }
+}
+```
+
+The test holds the request itself, so it does not depend on the seed, the
+generator, or the replay token, and it fails until the failure is fixed.
+What it asserts depends on why the case failed:
+
+| Failure | Assertion |
+|---|---|
+| An exception with failure codes (`[GSO212]`), such as `auto_assert` | the OpenAPI response assertion, which fails with the same codes |
+| A status the case did not expect: anything but 2xx, or for a negative case a class outside `expectedStatusClasses` | `assertNotSame(<status>, …)` or `assertContains(intdiv(…, 100), [4])`, then the OpenAPI assertion (5xx are skipped by it by default) |
+| Another exception thrown while dispatching | the OpenAPI assertion; sending the request throws again |
+
+A valid case's JSON body is first reduced with `FailureReducer`: the case is
+dispatched again once per top-level body member, keeping a removal only when
+the failure (exception class, failure codes, status) stays the same. Those
+extra requests run inside the operation's hooks against the same
+application, so read [Safety for mutating operations](#safety-for-mutating-operations).
+Negative cases are written as generated.
+
+The test is written incomplete (`markTestIncomplete()` or `->todo()`, with a
+`// TODO`) and the line says `(incomplete: …)` when it cannot be trusted to
+fail for the same reason:
+
+- the plan registers `setUpUsing()` or `authenticateUsing()`, whose state the
+  test does not recreate;
+- a value `mutateCasesUsing()` added or changed under a sensitive name
+  (`Authorization`, `api_key`, …, as in `curlSnippet()`) is written as
+  `<redacted>`; values the explorer generated are kept;
+- the failure has neither failure codes nor an unexpected status, for example
+  a user assertion on a 2xx response; such a case is not reduced either.
+
+An existing file is never overwritten (`(already exists)`); the name carries a
+digest of the operation, the case kind and target, and the failure, so the same
+failure maps to the same file. When reduction or writing fails, the line reads
+`Regression test: not written: <reason>` and the original failure is thrown
+unchanged. Link chain failures, generation failures, and contract checks do
+not write tests.
+
+Schemathesis's [`--report-pytest-path`](https://schemathesis.readthedocs.io/en/stable/reference/cli/)
+writes tests that assert the status codes the run observed, so they pass while
+the bug exists. Gesso's tests assert the contract instead and fail until it
+is fixed.
+
 ## Named contract checks
 
 Schema validation cannot see protocol-level contract holes — an ignored
@@ -602,6 +699,8 @@ input that is rejected, another user's object that is served. The opt-in
   rather than leaving that parameter out.
 - Structural shrinking inside nested arrays/objects; current reduction removes
   top-level body members.
+- Regression tests for Symfony, PSR-7, and plain PHPUnit, for failures inside
+  `exploreEndpoint()->each()`, and recreating the state hooks set up.
 - Measurement-based feature parity with Schemathesis.
 - Stateful chains beyond explicit `links`: parameter-name inference and
   `Location`-header learning (#400 phase 2).

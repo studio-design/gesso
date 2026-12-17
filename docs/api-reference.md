@@ -350,6 +350,9 @@ operations. `authenticateUsing()`, `setUpUsing()`, `tearDownUsing()`, and
 `SpecExplorationSummary` exposes executed operation/case counts, the executed
 `ExploredOperation` rows (including their coverage keys), and a list of
 `ExplorationSkip` entries. See [schema-driven request fuzzing](fuzzing.md).
+`writeRegressionTestsTo($directory, 'laravel'|'pest')` writes each failing
+case out as a test that fails until it is fixed
+([details](fuzzing.md#write-a-failing-case-out-as-a-regression-test)).
 
 Each `ExploredCase` exposes `bodyAsJson(): string` for raw HTTP content without
 losing empty or nested objects, arrays, scalars, or numeric object keys. Encoding

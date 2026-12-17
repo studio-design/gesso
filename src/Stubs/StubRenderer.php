@@ -13,6 +13,7 @@ use InvalidArgumentException;
 use JsonException;
 use stdClass;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Fuzz\ExploredCase;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\Symfony\OpenApiAssertions;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
@@ -253,6 +254,117 @@ final class StubRenderer
     }
 
     /**
+     * `POST /v1/pets` and a digest become `PostV1PetsRegressionA1b2c3dTest`,
+     * the class and file name of a regression test.
+     */
+    public function regressionClassName(string $method, string $path, string $digest): string
+    {
+        return substr(self::className($method, $path, $this->adapter !== 'pest'), 0, -4) . 'Regression' . $digest . 'Test';
+    }
+
+    /**
+     * A test that sends `$case` the way the documented exploration
+     * dispatcher does and fails until the recorded failure is fixed: the
+     * status assertion (`$notStatus`, or `$statusClasses` for a negative
+     * case), then the OpenAPI response assertion. With `$incomplete`, the
+     * test is marked incomplete / todo instead. Laravel and Pest only.
+     *
+     * @param list<int> $statusClasses
+     */
+    public function renderRegressionTest(
+        string $className,
+        ExploredCase $case,
+        string $failure,
+        string $replay,
+        ?int $notStatus,
+        array $statusClasses,
+        ?string $incomplete,
+    ): string {
+        $pest = $this->adapter === 'pest';
+        $subject = $this->commentSafe($case->method->value . ' ' . $case->matchedPath);
+        $docblock = [
+            '/**',
+            sprintf(' * Regression test for `%s`, written by Gesso from a failing explored case.', $subject),
+            ' * Recorded failure: ' . $this->commentSafe($failure),
+            ' * Replay: ' . $this->commentSafe($replay),
+        ];
+        if ($pest) {
+            $docblock[] = ' *';
+            $docblock[] = ' * These calls need the Laravel harness: bind this directory with';
+            $docblock[] = ' * `uses(TestCase::class, ValidatesOpenApiSchema::class)` in tests/Pest.php.';
+        }
+        $docblock[] = ' */';
+
+        $headers = ['Accept' => 'application/json'];
+        $form = null;
+        $content = null;
+        if ($case->body !== null) {
+            $headers['Content-Type'] = $case->contentType;
+            if ($this->isFormMediaType($case->contentType)) {
+                $form = $case->bodyAsFormFields();
+            } else {
+                $content = $case->bodyAsString();
+            }
+        }
+        $headers = array_merge($headers, $case->wireHeaders());
+
+        $body = [];
+        if ($incomplete !== null) {
+            $body[] = '// TODO: ' . $this->lineCommentSafe($incomplete) . '.';
+            if (!$pest) {
+                $body[] = sprintf('$this->markTestIncomplete(%s);', $this->literal('Complete this regression test: ' . $incomplete . '.'));
+            }
+            $body[] = '';
+        }
+        $body[] = '$response = $this->call(';
+        $body[] = '    ' . $this->literal($case->method->value) . ',';
+        $body[] = '    ' . $this->literal($case->uri($this->requestPrefix)) . ',';
+        if ($form !== null) {
+            $body[] = '    parameters: ' . $this->literal($form, 1) . ',';
+        }
+        if ($case->cookies !== []) {
+            $body[] = '    cookies: ' . $this->literal($case->cookies, 1) . ',';
+        }
+        $body[] = '    server: $this->transformHeadersToServerVars(' . $this->literal($headers, 1) . '),';
+        if ($content !== null) {
+            $body[] = '    content: ' . $this->literal($content) . ',';
+        }
+        $body[] = ');';
+        $body[] = '';
+        if ($notStatus !== null) {
+            $body[] = $pest
+                ? sprintf('expect($response->getStatusCode())->not->toBe(%d);', $notStatus)
+                : sprintf('self::assertNotSame(%d, $response->getStatusCode());', $notStatus);
+        }
+        if ($statusClasses !== []) {
+            $classes = '[' . implode(', ', $statusClasses) . ']';
+            $body[] = $pest
+                ? sprintf('expect(intdiv($response->getStatusCode(), 100))->toBeIn(%s);', $classes)
+                : sprintf('self::assertContains(intdiv($response->getStatusCode(), 100), %s);', $classes);
+        }
+        $body[] = $pest
+            ? sprintf('expect($response)->toMatchOpenApiResponse(%s);', $this->literal($this->specName))
+            : '$this->assertOpenApiResponse($response);';
+
+        if ($pest) {
+            return implode("\n", array_merge(
+                ['<?php', '', 'declare(strict_types=1);', ''],
+                $docblock,
+                ['', sprintf('it(%s, function (): void {', $this->literal($case->method->value . ' ' . $case->matchedPath . ' regression: ' . $failure))],
+                $this->indent($body, 1),
+                [$incomplete === null ? '});' : '})->todo();'],
+            )) . "\n";
+        }
+
+        return implode("\n", array_merge(
+            $this->classOpening($docblock, $className),
+            [sprintf('    public function test_%s_regression(): void', $this->snake($case->method->value . ' ' . $case->matchedPath)), '    {'],
+            $this->indent($body, 2),
+            ['    }', '}'],
+        )) . "\n";
+    }
+
+    /**
      * Whether the class, a parent, or a trait of either uses the trait. A class
      * that cannot be autoloaded here counts as not using it.
      */
@@ -338,8 +450,14 @@ final class StubRenderer
         return null;
     }
 
-    /** @param StubOperation $operation */
-    private function renderClass(array $operation, string $className): string
+    /**
+     * Everything up to and including the class's trait `use`.
+     *
+     * @param list<string> $docblock
+     *
+     * @return list<string>
+     */
+    private function classOpening(array $docblock, string $className): array
     {
         $imports = match ($this->adapter) {
             'phpunit' => [
@@ -375,7 +493,7 @@ final class StubRenderer
             $lines[] = 'use ' . $import . ';';
         }
         $lines[] = '';
-        $lines = array_merge($lines, $this->docblock($operation));
+        $lines = array_merge($lines, $docblock);
 
         if ($this->adapter !== 'phpunit') {
             $lines[] = sprintf('#[OpenApiSpec(%s)]', $this->literal($this->specName));
@@ -391,6 +509,13 @@ final class StubRenderer
             $lines[] = '';
         }
 
+        return $lines;
+    }
+
+    /** @param StubOperation $operation */
+    private function renderClass(array $operation, string $className): string
+    {
+        $lines = $this->classOpening($this->docblock($operation), $className);
         $first = true;
         foreach ($this->methodNames($operation) as $index => $methodName) {
             if (!$first) {

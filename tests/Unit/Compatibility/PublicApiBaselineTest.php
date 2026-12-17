@@ -2153,6 +2153,9 @@ final class PublicApiBaselineTest extends TestCase
             $expected[$plan]['methods']['querySyntax'] = $actual[$plan]['methods']['querySyntax'];
             ksort($expected[$plan]['methods']);
         }
+        // #780: opt-in writing of failing explored cases as regression tests.
+        $expected[OpenApiSpecExploration::class]['methods']['writeRegressionTestsTo'] = $actual[OpenApiSpecExploration::class]['methods']['writeRegressionTestsTo'];
+        ksort($expected[OpenApiSpecExploration::class]['methods']);
         foreach (['exploreEndpoint', 'exploreInvalidEndpoint', 'exploreSpec'] as $method) {
             $expected[ExploresOpenApiEndpoint::class]['methods'][$method]['parameters'][] = $syntax('Php');
         }

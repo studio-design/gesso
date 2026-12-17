@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Studio\Gesso\Fuzz;
 
 use InvalidArgumentException;
+use stdClass;
 
+use function array_is_list;
 use function array_keys;
 use function is_array;
 
@@ -28,15 +30,28 @@ final class FailureReducer
         }
 
         $body = $case->body;
+        $object = !array_is_list($body);
         foreach (array_keys($body) as $key) {
             $candidate = $body;
             unset($candidate[$key]);
-            $candidateCase = $case->withBody($candidate);
-            if ($classify($candidateCase) === $classification) {
+            if ($classify($case->withBody(self::emptied($candidate, $object))) === $classification) {
                 $body = $candidate;
             }
         }
 
-        return $case->withBody($body);
+        return $case->withBody(self::emptied($body, $object));
+    }
+
+    /**
+     * An object with every member removed is `{}`, not the `[]` an empty
+     * PHP array encodes to.
+     *
+     * @param array<array-key, mixed> $body
+     *
+     * @return array<array-key, mixed>|stdClass
+     */
+    private static function emptied(array $body, bool $object): array|stdClass
+    {
+        return $body === [] && $object ? new stdClass() : $body;
     }
 }
