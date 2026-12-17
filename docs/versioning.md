@@ -89,7 +89,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   assertion is suppressed only when **every** one of its violations is
   baselined, and entries that no longer occur during a full, clean run are
   reported as stale per `baseline_stale.violations` (a run with a
-  process-isolated test, where the baseline is not applied, skips this) —
+  process-isolated test whose child process did not report back — every one
+  before PHPUnit 13.4 — skips this) —
   under a parallel runner by `gesso coverage:merge`, which exits `1` under `fail` and takes
   `--baseline-stale="violations=…"` as an override (added in v3.x; earlier
   merges did not evaluate stale violation-baseline entries). Unknown
@@ -213,7 +214,8 @@ paratest runs inside the shard), or `null` for a paratest worker.
 
 The `baseline` half carries one key beyond the violation-baseline document
 (#863): `"separateProcess": string|null`, why the worker's process missed
-process-isolated tests (`null` when it started no child process). The
+process-isolated tests (`null` when it started no child process, or every
+child reported back on PHPUnit 13.4+, #865). The
 document reader ignores unknown top-level keys, so the key is additive and
 `baseline_version` stays 1. The writer always emits it; the merge refuses to
 write the union when any sidecar's value is a string, or when the key is absent
