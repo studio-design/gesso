@@ -363,6 +363,7 @@ export default defineConfig({
           { text: 'Coverage report', link: '/coverage' },
           { text: 'Coverage baseline', link: '/coverage-baseline' },
           { text: 'Spec patch coverage gate', link: '/coverage-gate' },
+          { text: 'Recorded traffic check', link: '/traffic-check' },
           { text: 'Test stub scaffolding', link: '/stubs' },
           { text: 'HTML report', link: '/coverage-html-output' },
           { text: 'Parallel test runners', link: '/parallel' }
