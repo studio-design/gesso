@@ -28,6 +28,8 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // #867): every value the body does not show costs one proof until the budget
 // runs out, once per tracker; "Enum50 pinned" adds a `maxLength` only the
 // shown value fits, so every proof fails, and runs again, on every call.
+// "IntEnum2000" has a 2,000-value integer `enum`: the cost of finding each
+// value among the others.
 // "proofs" counts the whole-body validations one "first" call adds.
 // It only uses the public validators, so on a revision without the feature it
 // prints the "off" rows alone.
@@ -84,13 +86,13 @@ foreach ([10, 100] as $width) {
         $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
     }
 }
-$enum = static fn(array $values, array $sibling = []): array => [
+$enum = static fn(array $values, array $sibling = [], string $type = 'string'): array => [
     'type' => 'object',
     'required' => ['id', 'status'],
-    'properties' => ['id' => ['type' => 'integer'], 'status' => ['type' => 'string', 'enum' => $values] + $sibling],
+    'properties' => ['id' => ['type' => 'integer'], 'status' => ['type' => $type, 'enum' => $values] + $sibling],
 ];
 $values = \array_map(static fn(int $i): string => \sprintf('s%02d', $i), \range(0, 49));
-foreach (['Enum50' => $enum($values), 'Enum50pinned' => $enum(['a', ...\array_slice($values, 1)], ['maxLength' => 1])] as $name => $schema) {
+foreach (['Enum50' => $enum($values), 'Enum50pinned' => $enum(['a', ...\array_slice($values, 1)], ['maxLength' => 1]), 'IntEnum2000' => $enum(\range(0, 1999), type: 'integer')] as $name => $schema) {
     $spec['components']['schemas'][$name] = $schema;
     $spec['paths']["/{$name}"] = ['get' => ['responses' => $json(['$ref' => "#/components/schemas/{$name}"])]];
     $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
@@ -125,7 +127,7 @@ foreach ([10, 100] as $width) {
         $scenarios["100-item list, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}s", \array_map($make, \range(1, 100))];
     }
 }
-foreach (['Enum50' => 's00', 'Enum50 pinned' => 'a'] as $label => $status) {
+foreach (['Enum50' => 's00', 'Enum50 pinned' => 'a', 'IntEnum2000' => 0] as $label => $status) {
     $path = '/' . \str_replace(' ', '', $label);
     $make = static fn(int $id): array => ['id' => $id, 'status' => $status];
     $scenarios["Single object, {$label}"] = [$path, $make(1)];
