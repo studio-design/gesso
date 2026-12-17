@@ -21,6 +21,7 @@ use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Internal\YamlAvailability;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\FakeHttpClient;
+use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
 use Studio\Gesso\Validation\Request\SecurityValidator;
 use Symfony\Component\Yaml\Yaml;
 
@@ -42,6 +43,8 @@ use function unlink;
 
 class OpenApiSpecLoaderTest extends TestCase
 {
+    use StripsSchemaOrigins;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -331,7 +334,7 @@ class OpenApiSpecLoaderTest extends TestCase
         $fixturesPath = __DIR__ . '/../../fixtures/specs';
         OpenApiSpecLoader::configure($fixturesPath);
 
-        $spec = OpenApiSpecLoader::load('refs-valid');
+        $spec = self::withoutOrigins(OpenApiSpecLoader::load('refs-valid'));
 
         // The paths schema should no longer contain '$ref' after resolution.
         $listSchema = $spec['paths']['/pets']['get']['responses']['200']['content']['application/json']['schema'];
@@ -370,7 +373,7 @@ class OpenApiSpecLoaderTest extends TestCase
         $fixturesPath = __DIR__ . '/../../fixtures/specs';
         OpenApiSpecLoader::configure($fixturesPath);
 
-        $spec = OpenApiSpecLoader::load('petstore-yaml-with-refs');
+        $spec = self::withoutOrigins(OpenApiSpecLoader::load('petstore-yaml-with-refs'));
 
         // Distinctive title pins that the YAML fixture (not a stray JSON
         // twin) was actually loaded. SEARCH_EXTENSIONS is json-first, so if a
@@ -1062,7 +1065,7 @@ class OpenApiSpecLoaderTest extends TestCase
     public function shared_ref_targets_keep_each_site_independent(string $specName): void
     {
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
-        $spec = OpenApiSpecLoader::load($specName);
+        $spec = self::withoutOrigins(OpenApiSpecLoader::load($specName));
 
         $component = $spec['components']['schemas']['Shared'];
         $schemaAt = static fn(string $path): array => $spec['paths'][$path]['get']['responses']['200']['content']['application/json']['schema'];

@@ -17,6 +17,7 @@ use Studio\Gesso\Exception\SpecFileNotFoundException;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Spec\RemoteSpecSource;
 use Studio\Gesso\Tests\Helpers\FakeHttpClient;
+use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
 
 use function file_put_contents;
 use function hash;
@@ -31,6 +32,8 @@ use function unlink;
 
 final class OpenApiSpecLoaderRemoteSpecsTest extends TestCase
 {
+    use StripsSchemaOrigins;
+
     private const ENTRY_URL = 'https://specs.example.com/openapi.json';
     private const AUTH_ENV = 'GESSO_TEST_REMOTE_SPEC_TOKEN';
 
@@ -372,7 +375,7 @@ final class OpenApiSpecLoaderRemoteSpecsTest extends TestCase
             'api' => new RemoteSpecSource(self::ENTRY_URL, expectedSha256: hash('sha256', $pinnedBody)),
         ]);
 
-        $spec = OpenApiSpecLoader::load('api');
+        $spec = self::withoutOrigins(OpenApiSpecLoader::load('api'));
 
         $this->assertSame(1, $fetches);
         $this->assertSame(['type' => 'object'], $spec['components']['schemas']['Self']);
@@ -412,7 +415,7 @@ final class OpenApiSpecLoaderRemoteSpecsTest extends TestCase
             'api' => new RemoteSpecSource($entryUrl, expectedSha256: hash('sha256', $pinnedBody)),
         ]);
 
-        $spec = OpenApiSpecLoader::load('api');
+        $spec = self::withoutOrigins(OpenApiSpecLoader::load('api'));
 
         $this->assertSame(1, $fetches);
         $this->assertSame(['type' => 'object'], $spec['components']['schemas']['Self']);

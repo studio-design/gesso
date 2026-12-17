@@ -10,6 +10,7 @@ use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Tests\Helpers\RemovesDirectories;
+use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
 
 use function file_put_contents;
 use function json_encode;
@@ -24,6 +25,8 @@ use function unserialize;
 class OpenApiRefResolverExternalRefsTest extends TestCase
 {
     use RemovesDirectories;
+
+    use StripsSchemaOrigins;
     private string $workDir;
 
     protected function setUp(): void
@@ -104,7 +107,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
             ],
         ];
 
-        $resolved = OpenApiRefResolver::resolve($spec, $rootPath);
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve($spec, $rootPath));
 
         $schema = $resolved['paths']['/pets']['get']['responses']['200']['content']['application/json']['schema'];
         $this->assertSame(['type' => 'object', 'required' => ['id']], $schema);
@@ -122,7 +125,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
             'components' => ['schemas' => ['Pet' => ['$ref' => './pet.yaml']]],
         ];
 
-        $resolved = OpenApiRefResolver::resolve($spec, $rootPath);
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve($spec, $rootPath));
 
         $this->assertSame(['type' => 'object', 'required' => ['id']], $resolved['components']['schemas']['Pet']);
     }
@@ -138,7 +141,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['Leaf' => ['$ref' => './a.json']]]];
 
-        $resolved = OpenApiRefResolver::resolve($spec, $rootPath);
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve($spec, $rootPath));
 
         $this->assertSame(['type' => 'string'], $resolved['components']['schemas']['Leaf']);
     }
@@ -157,7 +160,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['Pet' => ['$ref' => './pet.json#/alias']]]];
 
-        $resolved = OpenApiRefResolver::resolve($spec, $rootPath);
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve($spec, $rootPath));
 
         $this->assertSame(['type' => 'object', 'required' => ['id']], $resolved['components']['schemas']['Pet']);
     }
@@ -202,7 +205,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
             ],
         ];
 
-        $resolved = OpenApiRefResolver::resolve($spec, $rootPath);
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve($spec, $rootPath));
 
         $this->assertSame(['type' => 'object'], $resolved['components']['schemas']['Pet']);
         $this->assertSame(['type' => 'string'], $resolved['components']['schemas']['Owner']);
@@ -307,14 +310,14 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
         file_put_contents($petPath, '{"type":"object"}');
 
         $spec1 = ['components' => ['schemas' => ['Pet' => ['$ref' => './pet.json']]]];
-        $first = OpenApiRefResolver::resolve($spec1, $rootPath);
+        $first = self::withoutOrigins(OpenApiRefResolver::resolve($spec1, $rootPath));
         $this->assertSame(['type' => 'object'], $first['components']['schemas']['Pet']);
 
         // Mutate the external file and resolve a fresh spec; the second
         // call must reflect the new content.
         file_put_contents($petPath, '{"type":"string"}');
         $spec2 = ['components' => ['schemas' => ['Pet' => ['$ref' => './pet.json']]]];
-        $second = OpenApiRefResolver::resolve($spec2, $rootPath);
+        $second = self::withoutOrigins(OpenApiRefResolver::resolve($spec2, $rootPath));
         $this->assertSame(['type' => 'string'], $second['components']['schemas']['Pet']);
     }
 
@@ -341,7 +344,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
             ],
         ];
 
-        $resolved = OpenApiRefResolver::resolve($spec, $rootPath);
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve($spec, $rootPath));
 
         $this->assertSame(['type' => 'object', 'required' => ['id']], $resolved['components']['schemas']['Slash']);
         $this->assertSame(['type' => 'string'], $resolved['components']['schemas']['Tilde']);
@@ -410,7 +413,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
             ],
         ];
 
-        $resolved = OpenApiRefResolver::resolve($spec);
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve($spec));
 
         $this->assertSame(['type' => 'object'], $resolved['components']['schemas']['Alias']);
     }
@@ -433,7 +436,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
             ]]]]]],
         ];
 
-        $resolved = OpenApiRefResolver::resolve($spec, $rootPath);
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve($spec, $rootPath));
 
         $schema = $resolved['paths']['/users']['get']['responses']['200']['content']['application/json']['schema'];
         $this->assertSame(
@@ -469,7 +472,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
         $resolved = OpenApiRefResolver::resolve($spec, $rootPath);
         $retained = memory_get_usage() - $before;
 
-        $this->assertSame($big, $resolved['paths']['/r199']['get']['responses']['200']['content']['application/json']['schema']);
+        $this->assertSame($big, self::withoutOrigins($resolved['paths']['/r199']['get']['responses']['200']['content']['application/json']['schema']));
         // Walking the file per reference site retains about 200 copies.
         // Sharing keeps one; the bound is generous.
         $this->assertLessThan(20 * $oneCopy, $retained);
@@ -489,8 +492,8 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
         ]]]]]];
         $elsewhere = ['$ref' => './user.json'];
 
-        $schemaFirst = OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'paths' => $schemaSite, 'x-meta' => $elsewhere], $rootPath);
-        $schemaLast = OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'x-meta' => $elsewhere, 'paths' => $schemaSite], $rootPath);
+        $schemaFirst = self::withoutOrigins(OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'paths' => $schemaSite, 'x-meta' => $elsewhere], $rootPath));
+        $schemaLast = self::withoutOrigins(OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'x-meta' => $elsewhere, 'paths' => $schemaSite], $rootPath));
 
         foreach ([$schemaFirst, $schemaLast] as $resolved) {
             $schema = $resolved['paths']['/users']['get']['responses']['200']['content']['application/json']['schema'];
@@ -522,7 +525,7 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
             foreach ($order as $path) {
                 $paths[$path] = $site($path === '/direct' ? './user.json' : './draft07.json');
             }
-            $resolved = OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'paths' => $paths], $rootPath);
+            $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'paths' => $paths], $rootPath));
 
             $this->assertSame(['type' => 'string', 'minLength' => 4], $schemaAt($resolved, '/direct')['properties']['name']);
             $this->assertSame(['type' => 'string'], $schemaAt($resolved, '/draft07')['properties']['user']['properties']['name']);

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Support;
 
+use Studio\Gesso\SchemaOrigin;
+
 /**
  * One JSON Schema violation reported by {@see SchemaValidatorRunner}, keeping
  * the structured fields (instance pointer, failing keyword) that the flat
@@ -21,6 +23,8 @@ namespace Studio\Gesso\Validation\Support;
  * and `expected` locate the failing keyword in the validated schema and give
  * short JSON excerpts of both values; see
  * {@see SchemaValidatorRunner} (`context()`) for when each is null.
+ * `origin` names where the failing schema node was declared before `$ref`
+ * inlining, or is null when that cannot be established.
  * `truncated` marks the last violation of a schema run that
  * `validation.max_errors` may have stopped before opis collected every
  * violation.
@@ -37,21 +41,22 @@ final readonly class SchemaViolation
         public ?string $actual = null,
         public ?string $expected = null,
         public bool $truncated = false,
+        public ?SchemaOrigin $origin = null,
     ) {}
 
     public function withActual(?string $actual): self
     {
-        return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $actual, $this->expected, $this->truncated);
+        return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $actual, $this->expected, $this->truncated, $this->origin);
     }
 
     public function withInstancePath(string $instancePath): self
     {
-        return new self($instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, $this->truncated);
+        return new self($instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, $this->truncated, $this->origin);
     }
 
     public function asTruncated(): self
     {
-        return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, true);
+        return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, true, $this->origin);
     }
 
     /**

@@ -239,6 +239,19 @@ names are removed, only a real direct component `$ref` can create the new
 marker, and implicit discriminator behavior remains equivalent to the v1
 baseline.
 
+Gesso v3 adds a second resolver-owned marker, `x-studio-gesso-schema-origin`
+(issue #790), under the same rules. The resolver writes it on each
+substituted Schema Object `$ref` target and on each `components.schemas`
+entry, as the list `[file, pointer]` naming where the schema was declared, or
+`false` where a `$ref` sibling merge mixed declarations. It removes the
+same-named field from input before resolving a node, the schema converter
+keeps it so the validator can name the declaration of a failing schema node,
+and validation ignores it. Like the implicit schema name, it appears in the
+array the public spec loader returns. `coverage:gate` leaves it out of its
+operation fingerprints, since it does not change what a schema accepts. The
+v3 resolver provenance fixture pins the marker and shows the v2 shape
+unchanged once it is removed.
+
 ### Diagnostic prefix transition policy
 
 Diagnostic prefixes that describe an OpenAPI feature remain unchanged in v2:

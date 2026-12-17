@@ -388,6 +388,7 @@ final class OpenApiResponseValidator
                 schemaPointer: $violation?->schemaPointer,
                 actual: $violation?->actual,
                 expected: $violation?->expected,
+                schemaOrigin: $violation?->origin,
             );
         }
         foreach ($headerErrors as $headerError) {
@@ -409,6 +410,7 @@ final class OpenApiResponseValidator
                 schemaPointer: $headerError->violation?->schemaPointer,
                 actual: $headerError->violation?->actual,
                 expected: $headerError->violation?->expected,
+                schemaOrigin: $headerError->violation?->origin,
             );
         }
         // The response arrived as a JSON media type the spec does not declare
