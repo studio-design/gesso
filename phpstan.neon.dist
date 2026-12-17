@@ -54,6 +54,10 @@ parameters:
         # files so the scanner can walk past them; PHPStan would otherwise
         # flag them as `trait.unused`.
         - tests/Unit/Internal/Fixture/EnumScanner
+        # Code checked against generated `phpstan:aliases` output: the alias
+        # names resolve only in the configuration
+        # PhpstanAliasesIntegrationTest writes.
+        - tests/fixtures/Phpstan
     tmpDir: .phpstan.cache
     ignoreErrors:
         # PHPUnit marks AssertionFailedError + Exception @internal, but test code

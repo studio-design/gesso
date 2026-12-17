@@ -1,0 +1,79 @@
+{
+    "openapi": "3.1.0",
+    "info": { "title": "PHPStan aliases", "version": "1.0.0" },
+    "paths": {
+        "/pets": {
+            "get": {
+                "operationId": "listPets",
+                "responses": {
+                    "200": {
+                        "description": "Pets",
+                        "content": {
+                            "application/json": {
+                                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Pet" } }
+                            }
+                        }
+                    },
+                    "default": {
+                        "description": "Error",
+                        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+                    }
+                }
+            }
+        },
+        "/pets/{petId}/tags": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "Tag counts by name",
+                        "content": {
+                            "application/json": {
+                                "schema": { "type": "object", "additionalProperties": { "type": "integer" } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "Pet": {
+                "type": "object",
+                "required": ["id", "name", "status"],
+                "properties": {
+                    "id": { "type": "integer", "format": "int64" },
+                    "name": { "type": "string", "minLength": 1 },
+                    "status": { "type": "string", "enum": ["available", "sold"] },
+                    "tag": { "type": ["string", "null"] },
+                    "owner-name": { "type": "string" },
+                    "weight": { "type": "number" },
+                    "photos": { "type": "array", "items": { "type": "string" } },
+                    "password": { "type": "string", "writeOnly": true }
+                }
+            },
+            "Error": {
+                "type": "object",
+                "required": ["code", "message"],
+                "additionalProperties": false,
+                "properties": {
+                    "code": { "type": "integer" },
+                    "message": { "type": "string" },
+                    "detail": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+                }
+            },
+            "Labels": {
+                "type": "object",
+                "required": ["primary"],
+                "properties": { "primary": { "type": "string" } },
+                "additionalProperties": { "type": "string" }
+            },
+            "Shape": {
+                "type": "object",
+                "properties": { "kind": { "type": "string" } },
+                "if": { "properties": { "kind": { "const": "circle" } } },
+                "then": { "required": ["radius"] }
+            }
+        }
+    }
+}
