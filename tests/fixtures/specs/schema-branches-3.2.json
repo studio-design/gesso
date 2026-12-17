@@ -1048,6 +1048,39 @@
                     }
                 }
             }
+        },
+        "/enum-numbers": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "v"
+                                    ],
+                                    "properties": {
+                                        "v": {
+                                            "enum": [
+                                                1,
+                                                1.0,
+                                                2.5,
+                                                true,
+                                                null
+                                            ]
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {

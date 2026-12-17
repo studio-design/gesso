@@ -129,6 +129,12 @@ later responses pay only the walk. The pinned rows are the worst case: 32
 failing validations on every response, 15 ms for the 100-item list, below the
 52 ms of the Wide100 "bad example" list above.
 
+"IntEnum2000" has a 2,000-value integer `enum`. Its values are indexed once
+per body by value (numbers by their float value, so `1` and `1.0` still
+match), so a response costs about 0.83 ms for the single object and 1.3 ms
+for the list in "on" mode (three runs of 30 calls). Compared one by one, the
+same response took about 280 ms.
+
 The existing rows did not change. With the order alternating between main and
 #867 (11 rounds, the Pet, Wide10 "bad example", Wide10 "full parent" and
 Wide100 "skipped" lists; 7 rounds, the Wide100 "bad example" list), every

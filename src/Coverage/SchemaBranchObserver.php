@@ -26,10 +26,13 @@ use function count;
 use function get_object_vars;
 use function in_array;
 use function is_array;
+use function is_bool;
+use function is_float;
 use function is_int;
 use function is_string;
 use function json_encode;
 use function property_exists;
+use function sprintf;
 use function str_starts_with;
 
 /**
@@ -377,7 +380,8 @@ final class SchemaBranchObserver
      * `-0.0` equals `0`). False when there is nothing to record: not a
      * non-empty list, or two values that share a text.
      *
-     * @return array{array<array-key, mixed>, array<array-key, string>}|false token => value, and string value => token
+     * @return array{array<array-key, mixed>, array<string, list<string>>}|false token => value, and
+     *                                                                           {@see self::bucket()} => tokens
      */
     private static function members(mixed $enum): array|false
     {
@@ -395,32 +399,48 @@ final class SchemaBranchObserver
                 return false;
             }
             $members[0][$token] = $value;
-            if (is_string($value)) {
-                $members[1][$value] = $token;
-            }
+            $members[1][self::bucket($value)][] = $token;
         }
 
         return $members;
     }
 
     /**
-     * The token of the member equal to `$value`, or null. A string equals
-     * only the identical string, so strings skip the scan.
+     * The token of the member equal to `$value`, or null.
      *
-     * @param array{array<array-key, mixed>, array<array-key, string>} $members
+     * @param array{array<array-key, mixed>, array<string, list<string>>} $members
      */
     private static function tokenOf(array $members, mixed $value): ?string
     {
         if (is_string($value)) {
-            return $members[1][$value] ?? null;
+            // a string equals only the identical string
+            return $members[1]['s' . $value][0] ?? null;
         }
-        foreach ($members[0] as $token => $member) {
-            if (!is_string($member) && Helper::equals($member, $value)) {
-                return (string) $token;
+        foreach ($members[1][self::bucket($value)] ?? [] as $token) {
+            if (Helper::equals($members[0][$token], $value)) {
+                return $token;
             }
         }
 
         return null;
+    }
+
+    /**
+     * A key that values opis holds equal always share, so a lookup scans one
+     * bucket instead of every member. Numbers go by their float value, which
+     * is what `==` compares an int with (`1` and `1.0`, `-0.0` and `0`); two
+     * large ints that share a float are told apart by the scan. Arrays and
+     * objects share one bucket.
+     */
+    private static function bucket(mixed $value): string
+    {
+        return match (true) {
+            is_string($value) => 's' . $value,
+            is_int($value), is_float($value) => 'n' . sprintf('%.17g', (float) $value + 0.0),
+            is_bool($value) => $value ? 't' : 'f',
+            $value === null => 'z',
+            default => 'c',
+        };
     }
 
     /**
