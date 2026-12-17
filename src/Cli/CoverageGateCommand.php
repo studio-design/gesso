@@ -86,6 +86,7 @@ final class CoverageGateCommand
     public const EXIT_UNCOVERED_CHANGE = self::EXIT_FAILURE;
     private const CODE_UNCOVERED = 'GSO401';
     private const CODE_NOT_DIRECT = 'GSO411';
+    private const EVIDENCE_MISSING_LINE = 'The coverage document does not record direct validation; rebuild it with this version of Gesso.';
 
     /** @param null|callable(string): void $stdoutWriter */
     public function __construct(
@@ -224,7 +225,7 @@ final class CoverageGateCommand
         }
 
         $rendered = match ($format) {
-            'markdown' => $this->renderMarkdown($operations, $uncovered, $notDirect),
+            'markdown' => $this->renderMarkdown($operations, $uncovered, $notDirect, $evidenceMissing),
             'json' => $this->renderJson($operations, $uncovered, $notDirect, $requireDirect),
             default => $this->renderText($operations, $uncovered, $notDirect, $evidenceMissing),
         };
@@ -773,14 +774,14 @@ final class CoverageGateCommand
             $lines[] = self::notDirectLine($notDirect);
         }
         if ($evidenceMissing) {
-            $lines[] = 'The coverage document does not record direct validation; rebuild it with this version of Gesso.';
+            $lines[] = self::EVIDENCE_MISSING_LINE;
         }
 
         return implode("\n", $lines) . "\n";
     }
 
     /** @param list<GateOperation> $operations */
-    private function renderMarkdown(array $operations, int $uncovered, int $notDirect): string
+    private function renderMarkdown(array $operations, int $uncovered, int $notDirect, bool $evidenceMissing): string
     {
         $lines = ['### Gesso spec patch coverage', ''];
         if ($operations === []) {
@@ -799,6 +800,10 @@ final class CoverageGateCommand
         if ($notDirect > 0) {
             $lines[] = '';
             $lines[] = '**' . self::notDirectLine($notDirect) . '**';
+            if ($evidenceMissing) {
+                $lines[] = '';
+                $lines[] = self::EVIDENCE_MISSING_LINE;
+            }
         }
         $lines[] = '';
         $lines[] = '| Operation | Change | Response | Coverage |';

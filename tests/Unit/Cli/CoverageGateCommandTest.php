@@ -719,6 +719,9 @@ class CoverageGateCommandTest extends TestCase
         $this->gate('json', requireDirect: true);
         $row = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout)['operations'][0]['responses'][0];
         $this->assertSame(['GSO411', null], [$row['code'], $row['directly_validated']]);
+
+        $this->gate('markdown', requireDirect: true);
+        $this->assertStringContainsString("The coverage document does not record direct validation; rebuild it with this version of Gesso.\n", $this->stdout);
     }
 
     #[Test]
