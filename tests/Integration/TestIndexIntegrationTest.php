@@ -7,10 +7,12 @@ namespace Studio\Gesso\Tests\Integration;
 use const JSON_THROW_ON_ERROR;
 use const PHP_BINARY;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Tests\Integration\Fixture\TestIndex\TraceTest;
 
+use function array_column;
 use function array_map;
 use function fclose;
 use function file_get_contents;
@@ -65,6 +67,13 @@ final class TestIndexIntegrationTest extends TestCase
             }
         }
         parent::tearDown();
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function provideA_test_aborted_in_set_up_leaves_no_context_behindCases(): iterable
+    {
+        yield 'skipped in setUp()' => ['SkippedInSetUpTest'];
+        yield 'errored in setUp()' => ['ErroredInSetUpTest'];
     }
 
     #[Test]
@@ -137,28 +146,46 @@ final class TestIndexIntegrationTest extends TestCase
         $this->assertArrayNotHasKey('test_index', json_decode((string) file_get_contents($this->dir . '/coverage.json'), true, flags: JSON_THROW_ON_ERROR)['specs']['test-index']);
     }
 
+    /** PHPUnit emits no Finished event for a test whose setUp() did not complete. */
+    #[Test]
+    #[DataProvider('provideA_test_aborted_in_set_up_leaves_no_context_behindCases')]
+    public function a_test_aborted_in_set_up_leaves_no_context_behind(string $fixture): void
+    {
+        [, $output] = $this->phpunit(true, [], files: [$fixture . '.php']);
+        $index = json_decode((string) file_get_contents($this->dir . '/coverage.json'), true, flags: JSON_THROW_ON_ERROR)['specs']['test-index']['test_index'] ?? null;
+
+        $this->assertIsArray($index, $output);
+        // tearDownAfterClass() validated GET /cats after the aborted test.
+        $this->assertSame(1, $index['observations_without_test'], $output);
+        $this->assertSame(['GET /pets'], array_column($index['entries'], 'endpoint'), $output);
+    }
+
     /**
      * @param list<string> $arguments
      * @param array<string, string> $env
+     * @param list<string> $files fixture files, in run order
      *
      * @return array{int, string} exit code, stdout + stderr
      */
-    private function phpunit(bool $testIndex, array $arguments, array $env = []): array
+    private function phpunit(bool $testIndex, array $arguments, array $env = [], array $files = ['plain.phpt', 'TraceTest.php']): array
     {
         file_put_contents($this->dir . '/gesso.php', '<?php return ' . var_export([
             'spec' => ['base_path' => $this->repoRoot . '/tests/fixtures/specs', 'names' => ['test-index'], 'default' => 'test-index'],
             'coverage' => ['sidecar_dir' => 'sidecars', 'report_output' => ['json' => 'coverage.json'], 'test_index' => $testIndex],
         ], true) . ';');
+        $fixtures = implode('', array_map(
+            fn(string $file): string => '<file>' . $this->repoRoot . '/tests/Integration/Fixture/TestIndex/' . $file . '</file>',
+            $files,
+        ));
         file_put_contents($this->dir . '/phpunit.xml', sprintf(
             '<?xml version="1.0" encoding="UTF-8"?>'
             . '<phpunit bootstrap="%s/vendor/autoload.php" cacheDirectory="%s/.phpunit.cache" colors="false">'
-            . '<testsuites><testsuite name="fixture"><file>%s/tests/Integration/Fixture/TestIndex/plain.phpt</file>'
-            . '<file>%3$s/tests/Integration/Fixture/TestIndex/TraceTest.php</file></testsuite></testsuites>'
+            . '<testsuites><testsuite name="fixture">%s</testsuite></testsuites>'
             . '<extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
             . '<parameter name="config" value="%s/gesso.php"/></bootstrap></extensions></phpunit>',
             $this->repoRoot,
             $this->dir,
-            $this->repoRoot,
+            $fixtures,
             $this->dir,
         ));
 
