@@ -2025,6 +2025,31 @@ class SchemaDataGeneratorTest extends TestCase
     }
 
     #[Test]
+    public function combines_class_sequence_characters_across_classes(): void
+    {
+        $schema = [
+            'type' => 'array',
+            'items' => ['type' => 'string', 'pattern' => '^[01]-[01]$'],
+            'uniqueItems' => true,
+            'minItems' => 3,
+            'maxItems' => 3,
+        ];
+
+        foreach (range(1, 5) as $seed) {
+            foreach (SchemaDataGenerator::generate($schema, 3, seed: $seed) as $value) {
+                $this->assertCount(3, array_unique($value));
+            }
+        }
+        $this->assertSame(
+            ['0-0', '1-0', '0-1'],
+            array_map(
+                static fn(int $iteration): string => SchemaDataGenerator::generateOne($schema['items'], null, $iteration),
+                [0, 1, 2],
+            ),
+        );
+    }
+
+    #[Test]
     public function generates_a_class_sequence_with_a_newline_literal(): void
     {
         $value = SchemaDataGenerator::generate(['type' => 'string', 'pattern' => "^[0-9]{2}\n[0-9]{2}$"], 1, seed: 1)[0];

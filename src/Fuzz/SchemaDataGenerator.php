@@ -2785,23 +2785,50 @@ final class SchemaDataGenerator
         }
 
         $characters = [];
-        $value = '';
-        foreach ($tokens as $token) {
+        $parts = [];
+        $boundary = [];
+        $position = 0;
+        $varied = null;
+        foreach ($tokens as $index => $token) {
             $atom = $token[1] ?? '';
             if ($atom === '') {
-                $value .= $token[3];
+                $parts[$index] = $boundary[$index] = $token[3];
 
                 continue;
             }
             $characters[$atom] ??= $atom === '\\d'
                 ? self::unicodeCharacters('0123456789')
                 : self::charactersMatchingClass($atom);
-            if ($characters[$atom] === []) {
+            $candidates = $characters[$atom];
+            if ($candidates === []) {
                 return null;
             }
             $width = $token[2] ?? '';
-            $value .= self::samplePatternCharacters($characters[$atom], $width === '' ? 1 : (int) $width, $faker, $iteration);
+            $width = $width === '' ? 1 : (int) $width;
+            $boundary[$index] = str_repeat($candidates[0], $width);
+            if ($iteration === 0) {
+                $parts[$index] = $boundary[$index];
+
+                continue;
+            }
+            // Sampled across the whole sequence, so every combination of classes stays reachable.
+            $sampled = '';
+            for ($offset = 0; $offset < $width; $offset++, $position++) {
+                $sampled .= $candidates[$faker !== null
+                    ? $faker->numberBetween(0, count($candidates) - 1)
+                    : ($iteration + $position) % count($candidates)];
+            }
+            $parts[$index] = $sampled;
+            if ($varied === null && $width > 0 && count($candidates) > 1) {
+                $varied = [$index, $candidates];
+            }
         }
+        // Reserve the iteration-zero value as a whole, not per class.
+        if ($iteration !== 0 && $varied !== null && $parts === $boundary) {
+            [$index, $candidates] = $varied;
+            $parts[$index] = $candidates[1 + (($iteration - 1) % (count($candidates) - 1))] . substr($parts[$index], 1);
+        }
+        $value = implode('', $parts);
 
         return self::matchesPattern($pattern, $value) ? $value : null;
     }
