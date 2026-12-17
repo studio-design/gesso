@@ -1,0 +1,53 @@
+{
+    "openapi": "3.1.0",
+    "info": { "title": "Schema origin", "version": "1.0.0" },
+    "paths": {
+        "/pets": {
+            "post": {
+                "parameters": [
+                    { "name": "limit", "in": "query", "schema": { "$ref": "#/components/schemas/Limit" } }
+                ],
+                "requestBody": {
+                    "content": { "application/json": { "schema": { "$ref": "./schemas/pet.json" } } }
+                },
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "headers": { "X-Rate": { "schema": { "$ref": "#/components/schemas/Limit" } } },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "animal": { "$ref": "#/components/schemas/Animal" },
+                                        "note": { "type": "string" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "Limit": { "type": "integer", "maximum": 100 },
+            "Animal": {
+                "type": "object",
+                "required": ["kind"],
+                "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": { "cat": "#/components/schemas/Cat", "bird": "#/$defs/Bird" }
+                }
+            },
+            "Cat": {
+                "type": "object",
+                "properties": { "kind": { "type": "string" }, "meow": { "type": "string" } }
+            }
+        }
+    },
+    "$defs": {
+        "Bird": { "type": "object", "properties": { "wings": { "type": "integer" } } }
+    }
+}

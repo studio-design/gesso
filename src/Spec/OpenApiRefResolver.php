@@ -46,6 +46,8 @@ use function min;
 use function parse_url;
 use function rawurldecode;
 use function rawurlencode;
+use function realpath;
+use function rtrim;
 use function serialize;
 use function sprintf;
 use function str_contains;
@@ -53,6 +55,7 @@ use function str_replace;
 use function str_starts_with;
 use function strcspn;
 use function strlen;
+use function strpbrk;
 use function strrpos;
 use function substr;
 
@@ -67,6 +70,16 @@ final class OpenApiRefResolver
      * component name needed for OpenAPI discriminator implicit mappings.
      */
     public const IMPLICIT_SCHEMA_NAME_EXTENSION = 'x-studio-gesso-implicit-schema-name';
+
+    /**
+     * Internal provenance attached to a substituted `$ref` target and to each
+     * `components.schemas` entry: `[?string $file, string $pointer]`, where
+     * the schema was declared before inlining, or `false` once a merge mixed
+     * declarations. A list, not an object, because opis walks the object
+     * values of unknown keywords as subschemas but skips the scalars in a
+     * list. Read only when a schema violation is reported.
+     */
+    public const SCHEMA_ORIGIN_EXTENSION = 'x-studio-gesso-schema-origin';
 
     /**
      * Keys whose value is a map of USER-DEFINED names → entries — i.e. keys
@@ -256,6 +269,33 @@ final class OpenApiRefResolver
     private static array $resourceIndexes = [];
 
     /**
+     * {@see self::originFile()} of each document of the resolution in
+     * progress, keyed by source file. Scoped to one {@see self::resolve()} call.
+     *
+     * @var array<string, ?string>
+     */
+    private static array $originFiles = [];
+
+    /**
+     * Each local ref root seen, canonicalized and ending in `/`, kept across
+     * resolutions: the same root comes with every load, and `realpath()` is
+     * most of the cost of naming a file. A root that did not exist is asked
+     * again.
+     *
+     * @var array<string, string>
+     */
+    private static array $rootPrefixes = [];
+
+    /**
+     * Each distinct origin marker of the resolution in progress, so every
+     * schema with the same origin shares one array. Scoped to one
+     * {@see self::resolve()} call.
+     *
+     * @var array<string, array{?string, string}>
+     */
+    private static array $originMarkers = [];
+
+    /**
      * Resolve every `$ref` entry in the spec in place and return the same
      * array. Any structural problem with a `$ref` throws
      * `InvalidOpenApiSpecException` so users get one actionable error at
@@ -372,14 +412,21 @@ final class OpenApiRefResolver
         // the outer resolution's memo.
         $outerMemo = self::$walkMemo;
         $outerIndexes = self::$resourceIndexes;
+        $outerOriginFiles = self::$originFiles;
+        $outerOriginMarkers = self::$originMarkers;
         self::$walkMemo = [];
         self::$resourceIndexes = [];
+        self::$originFiles = [];
+        self::$originMarkers = [];
 
         try {
             self::walk($spec, $root, [], false, $context, $documentCache);
+            self::markComponentSchemas($spec, $context);
         } finally {
             self::$walkMemo = $outerMemo;
             self::$resourceIndexes = $outerIndexes;
+            self::$originFiles = $outerOriginFiles;
+            self::$originMarkers = $outerOriginMarkers;
         }
 
         return $spec;
@@ -526,6 +573,93 @@ final class OpenApiRefResolver
         }
 
         return [false, false];
+    }
+
+    /**
+     * A discriminator mapping reads its subtypes straight from the resolved
+     * `components.schemas`, not through a `$ref`, so each entry names itself.
+     * An entry that was itself a `$ref` keeps the origin of its target.
+     *
+     * @param array<string, mixed> $spec
+     */
+    private static function markComponentSchemas(array &$spec, RefResolutionContext $context): void
+    {
+        if (!is_array($spec['components'] ?? null) || !is_array($spec['components']['schemas'] ?? null)) {
+            return;
+        }
+
+        $file = self::originFile($context);
+        foreach ($spec['components']['schemas'] as $name => &$schema) {
+            if (is_array($schema) && $schema !== [] && !array_is_list($schema)) {
+                $schema[self::SCHEMA_ORIGIN_EXTENSION] ??= self::originMarker($file, '/components/schemas/' . self::escapePointerSegment((string) $name));
+            }
+        }
+        unset($schema);
+    }
+
+    /**
+     * The document a schema was declared in, as `SchemaOrigin::$file`
+     * reports it: relative to the local ref root that holds it, or the
+     * redacted URL. `null` when there is no source file or no root holds it.
+     */
+    private static function originFile(RefResolutionContext $context): ?string
+    {
+        $source = $context->sourceFile;
+        if ($source === null) {
+            return null;
+        }
+
+        if (array_key_exists($source, self::$originFiles)) {
+            return self::$originFiles[$source];
+        }
+
+        $file = null;
+        if (str_starts_with($source, 'http://') || str_starts_with($source, 'https://')) {
+            $file = HttpRefLoader::redactSensitiveUrlData($source);
+        } else {
+            $normalized = str_replace('\\', '/', $source);
+            foreach ($context->allowedLocalRefRoots as $root) {
+                $prefix = self::$rootPrefixes[$root] ?? null;
+                if ($prefix === null) {
+                    $canonical = realpath($root);
+                    if ($canonical === false) {
+                        continue;
+                    }
+                    $prefix = self::$rootPrefixes[$root] = rtrim(str_replace('\\', '/', $canonical), '/') . '/';
+                }
+                if (str_starts_with($normalized, $prefix)) {
+                    $file = substr($normalized, strlen($prefix));
+
+                    break;
+                }
+            }
+        }
+
+        return self::$originFiles[$source] = $file;
+    }
+
+    /** @return array{?string, string} */
+    private static function originMarker(?string $file, string $pointer): array
+    {
+        // A file is never `''`, so the key cannot confuse a null file with one.
+        return self::$originMarkers[$file . "\0" . $pointer] ??= [$file, $pointer];
+    }
+
+    /**
+     * A `#/...` reference's pointer in RFC 6901 form, without the `#`: each
+     * segment decoded the way {@see self::lookup()} reads it, then escaped.
+     */
+    private static function originPointer(string $internalRef): string
+    {
+        // Without `~` or `%` every segment decodes and escapes to itself.
+        if (strpbrk($internalRef, '~%') === false) {
+            return substr($internalRef, 1);
+        }
+
+        return implode('/', array_map(
+            static fn(string $segment): string => self::escapePointerSegment(self::decodePointerSegment($segment)),
+            explode('/', substr($internalRef, 1)),
+        ));
     }
 
     /**
@@ -821,6 +955,11 @@ final class OpenApiRefResolver
         ) {
             return self::applySiblingsAsBranch($target, $siblings);
         }
+
+        // A flat merge mixes both sides, here and in every member merged
+        // below it. Applied as a branch above, the target stays intact and
+        // keeps its origin.
+        unset($target[self::SCHEMA_ORIGIN_EXTENSION], $siblings[self::SCHEMA_ORIGIN_EXTENSION]);
 
         // Disjoint keys, so `+` is a plain union.
         $merged = $target + array_diff_key($siblings, $target);
@@ -1286,6 +1425,7 @@ final class OpenApiRefResolver
             unset(
                 $node[self::LEGACY_IMPLICIT_SCHEMA_NAME_EXTENSION],
                 $node[self::IMPLICIT_SCHEMA_NAME_EXTENSION],
+                $node[self::SCHEMA_ORIGIN_EXTENSION],
             );
         }
 
@@ -1329,6 +1469,9 @@ final class OpenApiRefResolver
             if ($siblings !== null) {
                 self::walk($siblings, $root, $chain, false, $context, $documentCache, isSchema: true);
                 $node = self::mergeRefSiblings($node, $siblings, $context->schemaDialect());
+                // The node now mixes the target with the siblings, so no
+                // single declaration names it, nor what it inherits.
+                $node[self::SCHEMA_ORIGIN_EXTENSION] = false;
             }
             if ($implicitSchemaName !== null) {
                 $node[self::IMPLICIT_SCHEMA_NAME_EXTENSION] = $implicitSchemaName;
@@ -1824,6 +1967,12 @@ final class OpenApiRefResolver
                 isSchema: $targetIsSchema,
                 mediaPosition: $mediaPosition,
             );
+            // Before the memo, so every site shares the marked target. `??=`
+            // keeps the end of an alias chain. `{}` stays `[]`: callers test
+            // for the empty schema by identity.
+            if ($targetIsSchema && $target !== [] && !array_is_list($target)) {
+                $target[self::SCHEMA_ORIGIN_EXTENSION] ??= self::originMarker(self::originFile($lookupContext), self::originPointer($internalRef));
+            }
             self::$walkMemo[$memoKey] = $target;
         }
         $node = self::preserveResourceDialect($target, $declaration, $context, $targetIsSchema);
@@ -2080,6 +2229,9 @@ final class OpenApiRefResolver
                 isSchema: $targetIsSchema,
                 mediaPosition: $mediaPosition,
             );
+            if ($targetIsSchema && $target !== [] && !array_is_list($target)) {
+                $target[self::SCHEMA_ORIGIN_EXTENSION] ??= self::originMarker(self::originFile($context), '');
+            }
             self::$walkMemo[$memoKey] = $target;
         }
         $node = self::preserveResourceDialect($target, $documentDeclaration, $context, $targetIsSchema);

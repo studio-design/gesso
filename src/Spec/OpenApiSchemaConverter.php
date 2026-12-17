@@ -872,6 +872,7 @@ final class OpenApiSchemaConverter
             // is not a schema opis accepts (#478).
             $subschema = self::resolveMappingTarget($value, $pointer, $discriminator->root);
             self::convertSubschemaInPlace($subschema, $version, $context, $childContext, $dialect);
+            self::detachOrigin($subschema);
 
             $branches[] = [
                 'if' => [
@@ -886,6 +887,7 @@ final class OpenApiSchemaConverter
         if (is_string($defaultMapping)) {
             $defaultSubschema = self::resolveMappingTarget('default', $defaultMapping, $discriminator->root, 'defaultMapping');
             self::convertSubschemaInPlace($defaultSubschema, $version, $context, $childContext, $dialect);
+            self::detachOrigin($defaultSubschema);
         }
 
         $allOf = (isset($schema['allOf']) && is_array($schema['allOf'])) ? $schema['allOf'] : [];
@@ -930,6 +932,19 @@ final class OpenApiSchemaConverter
         $schema['allOf'] = $allOf;
 
         unset($schema['discriminator']);
+    }
+
+    /**
+     * A mapped subtype is copied in from elsewhere in the document, so the
+     * origin of the schema it now sits under does not describe it. One without
+     * its own origin (a `#/$defs/...` target) is marked unknown. A malformed
+     * list is left a list, so the validator still rejects it.
+     */
+    private static function detachOrigin(mixed &$subschema): void
+    {
+        if (is_array($subschema) && !array_is_list($subschema)) {
+            $subschema[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION] ??= false;
+        }
     }
 
     /**

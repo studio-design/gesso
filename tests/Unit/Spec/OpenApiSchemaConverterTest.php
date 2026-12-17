@@ -8,6 +8,7 @@ use const E_USER_WARNING;
 use const INF;
 use const PHP_INT_MAX;
 
+use Opis\JsonSchema\Exceptions\SchemaException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -3080,6 +3081,41 @@ class OpenApiSchemaConverterTest extends TestCase
         $schema = OpenApiSchemaConverter::convert(['not' => []], OpenApiVersion::V3_0);
 
         $this->assertNotSame([], self::groupedErrors($runner, ObjectConverter::convert($schema), 'anything'));
+    }
+
+    #[Test]
+    public function a_malformed_list_discriminator_target_stays_a_list(): void
+    {
+        $root = ['components' => ['schemas' => ['Bad' => [['type' => 'string']]]]];
+        $schema = [
+            'type' => 'object',
+            'discriminator' => ['propertyName' => 'kind', 'mapping' => ['bad' => '#/components/schemas/Bad']],
+        ];
+
+        $result = OpenApiSchemaConverter::convert($schema, OpenApiVersion::V3_1, SchemaContext::Response, new DiscriminatorContext($root, true));
+        $then = $result['allOf'][1]['then'];
+
+        $this->assertSame([['type' => 'string']], $then);
+        $this->expectException(SchemaException::class);
+        (new SchemaValidatorRunner(20))->validateStructured(ObjectConverter::convert($result), ObjectConverter::convert(['kind' => 'bad']));
+    }
+
+    #[Test]
+    public function a_malformed_list_default_mapping_target_stays_a_list(): void
+    {
+        $root = ['components' => ['schemas' => ['Ok' => ['type' => 'object'], 'Bad' => [['type' => 'string']]]]];
+        $schema = [
+            'type' => 'object',
+            'discriminator' => [
+                'propertyName' => 'kind',
+                'mapping' => ['ok' => '#/components/schemas/Ok'],
+                'defaultMapping' => '#/components/schemas/Bad',
+            ],
+        ];
+
+        $result = OpenApiSchemaConverter::convert($schema, OpenApiVersion::V3_2, SchemaContext::Response, new DiscriminatorContext($root, true));
+
+        $this->assertSame([['type' => 'string']], $result['allOf'][0]['then']);
     }
 
     /**

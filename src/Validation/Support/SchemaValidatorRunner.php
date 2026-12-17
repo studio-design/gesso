@@ -30,6 +30,8 @@ use stdClass;
 use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
+use Studio\Gesso\SchemaOrigin;
+use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\Unevaluated\AnnotationSchemaParser;
@@ -51,7 +53,7 @@ use function sprintf;
 use function strlen;
 
 /**
- * @phpstan-type FormattedEntry array{message: string, keyword: string, schema_pointer: ?string, actual: ?string, expected: ?string}
+ * @phpstan-type FormattedEntry array{message: string, keyword: string, schema_pointer: ?string, actual: ?string, expected: ?string, origin: ?SchemaOrigin}
  *
  * @internal Not part of the package's public API. Do not use from user code.
  */
@@ -413,11 +415,12 @@ final class SchemaValidatorRunner
      * credential-like property name or a `format: password` schema is
      * replaced by `<redacted>`. `expected` is the JSON encoding of the
      * keyword's value when that value is a scalar or a list of scalars; a
-     * subschema (`oneOf`, `items`, ...) is left out.
+     * subschema (`oneOf`, `items`, ...) is left out. `origin` is
+     * {@see self::origin()} from `$root`, the validated schema.
      *
-     * @return array{schema_pointer: ?string, actual: ?string, expected: ?string}
+     * @return array{schema_pointer: ?string, actual: ?string, expected: ?string, origin: ?SchemaOrigin}
      */
-    private static function context(ValidationError $error): array
+    private static function context(ValidationError $error, ?object $root): array
     {
         $keyword = $error->keyword();
         $schema = $error->schema()->info()->data();
@@ -446,7 +449,47 @@ final class SchemaValidatorRunner
             }
         }
 
-        return ['schema_pointer' => self::instancePointer($segments), 'actual' => $actual, 'expected' => $expected];
+        return [
+            'schema_pointer' => self::instancePointer($segments),
+            'actual' => $actual,
+            'expected' => $expected,
+            'origin' => $root === null ? null : self::origin($root, $error->schema()->info()->path(), $schema),
+        ];
+    }
+
+    /**
+     * Where the failing schema node was declared: the nearest
+     * {@see OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION} on the way from the
+     * root down `$path`. Null when the way does not end at `$node`, the node
+     * is a boolean schema, or the nearest marker says the origin is mixed.
+     *
+     * @param array<int, int|string> $path
+     */
+    private static function origin(object $root, array $path, mixed $node): ?SchemaOrigin
+    {
+        $marker = OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION;
+        $current = $root;
+        $origin = $root->{$marker} ?? null;
+        foreach ($path as $segment) {
+            if (is_object($current)) {
+                $current = $current->{$segment} ?? null;
+            } elseif (is_array($current)) {
+                $current = $current[$segment] ?? null;
+            } else {
+                return null;
+            }
+            if (is_object($current) && property_exists($current, $marker)) {
+                $origin = $current->{$marker};
+            }
+        }
+
+        if ($current !== $node || !$current instanceof stdClass || !is_array($origin) || !is_string($origin[1] ?? null)) {
+            return null;
+        }
+
+        $file = $origin[0] ?? null;
+
+        return new SchemaOrigin(is_string($file) ? $file : null, $origin[1]);
     }
 
     private static function excerpt(mixed $value): ?string
@@ -619,6 +662,10 @@ final class SchemaValidatorRunner
             return [new SchemaViolation('', null, 'Schema validation failed but opis reported no error detail.')];
         }
 
+        // Every error's schema path starts at the schema the validator ran.
+        $rootInfo = $error->schema()->info();
+        $root = $rootInfo->path() === [] && is_object($rootInfo->data()) ? $rootInfo->data() : null;
+
         // Custom formatter callable so each entry keeps its keyword next to
         // the interpolated message; the custom key formatter produces RFC
         // 6901 pointers (root = '') instead of opis's default, which renders
@@ -631,7 +678,7 @@ final class SchemaValidatorRunner
             fn(ValidationError $entryError, ?string $message = null): array => [
                 'message' => $this->errorFormatter->formatErrorMessage($entryError, $message),
                 'keyword' => $entryError->keyword(),
-                ...self::context($entryError),
+                ...self::context($entryError, $root),
             ],
             static fn(ValidationError $entryError): string => self::instancePointer($entryError->data()->fullPath()),
         );
@@ -646,6 +693,7 @@ final class SchemaValidatorRunner
                     $entry['schema_pointer'],
                     $entry['actual'],
                     $entry['expected'],
+                    origin: $entry['origin'],
                 );
             }
         }

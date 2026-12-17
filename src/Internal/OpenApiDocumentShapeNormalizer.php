@@ -315,8 +315,13 @@ final class OpenApiDocumentShapeNormalizer
                 continue;
             }
             // Declared values (`const: {}`, `example: [{}]`, …) keep their
-            // JSON types: the decoder left their `{}` an object.
-            if (in_array($childKey, SpecDocumentDecoder::DATA_KEYS, true) || ($childKey === 'enum' && is_array($child) && array_is_list($child))) {
+            // JSON types: the decoder left their `{}` an object. The
+            // resolver's origin marker holds only strings and null.
+            if (
+                $childKey === OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION ||
+                in_array($childKey, SpecDocumentDecoder::DATA_KEYS, true) ||
+                ($childKey === 'enum' && is_array($child) && array_is_list($child))
+            ) {
                 continue;
             }
             $normalizedChild = self::normalizeGeneric($child, $childKey);
