@@ -650,6 +650,8 @@ final class CoverageGateCommand
             return $node;
         }
 
+        // Where a schema was declared does not change what it accepts.
+        unset($node[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION]);
         $canonical = array_map(fn(mixed $child): mixed => $this->canonicalize($child), $node);
         if (!array_is_list($canonical)) {
             ksort($canonical);

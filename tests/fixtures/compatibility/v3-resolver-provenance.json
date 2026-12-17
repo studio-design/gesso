@@ -1,0 +1,34 @@
+{
+    "components": {
+        "schemas": {
+            "Cat": {
+                "type": "object",
+                "required": [
+                    "meow"
+                ],
+                "x-studio-gesso-schema-origin": [
+                    null,
+                    "/components/schemas/Cat"
+                ]
+            }
+        }
+    },
+    "schema": {
+        "oneOf": [
+            {
+                "type": "object",
+                "required": [
+                    "meow"
+                ],
+                "x-studio-gesso-schema-origin": [
+                    null,
+                    "/components/schemas/Cat"
+                ],
+                "x-studio-gesso-implicit-schema-name": "Cat"
+            },
+            {
+                "type": "object"
+            }
+        ]
+    }
+}

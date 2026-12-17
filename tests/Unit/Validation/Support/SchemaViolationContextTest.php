@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
+use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
@@ -24,6 +25,8 @@ use function str_repeat;
  */
 final class SchemaViolationContextTest extends TestCase
 {
+    private const ORIGIN = OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION;
+
     #[Test]
     public function a_nested_violation_points_at_its_keyword_with_both_values(): void
     {
@@ -134,6 +137,99 @@ final class SchemaViolationContextTest extends TestCase
         $this->assertNotNull($violation->actual);
         $this->assertSame(81, preg_match_all('/./su', $violation->actual));
         $this->assertStringEndsWith('…', $violation->actual);
+    }
+
+    #[Test]
+    public function a_violation_takes_the_origin_of_its_nearest_marked_ancestor(): void
+    {
+        $violations = $this->violations(
+            ['type' => 'object', 'properties' => [
+                'pet' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'name' => ['type' => 'string'],
+                        'tag' => ['type' => 'string', self::ORIGIN => ['tag.json', '']],
+                    ],
+                    self::ORIGIN => ['front.json', '/components/schemas/Pet'],
+                ],
+                'inline' => ['type' => 'string'],
+            ]],
+            ['pet' => ['name' => 1, 'tag' => 2], 'inline' => 3],
+        );
+
+        $origins = [];
+        foreach ($violations as $violation) {
+            $origins[$violation->instancePath] = $violation->origin === null ? null : [$violation->origin->file, $violation->origin->pointer];
+        }
+        $this->assertSame(
+            ['/pet/name' => ['front.json', '/components/schemas/Pet'], '/pet/tag' => ['tag.json', ''], '/inline' => null],
+            $origins,
+        );
+    }
+
+    #[Test]
+    public function an_unknown_origin_or_a_boolean_root_has_none(): void
+    {
+        $underFalse = $this->only(
+            ['type' => 'object', 'properties' => ['name' => ['type' => 'string']], self::ORIGIN => false],
+            ['name' => 1],
+        );
+        $this->assertNull($underFalse->origin);
+
+        // opis reports a forbidden property at the `properties` keyword of
+        // the object that declares it.
+        $forbidden = $this->only(
+            ['type' => 'object', 'properties' => ['id' => false], self::ORIGIN => [null, '/components/schemas/Pet']],
+            ['id' => 1],
+        );
+        $this->assertSame('/properties', $forbidden->schemaPointer);
+        $this->assertSame('/components/schemas/Pet', $forbidden->origin?->pointer);
+
+        $booleanRoot = (new SchemaValidatorRunner(20))->validateStructured(false, 1);
+        $this->assertCount(1, $booleanRoot);
+        $this->assertNull($booleanRoot[0]->origin);
+
+        $fileless = $this->only(['type' => 'string', self::ORIGIN => [null, '/components/schemas/Name']], 1);
+        $this->assertNull($fileless->origin?->file);
+        $this->assertSame('/components/schemas/Name', $fileless->origin?->pointer);
+    }
+
+    #[Test]
+    public function the_origin_survives_openapi_30_nullable_lowering(): void
+    {
+        $violations = $this->violations(
+            ['nullable' => true, 'allOf' => [['type' => 'string']], self::ORIGIN => [null, '/components/schemas/Name']],
+            1,
+            OpenApiVersion::V3_0,
+        );
+
+        $this->assertNotSame([], $violations);
+        foreach ($violations as $violation) {
+            $this->assertSame('/components/schemas/Name', $violation->origin?->pointer);
+        }
+    }
+
+    #[Test]
+    public function the_origin_is_the_same_at_max_errors_1_and_on_a_location_cache_hit(): void
+    {
+        $schema = ['type' => 'object', 'properties' => ['name' => ['type' => 'string']], self::ORIGIN => ['front.json', '/components/schemas/Pet']];
+        SchemaValidatorRunner::clearShared();
+
+        try {
+            foreach ([1, 20] as $maxErrors) {
+                $runner = new SchemaValidatorRunner($maxErrors);
+                $build = static fn(): mixed => ObjectConverter::convert(OpenApiSchemaConverter::convert($schema, OpenApiVersion::V3_1, SchemaContext::Response));
+                // The second call is a location cache hit.
+                for ($call = 0; $call < 2; $call++) {
+                    $origin = $runner->validateAt('origin-test', $build, ObjectConverter::convert(['name' => 1]))[0]->origin;
+                    $this->assertNotNull($origin);
+                    $this->assertSame('/components/schemas/Pet', $origin->pointer);
+                    $this->assertSame('front.json', $origin->file);
+                }
+            }
+        } finally {
+            SchemaValidatorRunner::clearShared();
+        }
     }
 
     /** @param array<string, mixed> $schema */
