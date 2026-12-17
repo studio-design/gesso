@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
-use const SORT_REGULAR;
+use const SORT_STRING;
 
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
@@ -406,14 +406,14 @@ final class PhpstanTypeAliases
             $branchPointer = $pointer . '/allOf/' . $i;
             $structural = is_array($branch) ? self::structural($branch, $branchPointer) : [];
             $open = in_array($structural['type'] ?? null, ['object', ['object']], true) &&
-                ($structural['additionalProperties'] ?? true) === true &&
+                (!array_key_exists('additionalProperties', $structural) || $structural['additionalProperties'] === true) &&
                 array_diff(array_keys($structural), ['type', 'properties', 'required', 'additionalProperties']) === [];
             if (!$open) {
                 throw new UnexpectedValueException('allOf branch that is not an open object at ' . $branchPointer);
             }
             $branchProperties = $structural['properties'] ?? [];
             $branchRequired = $structural['required'] ?? [];
-            if (!is_array($branchProperties) || !is_array($branchRequired) || !array_is_list($branchRequired)) {
+            if (!is_array($branchProperties) || !is_array($branchRequired) || !array_is_list($branchRequired) || array_filter($branchRequired, is_string(...)) !== $branchRequired) {
                 throw new UnexpectedValueException('malformed object at ' . $branchPointer);
             }
             foreach ($branchProperties as $name => $property) {
@@ -431,7 +431,7 @@ final class PhpstanTypeAliases
             $required = [...$required, ...$branchRequired];
         }
 
-        return [['type' => 'object', 'properties' => $properties, 'required' => array_values(array_unique($required, SORT_REGULAR))], $pointer, $origins];
+        return [['type' => 'object', 'properties' => $properties, 'required' => array_values(array_unique($required, SORT_STRING))], $pointer, $origins];
     }
 
     /** @return array{reason: string}|array{type: string} */
