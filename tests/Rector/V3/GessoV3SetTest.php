@@ -41,7 +41,9 @@ final class GessoV3SetTest extends AbstractRectorTestCase
     {
         $temporary = (string) tempnam(sys_get_temp_dir(), 'gesso-rector');
         $fixture = $temporary . '.php.inc';
-        file_put_contents($fixture, explode("-----\n", (string) file_get_contents($filePath))[1]);
+        // A fixture without a separator expects no change, so it is its own output.
+        $parts = explode("-----\n", (string) file_get_contents($filePath));
+        file_put_contents($fixture, $parts[1] ?? $parts[0]);
 
         try {
             $this->doTestFile($fixture);
