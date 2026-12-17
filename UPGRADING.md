@@ -881,8 +881,13 @@ nothing there.
 | --- | --- | --- | --- |
 | 2.6.0 | `auto_inject_dummy_bearer` (Laravel config) | `laravel.auto_inject_dummy_credentials` = `'bearer'` (2.7.0+) | 3.0 |
 | 2.7.0 | `EnumBindingException::forBinding()` | `new EnumBindingException($reason, $message, $enumFqcn, $specPath, $previous)` | 3.0 |
+| 2.12.0 | `OpenApiValidationResult::failure()` without `issues` | `OpenApiValidationResult::failure($errors, issues: $issues)`, with one `ValidationIssue` per error and the same messages; `new ValidationIssue('unknown', $message)` keeps today's category | 3.0 |
 | 2.7.0 | `shouldSkipOpenApi()` (private, via `ValidatesOpenApiSchema`) | `$this->findSkipOpenApiAttribute() !== null` | 3.0 |
 | 2.7.0 | `OpenApiCoverageTracker::hasAnyCoverage()` (static) | `OpenApiCoverageTracker::current()->hasAnyCoverageOn()` | 3.0 |
+| 2.12.0 | `OpenApiCoverageTracker::recordRequest()` (static) | `OpenApiCoverageTracker::current()->recordRequestOn()` | 3.0 |
+| 2.12.0 | `OpenApiCoverageTracker::recordResponse()` (static) | `OpenApiCoverageTracker::current()->recordResponseOn()` | 3.0 |
+| 2.12.0 | `OpenApiCoverageTracker::getCovered()` (static) | `OpenApiCoverageTracker::current()->getCoveredOn()` | 3.0 |
+| 2.12.0 | `OpenApiCoverageTracker::computeCoverage()` (static) | `OpenApiCoverageTracker::current()->computeCoverageOn()` | 3.0 |
 | 2.8.0 | `strict_required` (PHPUnit parameter) | `strict.required['run']` in `gesso.php` | 3.0 |
 | 2.8.0 | `strict_required_per_call` (PHPUnit parameter) | `strict.required['per_call']` in `gesso.php` | 3.0 |
 | 2.8.0 | `strict_additional_properties` (PHPUnit parameter) | `strict.additional_properties['run']` in `gesso.php` | 3.0 |
@@ -907,6 +912,8 @@ nothing there.
 | 2.7.0 | `Studio\Gesso\Fuzz\ContractCheckSkip` | `Studio\Gesso\Contract\ContractCheckSkip` | 3.0 |
 | 2.7.0 | `Studio\Gesso\Fuzz\ContractCheckSummary` | `Studio\Gesso\Contract\ContractCheckSummary` | 3.0 |
 | 2.7.0 | `Studio\Gesso\Fuzz\OpenApiContractChecks` | `Studio\Gesso\Contract\OpenApiContractChecks` | 3.0 |
+| 2.12.0 | `OpenApiRequestValidator::validate()` with a body that is not a `DecodedBody` (a bare array, scalar, or `null`) | `DecodedBody::present($value)` when a body was sent, `DecodedBody::absent()` when none was; `DecodedBody::fromLegacy($value)` converts any value the way 2.x reads it | 3.0 |
+| 2.12.0 | `OpenApiResponseValidator::validate()` with a body that is not a `DecodedBody` (a bare array, scalar, or `null`) | `DecodedBody::present($value)` when a body was sent, `DecodedBody::absent()` when none was; `DecodedBody::fromLegacy($value)` converts any value the way 2.x reads it | 3.0 |
 | 2.8.0 | `enum_spec_base_path` (PHPUnit parameter) | none — delete it; enum bindings resolve by `components.schemas` name | 3.0 |
 | 2.8.0 | `OpenApiSpecLoader::configure(enumBasePath:)` / `getEnumBasePath()` | `configure()` without the argument | 3.0 |
 | 2.8.0 | `#[BoundToOpenApiEnum('path/to/file.json')]` (file-path binding) | `#[BoundToOpenApiEnum(component: 'Name')]`, or no attribute when the component is named after the class | 3.0 |
@@ -963,6 +970,17 @@ nothing there.
 | 2.9.0 | `auto_validate_request` (Laravel config key) | `laravel.auto_validate_request` in `gesso.php` | 3.0 |
 | 2.9.0 | `auto_inject_dummy_credentials` (Laravel config key) | `laravel.auto_inject_dummy_credentials` in `gesso.php` | 3.0 |
 | 2.9.0 | `route_parity` (Laravel config key) | `laravel.route_parity` in `gesso.php` | 3.0 |
+| 2.10.0 | Laravel `assertResponseMatchesOpenApiSchema($response, ...)` (protected) | `assertOpenApiResponse($response, ...)` | 3.0 |
+| 2.10.0 | Symfony `assertResponseMatchesOpenApiSchema($request, $response, ...)` | `assertOpenApiResponse($response, $request, ...)` | 3.0 |
+| 2.10.0 | Symfony `assertRequestMatchesOpenApiSchema()` | `assertOpenApiRequest()` | 3.0 |
+| 2.10.0 | Symfony `assertClientMatchesOpenApiSchema()` | `assertOpenApiExchange()` | 3.0 |
+| 2.10.0 | PSR-7 `assertPsr7RequestMatchesOpenApiSchema()` | `assertOpenApiRequest()` | 3.0 |
+| 2.10.0 | PSR-7 `assertPsr7ResponseMatchesOpenApiSchema($request, $response)` | `assertOpenApiResponse($response, $request)` | 3.0 |
+| 2.10.0 | PSR-7 `assertPsr7ResponseForOperationMatchesOpenApiSchema($method, $path, $response)` | `assertOpenApiResponse($response, method: $method, path: $path)` | 3.0 |
+| 2.10.0 | PSR-7 `assertPsr7ExchangeMatchesOpenApiSchema()` | `assertOpenApiExchange()` | 3.0 |
+| 2.12.0 | Pest `toMatchOpenApiResponseSchema()` | `toMatchOpenApiResponse()` | 3.0 |
+| 2.12.0 | Pest `toMatchOpenApiRequestSchema()` | `toMatchOpenApiRequest()` | 3.0 |
+| 2.10.0 | *static only* `schemaVersion` in the `--format=json` output of `doctor`, `coverage:gate`, and `stubs` / `gesso:stubs` (JSON output key) | `schema_version`, with the value `2`. 2.x keeps writing `schemaVersion: 1`, so read either key until you upgrade, for example `jq '.schema_version // .schemaVersion'` | 3.0 |
 
 Enum drift bindings: a backed enum now matches the `components.schemas` entry
 named after its class (an `Enum` suffix on either side is ignored) in the
