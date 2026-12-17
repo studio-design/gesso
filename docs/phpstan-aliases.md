@@ -126,7 +126,13 @@ builtin such as `int`.
 | `array` | `list<T>`, or `list<mixed>` without `items` |
 | `{}` | `mixed` |
 | `allOf` with one branch | that branch's type |
-| `oneOf` / `anyOf` of a schema and `{type: null}` | `T\|null` |
+| `allOf` of open `object` branches | one open shape with every branch's properties and `required` |
+| `anyOf` | a union of the branches' types |
+| `oneOf` of a schema and `{type: null}` | `T\|null` |
+
+A branch of a merged `allOf` must have `type: object` and no
+`additionalProperties` other than `true`. Two branches may declare the same
+property only with the same schema.
 
 A `writeOnly` property is left out of a closed object's type. An open object
 with one is not generated: its `...` would let the property back in.
@@ -137,8 +143,11 @@ A schema whose structure has no exact PHPStan type is listed in the file's
 header with the keyword and its JSON pointer. It is never widened to `mixed`,
 and an alias that references it is not generated either. The listed cases are:
 
-- `oneOf` other than the null idiom, `anyOf` other than the null idiom, and
-  `allOf` with more than one branch or with sibling keywords;
+- `oneOf` other than the null idiom; `allOf` or `anyOf` with structural
+  sibling keywords such as `type`; and an `allOf` with more than one branch
+  that has a closed branch, a branch with an `additionalProperties` schema, a
+  branch that is not `type: object`, or two branches giving one property
+  different schemas;
 - `not`, `if` / `then` / `else`, `patternProperties`, `propertyNames`,
   `dependentRequired` / `dependentSchemas`, `prefixItems` and tuple `items`,
   `contains`, `unevaluatedProperties` / `unevaluatedItems`, `$dynamicRef`, a
