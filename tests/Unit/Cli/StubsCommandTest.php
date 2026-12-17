@@ -131,6 +131,16 @@ class StubsCommandTest extends TestCase
         yield 'base that cannot be autoloaded' => ['Acme\Missing\TestCase', true];
     }
 
+    /** @return iterable<string, array{string, array<string, mixed>, array<string, mixed>, null|string, string}> */
+    public static function provideA_schema_level_example_fills_the_request_when_the_media_type_has_noneCases(): iterable
+    {
+        yield '3.0 schema example' => ['3.0.3', ['example' => ['name' => 'Rex']], ['example' => 25], 'Rex', '25'];
+        yield '3.1 schema examples' => ['3.1.0', ['examples' => [['name' => 'Rex']]], ['examples' => [25]], 'Rex', '25'];
+        yield '3.2 schema examples' => ['3.2.0', ['examples' => [['name' => 'Rex']]], ['examples' => [25]], 'Rex', '25'];
+        // `examples` is not a Schema keyword before 3.1.
+        yield '3.0 schema examples are not examples' => ['3.0.3', ['examples' => [['name' => 'Rex']]], ['examples' => [25]], null, '1'];
+    }
+
     #[Test]
     public function parses_every_supported_flag(): void
     {
@@ -1277,6 +1287,63 @@ class StubsCommandTest extends TestCase
         $code = (string) file_get_contents($this->workDir . '/out/PostLoginTest.php');
         $this->assertStringContainsString('parameters: [', $code);
         $this->assertStringNotContainsString('content: \'{"username"', $code);
+    }
+
+    /**
+     * @param array<string, mixed> $bodySchemaExample
+     * @param array<string, mixed> $parameterSchemaExample
+     */
+    #[Test]
+    #[DataProvider('provideA_schema_level_example_fills_the_request_when_the_media_type_has_noneCases')]
+    public function a_schema_level_example_fills_the_request_when_the_media_type_has_none(
+        string $openapi,
+        array $bodySchemaExample,
+        array $parameterSchemaExample,
+        ?string $name,
+        string $limit,
+    ): void {
+        $spec = $this->writeInlineSpec('schemaexample', ['/pets' => ['post' => [
+            'parameters' => [['name' => 'limit', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer'] + $parameterSchemaExample]],
+            'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object'] + $bodySchemaExample]]],
+            'responses' => ['201' => ['description' => 'Created']],
+        ]]]);
+        $document = json_decode((string) file_get_contents($spec), true, flags: JSON_THROW_ON_ERROR);
+        $document['openapi'] = $openapi;
+        file_put_contents($spec, json_encode($document, JSON_THROW_ON_ERROR));
+
+        $this->assertSame(0, $this->command()->run(StubsCommand::parseArgv([
+            '--spec=' . $spec, '--adapter=laravel', '--output-dir=' . $this->workDir . '/out',
+        ])));
+
+        $code = (string) file_get_contents($this->workDir . '/out/PostPetsTest.php');
+        $this->assertStringContainsString("'/pets?limit={$limit}'", $code);
+        if ($name === null) {
+            $this->assertStringContainsString("\$payload = '{}';", $code);
+        } else {
+            $this->assertStringContainsString("'name' => '{$name}'", $code);
+        }
+    }
+
+    #[Test]
+    public function a_media_type_example_outranks_its_schema_example(): void
+    {
+        $spec = $this->writeInlineSpec('mediaexample', ['/pets' => ['post' => [
+            'parameters' => [['name' => 'limit', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer', 'example' => 25], 'example' => 10]],
+            'requestBody' => ['content' => ['application/json' => [
+                'schema' => ['type' => 'object', 'example' => ['name' => 'Rex']],
+                'examples' => ['fido' => ['value' => ['name' => 'Fido']], 'rex' => ['value' => ['name' => 'Rex']]],
+            ]]],
+            'responses' => ['201' => ['description' => 'Created']],
+        ]]]);
+
+        $this->command()->run(StubsCommand::parseArgv([
+            '--spec=' . $spec, '--adapter=laravel', '--output-dir=' . $this->workDir . '/out',
+        ]));
+
+        $code = (string) file_get_contents($this->workDir . '/out/PostPetsTest.php');
+        $this->assertStringContainsString("'/pets?limit=10'", $code);
+        $this->assertStringContainsString("'name' => 'Fido'", $code);
+        $this->assertStringNotContainsString('Rex', $code);
     }
 
     #[Test]

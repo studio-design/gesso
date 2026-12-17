@@ -6,6 +6,8 @@ namespace Studio\Gesso\Stubs;
 
 use stdClass;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Internal\SpecExamples;
+use Studio\Gesso\OpenApiFakeResponse;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Validation\Request\ParameterCollector;
@@ -66,6 +68,7 @@ final class StubGenerator
 {
     /** OpenAPI 3.2 only: whether `itemSchema` items of a sequential body are validated. */
     private bool $decodesStreams = false;
+    private OpenApiVersion $version = OpenApiVersion::V3_0;
 
     /**
      * Read `(method, path, status, content-type) => response_state` out of a
@@ -112,6 +115,7 @@ final class StubGenerator
     public function plan(array $spec, ?array $states): array
     {
         $version = OpenApiVersion::fromSpec($spec);
+        $this->version = $version;
         $this->decodesStreams = $version === OpenApiVersion::V3_2;
         /** @var array<string, mixed> $paths */
         $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
@@ -437,7 +441,7 @@ final class StubGenerator
             return null;
         }
 
-        [$example, $hasExample] = $this->example($media);
+        $examples = SpecExamples::ofNode($media);
         $statusCode = $wireStatuses[$status] ?? null;
         $wireContentType = $contentType === OpenApiCoverageTracker::ANY_CONTENT_TYPE
             ? $contentType
@@ -463,8 +467,8 @@ final class StubGenerator
             'skip_notice' => $wireContentType === null || $contentType === OpenApiCoverageTracker::ANY_CONTENT_TYPE
                 ? null
                 : $this->skipNotice($wireContentType, $media),
-            'example' => $hasExample ? $example : $this->bodyPlaceholder($media),
-            'has_example' => $hasExample,
+            'example' => $examples !== [] ? $examples[0] : $this->bodyPlaceholder($media),
+            'has_example' => $examples !== [],
         ];
     }
 
@@ -507,27 +511,22 @@ final class StubGenerator
     }
 
     /**
-     * The example a Media Type Object carries, preferring the singular
-     * `example` over the first entry of `examples` (OpenAPI forbids both).
+     * A request body's examples: the media type's own, then its schema's. The
+     * response side reads only the media type's, as {@see OpenApiFakeResponse}
+     * does.
      *
      * @param array<string, mixed> $media
      *
-     * @return array{mixed, bool}
+     * @return list<mixed>
      */
-    private function example(array $media): array
+    private function requestBodyExamples(array $media): array
     {
-        if (array_key_exists('example', $media)) {
-            return [$media['example'], true];
+        $examples = SpecExamples::ofNode($media);
+        if ($examples === [] && is_array($media['schema'] ?? null)) {
+            $examples = SpecExamples::ofSchema($media['schema'], $this->version);
         }
 
-        $examples = is_array($media['examples'] ?? null) ? $media['examples'] : [];
-        foreach ($examples as $example) {
-            if (is_array($example) && array_key_exists('value', $example)) {
-                return [$example['value'], true];
-            }
-        }
-
-        return [null, false];
+        return $examples;
     }
 
     /**
@@ -581,7 +580,7 @@ final class StubGenerator
         foreach (array_keys($content) as $key) {
             $key = (string) $key;
             $media = is_array($content[$key] ?? null) ? $content[$key] : [];
-            [$example, $hasExample] = $this->example($media);
+            $examples = $this->requestBodyExamples($media);
             $wire = self::wireMediaType($key, $content, forRequest: true);
             if ($wire === null) {
                 continue;
@@ -589,7 +588,7 @@ final class StubGenerator
             $candidates[] = [
                 'content_type' => $key,
                 'wire_content_type' => $wire,
-                'body' => $hasExample ? $example : (FormBodyDecoder::isFormMediaType($wire) ? [] : $this->bodyPlaceholder($media)),
+                'body' => $examples !== [] ? $examples[0] : (FormBodyDecoder::isFormMediaType($wire) ? [] : $this->bodyPlaceholder($media)),
                 'skip_notice' => $this->skipNotice($wire, $media, forRequest: true),
             ];
         }
@@ -678,30 +677,14 @@ final class StubGenerator
     {
         $schema = is_array($parameter['schema'] ?? null) ? $parameter['schema'] : [];
 
-        if (array_key_exists('example', $parameter)) {
-            $scalar = $this->stringify($parameter['example']);
+        $candidates = [...SpecExamples::ofNode($parameter), ...SpecExamples::ofSchema($schema, $this->version)];
+        if (array_key_exists('default', $schema)) {
+            $candidates[] = $schema['default'];
+        }
+        foreach ($candidates as $candidate) {
+            $scalar = $this->stringify($candidate);
             if ($scalar !== null) {
                 return $scalar;
-            }
-        }
-
-        $examples = is_array($parameter['examples'] ?? null) ? $parameter['examples'] : [];
-        foreach ($examples as $example) {
-            if (!is_array($example) || !array_key_exists('value', $example)) {
-                continue;
-            }
-            $scalar = $this->stringify($example['value']);
-            if ($scalar !== null) {
-                return $scalar;
-            }
-        }
-
-        foreach (['example', 'default'] as $key) {
-            if (array_key_exists($key, $schema)) {
-                $scalar = $this->stringify($schema[$key]);
-                if ($scalar !== null) {
-                    return $scalar;
-                }
             }
         }
 

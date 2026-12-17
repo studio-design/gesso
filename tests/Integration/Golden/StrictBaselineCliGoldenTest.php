@@ -46,6 +46,13 @@ final class StrictBaselineCliGoldenTest extends GoldenOutputTestCase
         yield 'json' => ['json'];
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function provideStubs_from_request_examplesCases(): iterable
+    {
+        yield 'laravel' => ['laravel'];
+        yield 'symfony' => ['symfony'];
+    }
+
     /**
      * Each mode alone, on a run whose only contract violation is baselined,
      * so the exit code is the gate's. `--display-warnings` shows what a
@@ -124,6 +131,19 @@ final class StrictBaselineCliGoldenTest extends GoldenOutputTestCase
         $this->copyInput('coverage.json', 'coverage.json');
         $this->gesso(['stubs', '--spec=' . self::spec(), '--coverage=coverage.json', '--output-dir=build/stubs', '--format=' . $format]);
         $this->assertGolden("cli/stubs-{$format}");
+    }
+
+    /**
+     * Request examples (#696): media-type `examples`, schema `examples`, and
+     * an operation with none, which keeps its placeholders.
+     */
+    #[Test]
+    #[DataProvider('provideStubs_from_request_examplesCases')]
+    public function stubs_from_request_examples(string $adapter): void
+    {
+        $this->copyInput('stubs-examples.json', 'stubs-examples.json');
+        $this->gesso(['stubs', '--spec=stubs-examples.json', '--adapter=' . $adapter, '--output-dir=build/stubs']);
+        $this->assertGolden("cli/stubs-examples-{$adapter}");
     }
 
     /** The head file gained one entry. */

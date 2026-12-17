@@ -27,10 +27,12 @@ use function preg_replace;
 use function rmdir;
 use function rtrim;
 use function scandir;
+use function str_replace;
 use function substr;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
+use function var_export;
 
 final class OpenApiStubsCommandIntegrationTest extends TestCase
 {
@@ -171,6 +173,52 @@ final class OpenApiStubsCommandIntegrationTest extends TestCase
         $this->assertSame(0, $exit, implode("\n", $output));
     }
 
+    /** Issue #696: a request built from the spec's examples passes request validation. */
+    #[Test]
+    public function stubs_built_from_request_examples_pass_request_validation(): void
+    {
+        $specs = dirname(__DIR__, 2) . '/fixtures/golden/input';
+        config()->set('gesso.spec.default', 'stubs-examples');
+        config()->set('gesso.spec.base_path', $specs);
+        $this->assertSame(0, Artisan::call('gesso:stubs', [
+            '--output-dir' => $this->outputDir,
+            '--base-class' => ValidatesOpenApiSchemaTestCase::class,
+        ]));
+
+        $setUp = <<<PHP
+            {
+                protected function setUp(): void
+                {
+                    parent::setUp();
+                    \\Studio\\Gesso\\Spec\\OpenApiSpecLoader::configure(
+            PHP . var_export($specs, true) . <<<'PHP'
+            );
+                    config()->set('gesso.laravel.auto_validate_request', true);
+                    \Illuminate\Support\Facades\Route::post('/pets', static fn() => response('', 201));
+                    \Illuminate\Support\Facades\Route::put('/pets/{id}', static fn() => response()->noContent());
+                    \Illuminate\Support\Facades\Route::patch('/pets/{id}', static fn() => response()->noContent());
+                }
+
+            PHP;
+        $files = ['PostPetsTest.php', 'PutPetsIdTest.php', 'PatchPetsIdTest.php'];
+        foreach ($files as $file) {
+            $code = (string) file_get_contents($this->outputDir . '/' . $file);
+            $code = (string) preg_replace('/^\s*\$this->markTestIncomplete\(.*\n\n/m', '', $code);
+            file_put_contents($this->outputDir . '/' . $file, (string) preg_replace('/^\{\n/m', $setUp, $code, 1));
+        }
+
+        [$exit, $output] = $this->runStubs();
+        $this->assertSame(0, $exit, $output);
+        $this->assertMatchesRegularExpression('/^\.{3} +3 \/ 3/m', $output, 'all three stubs pass');
+
+        // The request side really is checked: without the example's required field it fails.
+        $post = $this->outputDir . '/PostPetsTest.php';
+        file_put_contents($post, str_replace("'name' => 'Fido',", '', (string) file_get_contents($post)));
+        [$exit, $output] = $this->runStubs();
+        $this->assertSame(1, $exit, $output);
+        $this->assertStringContainsString('POST /pets', $output);
+    }
+
     #[Test]
     public function explicit_request_prefix_is_forwarded_without_changing_the_spec_path(): void
     {
@@ -276,5 +324,17 @@ final class OpenApiStubsCommandIntegrationTest extends TestCase
     protected function getPackageProviders($app): array
     {
         return [GessoServiceProvider::class];
+    }
+
+    /** @return array{int, string} exit code and output */
+    private function runStubs(): array
+    {
+        $root = dirname(__DIR__, 3);
+        exec(implode(' ', array_map(escapeshellarg(...), [
+            PHP_BINARY, $root . '/vendor/bin/phpunit', '--no-configuration', '--do-not-cache-result',
+            '--bootstrap', $root . '/vendor/autoload.php', $this->outputDir,
+        ])) . ' 2>&1', $lines, $exit);
+
+        return [$exit, implode("\n", $lines)];
     }
 }

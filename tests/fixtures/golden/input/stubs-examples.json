@@ -1,0 +1,63 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Request examples in generated stubs", "version": "1.0.0" },
+  "paths": {
+    "/pets": {
+      "post": {
+        "summary": "Media type examples: the first named example is the payload",
+        "parameters": [
+          { "name": "dryRun", "in": "query", "required": true, "schema": { "type": "boolean" }, "examples": { "preview": { "value": false } } },
+          { "name": "X-Tenant", "in": "header", "required": true, "schema": { "type": "string" }, "example": "acme" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": { "name": { "type": "string" }, "tag": { "type": "string" } }
+              },
+              "examples": {
+                "fido": { "value": { "name": "Fido", "tag": "dog" } },
+                "tom": { "value": { "name": "Tom", "tag": "cat" } }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/pets/{id}": {
+      "put": {
+        "summary": "Schema examples only: used when the media type has none",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "examples": [42] } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": { "name": { "type": "string" } },
+                "examples": [{ "name": "Rex" }]
+              }
+            }
+          }
+        },
+        "responses": { "204": { "description": "Updated" } }
+      },
+      "patch": {
+        "summary": "No examples: placeholders",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": { "204": { "description": "Updated" } }
+      }
+    }
+  }
+}

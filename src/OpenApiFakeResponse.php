@@ -15,6 +15,7 @@ use stdClass;
 use Studio\Gesso\Fuzz\BranchCompleteCaseGenerator;
 use Studio\Gesso\Fuzz\FuzzGenerationException;
 use Studio\Gesso\Fuzz\SchemaDataGenerator;
+use Studio\Gesso\Internal\SpecExamples;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolutionOutcome;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolver;
@@ -22,7 +23,6 @@ use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\ParameterContent;
 
 use function array_is_list;
-use function array_key_exists;
 use function array_key_first;
 use function array_map;
 use function get_debug_type;
@@ -263,9 +263,7 @@ final readonly class OpenApiFakeResponse
     }
 
     /**
-     * The example a Media Type or Header Object carries, preferring the
-     * singular `example` over the first entry of `examples` (OpenAPI forbids
-     * both).
+     * The first example a Media Type or Header Object carries.
      *
      * @param array<array-key, mixed> $node
      *
@@ -273,18 +271,9 @@ final readonly class OpenApiFakeResponse
      */
     private static function example(array $node): array
     {
-        if (array_key_exists('example', $node)) {
-            return [$node['example'], true];
-        }
+        $values = SpecExamples::ofNode($node);
 
-        $examples = is_array($node['examples'] ?? null) ? $node['examples'] : [];
-        foreach ($examples as $example) {
-            if (is_array($example) && array_key_exists('value', $example)) {
-                return [$example['value'], true];
-            }
-        }
-
-        return [null, false];
+        return [$values[0] ?? null, $values !== []];
     }
 
     /**
