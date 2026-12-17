@@ -164,6 +164,7 @@ require both Bearer and an API key.
 | `laravel.auto_assert` / `laravel.auto_validate_request` | Laravel automatic validation |
 | `laravel.auto_inject_dummy_credentials` | `false`, `true`, or `'bearer'` |
 | `laravel.require_skip_reason` | `off`, `warn` (default), or `fail` for a [`#[SkipOpenApi]` without a reason](setup.md#requiring-a-reason) |
+| `laravel.rule_rejections` | `off` (default), `warn`, or `fail` for a [spec-valid request a validation rule rejects](setup.md#report-spec-valid-requests-a-validation-rule-rejects) |
 | `laravel.route_parity.external_operation_ids` / `.external_openapi_paths` / `.excluded_route_names` | [Route parity](laravel-route-parity.md) filters |
 | `symfony.route_parity.external_operation_ids` / `.external_openapi_paths` / `.excluded_route_names` | [Symfony route parity](symfony-route-parity.md) filters |
 

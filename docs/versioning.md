@@ -25,7 +25,7 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   `request.path_match`, `request.method`, `request.parameter.path`,
   `request.parameter.query`, `request.parameter.header`,
   `request.parameter.cookie`, `request.security`,
-  `request.body`, `response.spec`, `response.request_context`,
+  `request.body`, `request.validation_rule` (Laravel adapter), `response.spec`, `response.request_context`,
   `response.status`, `response.body`, `response.header`,
   `response.content_type`, and the legacy
   fallback `unknown`). New categories may be added in minor releases;

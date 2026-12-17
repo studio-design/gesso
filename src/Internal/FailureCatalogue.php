@@ -60,6 +60,7 @@ final class FailureCatalogue
         'request.parameter.header' => ['' => 'GSO106'],
         'request.security' => ['' => 'GSO107'],
         'request.parameter.cookie' => ['' => 'GSO108'],
+        'request.validation_rule' => ['' => 'GSO117'],
         'request.body' => [
             '' => 'GSO110',
             'required' => 'GSO111',
@@ -267,6 +268,13 @@ final class FailureCatalogue
             'summary' => 'The request body could not be read or parsed for its content type (for example invalid JSON), so its schema could not be checked.',
             'causes' => ['The test sends malformed JSON.', 'The `Content-Type` header does not match the body.'],
             'fix' => ['Send a body that parses as its declared content type.'],
+            'do_not' => self::NO_SKIP,
+        ],
+        'GSO117' => [
+            'title' => 'Spec-valid request rejected by a Laravel validation rule',
+            'summary' => 'The request is valid against the spec, but a Laravel validation rule the schema could express (`required`, `in`, `max`, a type rule, ...) rejected it. A client generated from the spec can send this request and get a 422. Reported by the Laravel adapter when `laravel.rule_rejections` is `fail`; a warning on STDERR under `warn`.',
+            'causes' => ['The spec lacks a constraint the application enforces (a `maxLength`, an `enum`, a `required` field).', 'The rule checks data other than the request (a `Validator::make()` in the controller), so the request verdict does not apply to it.'],
+            'fix' => ['Spec wrong: add the schema keyword the message names to the field.', 'Rule wrong: relax the rule to match the spec.', 'Rule on other data: call `withoutRequestValidation()` for that call, or use `warn`.'],
             'do_not' => self::NO_SKIP,
         ],
         'GSO201' => [

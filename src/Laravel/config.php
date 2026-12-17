@@ -41,6 +41,10 @@ return [
     //     'auto_inject_dummy_credentials' => false,
     //     // 'off', 'warn' (STDERR), or 'fail': a #[SkipOpenApi] without a reason.
     //     'require_skip_reason' => 'warn',
+    //     // 'off', 'warn' (STDERR), or 'fail': a spec-valid request that a Laravel
+    //     // rule with a schema equivalent (max, in, required, ...) rejected.
+    //     // Needs auto_validate_request.
+    //     'rule_rejections' => 'off',
     //     'route_parity' => [
     //         'external_operation_ids' => [],
     //         'external_openapi_paths' => [],

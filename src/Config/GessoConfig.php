@@ -188,6 +188,9 @@ final class GessoConfig
             // What a `#[SkipOpenApi]` without a `reason:` does when it
             // suppresses a call's automatic validation (issue #741).
             'require_skip_reason' => ['type' => 'enum', 'values' => ['off', 'warn', 'fail'], 'default' => 'warn'],
+            // What a spec-valid request rejected by a Laravel validation rule
+            // with a schema equivalent does (issue #743).
+            'rule_rejections' => ['type' => 'enum', 'values' => ['off', 'warn', 'fail'], 'default' => 'off'],
             'route_parity' => [
                 'external_operation_ids' => ['type' => 'strings', 'default' => []],
                 'external_openapi_paths' => ['type' => 'strings', 'default' => []],
