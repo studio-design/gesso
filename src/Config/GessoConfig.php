@@ -194,6 +194,13 @@ final class GessoConfig
                 'excluded_route_names' => ['type' => 'strings', 'default' => []],
             ],
         ],
+        'symfony' => [
+            'route_parity' => [
+                'external_operation_ids' => ['type' => 'strings', 'default' => []],
+                'external_openapi_paths' => ['type' => 'strings', 'default' => []],
+                'excluded_route_names' => ['type' => 'strings', 'default' => []],
+            ],
+        ],
     ];
 
     /**

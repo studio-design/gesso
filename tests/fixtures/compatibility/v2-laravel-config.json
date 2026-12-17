@@ -90,5 +90,12 @@
             "external_openapi_paths": [],
             "excluded_route_names": []
         }
+    },
+    "symfony": {
+        "route_parity": {
+            "external_operation_ids": [],
+            "external_openapi_paths": [],
+            "excluded_route_names": []
+        }
     }
 }

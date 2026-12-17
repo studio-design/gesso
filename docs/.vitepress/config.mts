@@ -375,7 +375,8 @@ export default defineConfig({
           { text: 'Strict required', link: '/strict-required' },
           { text: 'Strict additional properties', link: '/strict-additional-properties' },
           { text: 'Enum drift', link: '/enum-drift' },
-          { text: 'Laravel route parity', link: '/laravel-route-parity' }
+          { text: 'Laravel route parity', link: '/laravel-route-parity' },
+          { text: 'Symfony route parity', link: '/symfony-route-parity' }
         ]
       },
       {

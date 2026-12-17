@@ -67,6 +67,7 @@ use Studio\Gesso\SchemaContext;
 use Studio\Gesso\SkipOpenApiResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Spec\RemoteSpecSource;
+use Studio\Gesso\Symfony\GessoBundle;
 use Studio\Gesso\Symfony\OpenApiAssertions as SymfonyOpenApiAssertions;
 use Studio\Gesso\Symfony\OpenApiHttpFake as SymfonyOpenApiHttpFake;
 use Studio\Gesso\Tests\Helpers\PublicApiInventory;
@@ -2161,6 +2162,9 @@ final class PublicApiBaselineTest extends TestCase
         $expected[OpenApiRequestValidator::class]['methods']['validate']['parameters'][5]['type'] = DecodedBody::class;
         $this->assertSame('responseBody', $expected[OpenApiResponseValidator::class]['methods']['validate']['parameters'][4]['name']);
         $expected[OpenApiResponseValidator::class]['methods']['validate']['parameters'][4]['type'] = DecodedBody::class;
+
+        // #781: the Symfony bundle that registers gesso:routes (additive).
+        $expected[GessoBundle::class] = $actual[GessoBundle::class];
 
         ksort($expected);
 
