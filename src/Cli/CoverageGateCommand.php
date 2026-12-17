@@ -251,9 +251,9 @@ final class CoverageGateCommand
     private static function notDirectLine(int $count): string
     {
         return sprintf(
-            '%d changed response%s validated only through another declaration.',
+            '%d changed response%s no direct validation on record.',
             $count,
-            $count === 1 ? ' was' : 's were',
+            $count === 1 ? ' has' : 's have',
         );
     }
 

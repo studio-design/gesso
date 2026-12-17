@@ -152,7 +152,7 @@ declaration fails with [GSO411](failure-codes.md#gso411):
     default application/json    covered, NOT DIRECT [GSO411]
 
 All changed responses are covered.
-1 changed response was validated only through another declaration.
+1 changed response has no direct validation on record.
 ```
 
 The evidence is the coverage document's per-row

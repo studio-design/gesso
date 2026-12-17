@@ -609,7 +609,7 @@ class CoverageGateCommandTest extends TestCase
             $this->assertStringNotContainsString('GSO411', $this->stdout);
         } else {
             $this->assertStringContainsString("{$changedKey} application/json    covered, NOT DIRECT [GSO411]", $this->stdout);
-            $this->assertStringContainsString('1 changed response was validated only through another declaration.', $this->stdout);
+            $this->assertStringContainsString('1 changed response has no direct validation on record.', $this->stdout);
         }
     }
 
@@ -698,7 +698,7 @@ class CoverageGateCommandTest extends TestCase
 
         $this->gate('markdown', requireDirect: true);
         $this->assertStringContainsString('**1 changed response is not covered by any test.**', $this->stdout);
-        $this->assertStringContainsString('**1 changed response was validated only through another declaration.**', $this->stdout);
+        $this->assertStringContainsString('**1 changed response has no direct validation on record.**', $this->stdout);
         $this->assertStringContainsString('| `GET /pets` | changed | `default application/json` | covered, NOT DIRECT ([GSO411](', $this->stdout);
     }
 
