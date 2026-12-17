@@ -100,6 +100,18 @@ final class LaravelRouteParityAnalyzerTest extends TestCase
     }
 
     #[Test]
+    public function a_route_registered_for_no_method_implements_nothing(): void
+    {
+        $route = new Route([], 'pets', static fn() => null);
+
+        $result = (new LaravelRouteParityAnalyzer())->analyze(['front' => $this->spec(['/pets' => ['get' => []]])], [$route]);
+
+        $this->assertSame([], $result->matched);
+        $this->assertSame([], $result->registeredButUndocumented);
+        $this->assertCount(1, $result->documentedButNotRegistered);
+    }
+
+    #[Test]
     public function selected_specs_are_compared_independently(): void
     {
         $route = new Route(['GET'], 'pets', static fn() => null);
