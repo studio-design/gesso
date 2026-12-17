@@ -143,26 +143,29 @@ final class CoverageSidecarWriter
     }
 
     /**
+     * Create the directory `0700` if missing and refuse one another local user
+     * could tamper with. Shared with the traffic recorder (issue #779).
+     *
      * @throws RuntimeException
      */
-    private static function ensureDir(string $sidecarDir): string
+    public static function ensureDir(string $sidecarDir, string $label = 'sidecar dir'): string
     {
         $dir = rtrim($sidecarDir, '/' . DIRECTORY_SEPARATOR);
         if (is_link($dir)) {
-            throw new RuntimeException(sprintf('sidecar dir must not be a symbolic link: "%s"', $dir));
+            throw new RuntimeException(sprintf('%s must not be a symbolic link: "%s"', $label, $dir));
         }
 
         if (!is_dir($dir) && !@mkdir($dir, 0o700, recursive: true) && !is_dir($dir)) {
-            throw new RuntimeException(sprintf('failed to create sidecar dir "%s"', $dir));
+            throw new RuntimeException(sprintf('failed to create %s "%s"', $label, $dir));
         }
 
         if (DIRECTORY_SEPARATOR !== '\\') {
             $permissions = @fileperms($dir);
             if ($permissions !== false && ($permissions & 0o022) !== 0) {
-                throw new RuntimeException(sprintf('sidecar dir must not be writable by group or other users: "%s"', $dir));
+                throw new RuntimeException(sprintf('%s must not be writable by group or other users: "%s"', $label, $dir));
             }
             if (function_exists('posix_geteuid') && @fileowner($dir) !== posix_geteuid()) {
-                throw new RuntimeException(sprintf('sidecar dir must be owned by the current user: "%s"', $dir));
+                throw new RuntimeException(sprintf('%s must be owned by the current user: "%s"', $label, $dir));
             }
         }
 

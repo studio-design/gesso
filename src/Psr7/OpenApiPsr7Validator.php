@@ -15,6 +15,7 @@ use Psr\Http\Message\UploadedFileInterface;
 use RuntimeException;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiPathItem;
@@ -50,6 +51,7 @@ final class OpenApiPsr7Validator
 {
     private readonly OpenApiRequestValidator $requestValidator;
     private readonly OpenApiResponseValidator $responseValidator;
+    private readonly ?TrafficRecorder $traffic;
 
     /**
      * @param null|int $maxErrors errors reported per request/response (0 = unlimited); `null` reads `validation.max_errors`, else 20
@@ -71,6 +73,7 @@ final class OpenApiPsr7Validator
             maxErrors: $maxErrors,
             skipResponseCodes: $skipResponseCodes,
         );
+        $this->traffic = TrafficRecorder::current();
     }
 
     /**
@@ -145,6 +148,10 @@ final class OpenApiPsr7Validator
                 $result->matchedPath(),
                 $result->isSkipped() ? $result->skipReason() : null,
             );
+            // Issue #779: an undecodable body has no value to replay.
+            if ($target === null && $decoded['errors'] === []) {
+                $this->traffic?->request($this->specName, $method, $path, $queryParams, $rawQueryString === '' ? null : $rawQueryString, $request->getHeaders(), $cookies, $contentType, $responseStatusCode, $decoded['body']);
+            }
         }
 
         return $result;
@@ -212,6 +219,10 @@ final class OpenApiPsr7Validator
                 schemaValidated: !$result->isSkipped(),
                 skipReason: $result->skipReason(),
             );
+            // Issue #779: an undecodable body has no value to replay.
+            if ($target === null && $decoded['errors'] === []) {
+                $this->traffic?->response($this->specName, $method, $requestPath, $response->getStatusCode(), $contentType, $response->getHeaders(), $decoded['body']);
+            }
         }
 
         return $result;

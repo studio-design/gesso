@@ -1,0 +1,328 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Studio\Gesso\Coverage;
+
+use const JSON_PRESERVE_ZERO_FRACTION;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
+
+use Closure;
+use stdClass;
+use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Internal\CurlCommandFormatter;
+use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\RunState;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Throwable;
+
+use function array_map;
+use function bin2hex;
+use function chmod;
+use function fopen;
+use function fwrite;
+use function get_object_vars;
+use function getmypid;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function preg_match;
+use function random_bytes;
+use function sha1;
+use function sprintf;
+use function str_contains;
+use function strlen;
+use function strtolower;
+
+/**
+ * Appends each validated request and response, redacted, to a JSONL file in
+ * `coverage.traffic_dir` so they can be replayed against another spec (issue
+ * #779). One file per process; the line format (`"v": 1`) is internal to gesso.
+ * Validators read {@see self::current()} when constructed, like the strict
+ * trackers, so the default-off path costs one null check per validation.
+ *
+ * Redaction always uses the default `validation.redact_names` list on top of
+ * the configured one, so `redact_names: []` cannot turn it off. A property or
+ * parameter declared `format: password` anywhere in the spec is redacted by
+ * name wherever it appears: the recorder sees values, not schema positions.
+ *
+ * @internal Not part of the package's public API. Do not use from user code.
+ */
+final class TrafficRecorder
+{
+    public const MAX_RECORD_BYTES = 65536;
+    private const VERSION = 1;
+    private const JSON_FLAGS = JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
+
+    /** @var null|resource */
+    private $handle;
+    private ?int $pid = null;
+    private bool $stopped = false;
+
+    /** @var array<string, true> sha1 of every line written */
+    private array $written = [];
+
+    /** @var array<string, array<string, true>> spec name → lower-cased `format: password` names */
+    private array $passwordNames = [];
+
+    public function __construct(private readonly string $dir) {}
+
+    public static function current(): ?self
+    {
+        return RunState::slots()->traffic;
+    }
+
+    public static function setCurrent(self $recorder): void
+    {
+        RunState::slots()->traffic = $recorder;
+    }
+
+    public static function resetCurrent(): void
+    {
+        RunState::slots()->traffic = null;
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     * @param array<array-key, mixed> $headers
+     * @param array<string, mixed> $cookies
+     */
+    public function request(
+        string $spec,
+        string $method,
+        string $path,
+        array $query,
+        ?string $rawQuery,
+        array $headers,
+        array $cookies,
+        ?string $contentType,
+        ?int $responseStatus,
+        DecodedBody $body,
+    ): void {
+        if ($this->stopped) {
+            return;
+        }
+        $isSensitive = $this->sensitivity($spec);
+        $this->write([
+            'v' => self::VERSION,
+            'kind' => 'request',
+            'spec' => $spec,
+            'method' => $method,
+            'path' => $path,
+            'query' => (object) CurlCommandFormatter::redactValues($query, $isSensitive),
+            'raw_query' => $rawQuery === null ? null : CurlCommandFormatter::redactPairs($rawQuery, $isSensitive),
+            'headers' => (object) self::redactHeaders($headers, $isSensitive),
+            // Cookie values are session material whatever their name.
+            'cookies' => (object) array_map(static fn(): string => CurlCommandFormatter::REDACTED_PLACEHOLDER, $cookies),
+            'content_type' => $contentType,
+            'response_status' => $responseStatus,
+            'body' => self::body($body, $contentType, $isSensitive),
+        ]);
+    }
+
+    /**
+     * @param null|array<array-key, mixed> $headers
+     */
+    public function response(
+        string $spec,
+        string $method,
+        string $path,
+        int $status,
+        ?string $contentType,
+        ?array $headers,
+        DecodedBody $body,
+    ): void {
+        if ($this->stopped) {
+            return;
+        }
+        $isSensitive = $this->sensitivity($spec);
+        $this->write([
+            'v' => self::VERSION,
+            'kind' => 'response',
+            'spec' => $spec,
+            'method' => $method,
+            'path' => $path,
+            'status' => $status,
+            'content_type' => $contentType,
+            'headers' => $headers === null ? null : (object) self::redactHeaders($headers, $isSensitive),
+            'body' => self::body($body, $contentType, $isSensitive),
+        ]);
+    }
+
+    /**
+     * @param array<array-key, mixed> $headers
+     * @param Closure(string): bool $isSensitive
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function redactHeaders(array $headers, Closure $isSensitive): array
+    {
+        $redacted = [];
+        foreach ($headers as $name => $value) {
+            $name = (string) $name;
+            if (!$isSensitive($name)) {
+                $redacted[$name] = $value;
+
+                continue;
+            }
+            // Keep the scheme so the replay still selects the same security scheme.
+            $keepScheme = str_contains(strtolower($name), 'authorization');
+            $redact = static fn(mixed $single): string => $keepScheme && is_string($single) && preg_match('/^(\S+)\s+\S/', $single, $match) === 1
+                ? $match[1] . ' ' . CurlCommandFormatter::REDACTED_PLACEHOLDER
+                : CurlCommandFormatter::REDACTED_PLACEHOLDER;
+            $redacted[$name] = is_array($value) ? array_map($redact, $value) : $redact($value);
+        }
+
+        return $redacted;
+    }
+
+    /**
+     * @param Closure(string): bool $isSensitive
+     *
+     * @return array<string, mixed>
+     */
+    private static function body(DecodedBody $body, ?string $contentType, Closure $isSensitive): array
+    {
+        if (!$body->present) {
+            return ['present' => false];
+        }
+        if (!CurlCommandFormatter::rendersBody($contentType)) {
+            return ['present' => true, 'omitted' => 'media_type'];
+        }
+        $value = $body->value;
+
+        return [
+            'present' => true,
+            'json_types' => $body->preservesJsonTypes,
+            'value' => match (true) {
+                $value instanceof stdClass => (object) CurlCommandFormatter::redactValues(get_object_vars($value), $isSensitive),
+                is_array($value) => CurlCommandFormatter::redactValues($value, $isSensitive),
+                default => $value,
+            },
+        ];
+    }
+
+    /**
+     * Names of the properties and parameters whose schema, or a direct
+     * `allOf` / `anyOf` / `oneOf` member of it, is `format: password`.
+     *
+     * @param array<array-key, mixed> $node
+     * @param array<string, true> $names
+     *
+     * @return array<string, true>
+     */
+    private static function passwordNames(array $node, array $names = []): array
+    {
+        if (is_array($node['properties'] ?? null)) {
+            foreach ($node['properties'] as $name => $schema) {
+                if (self::isPassword($schema)) {
+                    $names[strtolower((string) $name)] = true;
+                }
+            }
+        }
+        if (is_string($node['name'] ?? null) && self::isPassword($node['schema'] ?? null)) {
+            $names[strtolower($node['name'])] = true;
+        }
+        foreach ($node as $child) {
+            if (is_array($child)) {
+                $names = self::passwordNames($child, $names);
+            }
+        }
+
+        return $names;
+    }
+
+    private static function isPassword(mixed $schema): bool
+    {
+        if (!is_array($schema)) {
+            return false;
+        }
+        if (($schema['format'] ?? null) === 'password') {
+            return true;
+        }
+        foreach (['allOf', 'anyOf', 'oneOf'] as $keyword) {
+            foreach (is_array($schema[$keyword] ?? null) ? $schema[$keyword] : [] as $member) {
+                if (is_array($member) && ($member['format'] ?? null) === 'password') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** @return Closure(string): bool */
+    private function sensitivity(string $spec): Closure
+    {
+        $passwordNames = $this->passwordNames[$spec] ??= self::passwordNames(OpenApiSpecLoader::load($spec));
+
+        return static function (string $name) use ($passwordNames): bool {
+            if (CurlCommandFormatter::isSensitiveName($name)) {
+                return true;
+            }
+            $lower = strtolower($name);
+            foreach (CurlCommandFormatter::DEFAULT_REDACT_NAMES as $needle) {
+                if (str_contains($lower, $needle)) {
+                    return true;
+                }
+            }
+
+            return isset($passwordNames[$lower]);
+        };
+    }
+
+    /** @param array<string, mixed> $record */
+    private function write(array $record): void
+    {
+        $line = json_encode($record, self::JSON_FLAGS);
+        if ($line === false || strlen($line) > self::MAX_RECORD_BYTES) {
+            if ($record['body']['present'] && !isset($record['body']['omitted'])) {
+                $record['body'] = ['present' => true, 'omitted' => $line === false ? 'unencodable' : 'too_large'];
+                $record['truncated'] = true;
+                $line = json_encode($record, self::JSON_FLAGS);
+            }
+            if ($line === false || strlen($line) > self::MAX_RECORD_BYTES) {
+                return;
+            }
+        }
+        $hash = sha1($line);
+        if (isset($this->written[$hash])) {
+            return;
+        }
+
+        $line .= "\n";
+        $pid = (int) getmypid();
+        // A forked child opens its own file.
+        if ($this->handle === null || $this->pid !== $pid) {
+            try {
+                $path = sprintf('%s/traffic-%d-%s.jsonl', $this->dir, $pid, bin2hex(random_bytes(8)));
+                $handle = @fopen($path, 'xb');
+                if ($handle === false || !@chmod($path, 0o600)) {
+                    $this->stop(sprintf('could not create "%s"', $path));
+
+                    return;
+                }
+            } catch (Throwable $e) {
+                $this->stop($e->getMessage());
+
+                return;
+            }
+            $this->handle = $handle;
+            $this->pid = $pid;
+        }
+        if (@fwrite($this->handle, $line) !== strlen($line)) {
+            $this->stop(sprintf('could not write to the traffic file in "%s"', $this->dir));
+
+            return;
+        }
+        $this->written[$hash] = true;
+    }
+
+    /** Recording is a side channel: one warning, then the tests carry on unrecorded. */
+    private function stop(string $reason): void
+    {
+        $this->stopped = true;
+        Diagnostics::stderr("[Gesso] WARNING: traffic recording stopped ({$reason}); the rest of this process's exchanges are not recorded.\n");
+    }
+}

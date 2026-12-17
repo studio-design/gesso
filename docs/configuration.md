@@ -154,6 +154,7 @@ require both Bearer and an API key.
 | `coverage.console_report` | [Console report](coverage.md#console-modes) rows; `summary` under a detected coding agent when unset |
 | `coverage.sidecar_dir` | [Parallel](parallel.md) sidecar directory |
 | `coverage.schema_branches` | [Schema branches](coverage.md#schema-branches): list nullable locations, arrays and optional properties with an outcome no response showed (default `false`) |
+| `coverage.traffic_dir` | [Recorded traffic](#recorded-traffic) directory (default `null`, nothing is recorded) |
 | `baseline.violations` / `baseline.coverage` / `baseline.enum_bindings` | [Baseline](baseline.md) files ([enum bindings](enum-drift.md#binding-baseline)) |
 | `baseline_stale.violations` / `baseline_stale.coverage` / `baseline_stale.enum_bindings` | Stale-entry handling |
 | `enum_drift.enabled` / `.scan_namespaces` / `.fail_on_drift` | [Enum drift](enum-drift.md) |
@@ -198,3 +199,34 @@ excerpt of a schema issue. The default is `authorization`, `cookie`, `api_key`,
 Three things are redacted regardless of this list: values of a schema with
 `format: password`, URL userinfo (`user:pass@`), and PHP's decoded
 `php-auth-*` server variables.
+
+## Recorded traffic
+
+`coverage.traffic_dir` turns on recording: each test process appends every
+request and response it validated against a path of the spec to
+`<traffic_dir>/traffic-<pid>-<random>.jsonl`, so the exchanges can later be
+replayed against another version of the spec. A relative path resolves against
+this file's directory. The directory is created `0700`; gesso refuses one that
+is a symbolic link, writable by group or other users, or owned by another
+user, and then records nothing and prints a warning. Webhook and callback
+exchanges and bodies that failed to decode are not recorded. Identical
+exchanges are written once per process. The line format is internal to gesso.
+
+A body is kept only for JSON (`application/json`, `+json`) and
+`application/x-www-form-urlencoded` content; other bodies, and a line that
+would exceed 64 KiB, keep only the fact that a body was present.
+
+> **Warning:** The files contain the JSON bodies your tests sent and received. Values under
+> a name that matches `validation.redact_names` or the default list above
+> (always applied here, even when `redact_names` is `[]`), values of a
+> property or parameter whose name is declared `format: password` anywhere in
+> the spec, the credentials in `Authorization` headers (the scheme is kept),
+> and every cookie value are replaced by `<redacted>`. Everything else, such as
+> email addresses and names, is kept as is. Treat the files as confidential and
+> do not turn recording on in a suite that uses production data or real
+> personal data. The `0600` file mode no longer protects a file once it is
+> uploaded as a CI artifact: anyone with read access to the repository can
+> [download a GitHub Actions artifact](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts),
+> and it is kept for 90 days by default. If you upload the directory, set a
+> short `retention-days`; better, record and check in the same job and do not
+> upload it.
