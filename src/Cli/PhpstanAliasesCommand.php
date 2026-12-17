@@ -196,15 +196,16 @@ final class PhpstanAliasesCommand
                 if ($alias['comment'] !== null) {
                     $lines[] = "\t\t# " . self::comment($alias['comment']);
                 }
-                $lines[] = sprintf("\t\t%s: '%s'", $alias['name'], str_replace("'", "''", $alias['type']));
+                $lines[] = sprintf("\t\t%s: '%s'", $alias['name'], str_replace(["'", '%'], ["''", '%%'], $alias['type']));
             }
         }
 
         return implode("\n", $lines) . "\n";
     }
 
+    /** `%` is doubled everywhere so no line of the file reads as a `%parameter%` reference. */
     private static function comment(string $text): string
     {
-        return addcslashes($text, "\0..\37");
+        return str_replace('%', '%%', addcslashes($text, "\0..\37"));
     }
 }
