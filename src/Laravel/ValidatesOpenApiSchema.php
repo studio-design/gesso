@@ -171,7 +171,7 @@ trait ValidatesOpenApiSchema
     private null|array|false $invalidExpectation = null;
 
     /**
-     * Public bridge for the Pest expectation `expect($response)->toMatchOpenApiResponseSchema()`.
+     * Public bridge for the Pest expectation `expect($response)->toMatchOpenApiResponse()`.
      * Forwards to {@see self::validateOpenApiResponse()}
      * so dedup, skip-codes merging, and coverage recording are shared verbatim
      * with PHPUnit usage. When `$spec` is non-null, pins this single assertion
@@ -210,7 +210,7 @@ trait ValidatesOpenApiSchema
     }
 
     /**
-     * Public bridge for the Pest expectation `expect($request)->toMatchOpenApiRequestSchema()`.
+     * Public bridge for the Pest expectation `expect($request)->toMatchOpenApiRequest()`.
      * Always runs (bypasses the `auto_validate_request` config gate) because
      * the user explicitly opted in by writing the expectation. The
      * `#[SkipOpenApi]` attribute is NOT consulted here — the request side has
@@ -236,7 +236,7 @@ trait ValidatesOpenApiSchema
         $resolvedMethod = $method ?? HttpMethod::tryFrom(strtoupper($request->getMethod()));
         if ($resolvedMethod === null) {
             CleanTraceAssert::fail(sprintf(
-                'toMatchOpenApiRequestSchema received a Request with unrecognised HTTP method %s. '
+                'toMatchOpenApiRequest received a Request with unrecognised HTTP method %s. '
                 . 'Supported methods: %s.',
                 var_export($request->getMethod(), true),
                 HttpMethod::listOfValues(),

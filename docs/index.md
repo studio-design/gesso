@@ -37,7 +37,7 @@ Requires PHP 8.3 or later. MIT licensed. Runs in your test suite only.
    $this->assertOpenApiResponse($response, $request);
    ```
    ```php [Pest]
-   expect($this->getJson('/pets'))->toMatchOpenApiResponseSchema();
+   expect($this->getJson('/pets'))->toMatchOpenApiResponse();
    ```
    ```php [Core / PHPUnit]
    $result = (new OpenApiResponseValidator())->validate(

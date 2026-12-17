@@ -32,7 +32,7 @@ return [
 Use the automatically registered expectation with a Laravel response:
 
 ```php
-expect($this->getJson('/pets'))->toMatchOpenApiResponseSchema();
+expect($this->getJson('/pets'))->toMatchOpenApiResponse();
 ```
 
 The runnable [`examples/pest`](https://github.com/studio-design/gesso/tree/main/examples/pest) project includes response and request expectations and is executed in CI. See the [Pest guide](../pest-plugin.md) for setup and supported expectation arguments.

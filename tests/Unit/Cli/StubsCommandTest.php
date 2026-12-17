@@ -1568,10 +1568,9 @@ class StubsCommandTest extends TestCase
             '--output-dir=' . $this->workDir . '/out',
         ]));
 
-        $this->assertStringContainsString(
-            'uses(TestCase::class, ValidatesOpenApiSchema::class)',
-            (string) file_get_contents($this->workDir . '/out/GetPetsTest.php'),
-        );
+        $stub = (string) file_get_contents($this->workDir . '/out/GetPetsTest.php');
+        $this->assertStringContainsString('uses(TestCase::class, ValidatesOpenApiSchema::class)', $stub);
+        $this->assertStringContainsString('expect($response)->toMatchOpenApiResponse(', $stub);
     }
 
     #[Test]

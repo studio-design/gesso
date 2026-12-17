@@ -51,15 +51,15 @@ final class Expectations
     ): void {
         if (!$value instanceof TestResponse) {
             throw new RuntimeException(sprintf(
-                'expect(...)->toMatchOpenApiResponseSchema() requires a %s, got %s. '
+                'expect(...)->toMatchOpenApiResponse() requires a %s, got %s. '
                 . 'Standalone (non-Laravel) Pest support is tracked separately.',
                 TestResponse::class,
                 get_debug_type($value),
             ));
         }
 
-        $testCase = self::resolveTestCase('toMatchOpenApiResponseSchema');
-        $resolvedMethod = self::resolveHttpMethod($method, 'toMatchOpenApiResponseSchema');
+        $testCase = self::resolveTestCase('toMatchOpenApiResponse');
+        $resolvedMethod = self::resolveHttpMethod($method, 'toMatchOpenApiResponse');
 
         $testCase->runOpenApiResponseAssertion(
             $value,
@@ -78,15 +78,15 @@ final class Expectations
     ): void {
         if (!$value instanceof Request) {
             throw new RuntimeException(sprintf(
-                'expect(...)->toMatchOpenApiRequestSchema() requires a %s, got %s. '
+                'expect(...)->toMatchOpenApiRequest() requires a %s, got %s. '
                 . 'In a Laravel test the current request is available via app(\'request\').',
                 Request::class,
                 get_debug_type($value),
             ));
         }
 
-        $testCase = self::resolveTestCase('toMatchOpenApiRequestSchema');
-        $resolvedMethod = self::resolveHttpMethod($method, 'toMatchOpenApiRequestSchema');
+        $testCase = self::resolveTestCase('toMatchOpenApiRequest');
+        $resolvedMethod = self::resolveHttpMethod($method, 'toMatchOpenApiRequest');
 
         $testCase->runOpenApiRequestAssertion(
             $value,
@@ -144,7 +144,7 @@ final class Expectations
             ));
         }
 
-        $bridge = $expectationName === 'toMatchOpenApiResponseSchema'
+        $bridge = $expectationName === 'toMatchOpenApiResponse'
             ? 'runOpenApiResponseAssertion'
             : 'runOpenApiRequestAssertion';
         if (!method_exists($testCase, $bridge)) {
