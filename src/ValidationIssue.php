@@ -36,6 +36,10 @@ use Studio\Gesso\Internal\FailureCatalogue;
  * structural, spec-malformation, and synthetic (`required` parameter,
  * security) issues.
  *
+ * `schemaOrigin` names the spec file and component the failing schema node
+ * was declared in before `$ref` inlining, or is null when that cannot be
+ * established.
+ *
  * {@see self::code()} derives the stable `GSO` failure code from `category`
  * and `keyword`; see docs/failure-codes.md.
  */
@@ -54,6 +58,7 @@ final readonly class ValidationIssue
         public ?string $schemaPointer = null,
         public ?string $actual = null,
         public ?string $expected = null,
+        public ?SchemaOrigin $schemaOrigin = null,
     ) {}
 
     /**

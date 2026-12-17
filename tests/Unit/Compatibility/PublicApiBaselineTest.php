@@ -64,6 +64,7 @@ use Studio\Gesso\Psr7\OpenApiPsr7Validator;
 use Studio\Gesso\Rector\GessoSetList;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\SchemaContext;
+use Studio\Gesso\SchemaOrigin;
 use Studio\Gesso\SkipOpenApiResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Spec\RemoteSpecSource;
@@ -2172,6 +2173,27 @@ final class PublicApiBaselineTest extends TestCase
 
         // #781: the Symfony bundle that registers gesso:routes (additive).
         $expected[GessoBundle::class] = $actual[GessoBundle::class];
+
+        // #790: the spec name and method the validator checked, and where a
+        // failing schema node was declared (additive: two accessors, two
+        // optional trailing arguments on each factory, one value class, and
+        // an optional trailing ValidationIssue argument).
+        foreach (['specName', 'matchedMethod'] as $method) {
+            $expected[OpenApiValidationResult::class]['methods'][$method] = $actual[OpenApiValidationResult::class]['methods'][$method];
+            foreach (['success', 'failure', 'skipped'] as $factory) {
+                $expected[OpenApiValidationResult::class]['methods'][$factory]['parameters'][] = $optional($method, '?string', null);
+            }
+        }
+        ksort($expected[OpenApiValidationResult::class]['methods']);
+        $expected[SchemaOrigin::class] = $actual[SchemaOrigin::class];
+        $expected[ValidationIssue::class]['properties']['schemaOrigin'] = [
+            'type' => '?' . SchemaOrigin::class,
+            'static' => false,
+            'readonly' => true,
+            'default' => ['unavailable' => true],
+        ];
+        ksort($expected[ValidationIssue::class]['properties']);
+        $expected[ValidationIssue::class]['methods']['__construct']['parameters'][] = $optional('schemaOrigin', '?' . SchemaOrigin::class, null);
 
         ksort($expected);
 

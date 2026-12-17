@@ -15,6 +15,7 @@ use stdClass;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationOutcome;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
@@ -100,6 +101,14 @@ class OpenApiResponseValidatorTest extends TestCase
                 yield $spec . ' map ' . $kind => [$spec, '/map', ['a' => $value], $valid];
             }
         }
+    }
+
+    /** @return iterable<string, array{string, int, OpenApiValidationOutcome}> */
+    public static function provideEvery_outcome_carries_the_spec_name_and_the_method_as_passedCases(): iterable
+    {
+        yield 'success' => ['/v1/pets', 200, OpenApiValidationOutcome::Success];
+        yield 'skipped' => ['/v1/pets', 503, OpenApiValidationOutcome::Skipped];
+        yield 'failure before path matching' => ['/v1/nowhere', 200, OpenApiValidationOutcome::Failure];
     }
 
     #[Test]
@@ -2366,6 +2375,24 @@ class OpenApiResponseValidatorTest extends TestCase
         $this->assertTrue($result->isValid());
         $this->assertSame('200', $result->matchedStatusCode());
         $this->assertSame('application/json', $result->matchedContentType());
+    }
+
+    #[Test]
+    #[DataProvider('provideEvery_outcome_carries_the_spec_name_and_the_method_as_passedCases')]
+    public function every_outcome_carries_the_spec_name_and_the_method_as_passed(string $path, int $status, OpenApiValidationOutcome $outcome): void
+    {
+        $result = $this->validator->validate(
+            'petstore-3.0',
+            'get',
+            $path,
+            $status,
+            DecodedBody::present(['data' => []]),
+            'application/json',
+        );
+
+        $this->assertSame($outcome, $result->outcome());
+        $this->assertSame('petstore-3.0', $result->specName());
+        $this->assertSame('get', $result->matchedMethod());
     }
 
     #[Test]

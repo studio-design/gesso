@@ -35,6 +35,11 @@ final readonly class OpenApiValidationResult
      * `issues` mirrors `errors` one-to-one (guarded in
      * {@see self::failure()}).
      *
+     * `specName` / `matchedMethod` name the spec and the HTTP method (as
+     * passed, not normalized) the validator checked. The validators set them
+     * through the factories' trailing arguments; a result built without them
+     * reports null.
+     *
      * @param string[] $errors
      * @param list<ValidationIssue> $issues
      */
@@ -47,12 +52,16 @@ final readonly class OpenApiValidationResult
         private ?string $matchedContentType = null,
         private array $issues = [],
         private bool $truncated = false,
+        private ?string $specName = null,
+        private ?string $matchedMethod = null,
     ) {}
 
     public static function success(
         ?string $matchedPath = null,
         ?string $matchedStatusCode = null,
         ?string $matchedContentType = null,
+        ?string $specName = null,
+        ?string $matchedMethod = null,
     ): self {
         return new self(
             OpenApiValidationOutcome::Success,
@@ -61,6 +70,8 @@ final readonly class OpenApiValidationResult
             null,
             $matchedStatusCode,
             $matchedContentType,
+            specName: $specName,
+            matchedMethod: $matchedMethod,
         );
     }
 
@@ -101,6 +112,8 @@ final readonly class OpenApiValidationResult
         ?string $matchedContentType = null,
         array $issues = [],
         bool $truncated = false,
+        ?string $specName = null,
+        ?string $matchedMethod = null,
     ): self {
         // @phpstan-ignore-next-line identical.alwaysFalse — PHPDoc bound is not enforced at runtime; keep guard for consumers without static analysis
         if ($errors === []) {
@@ -138,6 +151,8 @@ final readonly class OpenApiValidationResult
             $matchedContentType,
             $issues,
             $truncated,
+            $specName,
+            $matchedMethod,
         );
     }
 
@@ -171,6 +186,8 @@ final readonly class OpenApiValidationResult
         ?string $reason = null,
         ?string $matchedStatusCode = null,
         ?string $matchedContentType = null,
+        ?string $specName = null,
+        ?string $matchedMethod = null,
     ): self {
         return new self(
             OpenApiValidationOutcome::Skipped,
@@ -179,6 +196,8 @@ final readonly class OpenApiValidationResult
             $reason,
             $matchedStatusCode,
             $matchedContentType,
+            specName: $specName,
+            matchedMethod: $matchedMethod,
         );
     }
 
@@ -255,5 +274,24 @@ final readonly class OpenApiValidationResult
     public function matchedContentType(): ?string
     {
         return $this->matchedContentType;
+    }
+
+    /**
+     * The spec name the validator checked against, or null for a result
+     * built without one.
+     */
+    public function specName(): ?string
+    {
+        return $this->specName;
+    }
+
+    /**
+     * The HTTP method as passed to the validator, not normalized (OpenAPI 3.2
+     * `additionalOperations` are case-sensitive), or null for a result built
+     * without one.
+     */
+    public function matchedMethod(): ?string
+    {
+        return $this->matchedMethod;
     }
 }

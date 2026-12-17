@@ -74,6 +74,7 @@ blocks sharing the same `reproduce_command`.
 | `schema_version` | `integer` | Bumped on incompatible contract changes. The current version is `1`. Consumers SHOULD reject unknown values. |
 | `tool` | `object` | `{ "name": "studio-design/gesso", "version": "<installed version or 'unknown'>" }`. The version is the release tag without its leading `v` (`3.0.0`, `3.0.0-beta.1`), or the branch name for a branch install (`dev-main`); see [Installed version](cli.md#installed-version). `"unknown"` is emitted when Composer's `InstalledVersions` metadata is unavailable; the field is always a string. |
 | `outcome` | `string` | One of `"success"`, `"failure"`, `"skipped"` — the result's `outcome()` enum value. |
+| `spec` | `string \| null` | The spec name the validator checked against (`front` for `front.json`). `null` for a result built without one, such as a custom `OpenApiValidationResult::failure()` call that does not pass `specName:`. |
 | `matched` | `object` | Operation context the validator resolved. See [matched fields](#matched-fields). |
 | `skip_reason` | `string \| null` | Human-readable reason for `"skipped"` outcomes; `null` otherwise. |
 | `reproduce_command` | `string \| null` | The command passed as the second `render()` argument, verbatim; `null` when omitted, including when an assertion cannot build the [bounded reproduction](setup.md#reproduction-commands-in-failure-output). The renderer performs no redaction of its own — pass a pre-redacted command (the built-in curl formatter redacts sensitive headers, cookies, and query values by default). |
@@ -84,6 +85,7 @@ blocks sharing the same `reproduce_command`.
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `method` | `string \| null` | HTTP method as passed to the validator — the same value as each issue's `method`, not normalized (OpenAPI 3.2 `additionalOperations` methods are case-sensitive). `null` for a result built without one (`matchedMethod:` not passed to the factory). |
 | `path` | `string \| null` | Matched spec path template (e.g. `/v1/pets/{petId}`), or the address of the webhook or callback Path Item the validation targeted (e.g. `#/webhooks/newPet`, see [Webhooks and callbacks](webhooks-and-callbacks.md#addresses)); `null` when no path matched. |
 | `status_code` | `string \| null` | Spec response key (`"200"`, `"5XX"`, `"default"`) or the literal status for skipped responses; `null` for request-side results and unresolved lookups. |
 | `content_type` | `string \| null` | Spec media-type key (spec author's casing) the body was checked against; `null` when no body lookup occurred. |
@@ -106,6 +108,7 @@ Each entry serialises one `ValidationIssue` field-for-field (snake_case). The
 | `schema_pointer` | `string \| null` | RFC 6901 JSON Pointer into the schema the value was validated against, ending at the failing keyword: `"/properties/name/type"`. The schema is the operation's resolved schema for the body, parameter, or header — `$ref`s are already inlined, and OpenAPI 3.0 schemas are the converted form Gesso enforces (`nullable: true` reads as `type: [..., "null"]`). Combine it with `method`, `path`, `status_code`, and `content_type` to find the schema in the spec. Set on schema violations; `null` otherwise. |
 | `actual` | `string \| null` | JSON encoding of the failing value (`"42"`, `"\"maybe\""`, `"null"`), cut at 80 characters with `…`. `null` when the value is an object or an array, and on issues that are not schema violations. `"<redacted>"` when the value sits under a credential-like name (`password`, `token`, `secret`, `api_key`, …, the same rule as the reproduce command) or a `format: password` schema. |
 | `expected` | `string \| null` | JSON encoding of the failing keyword's value (`"\"string\""`, `"[\"id\",\"name\"]"`, `"8"`), cut the same way. `null` when that value is a subschema (`oneOf`, `items`, …) and on issues that are not schema violations. |
+| `schema_origin` | `object \| null` | Where the failing schema node was declared before `$ref` inlining: `{ "file": string \| null, "pointer": string }`. `file` is relative to the spec base path (`/`-separated), the redacted URL for an HTTP(S) reference, or `null` when the root document's location is unknown. `pointer` is the RFC 6901 pointer inside that document (`"/components/schemas/Pet"`, without `#`); `""` is a reference to a whole file. `null` when the origin cannot be established. The current release always emits `null`. |
 | `parameter` | `string \| null` | Name of the spec object a non-body issue is about: the request parameter (`request.parameter.*`), response header (`response.header`), or security scheme (`request.security`). `null` for body issues and for errors not attributable to one named object (structural spec errors, error-boundary captures). |
 | `method` | `string \| null` | HTTP method of the validated operation. |
 | `path` | `string \| null` | Matched spec path template, or a webhook / callback address. |
@@ -127,10 +130,11 @@ The document shape is covered by the [versioning policy](versioning.md):
 
 ## Security notes
 
-- The renderer itself adds no filesystem paths or environment details — every
-  field is derived from the validation result plus the caller-supplied
-  `reproduce_command`. `message` and `reproduce_command` are emitted verbatim,
-  so anything they embed (request/response fragments, absolute paths in test
+- The renderer itself adds no absolute filesystem paths or environment
+  details — every field is derived from the validation result plus the
+  caller-supplied `reproduce_command`, and `schema_origin.file` holds only a
+  path relative to the spec base path (or a redacted URL). `message` and
+  `reproduce_command` are emitted verbatim, so anything they embed (request/response fragments, absolute paths in test
   payloads or commands) passes through: treat the document with the same
   sensitivity as your test payloads and redact before rendering if needed.
   `actual` redacts credential-like names and leaves objects and arrays out,

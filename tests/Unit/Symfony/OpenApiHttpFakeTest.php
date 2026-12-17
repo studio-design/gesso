@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Symfony;
 
+use const JSON_THROW_ON_ERROR;
+
 use InvalidArgumentException;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
@@ -20,6 +22,8 @@ use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpClient\MockHttpClient;
 
 use function array_column;
+use function explode;
+use function json_decode;
 
 final class OpenApiHttpFakeTest extends TestCase
 {
@@ -144,6 +148,11 @@ final class OpenApiHttpFakeTest extends TestCase
         } catch (AssertionFailedError $e) {
             $this->assertStringContainsString('OpenAPI fake rejected outgoing request POST /v1/pets', $e->getMessage());
             $this->assertStringContainsString('"reproduce_command"', $e->getMessage());
+            [, $document] = explode("\n", $e->getMessage(), 2);
+            $decoded = json_decode($document, true, 512, JSON_THROW_ON_ERROR);
+            $this->assertIsArray($decoded);
+            $this->assertSame('consumer-fake', $decoded['spec']);
+            $this->assertSame('POST', $decoded['matched']['method']);
         } finally {
             ValidationOutput::reset();
         }

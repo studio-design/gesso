@@ -190,6 +190,8 @@ final class OpenApiResponseValidator
                 [$message],
                 $operationResolution->matchedPath,
                 issues: [new ValidationIssue($category, $message, method: $method, path: $operationResolution->matchedPath)],
+                specName: $specName,
+                matchedMethod: $method,
             );
         }
 
@@ -224,6 +226,8 @@ final class OpenApiResponseValidator
                 $matchedPath,
                 sprintf('status %s matched skip pattern %s', $statusCodeStr, $matchingPattern),
                 $statusCodeStr,
+                specName: $specName,
+                matchedMethod: $method,
             );
         }
 
@@ -236,6 +240,8 @@ final class OpenApiResponseValidator
                 [$message],
                 $matchedPath,
                 issues: [new ValidationIssue('response.status', $message, method: $method, path: $matchedPath, statusCode: $statusCodeStr)],
+                specName: $specName,
+                matchedMethod: $method,
             );
         }
 
@@ -257,6 +263,8 @@ final class OpenApiResponseValidator
                 $matchedPath,
                 $statusCodeStr,
                 issues: [new ValidationIssue('response.spec', $message, method: $method, path: $matchedPath, statusCode: $statusCodeStr)],
+                specName: $specName,
+                matchedMethod: $method,
             );
         }
 
@@ -299,6 +307,8 @@ final class OpenApiResponseValidator
                 $bodyResult->skipReason,
                 $statusCodeStr,
                 $bodyResult->matchedContentType,
+                specName: $specName,
+                matchedMethod: $method,
             );
         }
 
@@ -325,6 +335,8 @@ final class OpenApiResponseValidator
                 $matchedPath,
                 'spec declares only non-JSON content types and the validator has no schema engine for them',
                 $statusCodeStr,
+                specName: $specName,
+                matchedMethod: $method,
             );
         }
 
@@ -453,6 +465,8 @@ final class OpenApiResponseValidator
                 $matchedPath,
                 $statusCodeStr,
                 $bodyResult->matchedContentType,
+                specName: $specName,
+                matchedMethod: $method,
             );
         }
 
@@ -463,6 +477,8 @@ final class OpenApiResponseValidator
             $bodyResult->matchedContentType,
             issues: $issues,
             truncated: $truncated,
+            specName: $specName,
+            matchedMethod: $method,
         );
     }
 

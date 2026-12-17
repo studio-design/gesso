@@ -264,6 +264,10 @@ final class OpenApiAssertionsJsonOutputTest extends TestCase
 
             $this->assertSame('failure', $requestDecoded['outcome']);
             $this->assertSame('failure', $responseDecoded['outcome']);
+            foreach ([$requestDecoded, $responseDecoded] as $decoded) {
+                $this->assertSame('psr7', $decoded['spec']);
+                $this->assertSame('POST', $decoded['matched']['method']);
+            }
             $this->assertSame('response.body', $responseDecoded['issues'][0]['category']);
             $this->assertStringContainsString('curl -X POST', $requestDecoded['reproduce_command']);
             $this->assertSame($requestDecoded['reproduce_command'], $responseDecoded['reproduce_command']);
