@@ -9,6 +9,7 @@ use stdClass;
 
 use function array_is_list;
 use function array_keys;
+use function array_values;
 use function is_array;
 
 /**
@@ -34,24 +35,29 @@ final class FailureReducer
         foreach (array_keys($body) as $key) {
             $candidate = $body;
             unset($candidate[$key]);
-            if ($classify($case->withBody(self::emptied($candidate, $object))) === $classification) {
+            if ($classify($case->withBody(self::shaped($candidate, $object))) === $classification) {
                 $body = $candidate;
             }
         }
 
-        return $case->withBody(self::emptied($body, $object));
+        return $case->withBody(self::shaped($body, $object));
     }
 
     /**
-     * An object with every member removed is `{}`, not the `[]` an empty
-     * PHP array encodes to.
+     * The body as it is sent: an object with every member removed is `{}`,
+     * not the `[]` an empty PHP array encodes to, and a list stays a list
+     * (`["b"]`, not `{"1":"b"}`).
      *
      * @param array<array-key, mixed> $body
      *
      * @return array<array-key, mixed>|stdClass
      */
-    private static function emptied(array $body, bool $object): array|stdClass
+    private static function shaped(array $body, bool $object): array|stdClass
     {
-        return $body === [] && $object ? new stdClass() : $body;
+        if (!$object) {
+            return array_values($body);
+        }
+
+        return $body === [] ? new stdClass() : $body;
     }
 }
