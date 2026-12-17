@@ -597,8 +597,7 @@ final class OpenApiCoverageExtension implements Extension
                 $facade->registerTracer($baselineCompletionTracer);
             }
             if ($testIndexTracker->isRecording()) {
-                $facade->registerSubscriber(new TestIndexTestStartedSubscriber($testIndexTracker));
-                $facade->registerSubscriber(new TestIndexTestFinishedSubscriber($testIndexTracker));
+                $facade->registerSubscribers(...TestIndexSubscribers::for($testIndexTracker));
             }
 
             $facade->registerSubscriber(new CoverageReportSubscriber(

@@ -285,6 +285,21 @@ final class TestIndexTrackerTest extends TestCase
         $this->assertEqualsCanonicalizing(['GET /cats', 'GET /pets'], array_keys(OpenApiCoverageTracker::current()->getCoveredOn()[self::SPEC] ?? []));
     }
 
+    /** A response without content is indexed under `*`; a media type the status does not declare is not indexed. */
+    #[Test]
+    public function an_undeclared_media_type_is_not_indexed_as_a_response_without_content(): void
+    {
+        $tracker = self::recordingTracker();
+        $tracker->enterTest('App\Tests\ATest', 'test_a', false);
+
+        $this->assertTrue((new OpenApiResponseValidator())->validate(self::SPEC, 'GET', '/empty', 204, DecodedBody::absent())->isValid());
+        $undeclared = (new OpenApiResponseValidator())->validate(self::SPEC, 'GET', '/pets', 200, DecodedBody::present('x'), 'text/plain');
+        $this->assertFalse($undeclared->isValid());
+        $this->assertNull($undeclared->matchedContentType());
+
+        $this->assertSame(['GET /empty 204:*' => ['App\Tests\ATest::test_a']], self::index($tracker));
+    }
+
     #[Test]
     public function nothing_is_recorded_while_the_index_is_off(): void
     {

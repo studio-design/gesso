@@ -86,6 +86,7 @@ final class TestIndexTracker
     /** @var null|TestIndexTest */
     private ?array $currentTest = null;
     private ?string $currentKey = null;
+    private bool $currentPrepared = false;
     private bool $recording = false;
 
     public static function current(): self
@@ -131,7 +132,20 @@ final class TestIndexTracker
         if (!$this->recording || $path === null || $status === null || $result->isSkipped()) {
             return;
         }
-        $this->recordOn($specName, $method, $path, $status, $result->matchedContentType() ?? OpenApiCoverageTracker::ANY_CONTENT_TYPE);
+        $contentType = $result->matchedContentType();
+        if ($contentType === null) {
+            // A declaration without content never yields a body issue; one
+            // with a body issue and no media type is a Content-Type the
+            // status does not declare (or a malformed `content`), which names
+            // no declaration to index.
+            foreach ($result->issues() as $issue) {
+                if ($issue->category === 'response.body') {
+                    return;
+                }
+            }
+            $contentType = OpenApiCoverageTracker::ANY_CONTENT_TYPE;
+        }
+        $this->recordOn($specName, $method, $path, $status, $contentType);
     }
 
     /**
@@ -142,6 +156,25 @@ final class TestIndexTracker
     {
         $this->currentTest = ['class' => $class, 'method' => $method, 'dataProvider' => $dataProvider];
         $this->currentKey = $class . '::' . $method;
+        $this->currentPrepared = false;
+    }
+
+    /** The running test's setUp() completed; it will end with a Finished event. */
+    public function markPrepared(): void
+    {
+        $this->currentPrepared = true;
+    }
+
+    /**
+     * End a test that stopped before its setUp() completed, which PHPUnit
+     * ends without a Finished event. After setUp(), the test keeps its
+     * context until Finished, so its tearDown() still counts.
+     */
+    public function leaveUnpreparedTest(): void
+    {
+        if (!$this->currentPrepared) {
+            $this->leaveTest();
+        }
     }
 
     public function leaveTest(): void

@@ -370,7 +370,7 @@ the index names the tests to rerun first; see the
 - A response is indexed under the declaration it was validated against: a
   `201` validated against `2XX` is listed under `2XX` only, and a `403`
   validated against `default` under `default` only. A failing validation is
-  indexed; a skipped one (`validation.skip_response_codes`) and a status the
+  indexed; a skipped one (`validation.skip_response_codes`), a status or a media type the
   spec does not declare are not.
 - A test is its class and method. Data set names and arguments are never
   recorded, since they can carry request data; `data_provider` says the
