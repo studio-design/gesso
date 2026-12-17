@@ -659,6 +659,17 @@ final class SchemaBranchCoverageTest extends TestCase
     }
 
     #[Test]
+    public function an_integer_and_the_float_of_the_same_value_are_one_enum_value(): void
+    {
+        $spec = 'schema-branches-3.2';
+        // `enum: [1, 1.0, 2.5, true, null]`, and a body that sends `1.0`
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/enum-numbers', 'json' => '{"v":1.0}']], self::block(2, 2, [
+            self::row('/enum-numbers', '/properties/c', 'property', ['absent'], ['present']),
+            self::row('/enum-numbers', '/properties/v/enum', 'enum', ['1'], ['2.5', 'null', 'true']),
+        ]));
+    }
+
+    #[Test]
     public function a_declared_null_is_an_enum_value_in_openapi_30(): void
     {
         $spec = 'schema-branches-3.0';
