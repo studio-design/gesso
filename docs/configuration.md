@@ -205,7 +205,8 @@ Three things are redacted regardless of this list: values of a schema with
 `coverage.traffic_dir` turns on recording: each test process appends every
 request and response it validated against a path of the spec to
 `<traffic_dir>/traffic-<pid>-<random>.jsonl`, so the exchanges can later be
-replayed against another version of the spec. A relative path resolves against
+replayed against another version of the spec with
+[`gesso traffic:check`](traffic-check.md). A relative path resolves against
 this file's directory. The directory is created `0700`; gesso refuses one that
 is a symbolic link, writable by group or other users, or owned by another
 user, and then records nothing and prints a warning. Webhook and callback
