@@ -178,11 +178,14 @@ final class SchemaBranchObserver
                 if (isset($known[$pointer]['outcomes'][$token])) {
                     continue;
                 }
-                $accepted = self::accepts($accepts, self::changed($body, $path, null, null, ObjectConverter::convert($member)));
-                if ($accepted === null) {
+
+                try {
+                    if ($accepts(self::changed($body, $path, null, null, ObjectConverter::convert($member)))) {
+                        $rows[$pointer]['outcomes'][$token] = false;
+                    }
+                } catch (Throwable) {
+                    // unlike the other kinds, a throw leaves the row unfinished rather than unproven
                     $rows[$pointer]['incomplete'] = true;
-                } elseif ($accepted) {
-                    $rows[$pointer]['outcomes'][$token] = false;
                 }
             }
         }
@@ -366,21 +369,6 @@ final class SchemaBranchObserver
         unset($target);
 
         return $copy;
-    }
-
-    /**
-     * @param Closure(mixed): bool $accepts
-     *
-     * @return null|bool null when the validation threw
-     */
-    private static function accepts(Closure $accepts, mixed $copy): ?bool
-    {
-        try {
-            return $accepts($copy);
-        } catch (Throwable) {
-            // e.g. a keyword opis parses only when a value first reaches it
-            return null;
-        }
     }
 
     /**
