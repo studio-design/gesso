@@ -1388,27 +1388,6 @@
                 "attributes": [],
                 "parameters": []
             },
-            "computeCoverage": {
-                "static": true,
-                "final": false,
-                "abstract": false,
-                "returns_reference": false,
-                "return_type": "array",
-                "attributes": [],
-                "parameters": [
-                    {
-                        "name": "specName",
-                        "type": "string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    }
-                ]
-            },
             "computeCoverageOn": {
                 "static": false,
                 "final": false,
@@ -1441,15 +1420,6 @@
             },
             "exportStateOn": {
                 "static": false,
-                "final": false,
-                "abstract": false,
-                "returns_reference": false,
-                "return_type": "array",
-                "attributes": [],
-                "parameters": []
-            },
-            "getCovered": {
-                "static": true,
                 "final": false,
                 "abstract": false,
                 "returns_reference": false,
@@ -1508,58 +1478,6 @@
                     }
                 ]
             },
-            "recordRequest": {
-                "static": true,
-                "final": false,
-                "abstract": false,
-                "returns_reference": false,
-                "return_type": "void",
-                "attributes": [],
-                "parameters": [
-                    {
-                        "name": "specName",
-                        "type": "string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    },
-                    {
-                        "name": "method",
-                        "type": "string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    },
-                    {
-                        "name": "path",
-                        "type": "string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    },
-                    {
-                        "name": "skipReason",
-                        "type": "?string",
-                        "optional": true,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": null,
-                        "attributes": []
-                    }
-                ]
-            },
             "recordRequestOn": {
                 "static": false,
                 "final": false,
@@ -1593,91 +1511,6 @@
                     {
                         "name": "path",
                         "type": "string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    },
-                    {
-                        "name": "skipReason",
-                        "type": "?string",
-                        "optional": true,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": null,
-                        "attributes": []
-                    }
-                ]
-            },
-            "recordResponse": {
-                "static": true,
-                "final": false,
-                "abstract": false,
-                "returns_reference": false,
-                "return_type": "void",
-                "attributes": [],
-                "parameters": [
-                    {
-                        "name": "specName",
-                        "type": "string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    },
-                    {
-                        "name": "method",
-                        "type": "string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    },
-                    {
-                        "name": "path",
-                        "type": "string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    },
-                    {
-                        "name": "statusKey",
-                        "type": "string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    },
-                    {
-                        "name": "contentTypeKey",
-                        "type": "?string",
-                        "optional": false,
-                        "variadic": false,
-                        "by_reference": false,
-                        "default": {
-                            "unavailable": true
-                        },
-                        "attributes": []
-                    },
-                    {
-                        "name": "schemaValidated",
-                        "type": "bool",
                         "optional": false,
                         "variadic": false,
                         "by_reference": false,

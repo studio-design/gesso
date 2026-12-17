@@ -35,7 +35,7 @@ class ValidatesOpenApiSchemaDefaultSpecTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $GLOBALS['__openapi_testing_config'] = [];
     }
 
@@ -43,7 +43,7 @@ class ValidatesOpenApiSchemaDefaultSpecTest extends TestCase
     {
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -233,7 +233,7 @@ class ValidatesOpenApiSchemaDefaultSpecTest extends TestCase
         // endpoint was exercised even though the body wasn't schema-checked.
         // Asserting the full "METHOD path" key (not just the spec name) guards
         // against a regression where skipped() stops passing through matchedPath.
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }

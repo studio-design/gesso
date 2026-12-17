@@ -46,7 +46,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
 
@@ -74,7 +74,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
         }
 
         AgentEnvironment::assume(false);
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -110,7 +110,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
         $before->add($kept);
         $path = $this->tmpDir . '/gesso-coverage-baseline.json';
         CoverageBaselineFile::write($path, $before);
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $this->recordCoveredPetsList();
         AgentEnvironment::assume(true);
 
@@ -199,8 +199,8 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
         // The baseline was generated while `GET /v1/pets 200` was covered;
         // this run does not cover it, so the row itself is reported.
         $baseline = $this->generatedBaseline();
-        OpenApiCoverageTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->resetOn();
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets/search',
@@ -308,7 +308,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
     public function a_partial_run_skips_the_gate_with_a_note(): void
     {
         $baseline = $this->generatedBaseline();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
 
         $stderr = '';
         $exitCode = null;
@@ -330,7 +330,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
         // uncovered; reporting those as regressions would bury the real
         // failure under a wall of coverage noise.
         $baseline = $this->generatedBaseline();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $this->recordCoveredPetsList();
 
         $stderr = '';
@@ -472,7 +472,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
 
     private function recordCoveredPetsList(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',

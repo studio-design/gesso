@@ -47,7 +47,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
         $this->validator = new OpenApiPsr7Validator('psr7');
     }
@@ -55,7 +55,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -205,9 +205,9 @@ final class OpenApiPsr7ValidatorTest extends TestCase
         $this->assertSame('/widgets/{id}', $result->requestResult()->matchedPath());
         $this->assertSame('/widgets/{id}', $result->responseResult()->matchedPath());
 
-        $coverage = OpenApiCoverageTracker::computeCoverage('psr7');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('psr7');
         $this->assertSame(1, $coverage['responseCovered']);
-        $this->assertArrayHasKey('POST /widgets/{id}', OpenApiCoverageTracker::getCovered()['psr7']);
+        $this->assertArrayHasKey('POST /widgets/{id}', OpenApiCoverageTracker::current()->getCoveredOn()['psr7']);
     }
 
     #[Test]
@@ -345,7 +345,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
 
         $this->validator->validateResponseForOperation('GET', '/body/scalar', $response);
 
-        $state = OpenApiCoverageTracker::exportState();
+        $state = OpenApiCoverageTracker::current()->exportStateOn();
         $this->assertSame(
             ['state' => 'validated', 'hits' => 1, 'skipReason' => null],
             $state['specs']['psr7']['GET /body/scalar']['responses']['200:application/json'] ?? null,
@@ -366,7 +366,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
 
         $this->assertFalse($result->isValid());
         $this->assertFalse($result->isSkipped());
-        $state = OpenApiCoverageTracker::exportState();
+        $state = OpenApiCoverageTracker::current()->exportStateOn();
         $this->assertSame(
             ['state' => 'validated', 'hits' => 1, 'skipReason' => null],
             $state['specs']['psr7']['GET /body/scalar']['responses']['500:*'] ?? null,
@@ -392,7 +392,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
 
         $this->assertFalse($result->isValid());
         $this->assertFalse($result->isSkipped());
-        $state = OpenApiCoverageTracker::exportState();
+        $state = OpenApiCoverageTracker::current()->exportStateOn();
         $endpoint = $state['specs']['psr7-request-downgrade']['POST /notes'] ?? null;
         $this->assertNotNull($endpoint);
         $this->assertTrue($endpoint['requestReached']);

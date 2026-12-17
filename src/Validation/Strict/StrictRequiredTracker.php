@@ -32,7 +32,7 @@ use function trigger_error;
 /**
  * Tracker that accumulates response body object-node observations per
  * `(spec, METHOD path, statusKey, contentTypeKey)` across a test run.
- * Exposed through a static facade (see {@see self::current()} /
+ * The run-level instance is held in a static slot ({@see self::current()} /
  * {@see self::setCurrent()}) so framework adapters without constructor
  * injection can resolve the run-level instance at their integration boundary.
  * The validator itself requires an instance explicitly; the PHPUnit extension
@@ -76,7 +76,7 @@ final class StrictRequiredTracker
     public const ANY_CONTENT_TYPE = '*';
 
     /**
-     * Format version stamped on every {@see self::exportState()} payload.
+     * Format version stamped on every {@see self::exportStateOn()} payload.
      * Importers reject unknown versions to prevent silent misinterpretation
      * of future shape changes. v1 used a flat `alwaysPresent: list<string>`
      * row; v2 carries a `pointers` map keyed by JSON-Pointer-like strings.
@@ -86,7 +86,7 @@ final class StrictRequiredTracker
     public const STATE_FORMAT_VERSION = 2;
 
     /**
-     * Service-locator slot for the framework-adapter facade (Issue #229).
+     * Service-locator slot for the framework adapters (Issue #229).
      * Symmetric with {@see OpenApiCoverageTracker::$current}: adapters resolve
      * whichever run-level instance the host installed via
      * {@see self::setCurrent()}, then inject it into
@@ -109,13 +109,12 @@ final class StrictRequiredTracker
     public function __construct() {}
 
     /**
-     * The "current" tracker instance — what the static facade methods
-     * delegate to. The PHPUnit extension installs a fresh instance at
-     * bootstrap so each test run starts clean; the lazy default exists for
-     * unit tests and other host-less call sites that hit the static facade
+     * The "current" tracker instance. The PHPUnit extension installs a fresh
+     * instance at bootstrap so each test run starts clean; the lazy default
+     * exists for unit tests and other host-less call sites that read the slot
      * before any setup ran.
      *
-     * @internal Refactor seam for the static→instance migration in Issue #229.
+     * @internal
      */
     public static function current(): self
     {
@@ -163,6 +162,27 @@ final class StrictRequiredTracker
     }
 
     /**
+     * Whether {@see OpenApiResponseValidator} should walk response bodies for
+     * this tracker. Defaults to `true` so direct callers keep recording; the
+     * PHPUnit extension turns it off when no strict-required gate (run-level,
+     * per-call, or a parallel worker's sidecar export) can read the result.
+     *
+     * @internal Performance switch owned by the PHPUnit extension.
+     */
+    public function isRecording(): bool
+    {
+        return $this->recording;
+    }
+
+    /**
+     * @internal Performance switch owned by the PHPUnit extension.
+     */
+    public function setRecording(bool $recording): void
+    {
+        $this->recording = $recording;
+    }
+
+    /**
      * Record one observed response body's pointer→keys map. The map is
      * typically produced by {@see StrictRequiredBodyWalker::collectPointers()};
      * the tracker is map-agnostic so unit tests can construct it directly.
@@ -193,118 +213,6 @@ final class StrictRequiredTracker
      * @throws InvalidArgumentException when a pointer key is not a
      *                                  non-empty string, or a value is not
      *                                  a list of strings
-     *
-     * @internal The parameter shape is not part of the SemVer-frozen public
-     *           API. The pointer-map shape (introduced in state format v2)
-     *           may evolve as the walker gains new pointer notations. Direct
-     *           callers outside the library should not exist; the library
-     *           routes through {@see OpenApiResponseValidator::validate()}.
-     */
-    public static function record(
-        string $specName,
-        string $method,
-        string $path,
-        string $statusKey,
-        string $contentTypeKey,
-        array $pointers,
-    ): void {
-        self::current()->recordOn($specName, $method, $path, $statusKey, $contentTypeKey, $pointers);
-    }
-
-    /**
-     * Reset all recorded observations. Intended for test isolation between
-     * runs and for the extension's bootstrap phase.
-     *
-     * @internal
-     */
-    public static function reset(): void
-    {
-        self::current()->resetOn();
-    }
-
-    /**
-     * Diagnostic accessor for the recorded observations of a single spec.
-     * Returns the same nested shape used internally: `endpointKey =>
-     * responseKey => { hits, pointers }`.
-     *
-     * Empty array when nothing was recorded for the spec — the asserter
-     * uses this to short-circuit specs that the run never touched.
-     *
-     * @return array<string, array<string, StrictRequiredRow>>
-     *
-     * @internal Consumed by {@see StrictRequiredAsserter} and by unit tests;
-     *           the returned array shape is not part of the public API and
-     *           may change between minor releases.
-     */
-    public static function getObservations(string $specName): array
-    {
-        return self::current()->getObservationsOn($specName);
-    }
-
-    /**
-     * Snapshot the tracker as a JSON-safe payload. Worker processes write
-     * this to their sidecar; the merge CLI reconstructs state via
-     * {@see self::importState()}.
-     *
-     * @internal Stable wire format for sidecar writers / merge CLI. The
-     * `version` field gates compatibility — see {@see self::STATE_FORMAT_VERSION}.
-     *
-     * @return StrictRequiredStatePayload
-     */
-    public static function exportState(): array
-    {
-        return self::current()->exportStateOn();
-    }
-
-    /**
-     * Union-merge an exported state into the live tracker. The merge applies
-     * the same per-pointer intersection rule as {@see self::record()}:
-     * a pointer survives only when both sides observed it, and a key under
-     * that pointer only when both sides recorded it. `hits` accumulate.
-     *
-     * Validation is two-pass: the entire payload is parsed and rejected up
-     * front before any mutation, so a malformed entry deep in the payload
-     * cannot leave the tracker in a partially-merged state.
-     *
-     * @internal Companion to {@see self::exportState()}.
-     *
-     * @param array<string, mixed> $state
-     *
-     * @throws InvalidArgumentException when the payload shape or version
-     *                                  is unrecognised
-     */
-    public static function importState(array $state): void
-    {
-        self::current()->importStateOn($state);
-    }
-
-    /**
-     * Whether {@see OpenApiResponseValidator} should walk response bodies for
-     * this tracker. Defaults to `true` so direct callers keep recording; the
-     * PHPUnit extension turns it off when no strict-required gate (run-level,
-     * per-call, or a parallel worker's sidecar export) can read the result.
-     *
-     * @internal Performance switch owned by the PHPUnit extension.
-     */
-    public function isRecording(): bool
-    {
-        return $this->recording;
-    }
-
-    /**
-     * @internal Performance switch owned by the PHPUnit extension.
-     */
-    public function setRecording(bool $recording): void
-    {
-        $this->recording = $recording;
-    }
-
-    /**
-     * Instance counterpart of {@see self::record()} (Issue #229).
-     *
-     * @param array<mixed, mixed> $pointers
-     *
-     * @throws InvalidArgumentException when a pointer key or value is malformed
      */
     public function recordOn(
         string $specName,
@@ -336,9 +244,8 @@ final class StrictRequiredTracker
     }
 
     /**
-     * Instance counterpart of {@see self::reset()} (Issue #229). Direct
-     * callers can also just drop the instance — there is no global state
-     * to clear.
+     * Reset all recorded observations. Intended for test isolation between
+     * runs; callers that own the instance can also just drop it.
      */
     public function resetOn(): void
     {
@@ -346,7 +253,12 @@ final class StrictRequiredTracker
     }
 
     /**
-     * Instance counterpart of {@see self::getObservations()} (Issue #229).
+     * Diagnostic accessor for the recorded observations of a single spec.
+     * Returns the same nested shape used internally: `endpointKey =>
+     * responseKey => { hits, pointers }`.
+     *
+     * Empty array when nothing was recorded for the spec — the asserter
+     * uses this to short-circuit specs that the run never touched.
      *
      * @return array<string, array<string, StrictRequiredRow>>
      */
@@ -369,7 +281,12 @@ final class StrictRequiredTracker
     }
 
     /**
-     * Instance counterpart of {@see self::exportState()} (Issue #229).
+     * Snapshot the tracker as a JSON-safe payload. Worker processes write
+     * this to their sidecar; the merge CLI reconstructs state via
+     * {@see self::importStateOn()}.
+     *
+     * Stable wire format for sidecar writers / merge CLI. The
+     * `version` field gates compatibility — see {@see self::STATE_FORMAT_VERSION}.
      *
      * @return StrictRequiredStatePayload
      */
@@ -382,11 +299,19 @@ final class StrictRequiredTracker
     }
 
     /**
-     * Instance counterpart of {@see self::importState()} (Issue #229).
+     * Union-merge an exported state into the tracker. The merge applies
+     * the same per-pointer intersection rule as {@see self::recordOn()}:
+     * a pointer survives only when both sides observed it, and a key under
+     * that pointer only when both sides recorded it. `hits` accumulate.
+     *
+     * Validation is two-pass: the entire payload is parsed and rejected up
+     * front before any mutation, so a malformed entry deep in the payload
+     * cannot leave the tracker in a partially-merged state.
      *
      * @param array<string, mixed> $state
      *
-     * @throws InvalidArgumentException when the payload shape or version is unrecognised
+     * @throws InvalidArgumentException when the payload shape or version
+     *                                  is unrecognised
      */
     public function importStateOn(array $state): void
     {
@@ -438,7 +363,7 @@ final class StrictRequiredTracker
      * Normalise the caller-provided map: sort + dedup each pointer's key
      * list, validate types, and key-sort the outer map for deterministic
      * storage / diff output. Input is typed loosely so the runtime guards
-     * are preserved under static analysis (see {@see self::record()}).
+     * are preserved under static analysis (see {@see self::recordOn()}).
      *
      * @param array<mixed, mixed> $pointers
      *
@@ -454,7 +379,7 @@ final class StrictRequiredTracker
         foreach ($pointers as $pointer => $keys) {
             if (!is_string($pointer) || $pointer === '') {
                 throw new InvalidArgumentException(sprintf(
-                    'StrictRequiredTracker::record() expects non-empty string pointers; '
+                    'StrictRequiredTracker::recordOn() expects non-empty string pointers; '
                     . 'got %s at %s :: %s :: %s.',
                     is_string($pointer) ? '""' : get_debug_type($pointer),
                     $specName,
@@ -464,7 +389,7 @@ final class StrictRequiredTracker
             }
             if (!is_array($keys) || !array_is_list($keys)) {
                 throw new InvalidArgumentException(sprintf(
-                    'StrictRequiredTracker::record() expects list<string> values per pointer; '
+                    'StrictRequiredTracker::recordOn() expects list<string> values per pointer; '
                     . 'got %s at %s :: %s :: %s pointer %s.',
                     get_debug_type($keys),
                     $specName,
@@ -476,7 +401,7 @@ final class StrictRequiredTracker
             foreach ($keys as $key) {
                 if (!is_string($key)) {
                     throw new InvalidArgumentException(sprintf(
-                        'StrictRequiredTracker::record() expects list<string> values per pointer; '
+                        'StrictRequiredTracker::recordOn() expects list<string> values per pointer; '
                         . 'got %s entry at %s :: %s :: %s pointer %s.',
                         get_debug_type($key),
                         $specName,

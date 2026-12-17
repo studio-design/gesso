@@ -69,6 +69,8 @@ Run it on v2.9 or v3; a second run changes nothing.
 | `Studio\Gesso\Fuzz\{ContractCheck, ContractCheckFailure, ContractCheckPlan, ContractCheckProbe, ContractCheckSkip, ContractCheckSummary, OpenApiContractChecks}` | the same class under `Studio\Gesso\Contract\` |
 | `EnumBindingException::forBinding(...)` | `new EnumBindingException(...)`, same arguments |
 | `OpenApiCoverageTracker::hasAnyCoverage($spec)` | `OpenApiCoverageTracker::current()->hasAnyCoverageOn($spec)` |
+| `OpenApiCoverageTracker::recordRequest(...)`, `recordResponse()`, `getCovered()`, `computeCoverage()` | `OpenApiCoverageTracker::current()->recordRequestOn(...)` and the matching `…On()` method |
+| a callable to one of those static methods | `static fn(mixed ...$args) => OpenApiCoverageTracker::current()->recordRequestOn(...$args)` |
 | `OpenApiSpecLoader::configure(..., enumBasePath: ...)` | the argument removed, named or positional |
 | `OpenApiRequestValidator::validate()` and `OpenApiResponseValidator::validate()` with a bare body, positional or named | `null` becomes `DecodedBody::absent()`, any other literal `DecodedBody::present(...)`, and any other expression `DecodedBody::fromLegacy(...)`; an argument typed `DecodedBody` is left |
 | `$this->failOpenApi()`, `failPsr7()`, `failExplore()` | `$this->fail()` |
@@ -90,6 +92,14 @@ A positional sixth argument to `configure()` is removed only when it cannot
 be an array, because v3 has `allowedRemoteRefHosts` at that position. Remove
 an untyped variable there by hand.
 
+A first-class callable to a tracker method is always rewritten. The array
+`[OpenApiCoverageTracker::class, 'recordRequest']` and the string
+`'Studio\Gesso\Coverage\OpenApiCoverageTracker::recordRequest'` could also be
+data, so they are rewritten only when called directly, assigned to a variable
+or to a property whose type allows a closure, passed to a parameter that
+declares `callable` or `Closure`, or returned from a function that declares one
+of them.
+
 Not rewritten, because the replacement needs a decision:
 
 - `#[BoundToOpenApiEnum('path/to/file.json')]`: replace the path with the
@@ -101,6 +111,12 @@ Not rewritten, because the replacement needs a decision:
   category. See [Failure results need issues](v3.md#failure-results-need-issues).
 - A Pest expectation called on a variable (`$expectation->toMatch...`) or on
   `it(...)->expect(...)`: rename the method by hand.
+- A callable to a static tracker method in a class constant, a property or
+  parameter default, or an attribute argument, which cannot hold a closure on
+  PHP 8.3, and an array or string the set cannot tell from data. The run prints
+  `Gesso, migrate by hand: <file>:<line>` for each. The lines are left out with
+  `--output-format=json` and the other machine-readable formats, and Rector
+  skips files it has cached as unchanged: add `--clear-cache` to see them again.
 
 ## kirschbaum-development/laravel-openapi-validator
 

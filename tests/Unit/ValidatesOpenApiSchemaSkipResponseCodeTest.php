@@ -44,7 +44,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $GLOBALS['__openapi_testing_config'] = [
             'gesso.spec.default' => 'petstore-3.0',
             'gesso.laravel.auto_assert' => true,
@@ -66,7 +66,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
         self::$skipWarningHandler = null;
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -82,7 +82,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
         $this->skipResponseCode(503);
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }
@@ -115,7 +115,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
         $this->skipResponseCode('4\d\d');
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
     }
 
@@ -140,7 +140,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
             '/v1/pets',
         );
 
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }
 
@@ -165,7 +165,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/pets',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'],
         );
     }
 
@@ -194,7 +194,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/pets',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'],
         );
     }
 
@@ -245,7 +245,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/pets',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'],
         );
     }
 
@@ -364,7 +364,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
             '/v1/pets',
         );
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -384,7 +384,7 @@ class ValidatesOpenApiSchemaSkipResponseCodeTest extends TestCase
 
         // withoutValidation() wins: no coverage recorded, no failure despite
         // invalid 200 body.
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
 
         // Both flags must be consumed; next invalid call fails.
         $this->expectException(AssertionFailedError::class);

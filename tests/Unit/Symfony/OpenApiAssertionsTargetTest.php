@@ -36,7 +36,7 @@ final class OpenApiAssertionsTargetTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
     }
 
     protected function tearDown(): void
@@ -44,7 +44,7 @@ final class OpenApiAssertionsTargetTest extends TestCase
         ViolationBaselineCollector::resetCurrent();
         ViolationBaselineEnforcer::resetCurrent();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -100,7 +100,7 @@ final class OpenApiAssertionsTargetTest extends TestCase
         $client->request('POST', '/hooks', server: self::SERVER, content: '{"id":1,"name":"Rex"}');
 
         $this->assertOpenApiExchange($client, target: OpenApiPathItem::webhook('newPet'));
-        $this->assertSame(EndpointCoverageState::AllCovered, array_column(OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/webhooks/newPet']['state']);
+        $this->assertSame(EndpointCoverageState::AllCovered, array_column(OpenApiCoverageTracker::current()->computeCoverageOn('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/webhooks/newPet']['state']);
 
         $client->request('POST', '/hooks', server: self::SERVER, content: '{"id":1}');
         $this->expectException(AssertionFailedError::class);

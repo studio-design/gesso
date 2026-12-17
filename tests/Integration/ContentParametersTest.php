@@ -31,7 +31,7 @@ final class ContentParametersTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
         $this->validator = new OpenApiPsr7Validator('content-parameters');
     }
@@ -39,7 +39,7 @@ final class ContentParametersTest extends TestCase
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 

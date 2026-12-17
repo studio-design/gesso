@@ -33,7 +33,7 @@ final class OpenApiAssertionsProcessDefaultsTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         ValidationPolicyDefaults::reset();
     }
 
@@ -41,7 +41,7 @@ final class OpenApiAssertionsProcessDefaultsTest extends TestCase
     {
         ValidationPolicyDefaults::reset();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -55,7 +55,7 @@ final class OpenApiAssertionsProcessDefaultsTest extends TestCase
             new Request('GET', 'https://example.test/v1/pets'),
         );
 
-        $this->assertArrayHasKey('GET /v1/pets', OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? []);
+        $this->assertArrayHasKey('GET /v1/pets', OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? []);
     }
 
     #[Test]
@@ -88,7 +88,7 @@ final class OpenApiAssertionsProcessDefaultsTest extends TestCase
             new Request('GET', 'https://example.test/v1/pets'),
         );
 
-        $this->assertArrayHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]

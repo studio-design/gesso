@@ -44,7 +44,7 @@ use function str_replace;
  *
  * @internal Used by {@see OpenApiResponseValidator}
  *           and unit tests; the return shape feeds
- *           {@see StrictRequiredTracker::record()} directly.
+ *           {@see StrictRequiredTracker::recordOn()} directly.
  */
 final class StrictRequiredBodyWalker
 {

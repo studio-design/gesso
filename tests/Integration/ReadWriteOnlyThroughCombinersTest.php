@@ -29,13 +29,13 @@ final class ReadWriteOnlyThroughCombinersTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
     }
 
     protected function tearDown(): void
     {
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }

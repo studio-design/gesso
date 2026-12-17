@@ -46,7 +46,7 @@ class CoverageReportSubscriberPartialRunTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
 
@@ -73,7 +73,7 @@ class CoverageReportSubscriberPartialRunTest extends TestCase
             @rmdir($this->tmpDir);
         }
 
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -360,7 +360,7 @@ class CoverageReportSubscriberPartialRunTest extends TestCase
 
     private function recordOneEndpoint(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',

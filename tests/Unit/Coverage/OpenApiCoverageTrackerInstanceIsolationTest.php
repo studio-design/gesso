@@ -110,7 +110,7 @@ final class OpenApiCoverageTrackerInstanceIsolationTest extends TestCase
         OpenApiCoverageTracker::setCurrent($injected);
 
         try {
-            OpenApiCoverageTracker::recordRequest('petstore-3.0', 'GET', '/v1/pets');
+            OpenApiCoverageTracker::current()->recordRequestOn('petstore-3.0', 'GET', '/v1/pets');
 
             $this->assertTrue($injected->hasAnyCoverageOn('petstore-3.0'));
         } finally {
@@ -132,7 +132,7 @@ final class OpenApiCoverageTrackerInstanceIsolationTest extends TestCase
         OpenApiCoverageTracker::resetCurrent();
 
         try {
-            OpenApiCoverageTracker::recordRequest('petstore-3.0', 'GET', '/v1/pets');
+            OpenApiCoverageTracker::current()->recordRequestOn('petstore-3.0', 'GET', '/v1/pets');
 
             $minted = OpenApiCoverageTracker::current();
             $this->assertTrue($minted->hasAnyCoverageOn('petstore-3.0'));

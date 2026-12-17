@@ -34,7 +34,7 @@ class ValidatesOpenApiSchemaBaselineEnforceTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $this->baseline = new ViolationBaseline();
         $this->enforcer = new ViolationBaselineEnforcer($this->baseline);
         ViolationBaselineEnforcer::setCurrent($this->enforcer);
@@ -44,7 +44,7 @@ class ValidatesOpenApiSchemaBaselineEnforceTest extends TestCase
     {
         ViolationBaselineEnforcer::resetCurrent();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 

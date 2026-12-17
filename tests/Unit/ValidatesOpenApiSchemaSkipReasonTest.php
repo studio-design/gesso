@@ -52,7 +52,7 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $GLOBALS['__openapi_testing_config'] = [
             'gesso.spec.default' => 'petstore-3.0',
             'gesso.laravel.auto_assert' => true,
@@ -71,7 +71,7 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
         ValidationOutput::reset();
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -246,7 +246,7 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
 
         $this->assertOpenApiResponse($this->validPets(), HttpMethod::GET, '/v1/pets');
 
-        $this->assertSame(0, OpenApiCoverageTracker::computeCoverage('petstore-3.0')['attributeSkippedRequests']);
+        $this->assertSame(0, OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0')['attributeSkippedRequests']);
     }
 
     #[Test]
@@ -257,7 +257,7 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
 
         $this->dispatchGet('/v1/pets');
 
-        $this->assertSame(0, OpenApiCoverageTracker::computeCoverage('petstore-3.0')['attributeSkippedRequests']);
+        $this->assertSame(0, OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0')['attributeSkippedRequests']);
     }
 
     #[Test]
@@ -293,7 +293,7 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
 
         $this->dispatchGet('/oauth/callback');
 
-        $result = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $result = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
         $this->assertSame([['reason' => null, 'requests' => 1]], $result['unmatchedAttributeSkips']);
         $this->assertSame(1, $result['attributeSkippedRequests']);
     }
@@ -305,7 +305,7 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
 
         $this->dispatchGet('/v1/pets');
 
-        $this->assertSame([], OpenApiCoverageTracker::getCovered());
+        $this->assertSame([], OpenApiCoverageTracker::current()->getCoveredOn());
         $this->assertFalse(OpenApiCoverageTracker::current()->hasAnyCoverageOn('petstore-3.0'));
     }
 
@@ -402,7 +402,7 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
      */
     private function endpoint(string $key): array
     {
-        foreach (OpenApiCoverageTracker::computeCoverage('petstore-3.0')['endpoints'] as $endpoint) {
+        foreach (OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0')['endpoints'] as $endpoint) {
             if ($endpoint['endpoint'] === $key) {
                 return $endpoint;
             }

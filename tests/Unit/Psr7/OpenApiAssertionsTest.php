@@ -31,14 +31,14 @@ final class OpenApiAssertionsTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
     }
 
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -63,7 +63,7 @@ final class OpenApiAssertionsTest extends TestCase
         $this->assertOpenApiResponse($response, method: 'POST', path: '/widgets/42');
         $this->assertOpenApiResponse($response, method: 'post', path: '/widgets/{id}');
 
-        $this->assertSame(['POST /widgets/{id}'], array_keys(OpenApiCoverageTracker::getCovered()['psr7'] ?? []));
+        $this->assertSame(['POST /widgets/{id}'], array_keys(OpenApiCoverageTracker::current()->getCoveredOn()['psr7'] ?? []));
     }
 
     #[Test]

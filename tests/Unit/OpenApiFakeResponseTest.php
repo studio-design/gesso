@@ -33,7 +33,7 @@ final class OpenApiFakeResponseTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SdkExerciseCoverageTracker::resetCurrent();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
     }
@@ -41,7 +41,7 @@ final class OpenApiFakeResponseTest extends TestCase
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SdkExerciseCoverageTracker::resetCurrent();
         parent::tearDown();
     }
@@ -434,7 +434,7 @@ final class OpenApiFakeResponseTest extends TestCase
         OpenApiFakeResponse::for('consumer-fake', 'POST', '/v1/pets');
         OpenApiFakeResponse::for('consumer-fake', 'GET', '/v1/anything');
 
-        $this->assertArrayNotHasKey('consumer-fake', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('consumer-fake', OpenApiCoverageTracker::current()->getCoveredOn());
         $this->assertSame([], SdkExerciseCoverageTracker::current()->observationsForSpecOn('consumer-fake'));
     }
 

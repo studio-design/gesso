@@ -41,7 +41,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $GLOBALS['__openapi_testing_config'] = [
             'gesso.spec.default' => 'petstore-3.0',
             // Bare #[SkipOpenApi] here is the subject, not a missing reason (issue #741).
@@ -53,7 +53,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
     {
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -67,7 +67,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
 
         // Valid request records coverage under the matched path.
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('POST /v1/pets', $covered['petstore-3.0']);
     }
@@ -85,11 +85,11 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
 
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
 
-        // Request-side recording uses recordRequest() so the endpoint is
+        // Request-side recording uses recordRequestOn() so the endpoint is
         // marked request-only — request validation has no response context to
         // mark response-level coverage. This is by design (#111): only the
         // response hook records (status, content-type) granularity.
-        $coverage = OpenApiCoverageTracker::computeCoverage('petstore-3.0');
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn('petstore-3.0');
         $endpoint = null;
         foreach ($coverage['endpoints'] as $summary) {
             if ($summary['endpoint'] === 'POST /v1/pets') {
@@ -165,7 +165,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         // No exception even though the body is invalid.
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -175,7 +175,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
 
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -191,7 +191,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         // Does not throw despite invalid body.
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -251,7 +251,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         // behavior on the response side.
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -263,7 +263,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
 
         $this->maybeAutoValidateOpenApiRequest(null, null, null);
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -277,7 +277,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
 
         $this->maybeAutoValidateOpenApiRequest($request, null, '/v1/pets');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -291,7 +291,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
 
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
 
-        $this->assertArrayHasKey('POST /v1/pets', OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? []);
+        $this->assertArrayHasKey('POST /v1/pets', OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? []);
     }
 
     #[Test]
@@ -510,7 +510,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/exact-422', 422);
 
         // Coverage still records the endpoint as touched on the request side.
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('request-validation-skip', $covered);
         $this->assertArrayHasKey('POST /exact-422', $covered['request-validation-skip']);
     }
@@ -579,7 +579,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         $request = $this->makeJsonRequest('POST', '/exact-422', []);
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/exact-422', 422);
 
-        $state = OpenApiCoverageTracker::exportState();
+        $state = OpenApiCoverageTracker::current()->exportStateOn();
         $endpoint = $state['specs']['request-validation-skip']['POST /exact-422'] ?? null;
         $this->assertNotNull($endpoint);
         $this->assertTrue($endpoint['requestReached']);
@@ -612,7 +612,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         // text/plain with a schema → Skipped, not a failure: no exception.
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/text-with-schema');
 
-        $state = OpenApiCoverageTracker::exportState();
+        $state = OpenApiCoverageTracker::current()->exportStateOn();
         $endpoint = $state['specs']['non-json-content-schema']['POST /text-with-schema'] ?? null;
         $this->assertNotNull($endpoint);
         $this->assertTrue($endpoint['requestReached']);

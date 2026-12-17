@@ -87,7 +87,7 @@ final class StrictRequiredPerCallChecker
     /**
      * Reset the mode back to {@see StrictRequiredPerCallMode::Off} and
      * clear the emitted-NOTE dedupe set. Mirrors
-     * {@see StrictRequiredTracker::reset()} so test isolation only needs
+     * {@see StrictRequiredTracker::resetOn()} so test isolation only needs
      * one teardown call per checker.
      *
      * @internal

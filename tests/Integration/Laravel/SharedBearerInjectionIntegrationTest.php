@@ -36,14 +36,14 @@ final class SharedBearerInjectionIntegrationTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(dirname(__DIR__, 2) . '/fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         Deprecations::resetForTesting();
     }
 
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         Deprecations::resetForTesting();
         parent::tearDown();
     }
@@ -63,7 +63,7 @@ final class SharedBearerInjectionIntegrationTest extends TestCase
 
         $this->get('/v1/secure/bearer')->assertOk()->assertJsonPath('authorization', null);
 
-        $this->assertArrayHasKey('GET /v1/secure/bearer', OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? []);
+        $this->assertArrayHasKey('GET /v1/secure/bearer', OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? []);
         $this->assertSame([], Deprecations::counts());
     }
 

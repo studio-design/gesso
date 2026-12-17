@@ -402,9 +402,9 @@ final class OpenApiCoverageExtension implements Extension
         $minResponseCoverage = self::resolveThresholdParameter($parameters, 'min_response_coverage', $minCoverageStrict);
         $minSdkExerciseCoverage = self::resolveThresholdParameter($parameters, 'min_sdk_exercise_coverage', $minCoverageStrict);
 
-        // Issue #229: install fresh tracker instances for this run and route
-        // the static facades (used by the Laravel trait that can't take DI)
-        // through them. Replacing the locator instance gives us a clean
+        // Issue #229: install fresh tracker instances for this run and point
+        // current() (read by the Laravel trait that can't take DI) at them.
+        // Replacing the locator instance gives us a clean
         // start without depending on a process-global ::reset(); the previous
         // bootstrap-reset pattern is preserved by the fresh instances. Test
         // seams that invoke setupExtension() multiple times in one PHP

@@ -78,7 +78,7 @@ final class ParameterWireCheckShortcutTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::configure(self::FIXTURES);
     }
 
@@ -86,7 +86,7 @@ final class ParameterWireCheckShortcutTest extends TestCase
     {
         ParameterWireCheck::forceFullReadBackForTesting(false);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 

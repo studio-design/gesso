@@ -53,8 +53,8 @@ class CoverageMergeCliIntegrationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
 
         $this->repoRoot = realpath(__DIR__ . '/../..') ?: __DIR__ . '/../..';
@@ -75,8 +75,8 @@ class CoverageMergeCliIntegrationTest extends TestCase
         @rmdir($this->sidecarDir);
         @rmdir(dirname($this->sidecarDir));
 
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -86,7 +86,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
     {
         // Worker 1.
         OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -94,11 +94,11 @@ class CoverageMergeCliIntegrationTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         // Worker 2.
-        OpenApiCoverageTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->resetOn();
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'POST',
             '/v1/pets',
@@ -106,9 +106,9 @@ class CoverageMergeCliIntegrationTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '2', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '2', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
 
         [$exit, $stdout, $stderr] = $this->runCli([
@@ -198,7 +198,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
     public function bin_no_cleanup_preserves_sidecars(): void
     {
         OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -206,9 +206,9 @@ class CoverageMergeCliIntegrationTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
 
         [$exit] = $this->runCli([
@@ -243,7 +243,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
     public function bin_exits_one_when_worker_failure_marker_present(): void
     {
         OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -251,10 +251,10 @@ class CoverageMergeCliIntegrationTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
         CoverageSidecarWriter::writeFailureMarker($this->sidecarDir, '2', 'simulated I/O failure');
 
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
 
         [$exit, , $stderr] = $this->runCli([
@@ -276,8 +276,8 @@ class CoverageMergeCliIntegrationTest extends TestCase
         OpenApiSpecLoader::configure($this->repoRoot . '/tests/fixtures/specs');
         $this->writeStrictRequiredSidecar('1');
         $this->writeStrictRequiredSidecar('2');
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
 
         [$exit, $stdout, $stderr] = $this->runCli([
@@ -355,9 +355,9 @@ class CoverageMergeCliIntegrationTest extends TestCase
 
     private function writeStrictRequiredSidecar(string $token): void
     {
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'under-described',
             'PUT',
             '/signed-url',
@@ -365,7 +365,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        StrictRequiredTracker::record(
+        StrictRequiredTracker::current()->recordOn(
             'under-described',
             'PUT',
             '/signed-url',
@@ -377,8 +377,8 @@ class CoverageMergeCliIntegrationTest extends TestCase
             $this->sidecarDir,
             $token,
             CoverageSidecarEnvelope::build(
-                OpenApiCoverageTracker::exportState(),
-                StrictRequiredTracker::exportState(),
+                OpenApiCoverageTracker::current()->exportStateOn(),
+                StrictRequiredTracker::current()->exportStateOn(),
             ),
         );
     }

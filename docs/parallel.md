@@ -17,7 +17,7 @@ The coverage extension solves this with a two-step workflow that mirrors
    requests the same thing explicitly, for runners nothing detects; see
    [Sharded CI jobs](#sharded-ci-jobs).
 2. **A single merge step** reads the sidecars, union-merges them via the
-   same rules `OpenApiCoverageTracker::recordResponse()` applies, and emits
+   same rules `OpenApiCoverageTracker::recordResponseOn()` applies, and emits
    the combined report.
 
 ## Workflow
@@ -249,7 +249,7 @@ changing a sidecar shape or filename pattern.
   need to wire the merge CLI into non-parallel CI jobs.
 - **Pest plugin works under `--parallel`.** The expectations registered
   by the [Pest plugin](pest-plugin.md) record coverage through the
-  same `OpenApiCoverageTracker` static, so each Pest worker drops a
+  same current `OpenApiCoverageTracker`, so each Pest worker drops a
   sidecar exactly like a paratest worker would. No additional wiring
   needed beyond the merge step shown above. Pest seals PHPUnit's event
   system before loading extensions in its parallel orchestrator, so the

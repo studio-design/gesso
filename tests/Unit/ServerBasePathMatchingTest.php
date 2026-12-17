@@ -26,13 +26,13 @@ final class ServerBasePathMatchingTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
     }
 
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -44,7 +44,7 @@ final class ServerBasePathMatchingTest extends TestCase
         $this->assertTrue($response->validate('server-base-paths', 'GET', '/api/pets', 200, DecodedBody::present([]), 'application/json')->isValid());
         $this->assertFalse($response->validate('server-base-paths', 'GET', '/api/pets', 200, DecodedBody::present('not an array'), 'application/json')->isValid());
         $this->assertTrue((new OpenApiRequestValidator())->validate('server-base-paths', 'GET', '/api/pets', [], [], DecodedBody::absent())->isValid());
-        $this->assertSame(['GET /pets'], array_keys(OpenApiCoverageTracker::getCovered()['server-base-paths'] ?? []));
+        $this->assertSame(['GET /pets'], array_keys(OpenApiCoverageTracker::current()->getCoveredOn()['server-base-paths'] ?? []));
     }
 
     #[Test]

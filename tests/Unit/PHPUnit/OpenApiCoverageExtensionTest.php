@@ -965,7 +965,7 @@ class OpenApiCoverageExtensionTest extends TestCase
     #[Test]
     public function strict_required_off_does_not_throw(): void
     {
-        StrictRequiredTracker::reset();
+        StrictRequiredTracker::current()->resetOn();
 
         $extension = new OpenApiCoverageExtension();
         $parameters = FlatExtensionSettings::parameters([
@@ -982,7 +982,7 @@ class OpenApiCoverageExtensionTest extends TestCase
     #[Test]
     public function strict_required_warn_resets_tracker_at_bootstrap(): void
     {
-        StrictRequiredTracker::record('refs-valid', 'GET', '/leftover', '200', 'application/json', ['/' => ['stale']]);
+        StrictRequiredTracker::current()->recordOn('refs-valid', 'GET', '/leftover', '200', 'application/json', ['/' => ['stale']]);
 
         $extension = new OpenApiCoverageExtension();
         $parameters = FlatExtensionSettings::parameters([
@@ -993,7 +993,7 @@ class OpenApiCoverageExtensionTest extends TestCase
 
         $extension->setupExtension(null, $parameters, null);
 
-        $this->assertSame([], StrictRequiredTracker::getObservations('refs-valid'));
+        $this->assertSame([], StrictRequiredTracker::current()->getObservationsOn('refs-valid'));
     }
 
     #[Test]

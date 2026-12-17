@@ -35,7 +35,7 @@ class ValidatesOpenApiSchemaStackTraceTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $GLOBALS['__openapi_testing_config'] = [
             'gesso.spec.default' => 'petstore-3.0',
         ];
@@ -53,7 +53,7 @@ class ValidatesOpenApiSchemaStackTraceTest extends TestCase
     {
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 

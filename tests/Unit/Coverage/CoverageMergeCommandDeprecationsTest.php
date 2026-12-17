@@ -45,8 +45,8 @@ final class CoverageMergeCommandDeprecationsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         StrictAdditionalPropertiesTracker::resetCurrent();
         SdkExerciseCoverageTracker::resetCurrent();
         OpenApiSpecLoader::reset();

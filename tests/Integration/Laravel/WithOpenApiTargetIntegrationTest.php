@@ -36,14 +36,14 @@ class WithOpenApiTargetIntegrationTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(dirname(__DIR__, 2) . '/fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         config()->set('gesso.spec.default', 'webhooks-callbacks-3.1');
     }
 
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -149,7 +149,7 @@ class WithOpenApiTargetIntegrationTest extends TestCase
         $target = OpenApiPathItem::callback('POST', '/subscribe', 'onData', '{$request.query.callbackUrl}/data');
 
         $this->withOpenApiTarget($target)->postJson('/receiver/data', ['value' => 2])->assertOk();
-        $this->assertSame(1, array_column(OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/paths/~1subscribe/post/callbacks/onData/{$request.query.callbackUrl}~1data']['responses'][0]['hits']);
+        $this->assertSame(1, array_column(OpenApiCoverageTracker::current()->computeCoverageOn('webhooks-callbacks-3.1')['endpoints'], null, 'endpoint')['POST #/paths/~1subscribe/post/callbacks/onData/{$request.query.callbackUrl}~1data']['responses'][0]['hits']);
 
         $this->expectException(AssertionFailedError::class);
         $this->withOpenApiTarget($target)->postJson('/receiver/data', ['value' => 'x']);
@@ -172,7 +172,7 @@ class WithOpenApiTargetIntegrationTest extends TestCase
             self::$skipWarningHandler = null;
         }
 
-        $this->assertSame(0, OpenApiCoverageTracker::computeCoverage('webhooks-callbacks-3.1')['attributeSkippedRequests']);
+        $this->assertSame(0, OpenApiCoverageTracker::current()->computeCoverageOn('webhooks-callbacks-3.1')['attributeSkippedRequests']);
     }
 
     protected function getPackageProviders($app): array

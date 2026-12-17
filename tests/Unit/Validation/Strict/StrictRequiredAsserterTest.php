@@ -28,12 +28,12 @@ final class StrictRequiredAsserterTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(self::SPEC_BASE_PATH);
-        StrictRequiredTracker::reset();
+        StrictRequiredTracker::current()->resetOn();
     }
 
     protected function tearDown(): void
     {
-        StrictRequiredTracker::reset();
+        StrictRequiredTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -41,7 +41,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function off_mode_is_noop_even_with_observations(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
             '/' => ['expires', 'signed_url', 'url'],
         ]);
 
@@ -53,10 +53,10 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function detects_keys_missing_from_required_when_schema_omits_required(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
             '/' => ['expires', 'signed_url', 'url'],
         ]);
-        StrictRequiredTracker::record(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
             '/' => ['expires', 'signed_url', 'url'],
         ]);
 
@@ -71,10 +71,10 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function detects_optional_field_observed_in_every_call(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/projects/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/projects/{id}', '200', 'application/json', [
             '/' => ['id', 'name', 'created_at'],
         ]);
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/projects/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/projects/{id}', '200', 'application/json', [
             '/' => ['id', 'name', 'created_at'],
         ]);
 
@@ -88,10 +88,10 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function does_not_report_when_always_present_matches_required_exactly(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
             '/' => ['id', 'name'],
         ]);
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
             '/' => ['id', 'name'],
         ]);
 
@@ -103,7 +103,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function does_not_report_when_always_present_is_subset_of_required(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
             '/' => ['id'],
         ]);
 
@@ -121,10 +121,10 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function walks_all_of_when_collecting_required(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/orders/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/orders/{id}', '200', 'application/json', [
             '/' => ['id', 'total', 'currency'],
         ]);
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/orders/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/orders/{id}', '200', 'application/json', [
             '/' => ['id', 'total', 'currency'],
         ]);
 
@@ -138,7 +138,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function warn_mode_triggers_user_warning_with_pointer_suffix(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
             '/' => ['expires', 'signed_url', 'url'],
         ]);
 
@@ -169,7 +169,7 @@ final class StrictRequiredAsserterTest extends TestCase
     {
         // Issue #659: the footer must not teach the deprecated phpunit.xml
         // `strict_required` parameter as the way to configure the gate.
-        StrictRequiredTracker::record(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
             '/' => ['expires', 'signed_url', 'url'],
         ]);
 
@@ -185,7 +185,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function fail_mode_throws_strict_required_drift_exception(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'application/json', [
             '/' => ['expires', 'signed_url', 'url'],
         ]);
 
@@ -204,7 +204,7 @@ final class StrictRequiredAsserterTest extends TestCase
     public function assert_no_drift_in_warn_mode_does_not_throw_when_clean(): void
     {
         $this->expectNotToPerformAssertions();
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
             '/' => ['id', 'name'],
         ]);
 
@@ -215,7 +215,7 @@ final class StrictRequiredAsserterTest extends TestCase
     public function assert_no_drift_in_fail_mode_does_not_throw_when_clean(): void
     {
         $this->expectNotToPerformAssertions();
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
             '/' => ['id', 'name'],
         ]);
 
@@ -225,7 +225,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function detect_unresolved_groups_returns_empty_when_all_match(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/users/{id}', '200', 'application/json', [
             '/' => ['id', 'name'],
         ]);
 
@@ -235,7 +235,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function detect_unresolved_groups_lists_method_mismatch(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/signed-url', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/signed-url', '200', 'application/json', [
             '/' => ['expires'],
         ]);
 
@@ -247,7 +247,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function detect_unresolved_groups_lists_content_type_mismatch(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'text/plain', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'PUT', '/signed-url', '200', 'text/plain', [
             '/' => ['expires'],
         ]);
 
@@ -259,7 +259,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function unresolved_group_does_not_produce_drift_report(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/signed-url', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/signed-url', '200', 'application/json', [
             '/' => ['expires'],
         ]);
 
@@ -273,7 +273,7 @@ final class StrictRequiredAsserterTest extends TestCase
         // across disjunctions). Rather than emit misleading "add to
         // required" drift advice, the asserter surfaces these as an
         // unwalkable NOTE that the subscriber renders separately.
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/either-shape', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/either-shape', '200', 'application/json', [
             '/' => ['a', 'b'],
         ]);
 
@@ -292,7 +292,7 @@ final class StrictRequiredAsserterTest extends TestCase
         // `anyOf`. Without this, a future refactor that accidentally added
         // `oneOf` handling to inferShape() / collectPropertyBranches()
         // would silently change drift output for every oneOf-rooted spec.
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/either-shape-oneof', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/either-shape-oneof', '200', 'application/json', [
             '/' => ['a', 'b'],
         ]);
 
@@ -307,7 +307,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function nullable_ref_union_is_walked_like_the_ref(): void
     {
-        StrictRequiredTracker::record('under-described-3.1', 'GET', '/nullable-ref', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn('under-described-3.1', 'GET', '/nullable-ref', '200', 'application/json', [
             '/' => ['plan'],
             '/plan' => ['id', 'name'],
         ]);
@@ -324,7 +324,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function malformed_non_string_entries_in_required_are_ignored(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/malformed-required', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/malformed-required', '200', 'application/json', [
             '/' => ['id', 'name'],
         ]);
 
@@ -338,7 +338,7 @@ final class StrictRequiredAsserterTest extends TestCase
     {
         // /teams/{id} has data.required=["name"]; impl always returns
         // created_at too — should drift at pointer `/data`.
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/teams/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/teams/{id}', '200', 'application/json', [
             '/' => ['data', 'id'],
             '/data' => ['created_at', 'name'],
         ]);
@@ -355,7 +355,7 @@ final class StrictRequiredAsserterTest extends TestCase
     {
         // /catalog has items[*].required=["id"]; impl always returns
         // name + created_at per element — drift at pointer `/items[*]`.
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/catalog', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/catalog', '200', 'application/json', [
             '/' => ['items'],
             '/items[*]' => ['created_at', 'id', 'name'],
         ]);
@@ -375,7 +375,7 @@ final class StrictRequiredAsserterTest extends TestCase
         // (optional but always-returned) and rows[*].label (optional but
         // always-returned) the expectation is three pointer-distinct
         // reports, sorted by pointer string.
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/deep', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/deep', '200', 'application/json', [
             '/' => ['meta', 'rows'],
             '/meta' => ['page', 'total'],
             '/rows[*]' => ['id', 'label'],
@@ -395,7 +395,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function nested_pointer_appears_in_renderer_message(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/catalog', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/catalog', '200', 'application/json', [
             '/' => ['items'],
             '/items[*]' => ['created_at', 'id'],
         ]);
@@ -412,7 +412,7 @@ final class StrictRequiredAsserterTest extends TestCase
     {
         // Three pointers all drifting; renderer must emit them in ksort
         // order regardless of recording sequence.
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/deep', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/deep', '200', 'application/json', [
             '/rows[*]' => ['id', 'label'],
             '/' => ['extra', 'meta', 'rows'],
             '/meta' => ['page', 'total'],
@@ -437,7 +437,7 @@ final class StrictRequiredAsserterTest extends TestCase
         // additionalProperties schema for the *values* is still out of
         // scope — /entries/foo is suppressed as map-covered, not diffed
         // against the additionalProperties' required: ["id"].)
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/dict', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/dict', '200', 'application/json', [
             '/' => ['entries'],
             '/entries' => ['foo'],
             '/entries/foo' => ['id', 'label'],
@@ -458,7 +458,7 @@ final class StrictRequiredAsserterTest extends TestCase
         // Drift outside the map subtree must keep reporting: here the
         // root object of /dict is observed with an undeclared sibling key
         // alongside the map-covered /entries observation.
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/dict', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/dict', '200', 'application/json', [
             '/' => ['entries', 'extra'],
             '/entries' => ['foo'],
         ]);
@@ -478,7 +478,7 @@ final class StrictRequiredAsserterTest extends TestCase
         // emit unresolved entries (no drift can be computed) and (b)
         // include the load failure's message so the user knows the spec
         // file is the cause — not a strict_required bug.
-        StrictRequiredTracker::record('does-not-exist', 'GET', '/x', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn('does-not-exist', 'GET', '/x', '200', 'application/json', [
             '/' => ['a'],
         ]);
 
@@ -496,7 +496,7 @@ final class StrictRequiredAsserterTest extends TestCase
     #[Test]
     public function clean_nested_observation_produces_no_report(): void
     {
-        StrictRequiredTracker::record(self::SPEC_NAME, 'GET', '/teams/{id}', '200', 'application/json', [
+        StrictRequiredTracker::current()->recordOn(self::SPEC_NAME, 'GET', '/teams/{id}', '200', 'application/json', [
             '/' => ['data', 'id'],
             '/data' => ['name'],
         ]);

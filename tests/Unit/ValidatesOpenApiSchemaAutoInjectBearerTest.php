@@ -41,7 +41,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SecurityValidator::resetWarningStateForTesting();
         $GLOBALS['__openapi_testing_config'] = [
             'gesso.spec.default' => 'petstore-3.0',
@@ -53,7 +53,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
     {
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         SecurityValidator::resetWarningStateForTesting();
         parent::tearDown();
     }
@@ -72,7 +72,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/bearer',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -154,7 +154,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
 
         $this->assertArrayHasKey(
             'GET /v1/secure/oauth2-only',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 
@@ -191,7 +191,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
 
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::GET, '/v1/secure/bearer');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -252,7 +252,7 @@ class ValidatesOpenApiSchemaAutoInjectBearerTest extends TestCase
         // Valid bearer → covered. The dummy was not substituted.
         $this->assertArrayHasKey(
             'GET /v1/secure/bearer',
-            OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? [],
+            OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? [],
         );
     }
 }

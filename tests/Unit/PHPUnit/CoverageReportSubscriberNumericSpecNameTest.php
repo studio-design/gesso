@@ -49,8 +49,8 @@ final class CoverageReportSubscriberNumericSpecNameTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
 
         $this->tmpDir = sys_get_temp_dir() . '/gesso-numeric-spec-' . uniqid('', true);
@@ -62,7 +62,7 @@ final class CoverageReportSubscriberNumericSpecNameTest extends TestCase
         $this->previousTestToken = $current === false ? null : $current;
         putenv('TEST_TOKEN');
 
-        OpenApiCoverageTracker::recordResponse(self::SPEC, 'PUT', '/signed-url', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn(self::SPEC, 'PUT', '/signed-url', '200', 'application/json', schemaValidated: true);
     }
 
     protected function tearDown(): void
@@ -78,8 +78,8 @@ final class CoverageReportSubscriberNumericSpecNameTest extends TestCase
         if (is_dir($this->tmpDir)) {
             @rmdir($this->tmpDir);
         }
-        StrictRequiredTracker::reset();
-        OpenApiCoverageTracker::reset();
+        StrictRequiredTracker::current()->resetOn();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -160,7 +160,7 @@ final class CoverageReportSubscriberNumericSpecNameTest extends TestCase
     #[DataProvider('provideThe_strict_required_gate_reports_the_specCases')]
     public function the_strict_required_gate_reports_the_spec(StrictRequiredMode $mode, ?int $expectedExit, string $severity): void
     {
-        StrictRequiredTracker::record(self::SPEC, 'PUT', '/signed-url', '200', 'application/json', ['/' => ['expires', 'signed_url', 'url']]);
+        StrictRequiredTracker::current()->recordOn(self::SPEC, 'PUT', '/signed-url', '200', 'application/json', ['/' => ['expires', 'signed_url', 'url']]);
 
         $stderr = '';
         $exitCode = null;

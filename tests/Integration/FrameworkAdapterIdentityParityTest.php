@@ -33,7 +33,7 @@ final class FrameworkAdapterIdentityParityTest extends TestCase
 
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
 
         $contents = file_get_contents(__DIR__ . '/../fixtures/compatibility/v1.9-framework-adapter-parity.json');
         $this->assertIsString($contents);
@@ -45,7 +45,7 @@ final class FrameworkAdapterIdentityParityTest extends TestCase
     protected function tearDown(): void
     {
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
 
         parent::tearDown();
     }
@@ -107,11 +107,11 @@ final class FrameworkAdapterIdentityParityTest extends TestCase
     /** @return array{response_covered: int, covered: array<string, true>} */
     private function coverageSummary(string $spec): array
     {
-        $coverage = OpenApiCoverageTracker::computeCoverage($spec);
+        $coverage = OpenApiCoverageTracker::current()->computeCoverageOn($spec);
 
         return [
             'response_covered' => $coverage['responseCovered'],
-            'covered' => OpenApiCoverageTracker::getCovered()[$spec] ?? [],
+            'covered' => OpenApiCoverageTracker::current()->getCoveredOn()[$spec] ?? [],
         ];
     }
 }

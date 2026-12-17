@@ -33,7 +33,7 @@ class ValidatesOpenApiSchemaSkipTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $GLOBALS['__openapi_testing_config'] = [
             'gesso.spec.default' => 'petstore-3.0',
             // Bare #[SkipOpenApi] here is the subject, not a missing reason (issue #741).
@@ -52,7 +52,7 @@ class ValidatesOpenApiSchemaSkipTest extends TestCase
         self::$skipWarningHandler = null;
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -68,7 +68,7 @@ class ValidatesOpenApiSchemaSkipTest extends TestCase
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
 
         // Coverage must not be recorded for skipped tests.
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::getCovered());
+        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
@@ -101,7 +101,7 @@ class ValidatesOpenApiSchemaSkipTest extends TestCase
         $this->assertStringContainsString('assertOpenApiResponse', $this->capturedWarnings[0]);
 
         // And validation actually ran — coverage was recorded despite the skip.
-        $covered = OpenApiCoverageTracker::getCovered();
+        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
         $this->assertArrayHasKey('petstore-3.0', $covered);
         $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
     }

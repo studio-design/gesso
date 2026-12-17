@@ -80,8 +80,8 @@ class CoverageMergeCommandTest extends TestCase
         // summary must not receive these tests' blocks.
         $this->previousStepSummary = getenv('GITHUB_STEP_SUMMARY');
         putenv('GITHUB_STEP_SUMMARY');
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         StrictAdditionalPropertiesTracker::resetCurrent();
         SdkExerciseCoverageTracker::resetCurrent();
         OpenApiSpecLoader::reset();
@@ -355,7 +355,7 @@ class CoverageMergeCommandTest extends TestCase
     public function merges_two_workers_into_a_combined_markdown_report(): void
     {
         // Worker 1 covers GET /v1/pets 200.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -363,11 +363,11 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         // Worker 2 covers POST /v1/pets 201.
-        OpenApiCoverageTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->resetOn();
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'POST',
             '/v1/pets',
@@ -375,7 +375,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '2', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '2', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $command = new CoverageMergeCommand(stdoutWriter: static fn(string $msg): null => null, stderrWriter: static fn(string $msg): null => null);
         $exit = $command->run([
@@ -400,7 +400,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function preserves_sidecars_when_cleanup_is_false(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -408,7 +408,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $command = new CoverageMergeCommand(stdoutWriter: static fn(string $msg): null => null, stderrWriter: static fn(string $msg): null => null);
         $exit = $command->run([
@@ -430,7 +430,7 @@ class CoverageMergeCommandTest extends TestCase
             $this->markTestSkipped('POSIX permission bits are not portable to Windows');
         }
 
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -438,7 +438,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $sidecarDir = $this->sidecarDir;
@@ -472,7 +472,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function appends_to_github_step_summary_once(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -480,7 +480,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stepSummary = $this->sidecarDir . '/../step-summary.md';
         file_put_contents($stepSummary, '');
@@ -575,7 +575,7 @@ class CoverageMergeCommandTest extends TestCase
         // a `failed-<token>.json` marker. The merge CLI must see it and
         // exit non-zero — under-counted coverage is exactly the silent
         // failure parallel mode introduced.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -583,7 +583,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
         CoverageSidecarWriter::writeFailureMarker($this->sidecarDir, '2', 'simulated I/O failure');
 
         $stderr = '';
@@ -818,7 +818,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function exits_two_when_junit_output_write_fails(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -826,7 +826,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         // /proc/0 is unwritable on Linux and nonexistent on macOS — file_put_contents fails closed.
         $unwritable = '/proc/0/forbidden/coverage.junit.xml';
@@ -855,7 +855,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function writes_json_to_configured_path(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -863,7 +863,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $jsonPath = dirname($this->sidecarDir) . '/coverage.json';
 
@@ -890,7 +890,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function exits_two_when_json_output_write_fails(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -898,7 +898,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $unwritable = '/proc/0/forbidden/coverage.json';
 
@@ -930,7 +930,7 @@ class CoverageMergeCommandTest extends TestCase
         // documented in docs/coverage-json-schema.md and docs/coverage-html-output.md.
         // Pin that setting every output path writes every file — a regression
         // where one format's loop entry suppresses another would surface here.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -938,7 +938,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $base = dirname($this->sidecarDir);
         $mdPath = $base . '/coverage.md';
@@ -973,7 +973,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function writes_html_to_configured_path(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -981,7 +981,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $htmlPath = dirname($this->sidecarDir) . '/coverage.html';
 
@@ -1008,7 +1008,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function exits_two_when_html_output_write_fails(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -1016,7 +1016,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $unwritable = '/proc/0/forbidden/coverage.html';
 
@@ -1044,7 +1044,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function writes_junit_xml_to_configured_path(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -1052,7 +1052,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $junitPath = dirname($this->sidecarDir) . '/coverage.junit.xml';
 
@@ -1093,7 +1093,7 @@ class CoverageMergeCommandTest extends TestCase
         // to the spec loader so downstream callers see the configured
         // prefixes. Pre-fix, the test only proved the option was accepted
         // (file written), not that it was honoured at all.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -1101,7 +1101,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $command = new CoverageMergeCommand(stdoutWriter: static fn(string $msg): null => null, stderrWriter: static fn(string $msg): null => null);
         $exit = $command->run([
@@ -1291,9 +1291,9 @@ class CoverageMergeCommandTest extends TestCase
     #[DataProvider('provideStdout_report_neutralises_terminal_controls_from_sidecar_stringsCases')]
     public function stdout_report_neutralises_terminal_controls_from_sidecar_strings(array $options, bool $withOutputFile, string $printable): void
     {
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: false, skipReason: self::HOSTILE);
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '299', 'application/' . self::HOSTILE, schemaValidated: true);
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: false, skipReason: self::HOSTILE);
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '299', 'application/' . self::HOSTILE, schemaValidated: true);
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stdout = '';
         $command = new CoverageMergeCommand(
@@ -1322,8 +1322,8 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function format_json_on_stdout_escapes_del_and_c1_controls_but_decodes_unchanged(): void
     {
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: false, skipReason: self::HOSTILE);
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: false, skipReason: self::HOSTILE);
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stdout = '';
         $command = new CoverageMergeCommand(
@@ -1451,7 +1451,7 @@ class CoverageMergeCommandTest extends TestCase
         // Issue #135: strict gate must fail-fast with exit 1 + FAIL stderr.
         // Single recorded validation against a 25-endpoint fixture is well
         // below 80%, so the gate trips reliably without per-fixture math.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -1459,7 +1459,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -1489,7 +1489,7 @@ class CoverageMergeCommandTest extends TestCase
     {
         // Default warn-only mode: print WARN to stderr but keep the run green.
         // Lets teams adopt the gate behind a flag without breaking CI on day 1.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -1497,7 +1497,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -1553,8 +1553,8 @@ class CoverageMergeCommandTest extends TestCase
     {
         // Sidecars exist but recorded no coverage (e.g. workers ran zero
         // contract assertions). Same silent-pass risk as no-sidecars.
-        OpenApiCoverageTracker::reset(); // empty state
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        OpenApiCoverageTracker::current()->resetOn(); // empty state
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -1607,7 +1607,7 @@ class CoverageMergeCommandTest extends TestCase
     {
         // Pin the response-only configuration end-to-end through the CLI;
         // merge gate must distinguish endpoint vs response misses.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -1615,7 +1615,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -1644,7 +1644,7 @@ class CoverageMergeCommandTest extends TestCase
     public function exits_zero_when_threshold_met(): void
     {
         // No threshold-related stderr noise on the happy path.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -1652,7 +1652,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -2036,7 +2036,7 @@ class CoverageMergeCommandTest extends TestCase
     {
         // Warn-only path: a typo'd threshold must surface as a WARNING but
         // not break a CI that opted out of fail-fast gating.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -2044,7 +2044,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -2074,7 +2074,7 @@ class CoverageMergeCommandTest extends TestCase
         // C1: silent-failure-hunter & code-reviewer flagged that strict mode
         // must treat a typo'd threshold as a config error, not silently
         // disable the gate. Mirrors how `--spec-base-path` missing exits 2.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -2082,7 +2082,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -2112,7 +2112,7 @@ class CoverageMergeCommandTest extends TestCase
         // C3: parseArgv used to silently drop non-numeric values, so run()
         // never saw them. After C3 the raw string flows through and run()
         // is the single place that warns / fails.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -2120,7 +2120,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -2146,7 +2146,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function non_numeric_threshold_exits_two_when_strict(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -2154,7 +2154,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -2194,7 +2194,7 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function exits_two_when_output_file_write_fails(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -2202,7 +2202,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         // file_put_contents() === false when the parent dir does not exist
         // and isn't created. /proc/0 is unwritable on Linux; on macOS the
@@ -2465,11 +2465,11 @@ class CoverageMergeCommandTest extends TestCase
         // pin, a refactor of evaluateStrictRequiredGate() could drop the
         // analyse()['unresolved'] read and the user would no longer be
         // told why no drift block appeared.
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         // GET on /signed-url has no schema in the fixture (only PUT does)
         // — the observation cannot be resolved against any spec response.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'under-described',
             'GET',
             '/signed-url',
@@ -2477,7 +2477,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        StrictRequiredTracker::record(
+        StrictRequiredTracker::current()->recordOn(
             'under-described',
             'GET',
             '/signed-url',
@@ -2486,12 +2486,12 @@ class CoverageMergeCommandTest extends TestCase
             ['/' => ['expires']],
         );
         $envelope = CoverageSidecarEnvelope::build(
-            OpenApiCoverageTracker::exportState(),
-            StrictRequiredTracker::exportState(),
+            OpenApiCoverageTracker::current()->exportStateOn(),
+            StrictRequiredTracker::current()->exportStateOn(),
         );
         CoverageSidecarWriter::write($this->sidecarDir, '1', $envelope);
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -2523,9 +2523,9 @@ class CoverageMergeCommandTest extends TestCase
         // Issue #888: the sequential run prints a NOTE for observations under
         // anyOf / oneOf; the merge CLI must print the same NOTE so parallel
         // runs do not hide the exclusion.
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'under-described',
             'GET',
             '/either-shape',
@@ -2533,7 +2533,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        StrictRequiredTracker::record(
+        StrictRequiredTracker::current()->recordOn(
             'under-described',
             'GET',
             '/either-shape',
@@ -2542,12 +2542,12 @@ class CoverageMergeCommandTest extends TestCase
             ['/' => ['a']],
         );
         $envelope = CoverageSidecarEnvelope::build(
-            OpenApiCoverageTracker::exportState(),
-            StrictRequiredTracker::exportState(),
+            OpenApiCoverageTracker::current()->exportStateOn(),
+            StrictRequiredTracker::current()->exportStateOn(),
         );
         CoverageSidecarWriter::write($this->sidecarDir, '1', $envelope);
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -2708,7 +2708,7 @@ class CoverageMergeCommandTest extends TestCase
         // The gate cannot evaluate the contract, and that's a fail-loud
         // condition — symmetric with the threshold gate's "no contract test
         // coverage was recorded" guard at run() L296.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'under-described',
             'PUT',
             '/signed-url',
@@ -2717,10 +2717,10 @@ class CoverageMergeCommandTest extends TestCase
             schemaValidated: true,
         );
         CoverageSidecarWriter::write($this->sidecarDir, '1', CoverageSidecarEnvelope::build(
-            OpenApiCoverageTracker::exportState(),
+            OpenApiCoverageTracker::current()->exportStateOn(),
             (new StrictRequiredTracker())->exportStateOn(),
         ));
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -2749,7 +2749,7 @@ class CoverageMergeCommandTest extends TestCase
     {
         // Warn mode tolerates "no observations" because the user opted out
         // of fail-fast, but says the gate saw no worker (issue #725).
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'under-described',
             'PUT',
             '/signed-url',
@@ -2757,8 +2757,8 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
-        OpenApiCoverageTracker::reset();
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
+        OpenApiCoverageTracker::current()->resetOn();
 
         $stderr = '';
         $command = new CoverageMergeCommand(
@@ -2789,7 +2789,7 @@ class CoverageMergeCommandTest extends TestCase
         // Worker A: coverage-only envelope (no strictRequired half).
         // Simulates a worker still on an older library version during an
         // upgrade window — coverage merges; strict_required half is absent.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'under-described',
             'GET',
             '/users/{id}',
@@ -2797,8 +2797,8 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
-        OpenApiCoverageTracker::reset();
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
+        OpenApiCoverageTracker::current()->resetOn();
 
         // Worker B: v2 envelope with drift-inducing observations.
         $this->writeStrictRequiredWorkerSidecar('2', ['expires', 'signed_url', 'url']);
@@ -3070,7 +3070,7 @@ class CoverageMergeCommandTest extends TestCase
         $this->writeBaselineWorkerSidecar('1', [
             $this->baselineFingerprint('GET', '/v1/pets', '/data/*/id'),
         ]);
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'POST',
             '/v1/pets',
@@ -3078,8 +3078,8 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        CoverageSidecarWriter::write($this->sidecarDir, '2', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
-        OpenApiCoverageTracker::reset();
+        CoverageSidecarWriter::write($this->sidecarDir, '2', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
+        OpenApiCoverageTracker::current()->resetOn();
 
         $baselinePath = dirname($this->sidecarDir) . '/gesso-baseline.json';
         $stderr = '';
@@ -3804,9 +3804,9 @@ class CoverageMergeCommandTest extends TestCase
      */
     private function writeStrictRequiredWorkerSidecar(string $token, array $alwaysPresent): void
     {
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'under-described',
             'PUT',
             '/signed-url',
@@ -3814,7 +3814,7 @@ class CoverageMergeCommandTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        StrictRequiredTracker::record(
+        StrictRequiredTracker::current()->recordOn(
             'under-described',
             'PUT',
             '/signed-url',
@@ -3823,12 +3823,12 @@ class CoverageMergeCommandTest extends TestCase
             ['/' => $alwaysPresent],
         );
         $envelope = CoverageSidecarEnvelope::build(
-            OpenApiCoverageTracker::exportState(),
-            StrictRequiredTracker::exportState(),
+            OpenApiCoverageTracker::current()->exportStateOn(),
+            StrictRequiredTracker::current()->exportStateOn(),
         );
         CoverageSidecarWriter::write($this->sidecarDir, $token, $envelope);
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
     }
 
     /**
@@ -3872,9 +3872,9 @@ class CoverageMergeCommandTest extends TestCase
      */
     private function writeBaselineWorkerSidecar(string $token, array $fingerprints, null|false|string $separateProcess = null): void
     {
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -3893,13 +3893,13 @@ class CoverageMergeCommandTest extends TestCase
             $document['separateProcess'] = $separateProcess;
         }
         $envelope = CoverageSidecarEnvelope::build(
-            OpenApiCoverageTracker::exportState(),
-            StrictRequiredTracker::exportState(),
+            OpenApiCoverageTracker::current()->exportStateOn(),
+            StrictRequiredTracker::current()->exportStateOn(),
             $document,
         );
         CoverageSidecarWriter::write($this->sidecarDir, $token, $envelope);
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
     }
 
     /**
@@ -4090,8 +4090,8 @@ class CoverageMergeCommandTest extends TestCase
      */
     private function mergeOneWorker(array $options): array
     {
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
 
         $stdout = '';
         $command = new CoverageMergeCommand(
@@ -4134,8 +4134,8 @@ class CoverageMergeCommandTest extends TestCase
 
     private function recordOneWorker(): void
     {
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
-        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::exportState()));
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar(OpenApiCoverageTracker::current()->exportStateOn()));
     }
 
     /** @return list<string> */

@@ -16,7 +16,7 @@ use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 /**
  * Issue #535: the framework-independent validator records its own coverage
  * observation, so the minimal Core/PHPUnit setup prints the coverage table
- * without a manual {@see OpenApiCoverageTracker::recordResponse()} call.
+ * without a manual {@see OpenApiCoverageTracker::recordResponseOn()} call.
  *
  * The recording contract deliberately mirrors what the Laravel, Symfony, and
  * PSR-7 adapters did by hand before the wiring moved here: record whenever the
@@ -33,14 +33,14 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
     {
         parent::setUp();
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
         $this->validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
     }
 
     protected function tearDown(): void
     {
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -134,7 +134,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
         );
 
         $this->assertFalse($result->isValid());
-        $this->assertSame([], OpenApiCoverageTracker::exportState()['specs']);
+        $this->assertSame([], OpenApiCoverageTracker::current()->exportStateOn()['specs']);
     }
 
     #[Test]
@@ -150,14 +150,14 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
         );
 
         $this->assertTrue($result->isValid(), $result->errorMessage());
-        $state = OpenApiCoverageTracker::exportState();
+        $state = OpenApiCoverageTracker::current()->exportStateOn();
         $this->assertTrue($state['specs']['petstore-3.0']['GET /v1/pets']['requestReached'] ?? false);
     }
 
     #[Test]
     public function manual_record_after_validate_counts_as_its_own_observation(): void
     {
-        // recordResponse() carries no exchange identity — only the coverage
+        // recordResponseOn() carries no exchange identity — only the coverage
         // tuple — so the tracker cannot tell "the pre-2.6 quickstart
         // re-recording the exchange validate() just saw" apart from "a second
         // exchange of the same operation recorded by hand". Guessing folded
@@ -175,7 +175,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
             'application/json',
         );
 
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             $result->matchedPath() ?? '/v1/pets',
@@ -199,8 +199,8 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
         $body = ['data' => [['id' => 1, 'name' => 'Fido']]];
         $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
         $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 200, DecodedBody::fromLegacy($body), 'application/json');
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
 
         $this->assertSame(
             ['200:application/json' => ['state' => 'validated', 'hits' => 4, 'skipReason' => null]],
@@ -221,7 +221,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
         );
 
         $this->assertTrue($result->isValid());
-        $this->assertSame([], OpenApiCoverageTracker::exportState()['specs']);
+        $this->assertSame([], OpenApiCoverageTracker::current()->exportStateOn()['specs']);
     }
 
     #[Test]
@@ -237,7 +237,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
         );
 
         $this->assertTrue($result->isValid(), $result->errorMessage());
-        $this->assertSame([], OpenApiCoverageTracker::exportState()['specs']);
+        $this->assertSame([], OpenApiCoverageTracker::current()->exportStateOn()['specs']);
     }
 
     #[Test]
@@ -245,7 +245,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
     {
         // Manual recording without a validator call (observations that never
         // went through validate()) must keep working unchanged.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -278,7 +278,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
      */
     private function recordedResponses(string $endpointKey): array
     {
-        $state = OpenApiCoverageTracker::exportState();
+        $state = OpenApiCoverageTracker::current()->exportStateOn();
 
         return $state['specs']['petstore-3.0'][$endpointKey]['responses'] ?? [];
     }

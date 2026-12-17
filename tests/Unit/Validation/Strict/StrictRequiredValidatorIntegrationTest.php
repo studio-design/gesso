@@ -31,14 +31,14 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../../fixtures/specs');
-        StrictRequiredTracker::reset();
+        StrictRequiredTracker::current()->resetOn();
         StrictRequiredPerCallChecker::reset();
         $this->validator = new OpenApiResponseValidator(StrictRequiredTracker::current());
     }
 
     protected function tearDown(): void
     {
-        StrictRequiredTracker::reset();
+        StrictRequiredTracker::current()->resetOn();
         StrictRequiredPerCallChecker::reset();
         OpenApiSpecLoader::reset();
         parent::tearDown();
@@ -109,7 +109,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
         );
 
         $this->assertFalse($result->isValid());
-        $this->assertSame([], StrictRequiredTracker::getObservations('under-described'));
+        $this->assertSame([], StrictRequiredTracker::current()->getObservationsOn('under-described'));
     }
 
     #[Test]
@@ -179,7 +179,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'application/json',
         );
 
-        $this->assertSame([], StrictRequiredTracker::getObservations('under-described'));
+        $this->assertSame([], StrictRequiredTracker::current()->getObservationsOn('under-described'));
     }
 
     #[Test]
@@ -197,7 +197,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'application/json',
         );
 
-        $this->assertSame([], StrictRequiredTracker::getObservations('under-described'));
+        $this->assertSame([], StrictRequiredTracker::current()->getObservationsOn('under-described'));
     }
 
     #[Test]
@@ -228,7 +228,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
         );
 
         $this->assertTrue($result->isValid());
-        $this->assertSame([], StrictRequiredTracker::getObservations('under-described'));
+        $this->assertSame([], StrictRequiredTracker::current()->getObservationsOn('under-described'));
     }
 
     #[Test]
@@ -251,7 +251,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
         );
 
         $this->assertTrue($result->isValid());
-        $this->assertSame([], StrictRequiredTracker::getObservations('under-described-3.1'));
+        $this->assertSame([], StrictRequiredTracker::current()->getObservationsOn('under-described-3.1'));
     }
 
     #[Test]
@@ -277,7 +277,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
         );
 
         $this->assertFalse($result->isValid());
-        $this->assertSame([], StrictRequiredTracker::getObservations('under-described'));
+        $this->assertSame([], StrictRequiredTracker::current()->getObservationsOn('under-described'));
     }
 
     #[Test]
@@ -306,7 +306,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
 
         $this->assertTrue($result->isValid());
 
-        $observations = StrictRequiredTracker::getObservations('under-described');
+        $observations = StrictRequiredTracker::current()->getObservationsOn('under-described');
         $this->assertSame(
             ['hits' => 1, 'pointers' => ['/' => ['expires', 'signed_url', 'url']]],
             $observations['PUT /signed-url']['200:application/json'],
@@ -329,7 +329,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'application/json',
         );
 
-        $observations = StrictRequiredTracker::getObservations('under-described');
+        $observations = StrictRequiredTracker::current()->getObservationsOn('under-described');
         $this->assertSame(
             ['hits' => 1, 'pointers' => ['[*]' => ['id']]],
             $observations['GET /items']['200:application/json'],
@@ -450,7 +450,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'application/json',
         );
 
-        $observations = StrictRequiredTracker::getObservations('under-described');
+        $observations = StrictRequiredTracker::current()->getObservationsOn('under-described');
         $row = $observations['GET /catalog']['200:application/json'];
         $this->assertSame(2, $row['hits']);
         $this->assertSame(['/' => ['items']], $row['pointers']);
@@ -730,7 +730,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
 
         $this->assertNotNull($captured);
 
-        $observations = StrictRequiredTracker::getObservations('under-described');
+        $observations = StrictRequiredTracker::current()->getObservationsOn('under-described');
         $this->assertSame(
             ['hits' => 1, 'pointers' => ['/' => ['expires', 'signed_url', 'url']]],
             $observations['PUT /signed-url']['200:application/json'],
@@ -763,7 +763,7 @@ final class StrictRequiredValidatorIntegrationTest extends TestCase
             'application/json',
         );
 
-        $observations = StrictRequiredTracker::getObservations('under-described');
+        $observations = StrictRequiredTracker::current()->getObservationsOn('under-described');
         $this->assertArrayHasKey('PUT /signed-url', $observations);
         $this->assertSame(
             ['hits' => 1, 'pointers' => ['/' => []]],

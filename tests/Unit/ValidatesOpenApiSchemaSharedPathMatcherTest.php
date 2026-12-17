@@ -38,7 +38,7 @@ class ValidatesOpenApiSchemaSharedPathMatcherTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         $GLOBALS['__openapi_testing_config'] = [
             'gesso.spec.default' => 'petstore-3.0',
             'gesso.laravel.auto_assert' => true,
@@ -51,7 +51,7 @@ class ValidatesOpenApiSchemaSharedPathMatcherTest extends TestCase
     {
         unset($GLOBALS['__openapi_testing_config']);
         OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
     }
 
@@ -137,7 +137,7 @@ class ValidatesOpenApiSchemaSharedPathMatcherTest extends TestCase
         $unprefixed = self::sharedMatchers();
 
         OpenApiSpecLoader::setStripPrefixes(['/api']);
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         (new self($this->name()))->exerciseAllHooks('/api');
 
         $matchers = self::sharedMatchers();
@@ -145,7 +145,7 @@ class ValidatesOpenApiSchemaSharedPathMatcherTest extends TestCase
         $this->assertSame($unprefixed[0], $matchers[0]);
         $this->assertNotSame($unprefixed[0], $matchers[1]);
         // The new matcher is the one in effect: the prefixed paths resolved.
-        $this->assertArrayHasKey('GET /v1/pets', OpenApiCoverageTracker::getCovered()['petstore-3.0'] ?? []);
+        $this->assertArrayHasKey('GET /v1/pets', OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? []);
     }
 
     /** @return list<OpenApiPathMatcher> */

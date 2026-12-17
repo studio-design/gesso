@@ -53,16 +53,16 @@ class CoverageSidecarTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         $this->tmpDir = sys_get_temp_dir() . '/openapi-coverage-test-' . uniqid('', true);
         mkdir($this->tmpDir, 0o755, recursive: true);
     }
 
     protected function tearDown(): void
     {
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         Deprecations::resetForTesting();
         if (is_dir($this->tmpDir)) {
             $entries = glob($this->tmpDir . '/*') ?: [];
@@ -84,7 +84,7 @@ class CoverageSidecarTest extends TestCase
     #[Test]
     public function writer_writes_a_filename_with_test_token_and_pid(): void
     {
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -96,7 +96,7 @@ class CoverageSidecarTest extends TestCase
         $path = CoverageSidecarWriter::write(
             sidecarDir: $this->tmpDir,
             testToken: '3',
-            state: OpenApiCoverageTracker::exportState(),
+            state: OpenApiCoverageTracker::current()->exportStateOn(),
         );
 
         $this->assertStringStartsWith($this->tmpDir . '/', $path);
@@ -233,7 +233,7 @@ class CoverageSidecarTest extends TestCase
     public function reader_round_trips_state_via_filesystem(): void
     {
         // Capture worker A's recorded state.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -241,11 +241,11 @@ class CoverageSidecarTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        $stateA = OpenApiCoverageTracker::exportState();
+        $stateA = OpenApiCoverageTracker::current()->exportStateOn();
 
         // Capture worker B's recorded state.
-        OpenApiCoverageTracker::reset();
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->resetOn();
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'POST',
             '/v1/pets',
@@ -253,7 +253,7 @@ class CoverageSidecarTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        $stateB = OpenApiCoverageTracker::exportState();
+        $stateB = OpenApiCoverageTracker::current()->exportStateOn();
 
         CoverageSidecarWriter::write($this->tmpDir, '1', $stateA);
         CoverageSidecarWriter::write($this->tmpDir, '2', $stateB);
@@ -262,11 +262,11 @@ class CoverageSidecarTest extends TestCase
         $this->assertCount(2, $loaded);
 
         // Merge both into a fresh tracker — must equal sequential recording.
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         foreach ($loaded as $payload) {
-            OpenApiCoverageTracker::importState($payload);
+            OpenApiCoverageTracker::current()->importStateOn($payload);
         }
-        $merged = OpenApiCoverageTracker::exportState();
+        $merged = OpenApiCoverageTracker::current()->exportStateOn();
         $this->assertArrayHasKey('GET /v1/pets', $merged['specs']['petstore-3.0']);
         $this->assertArrayHasKey('POST /v1/pets', $merged['specs']['petstore-3.0']);
     }
@@ -278,7 +278,7 @@ class CoverageSidecarTest extends TestCase
         // After merging via the envelope, the tracker must hold the
         // intersection-of-intersections — pin that the sidecar carries the
         // strict_required half end-to-end.
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -286,16 +286,16 @@ class CoverageSidecarTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        StrictRequiredTracker::record('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', ['/' => ['id', 'name', 'tag']]);
+        StrictRequiredTracker::current()->recordOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', ['/' => ['id', 'name', 'tag']]);
         $envelopeA = CoverageSidecarEnvelope::build(
-            OpenApiCoverageTracker::exportState(),
-            StrictRequiredTracker::exportState(),
+            OpenApiCoverageTracker::current()->exportStateOn(),
+            StrictRequiredTracker::current()->exportStateOn(),
         );
 
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
 
-        OpenApiCoverageTracker::recordResponse(
+        OpenApiCoverageTracker::current()->recordResponseOn(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -303,10 +303,10 @@ class CoverageSidecarTest extends TestCase
             'application/json',
             schemaValidated: true,
         );
-        StrictRequiredTracker::record('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', ['/' => ['id', 'name']]);
+        StrictRequiredTracker::current()->recordOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', ['/' => ['id', 'name']]);
         $envelopeB = CoverageSidecarEnvelope::build(
-            OpenApiCoverageTracker::exportState(),
-            StrictRequiredTracker::exportState(),
+            OpenApiCoverageTracker::current()->exportStateOn(),
+            StrictRequiredTracker::current()->exportStateOn(),
         );
 
         CoverageSidecarWriter::write($this->tmpDir, '1', $envelopeA);
@@ -315,16 +315,16 @@ class CoverageSidecarTest extends TestCase
         $loaded = CoverageSidecarReader::readDir($this->tmpDir);
         $this->assertCount(2, $loaded);
 
-        OpenApiCoverageTracker::reset();
-        StrictRequiredTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
+        StrictRequiredTracker::current()->resetOn();
         foreach ($loaded as $payload) {
             $parsed = CoverageSidecarEnvelope::parse($payload);
-            OpenApiCoverageTracker::importState($parsed['coverage']);
+            OpenApiCoverageTracker::current()->importStateOn($parsed['coverage']);
             $this->assertNotNull($parsed['strictRequired']);
-            StrictRequiredTracker::importState($parsed['strictRequired']);
+            StrictRequiredTracker::current()->importStateOn($parsed['strictRequired']);
         }
 
-        $observed = StrictRequiredTracker::getObservations('petstore-3.0');
+        $observed = StrictRequiredTracker::current()->getObservationsOn('petstore-3.0');
         $this->assertArrayHasKey('GET /v1/pets', $observed);
         $row = $observed['GET /v1/pets']['200:application/json'];
         $this->assertSame(2, $row['hits']);
@@ -341,8 +341,8 @@ class CoverageSidecarTest extends TestCase
         ]);
 
         $envelope = CoverageSidecarEnvelope::build(
-            coverageState: OpenApiCoverageTracker::exportState(),
-            strictRequiredState: StrictRequiredTracker::exportState(),
+            coverageState: OpenApiCoverageTracker::current()->exportStateOn(),
+            strictRequiredState: StrictRequiredTracker::current()->exportStateOn(),
             strictAdditionalPropertiesState: $tracker->exportStateOn(),
         );
         $this->assertSame(CoverageSidecarEnvelope::ENVELOPE_VERSION, $envelope['envelopeVersion']);

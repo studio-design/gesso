@@ -42,7 +42,7 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(__DIR__ . '/../../fixtures/specs');
         ViolationBaselineEnforcer::resetCurrent();
@@ -52,7 +52,7 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
     {
         AgentEnvironment::assume(false);
         ViolationBaselineEnforcer::resetCurrent();
-        OpenApiCoverageTracker::reset();
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         if ($this->githubSummaryPath !== null) {
             @unlink($this->githubSummaryPath);
@@ -262,7 +262,7 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
     public function the_agent_summary_line_counts_the_distinct_baseline_entries_hit(): void
     {
         $this->installEnforcerWithTwoEntriesOneHit();
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
         AgentEnvironment::assume(true);
 
         $stderr = '';
@@ -274,7 +274,7 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
     #[Test]
     public function an_explicit_summary_without_an_agent_does_not_count_baseline_hits(): void
     {
-        OpenApiCoverageTracker::recordResponse('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        OpenApiCoverageTracker::current()->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
         $stderr = '';
         $withoutHits = $this->notify($this->subscriber($stderr, consoleOutput: ConsoleOutput::SUMMARY));
 
