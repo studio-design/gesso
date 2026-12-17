@@ -271,6 +271,143 @@
                     }
                 }
             }
+        },
+        "/formats": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "date": {
+                                            "type": "string",
+                                            "format": "date"
+                                        },
+                                        "time": {
+                                            "type": "string",
+                                            "format": "time"
+                                        },
+                                        "date-time": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        "duration": {
+                                            "type": "string",
+                                            "format": "duration"
+                                        },
+                                        "uri": {
+                                            "type": "string",
+                                            "format": "uri"
+                                        },
+                                        "iri": {
+                                            "type": "string",
+                                            "format": "iri"
+                                        },
+                                        "ipv4": {
+                                            "type": "string",
+                                            "format": "ipv4"
+                                        },
+                                        "ipv6": {
+                                            "type": "string",
+                                            "format": "ipv6"
+                                        },
+                                        "hostname": {
+                                            "type": "string",
+                                            "format": "hostname"
+                                        },
+                                        "idn-hostname": {
+                                            "type": "string",
+                                            "format": "idn-hostname"
+                                        },
+                                        "uuid": {
+                                            "type": "string",
+                                            "format": "uuid"
+                                        },
+                                        "email": {
+                                            "type": "string",
+                                            "format": "email"
+                                        },
+                                        "idn-email": {
+                                            "type": "string",
+                                            "format": "idn-email"
+                                        },
+                                        "relative-json-pointer": {
+                                            "type": "string",
+                                            "format": "relative-json-pointer"
+                                        },
+                                        "int64": {
+                                            "type": "integer",
+                                            "format": "int64"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/format-unprovable": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "short": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "maxLength": 10
+                                        },
+                                        "patterned": {
+                                            "type": "string",
+                                            "format": "email",
+                                            "pattern": "^x"
+                                        },
+                                        "c": {
+                                            "type": "string",
+                                            "format": "uuid"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/format-pinned": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "minProperties": 1,
+                                    "properties": {
+                                        "u": {
+                                            "type": "string",
+                                            "format": "uuid"
+                                        },
+                                        "v": {
+                                            "type": "string",
+                                            "format": "date"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
