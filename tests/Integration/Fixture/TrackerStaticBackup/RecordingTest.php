@@ -93,6 +93,13 @@ final class RecordingTest extends TestCase
     private function record(string $path, string $deprecation): void
     {
         OpenApiCoverageTracker::current()->recordResponseOn('psr7', 'GET', $path, '200', 'application/json', schemaValidated: true);
+        // The strict and branch halves are written only while recording.
+        StrictRequiredTracker::current()->setRecording(true);
+        StrictRequiredTracker::current()->recordOn('psr7', 'GET', $path, '200', 'application/json', ['/required' => ['id']]);
+        StrictAdditionalPropertiesTracker::current()->setRecording(true);
+        StrictAdditionalPropertiesTracker::current()->recordOn('psr7', 'GET', $path, '200', 'application/json', ['/extra' => 'extra']);
+        SchemaBranchTracker::current()->setRecording(true);
+        SchemaBranchTracker::current()->recordOn('psr7', 'GET', $path, '200', 'application/json', ['/properties/id' => ['kind' => 'property', 'outcomes' => ['present' => true]]]);
         Deprecations::notice($deprecation, 'The ' . $deprecation . ' fixture surface', 'nothing', '3.0');
         $this->assertArrayHasKey('GET ' . $path, OpenApiCoverageTracker::current()->getCoveredOn()['psr7'] ?? []);
         $this->assertSame(1, Deprecations::counts()[$deprecation] ?? null);

@@ -128,19 +128,14 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         [$exit, $output] = $this->phpunit(true, $load, []);
 
         $this->assertSame(0, $exit, $output);
-        $report = json_decode((string) file_get_contents($this->dir . '/coverage.json'), true, flags: JSON_THROW_ON_ERROR);
-        $covered = array_values(array_filter(
-            $report['specs']['psr7']['endpoints'],
-            static fn(array $endpoint): bool => $endpoint['endpoint_state'] !== 'uncovered',
-        ));
-        $this->assertSame(['GET /body/null', 'GET /body/scalar'], array_column($covered, 'endpoint'), $output);
+        $this->assertSame(['GET /body/null', 'GET /body/scalar'], $this->coveredEndpoints('coverage.json'), $output);
         // Each notice also carries the prefix (a printer such as Collision shows it), so match the summary itself.
         $this->assertStringContainsString('2 deprecated surface(s) still in use', $output);
     }
 
     #[Test]
     #[DataProvider('provideLoadCases')]
-    public function the_sidecar_keeps_both_tests(string $load): void
+    public function the_sidecar_and_its_merge_keep_both_tests(string $load): void
     {
         [$exit, $output] = $this->phpunit(true, $load, ['GESSO_SIDECAR_TOKEN' => 'a']);
 
@@ -150,6 +145,22 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         $envelope = json_decode((string) file_get_contents($sidecars[0]), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(['GET /body/null', 'GET /body/scalar'], array_keys($envelope['coverage']['specs']['psr7']));
         $this->assertSame(['fixture.first', 'fixture.second'], array_keys($envelope['deprecations']['deprecations']));
+        foreach (['strictRequired', 'strictAdditionalProperties', 'schemaBranches'] as $half) {
+            $this->assertSame(['GET /body/null', 'GET /body/scalar'], array_keys($envelope[$half]['observations']['psr7']), $half);
+        }
+
+        [$mergeExit, $mergeOutput] = $this->spawn([
+            PHP_BINARY,
+            'bin/gesso',
+            'coverage:merge',
+            '--spec-base-path=' . $this->repoRoot . '/tests/fixtures/specs',
+            '--spec-name=psr7',
+            '--sidecar-dir=' . $this->dir . '/sidecars',
+            '--report=json:' . $this->dir . '/merged.json',
+        ], []);
+        $this->assertSame(0, $mergeExit, $mergeOutput);
+        $this->assertSame(['GET /body/null', 'GET /body/scalar'], $this->coveredEndpoints('merged.json'), $mergeOutput);
+        $this->assertStringContainsString('2 deprecated surface(s) still in use', $mergeOutput);
     }
 
     /**
@@ -173,6 +184,33 @@ final class CoverageTrackerStaticBackupTest extends TestCase
                     . '<parameter name="config" value="' . $this->dir . '/gesso.php"/></bootstrap></extensions>'
                 : '',
         ));
+
+        return $this->spawn([PHP_BINARY, 'vendor/bin/phpunit', '-c', $this->dir . '/phpunit.xml'], [
+            'GESSO_TRACKER_CASE_DIR' => $this->dir,
+            'GESSO_TRACKER_CASE_LOAD' => $load,
+            ...$env,
+        ]);
+    }
+
+    /** @return list<string> the endpoints a JSON coverage report in the case directory counts as covered */
+    private function coveredEndpoints(string $file): array
+    {
+        $report = json_decode((string) file_get_contents($this->dir . '/' . $file), true, flags: JSON_THROW_ON_ERROR);
+
+        return array_column(array_values(array_filter(
+            $report['specs']['psr7']['endpoints'],
+            static fn(array $endpoint): bool => $endpoint['endpoint_state'] !== 'uncovered',
+        )), 'endpoint');
+    }
+
+    /**
+     * @param list<string> $command
+     * @param array<string, string> $env
+     *
+     * @return array{int, string} exit code, stdout + stderr
+     */
+    private function spawn(array $command, array $env): array
+    {
         $inherited = getenv();
         unset(
             $inherited['TEST_TOKEN'],
@@ -183,11 +221,11 @@ final class CoverageTrackerStaticBackupTest extends TestCase
             $inherited['GITHUB_STEP_SUMMARY'],
         );
         $process = proc_open(
-            [PHP_BINARY, 'vendor/bin/phpunit', '-c', $this->dir . '/phpunit.xml'],
+            $command,
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $this->repoRoot,
-            [...$inherited, 'GESSO_TRACKER_CASE_DIR' => $this->dir, 'GESSO_TRACKER_CASE_LOAD' => $load, ...$env],
+            [...$inherited, ...$env],
         );
         if (!is_resource($process)) {
             $this->fail('Could not spawn PHPUnit');
