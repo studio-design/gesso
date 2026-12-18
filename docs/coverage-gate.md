@@ -57,7 +57,12 @@ each operation is fingerprinted:
 - **changed** — the operation exists in both, but its resolved tree differs.
   When only some responses changed, only those are in scope. When the
   operation's request contract changed, every response of that operation is in
-  scope, because a changed request is worth re-exercising end to end.
+  scope, because a changed request is worth re-exercising end to end. Those
+  rows carry `scope: "request"` in the JSON report when the response itself is
+  unchanged, and read `(request change)` in the text report and
+  `changed (request)` in the Markdown report, so a report-only run can count
+  how many uncovered rows a request change alone put in scope. A response that
+  changed itself is `scope: "response"` even when the request changed too.
 - **removed** — listed for information only. An operation or a response that
   no longer exists cannot be tested, so a removal never fails the gate. A
   change that only deletes a response still reports the operation, rendering
@@ -136,7 +141,7 @@ the coverage document entirely counts as `UNCOVERED`.
 
 ## Machine-readable output
 
-`--format=json` prints one document with the keys `schema_version` (currently `2`), `tool`, `summary` (`operations`, `uncovered`), and `operations`. Each operation has `endpoint`, `change`, and `responses[]`, and each response has `status`, `content_type`, `change`, `state`, `covered`, and the failure `code` and `docs_url` of an uncovered response (otherwise `null`). Additive changes keep `schema_version` at `2`; removals, renames, and type changes bump it. See the [CLI reference](cli.md#gate-json) for an example, and [`schemas/coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) for the JSON Schema.
+`--format=json` prints one document with the keys `schema_version` (currently `2`), `tool`, `summary` (`operations`, `uncovered`), and `operations`. Each operation has `endpoint`, `change`, and `responses[]`, and each response has `status`, `content_type`, `change`, `scope` (`response` or `request`, see [What counts as a change](#what-counts-as-a-change)), `state`, `covered`, and the failure `code` and `docs_url` of an uncovered response (otherwise `null`). Additive changes keep `schema_version` at `2`; removals, renames, and type changes bump it. See the [CLI reference](cli.md#gate-json) for an example, and [`schemas/coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) for the JSON Schema.
 
 ## Exit codes
 
