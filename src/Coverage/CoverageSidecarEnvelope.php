@@ -36,7 +36,7 @@ use function sprintf;
  *   "deprecations":               { "version": 1, "deprecations": { } },
  *   "baseline":                   { "baseline_version": 1, "violations": [ ], "separateProcess": null },
  *   "baselineHits":               { "version": 1, "baselineDigest": "…", "hits": { }, "...": null },
- *   "schemaBranches":             { "version": 1, "observations": { } }
+ *   "schemaBranches":             { "version": 2, "kinds": [ ], "observations": { } }
  * }
  * ```
  *

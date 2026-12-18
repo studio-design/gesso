@@ -1112,6 +1112,18 @@ final class CoverageMergeCommand
                     $sidecarsWithoutSchemaBranches,
                 ));
             }
+            // Sidecars of an older Gesso record fewer kinds (issue #867).
+            $unrecorded = [];
+            foreach ($schemaBranchTracker->unrecordedKinds() as $kind => $sidecars) {
+                $unrecorded[$sidecars][] = $kind;
+            }
+            foreach ($unrecorded as $sidecars => $kinds) {
+                $this->writeStderr(sprintf(
+                    "[Gesso] NOTE: %d worker sidecar(s) do not record the schema-branch kind(s) %s; those locations are reported as incomplete.\n",
+                    $sidecars,
+                    implode(', ', $kinds),
+                ));
+            }
         }
         if ($results === [] && $sdkResults === []) {
             // No report is rendered here, so skips are listed on STDERR.

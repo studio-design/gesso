@@ -102,6 +102,45 @@ for every property: whether a value fits its schema is left to the whole-body
 validation. The other rows match within noise: main against a second run of
 itself differed by up to 3.3% in these rows.
 
+## `enum` values (#867)
+
+Measured on 2026-12-18 with the same PHP, opis and `pcre.jit` settings.
+"main" is 06e58985, which does not record `enum`. main, #867 and main again
+ran in turn seven times; each value is the median (lists: 30 calls per batch;
+single objects, in a separate run: 400).
+
+"Enum50" has a required `status` with a 50-value string `enum`, and the
+bodies show its first value. "Enum50 pinned" declares `"a"` first and a
+`maxLength: 1` that only `"a"` fits, so every proof fails, and runs again, on
+every response.
+
+| Body | main proofs | #867 proofs | main off | #867 off | main on | #867 on | main first | #867 first |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Enum50, single | 0 | 32 | 13.0 | 12.9 | 15.0 | 26.1 | 15.5 | 281.7 |
+| Enum50, list | 1 | 33 | 391.2 | 398.9 | 473.7 | 523.7 | 487.8 | 12,937.5 |
+| Enum50 pinned, single | 0 | 32 | 13.7 | 13.7 | 16.2 | 345.2 | 16.1 | 347.6 |
+| Enum50 pinned, list | 1 | 33 | 450.8 | 453.4 | 541.1 | 14,890.0 | 549.0 | 15,492.8 |
+
+Each declared value a body does not show costs one whole-body validation
+until it is proven, and `enum` proofs share a budget of at most 32 such
+validations per body (`SchemaBranchObserver::PROOF_BUDGET`). Enum50 has 49
+other values, so its first response proves 32, the row stays incomplete, and
+later responses pay only the walk. The pinned rows are the worst case: 32
+failing validations on every response, 15 ms for the 100-item list, below the
+52 ms of the Wide100 "bad example" list above.
+
+"IntEnum2000" has a 2,000-value integer `enum`. Its values are indexed once
+per body by value (numbers by their float value, so `1` and `1.0` still
+match), so a response costs about 0.83 ms for the single object and 1.3 ms
+for the list in "on" mode (three runs of 30 calls). Compared one by one, the
+same response took about 280 ms.
+
+The existing rows did not change. With the order alternating between main and
+#867 (11 rounds, the Pet, Wide10 "bad example", Wide10 "full parent" and
+Wide100 "skipped" lists; 7 rounds, the Wide100 "bad example" list), every
+mode differed by -2.2% to +1.2%; in the run above, main against itself
+differed by up to 4.8%.
+
 Reproduce with:
 
 ```bash

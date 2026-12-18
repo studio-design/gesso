@@ -24,7 +24,12 @@ require \dirname(__DIR__) . '/vendor/autoload.php';
 // observer does not try a zero value `minimum` could reject; "bad example"
 // declares `example: 0`, which is tried, and fails, on every call; "full
 // parent" declares a valid `example: 1`, but every object is already at its
-// `maxProperties` (issue #1012).
+// `maxProperties` (issue #1012). "Enum50" has a 50-value string `enum` (issue
+// #867): every value the body does not show costs one proof until the budget
+// runs out, once per tracker; "Enum50 pinned" adds a `maxLength` only the
+// shown value fits, so every proof fails, and runs again, on every call.
+// "IntEnum2000" has a 2,000-value integer `enum`: the cost of finding each
+// value among the others.
 // "proofs" counts the whole-body validations one "first" call adds.
 // It only uses the public validators, so on a revision without the feature it
 // prints the "off" rows alone.
@@ -81,6 +86,17 @@ foreach ([10, 100] as $width) {
         $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
     }
 }
+$enum = static fn(array $values, array $sibling = [], string $type = 'string'): array => [
+    'type' => 'object',
+    'required' => ['id', 'status'],
+    'properties' => ['id' => ['type' => 'integer'], 'status' => ['type' => $type, 'enum' => $values] + $sibling],
+];
+$values = \array_map(static fn(int $i): string => \sprintf('s%02d', $i), \range(0, 49));
+foreach (['Enum50' => $enum($values), 'Enum50pinned' => $enum(['a', ...\array_slice($values, 1)], ['maxLength' => 1]), 'IntEnum2000' => $enum(\range(0, 1999), type: 'integer')] as $name => $schema) {
+    $spec['components']['schemas'][$name] = $schema;
+    $spec['paths']["/{$name}"] = ['get' => ['responses' => $json(['$ref' => "#/components/schemas/{$name}"])]];
+    $spec['paths']["/{$name}s"] = ['get' => ['responses' => $json(['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$name}"]])]];
+}
 \file_put_contents("{$dir}/bench.json", \json_encode($spec, \JSON_THROW_ON_ERROR));
 OpenApiSpecLoader::configure($dir);
 OpenApiSpecLoader::load('bench');
@@ -110,6 +126,12 @@ foreach ([10, 100] as $width) {
         $scenarios["Single object, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}", $make(1)];
         $scenarios["100-item list, Wide{$width} {$label}"] = ["/Wide{$width}{$variant}s", \array_map($make, \range(1, 100))];
     }
+}
+foreach (['Enum50' => 's00', 'Enum50 pinned' => 'a', 'IntEnum2000' => 0] as $label => $status) {
+    $path = '/' . \str_replace(' ', '', $label);
+    $make = static fn(int $id): array => ['id' => $id, 'status' => $status];
+    $scenarios["Single object, {$label}"] = [$path, $make(1)];
+    $scenarios["100-item list, {$label}"] = ["{$path}s", \array_map($make, \range(1, 100))];
 }
 
 // The adapters build their validators per test case, so every call does too.
