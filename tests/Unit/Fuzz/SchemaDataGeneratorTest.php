@@ -2121,18 +2121,19 @@ class SchemaDataGeneratorTest extends TestCase
     #[Test]
     public function keeps_format_repair_draws_for_a_sequence_pattern_beside_a_format(): void
     {
-        // Values from before class sequences were synthesized: the repair must not draw more.
-        $expected = [
-            1 => ['2018-01-14', '2011-02-24', '2002-02-18'],
-            2 => ['2013-08-16', '2014-12-17', '2015-02-12'],
-            3 => ['2016-05-19', '2009-08-04', '2003-09-27'],
-            7 => ['2000-12-10', '2013-05-31', '2018-06-19'],
-            42 => ['2019-08-17', '2001-06-24', '2001-03-26'],
-        ];
+        // The repair must not draw more for a pattern it could synthesize as class
+        // sequences: it draws the same dates as for an equivalent pattern it cannot
+        // synthesize. Compared with each other, not pinned, because faker's dates
+        // differ between faker versions.
         $schema = ['type' => 'string', 'format' => 'date', 'pattern' => '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$'];
+        $unsynthesizable = ['pattern' => '^(?=20)[0-9]{4}-[0-9]{2}-[0-9]{2}$'] + $schema;
 
-        foreach ($expected as $seed => $values) {
-            $this->assertSame($values, SchemaDataGenerator::generate($schema, 3, seed: $seed));
+        foreach ([1, 2, 3, 7, 42] as $seed) {
+            $values = SchemaDataGenerator::generate($schema, 3, seed: $seed);
+            $this->assertSame(SchemaDataGenerator::generate($unsynthesizable, 3, seed: $seed), $values);
+            foreach ($values as $value) {
+                $this->assertMatchesRegularExpression('/^20\d{2}-\d{2}-\d{2}$/', $value);
+            }
         }
     }
 
