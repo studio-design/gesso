@@ -15,7 +15,9 @@ use Psr\Http\Message\UploadedFileInterface;
 use RuntimeException;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
@@ -50,6 +52,7 @@ final class OpenApiPsr7Validator
 {
     private readonly OpenApiRequestValidator $requestValidator;
     private readonly OpenApiResponseValidator $responseValidator;
+    private readonly ?TestIndexTracker $testIndexTracker;
 
     /**
      * @param null|int $maxErrors errors reported per request/response (0 = unlimited); `null` reads `validation.max_errors`, else 20
@@ -71,6 +74,7 @@ final class OpenApiPsr7Validator
             maxErrors: $maxErrors,
             skipResponseCodes: $skipResponseCodes,
         );
+        $this->testIndexTracker = RunState::slots()->testIndex;
     }
 
     /**
@@ -212,6 +216,10 @@ final class OpenApiPsr7Validator
                 schemaValidated: !$result->isSkipped(),
                 skipReason: $result->skipReason(),
             );
+            // Issue #1015: null unless the test index is on.
+            if ($this->testIndexTracker !== null) {
+                $this->testIndexTracker->recordResult($this->specName, $method, $result);
+            }
         }
 
         return $result;

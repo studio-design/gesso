@@ -235,6 +235,13 @@ reports naming the schema locations the validated responses only ever showed
 one way. It sits under `coverage` rather than `strict` because it reports and
 never gates.
 
+Amendment, 2026-12-17: `coverage.test_index` (#1015) is a new boolean leaf
+with no v2 spelling, default `false`. It adds a block to the JSON coverage
+report naming the test methods that validated each declared response. It sits
+under `coverage` for the same reason as `coverage.schema_branches`: it reports
+and never gates. `coverage:merge` takes no flag for it; a sidecar carries the
+half only when its worker recorded.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

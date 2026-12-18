@@ -10,6 +10,7 @@ use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
@@ -43,6 +44,7 @@ final class RunState
     public ?StrictAdditionalPropertiesTracker $strictAdditionalProperties = null;
     public ?SchemaBranchTracker $schemaBranches = null;
     public ?SdkExerciseCoverageTracker $sdkExercise = null;
+    public ?TestIndexTracker $testIndex = null;
     public ?ViolationBaselineCollector $baselineCollector = null;
     public ?ViolationBaselineEnforcer $baselineEnforcer = null;
 

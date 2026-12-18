@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Tests\Integration\CoverageTrackerStaticBackupTest;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
@@ -71,6 +72,7 @@ final class RecordingTest extends TestCase
             'strictAdditionalProperties' => StrictAdditionalPropertiesTracker::current(),
             'schemaBranches' => SchemaBranchTracker::current(),
             'sdkExercise' => SdkExerciseCoverageTracker::current(),
+            'testIndex' => TestIndexTracker::current(),
         ];
     }
 
@@ -100,6 +102,9 @@ final class RecordingTest extends TestCase
         StrictAdditionalPropertiesTracker::current()->recordOn('psr7', 'GET', $path, '200', 'application/json', ['/extra' => 'extra']);
         SchemaBranchTracker::current()->setRecording(true);
         SchemaBranchTracker::current()->recordOn('psr7', 'GET', $path, '200', 'application/json', ['/properties/id' => ['kind' => 'property', 'outcomes' => ['present' => true]]]);
+        TestIndexTracker::current()->setRecording(true);
+        TestIndexTracker::current()->enterTest(self::class, $this->name(), false);
+        TestIndexTracker::current()->recordOn('psr7', 'GET', $path, '200', 'application/json');
         Deprecations::notice($deprecation, 'The ' . $deprecation . ' fixture surface', 'nothing', '3.0');
         $this->assertArrayHasKey('GET ' . $path, OpenApiCoverageTracker::current()->getCoveredOn()['psr7'] ?? []);
         $this->assertSame(1, Deprecations::counts()[$deprecation] ?? null);

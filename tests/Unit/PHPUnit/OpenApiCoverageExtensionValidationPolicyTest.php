@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use ReflectionProperty;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\Deprecations;
@@ -71,6 +72,7 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
         ValidationPolicyDefaults::reset();
         SchemaValueValidator::configureCacheMemory(null);
         SchemaBranchTracker::resetCurrent();
+        TestIndexTracker::resetCurrent();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -115,6 +117,16 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
 
         $this->bootstrap(['schema_branches' => true]);
         $this->assertTrue(SchemaBranchTracker::current()->isRecording());
+    }
+
+    #[Test]
+    public function test_index_recording_follows_the_opt_in_setting(): void
+    {
+        $this->bootstrap();
+        $this->assertFalse(TestIndexTracker::current()->isRecording(), 'off by default');
+
+        $this->bootstrap(['test_index' => true]);
+        $this->assertTrue(TestIndexTracker::current()->isRecording());
     }
 
     #[Test]

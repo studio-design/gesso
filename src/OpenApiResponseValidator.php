@@ -10,7 +10,9 @@ use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Validation\Response\ResponseBodyValidationResult;
 use Studio\Gesso\Validation\Response\ResponseBodyValidator;
@@ -54,6 +56,7 @@ final class OpenApiResponseValidator
     private readonly StrictAdditionalPropertiesTracker $strictAdditionalPropertiesTracker;
     private readonly StrictRequiredTracker $strictRequiredTracker;
     private readonly SchemaBranchTracker $schemaBranchTracker;
+    private readonly ?TestIndexTracker $testIndexTracker;
 
     /**
      * @param null|int $maxErrors Maximum number of reported errors (0 =
@@ -88,7 +91,11 @@ final class OpenApiResponseValidator
         $this->headerValidator = new ResponseHeaderValidator($runner);
         $this->strictRequiredTracker = $strictRequiredTracker ?? StrictRequiredTracker::current();
         $this->strictAdditionalPropertiesTracker = StrictAdditionalPropertiesTracker::current();
-        $this->schemaBranchTracker = SchemaBranchTracker::current();
+        // One slot lookup serves both: the test index, empty unless the
+        // extension turned it on, adds no call to the default path.
+        $slots = RunState::slots();
+        $this->schemaBranchTracker = $slots->schemaBranches ??= new SchemaBranchTracker();
+        $this->testIndexTracker = $slots->testIndex;
     }
 
     /**
@@ -145,6 +152,10 @@ final class OpenApiResponseValidator
                 schemaValidated: !$result->isSkipped(),
                 skipReason: $result->skipReason(),
             );
+            // Issue #1015: null unless the test index is on.
+            if ($this->testIndexTracker !== null) {
+                $this->testIndexTracker->recordResult($specName, $method, $result);
+            }
         }
 
         return $result;

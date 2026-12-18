@@ -191,10 +191,11 @@ Sidecars are a versioned worker-to-merge protocol, separate from the coverage
 report produced by `json_output`. The current writer emits
 `envelopeVersion: 10`: `coverage` is required, and `strictRequired`,
 `strictAdditionalProperties`, `sdkExercise`, `deprecations`, `baseline`,
-`baselineHits` and `schemaBranches` are optional keys whose absence means the
-worker had no such tracker, or, for the two strict halves and `schemaBranches`,
-that the worker did not record (its own `strict.*` settings were all `off`, or
-`coverage.schema_branches` was off). Only a
+`baselineHits`, `schemaBranches` and `testIndex` are optional keys whose
+absence means the worker had no such tracker, or, for the two strict halves,
+`schemaBranches` and `testIndex`, that the worker did not record (its own
+`strict.*` settings were all `off`, or `coverage.schema_branches` or
+`coverage.test_index` was off). Only a
 baseline-generation run (`GESSO_BASELINE_GENERATE=1`) writes `baseline`; only a
 worker enforcing `baseline.violations` writes `baselineHits` (the entries it
 hit, the baseline it enforced, whether its run was partial or incomplete,

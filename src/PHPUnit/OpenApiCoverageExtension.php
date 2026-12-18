@@ -35,6 +35,7 @@ use Studio\Gesso\Coverage\InvalidThresholdConfigurationException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Exception\EnumBindingException;
 use Studio\Gesso\Exception\EnumBindingReason;
 use Studio\Gesso\Exception\EnumDriftException;
@@ -418,11 +419,13 @@ final class OpenApiCoverageExtension implements Extension
         $strictAdditionalPropertiesTracker = new StrictAdditionalPropertiesTracker();
         $sdkExerciseCoverageTracker = new SdkExerciseCoverageTracker();
         $schemaBranchTracker = new SchemaBranchTracker();
+        $testIndexTracker = new TestIndexTracker();
         OpenApiCoverageTracker::resetCurrent();
         StrictRequiredTracker::resetCurrent();
         StrictAdditionalPropertiesTracker::resetCurrent();
         SdkExerciseCoverageTracker::resetCurrent();
         SchemaBranchTracker::resetCurrent();
+        TestIndexTracker::resetCurrent();
         OpenApiCoverageTracker::setCurrent($coverageTracker);
         StrictRequiredTracker::setCurrent($strictRequiredTracker);
         StrictAdditionalPropertiesTracker::setCurrent($strictAdditionalPropertiesTracker);
@@ -430,6 +433,12 @@ final class OpenApiCoverageExtension implements Extension
         SchemaBranchTracker::setCurrent($schemaBranchTracker);
         // Issue #742: opt-in, so a run that did not ask walks no bodies.
         $schemaBranchTracker->setRecording(self::resolveBooleanFlag($parameters, 'schema_branches', false));
+        // Issue #1015: opt-in. Installed only when on, so a run that did not
+        // ask leaves the slot empty and registers no per-test subscribers.
+        $testIndexTracker->setRecording(self::resolveBooleanFlag($parameters, 'test_index', false));
+        if ($testIndexTracker->isRecording()) {
+            TestIndexTracker::setCurrent($testIndexTracker);
+        }
 
         // Issue #224: schema under-description detection mode is read from
         // phpunit.xml here so a misspelled `strict_required=` value
@@ -587,6 +596,9 @@ final class OpenApiCoverageExtension implements Extension
                 $baselineCompletionTracer = new TestRunCompletionTracer();
                 $facade->registerTracer($baselineCompletionTracer);
             }
+            if ($testIndexTracker->isRecording()) {
+                $facade->registerSubscribers(...TestIndexSubscribers::for($testIndexTracker));
+            }
 
             $facade->registerSubscriber(new CoverageReportSubscriber(
                 specs: $specs,
@@ -616,6 +628,7 @@ final class OpenApiCoverageExtension implements Extension
                 coverageBaselineStaleMode: $coverageBaselineStaleMode,
                 namedShardPartialRun: $namedShardPartialRun,
                 schemaBranchTracker: $schemaBranchTracker,
+                testIndexTracker: $testIndexTracker,
                 phpunitPrintsJson: $phpunitPrintsJson,
             ));
         } catch (EventFacadeIsSealedException $e) {

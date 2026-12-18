@@ -224,6 +224,7 @@ final class JsonDocumentSchemasTest extends TestCase
 
         self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($root . '/docs/samples/coverage.json'));
         self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($root . '/tests/fixtures/compatibility/v3-coverage-report.json'));
+        self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($root . '/tests/fixtures/compatibility/v3-coverage-report-test-index.json'));
         self::assertMatchesPublishedSchema('validation', (string) file_get_contents($root . '/docs/samples/validation.json'));
         self::assertMatchesPublishedSchema('laravel-routes', (string) file_get_contents($root . '/tests/fixtures/compatibility/v2-laravel-route-parity.json'));
     }

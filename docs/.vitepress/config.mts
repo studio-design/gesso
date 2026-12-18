@@ -392,7 +392,8 @@ export default defineConfig({
           { text: 'CI integration', link: '/ci' },
           { text: 'GitHub Actions', link: '/recipes/github-actions' },
           { text: 'Scramble + Laravel', link: '/recipes/scramble' },
-          { text: 'Fuzzing and drift checks', link: '/recipes/advanced-validation' }
+          { text: 'Fuzzing and drift checks', link: '/recipes/advanced-validation' },
+          { text: 'Rerun the tests behind a change', link: '/recipes/focused-rerun' }
         ]
       },
       {

@@ -47,6 +47,7 @@ use function sprintf;
  * @phpstan-import-type ResponseRow from OpenApiCoverageTracker
  * @phpstan-import-type SdkExerciseCoverageResult from SdkExerciseCoverageReportBuilder
  * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
+ * @phpstan-import-type TestIndexReport from TestIndexTracker
  *
  * @phpstan-type JsonAggregate array{
  *     endpoint_total: int,
@@ -96,6 +97,7 @@ use function sprintf;
  *     unmatched_attribute_skips: list<JsonAttributeSkip>,
  *     sdk_exercise: array<string, mixed>,
  *     schema_branches?: JsonSchemaBranches,
+ *     test_index?: JsonTestIndex,
  * }
  * @phpstan-type JsonSchemaBranches array{
  *     locations_observed: int,
@@ -103,6 +105,12 @@ use function sprintf;
  *     locations_unproven: int,
  *     workers_missing: int,
  *     one_sided: list<array{endpoint: string, status_key: string, content_type_key: string, schema_pointer: string, kind: string, seen: list<string>, unseen: list<string>}>,
+ * }
+ * @phpstan-type JsonTestIndex array{
+ *     truncated: bool,
+ *     workers_missing: int,
+ *     observations_without_test: int,
+ *     entries: list<array{endpoint: string, status_key: string, content_type_key: string, truncated: bool, tests: list<array{class: string, method: string, data_provider: bool}>}>,
  * }
  */
 final class JsonCoverageRenderer
@@ -227,6 +235,11 @@ final class JsonCoverageRenderer
             if ($schemaBranches !== null) {
                 $specs[$specName]['schema_branches'] = self::serialiseSchemaBranches($schemaBranches);
             }
+            // Issue #1015: present only when the run recorded the test index.
+            $testIndex = $result['testIndex'] ?? $sdkResults[$specName]['testIndex'] ?? null;
+            if ($testIndex !== null) {
+                $specs[$specName]['test_index'] = self::serialiseTestIndex($testIndex);
+            }
         }
 
         return $specs;
@@ -258,6 +271,36 @@ final class JsonCoverageRenderer
             'locations_unproven' => $report['locationsUnproven'],
             'workers_missing' => $report['workersMissing'],
             'one_sided' => $rows,
+        ];
+    }
+
+    /**
+     * @param TestIndexReport $report
+     *
+     * @return JsonTestIndex
+     */
+    private static function serialiseTestIndex(array $report): array
+    {
+        $entries = [];
+        foreach ($report['entries'] as $entry) {
+            $tests = [];
+            foreach ($entry['tests'] as $test) {
+                $tests[] = ['class' => $test['class'], 'method' => $test['method'], 'data_provider' => $test['dataProvider']];
+            }
+            $entries[] = [
+                'endpoint' => $entry['endpoint'],
+                'status_key' => $entry['statusKey'],
+                'content_type_key' => $entry['contentTypeKey'],
+                'truncated' => $entry['truncated'],
+                'tests' => $tests,
+            ];
+        }
+
+        return [
+            'truncated' => $report['truncated'],
+            'workers_missing' => $report['workersMissing'],
+            'observations_without_test' => $report['observationsWithoutTest'],
+            'entries' => $entries,
         ];
     }
 

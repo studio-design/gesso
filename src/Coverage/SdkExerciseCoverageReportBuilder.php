@@ -27,6 +27,7 @@ use function usort;
  * @internal Output is consumed by coverage renderers and threshold gates.
  *
  * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
+ * @phpstan-import-type TestIndexReport from TestIndexTracker
  *
  * @phpstan-type SdkExerciseResponseRow array{
  *   endpoint: string,
@@ -51,6 +52,7 @@ use function usort;
  *   responseUnexercised: int,
  *   unexpectedObservations: list<SdkExerciseUnexpected>,
  *   schemaBranches?: SchemaBranchReport,
+ *   testIndex?: TestIndexReport,
  * }
  */
 final class SdkExerciseCoverageReportBuilder
