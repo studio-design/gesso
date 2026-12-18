@@ -113,16 +113,22 @@ failures. Removing that line is how you say the stub is finished.
 Everything the spec pins down is filled in:
 
 - **Path and query.** Path template variables are substituted, and required
-  query parameters are appended. Values come from the parameter's `example`,
-  then `schema.default` / `schema.enum`, then a type- and format-shaped
-  placeholder (`1` for an integer, a zero UUID for `format: uuid`, …). `TODO`
-  is the last resort.
+  query parameters are appended. Values come from the parameter's `example`
+  (or an `examples` entry), then its schema's `example` (and, from OpenAPI
+  3.1, `examples`), then `schema.default` / `schema.enum`, then a type- and
+  format-shaped placeholder (`1` for an integer, a zero UUID for
+  `format: uuid`, …). `TODO` is the last resort.
 - **Required headers.** `in: header` parameters marked `required` are passed on
   the request.
 - **Bodies.** A request body or response `example` (or the first entry of
   `examples`) becomes the literal in the stub, preserving `{}` versus `[]`
-  even when nested. Without one you get a type-shaped placeholder (`{}` for
-  objects, `[]` for arrays, a scalar for a declared scalar type) under a
+  even when nested. A request body whose media type declares none falls back
+  to its schema's `example`, then (from OpenAPI 3.1) the first entry of the
+  schema's `examples` array. `externalValue` examples are never fetched.
+  `gesso doctor` checks each of these examples against its schema
+  ([GSO314](failure-codes.md#gso314)). Without one you get a type-shaped
+  placeholder (`{}` for objects, `[]` for arrays, a scalar for a declared
+  scalar type) under a
   `// TODO` comment. This is not schema-driven generation: required properties
   and other constraints still need filling in. The call shape follows the media
   type: array-compatible JSON uses JSON helpers; empty objects and scalars use
