@@ -1,0 +1,35 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "fuzz:export --operation-id fixture", "version": "1.0.0" },
+  "components": {
+    "responses": {
+      "Ok": {
+        "description": "ok",
+        "content": { "application/json": { "schema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } } } } }
+      }
+    }
+  },
+  "paths": {
+    "/anonymous": {
+      "get": { "responses": { "200": { "$ref": "#/components/responses/Ok" } } }
+    },
+    "/twins/a": {
+      "get": { "operationId": "twin", "responses": { "200": { "$ref": "#/components/responses/Ok" } } }
+    },
+    "/twins/b": {
+      "post": { "operationId": "twin", "responses": { "200": { "$ref": "#/components/responses/Ok" } } }
+    },
+    "/old": {
+      "get": { "operationId": "old", "deprecated": true, "responses": { "200": { "$ref": "#/components/responses/Ok" } } }
+    },
+    "/mixed/old": {
+      "get": { "operationId": "mixed", "deprecated": true, "responses": { "200": { "$ref": "#/components/responses/Ok" } } }
+    },
+    "/mixed/new": {
+      "get": { "operationId": "mixed", "responses": { "200": { "$ref": "#/components/responses/Ok" } } }
+    },
+    "/current": {
+      "get": { "operationId": "current", "responses": { "200": { "$ref": "#/components/responses/Ok" } } }
+    }
+  }
+}
