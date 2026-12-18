@@ -81,6 +81,7 @@ final class GessoConfigTest extends TestCase
             'validation.redact_names',
             'validation.skip_response_codes',
             'validation.skip_request_validation_response_codes',
+            'validation.schema_cache_kb',
             'strict.required.run',
             'strict.required.per_call',
             'strict.additional_properties.run',
@@ -400,6 +401,22 @@ final class GessoConfigTest extends TestCase
     }
 
     #[Test]
+    public function schema_cache_defaults_to_512_kibibytes_and_takes_a_non_negative_integer_only(): void
+    {
+        $this->assertSame(512, GessoConfig::defaults()->int('validation.schema_cache_kb'));
+        $this->assertSame(0, GessoConfig::fromArray(['validation' => ['schema_cache_kb' => 0]], '/tmp')->int('validation.schema_cache_kb'));
+
+        foreach ([1.5, -1] as $invalid) {
+            try {
+                GessoConfig::fromArray(['validation' => ['schema_cache_kb' => $invalid]], '/tmp');
+                $this->fail('Accepted ' . var_export($invalid, true));
+            } catch (InvalidGessoConfigurationException $e) {
+                $this->assertStringContainsString('"validation.schema_cache_kb" expected a non-negative integer', $e->getMessage());
+            }
+        }
+    }
+
+    #[Test]
     public function max_errors_takes_a_non_negative_integer_only(): void
     {
         $this->assertSame(0, GessoConfig::fromArray(['validation' => ['max_errors' => 0]], '/tmp')
@@ -607,6 +624,7 @@ final class GessoConfigTest extends TestCase
                 'redact_names' => ['ssn'],
                 'skip_response_codes' => [],
                 'skip_request_validation_response_codes' => ['422'],
+                'schema_cache_kb' => 128,
             ],
             'strict' => [
                 'required' => ['run' => 'fail', 'per_call' => 'warn'],

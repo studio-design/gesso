@@ -59,6 +59,7 @@ use Studio\Gesso\Validation\Strict\StrictRequiredPerCallChecker;
 use Studio\Gesso\Validation\Strict\StrictRequiredPerCallMode;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\DiscriminatorEnforcement;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\StatusCodePatternSet;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 use Studio\Gesso\ValidationOutput;
@@ -558,6 +559,9 @@ final class OpenApiCoverageExtension implements Extension
         );
         SchemaValueValidator::configureCacheMemory(
             $parameters->has('fuzz_cache_memory_mb') ? (int) $parameters->get('fuzz_cache_memory_mb') : null,
+        );
+        SchemaValidatorRunner::configureSharedBudget(
+            $parameters->has('schema_cache_kb') ? (int) $parameters->get('schema_cache_kb') : null,
         );
 
         if ($facade === null) {

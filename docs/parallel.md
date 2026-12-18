@@ -242,6 +242,46 @@ one version when using the strict-required gate. See the complete
 [versioning policy](versioning.md#versioned-sidecar-compatibility) before
 changing a sidecar shape or filename pattern.
 
+## Memory per worker
+
+Request and response validation keep the schemas they have parsed, so a test
+that validates against a schema an earlier test used does not parse it again.
+`validation.schema_cache_kb` in [`gesso.php`](configuration.md) bounds them,
+512 KiB by default:
+
+```php
+'validation' => [
+    'schema_cache_kb' => 128,
+],
+```
+
+- The budget is per process. Under a parallel runner every worker keeps its
+  own cache, so N workers can hold N times the budget's worth.
+- It is charged in the serialized length of the converted schemas plus 128
+  bytes for each, not in PHP memory. A parsed schema retains up to about 28
+  times what it is charged, so the default holds up to about 14 MB in each
+  worker, on top of what the run already uses and within `memory_limit`.
+- Schemas over the budget are dropped, least recently used first, and parsed
+  again when they come back. A lower value trades that parsing time for
+  memory; it never changes a verdict, an error, or coverage. `0` keeps only
+  the schema used last, and a single schema larger than the budget is still
+  kept while it is the latest one.
+- Changing the value empties the cache. Setting the value already in force
+  keeps it.
+- In a Laravel test the application's value is the one in force: the service
+  provider applies `config('gesso.validation.schema_cache_kb')` on every
+  boot, after the PHPUnit extension. A value that is not a non-negative
+  integer keeps the default there; in `gesso.php` it fails the run.
+
+A lower budget lowers what a worker retains, but not always its peak: when
+loading the spec takes more memory than validation ever holds, the peak is
+set before the first test and stays where it was. To see what a value does
+for one worker, run that worker's share of the suite on its own with
+`vendor/bin/phpunit`, once with each value, and compare the `Memory:` line
+PHPUnit prints at the end: the peak memory PHP took from the system. The
+[benchmark notes](benchmarks/shared-schema-cache.md#lowering-the-budget) have
+measurements for both cases.
+
 ## Notes
 
 - **Sequential runs are unchanged.** Without `TEST_TOKEN` or

@@ -27,7 +27,8 @@
         "skip_request_validation_response_codes": [
             "422",
             "400"
-        ]
+        ],
+        "schema_cache_kb": 512
     },
     "strict": {
         "required": {

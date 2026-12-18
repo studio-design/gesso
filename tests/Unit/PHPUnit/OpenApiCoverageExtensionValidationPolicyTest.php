@@ -19,6 +19,7 @@ use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\FlatExtensionSettings;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 
 use function array_map;
@@ -70,6 +71,7 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
         }
         ValidationPolicyDefaults::reset();
         SchemaValueValidator::configureCacheMemory(null);
+        SchemaValidatorRunner::configureSharedBudget(null);
         SchemaBranchTracker::resetCurrent();
         OpenApiSpecLoader::reset();
         parent::tearDown();
@@ -161,6 +163,24 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
     }
 
     #[Test]
+    public function schema_cache_setting_reaches_the_shared_validator_cache(): void
+    {
+        $this->bootstrap(['schema_cache_kb' => 128]);
+
+        $this->assertSame(128 * 1024, self::sharedSchemaBudget());
+    }
+
+    #[Test]
+    public function a_configuration_without_schema_cache_keeps_the_default_budget(): void
+    {
+        SchemaValidatorRunner::configureSharedBudget(64);
+
+        $this->bootstrap();
+
+        $this->assertSame(SchemaValidatorRunner::DEFAULT_MAX_SHARED_BYTES, self::sharedSchemaBudget());
+    }
+
+    #[Test]
     public function skip_response_codes_parameter_configures_the_process_default(): void
     {
         $this->bootstrap(['skip_response_codes' => '404, 5\d\d']);
@@ -217,6 +237,12 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
         );
         $this->assertSame([], ValidationPolicyDefaults::skipRequestValidationResponseCodes());
         $this->assertSame('', ValidationPolicyDefaults::defaultSpec());
+    }
+
+    private static function sharedSchemaBudget(): int
+    {
+        /** @var int */
+        return (new ReflectionProperty(SchemaValidatorRunner::class, 'maxSharedBytes'))->getValue();
     }
 
     private static function fuzzCacheBudget(): int

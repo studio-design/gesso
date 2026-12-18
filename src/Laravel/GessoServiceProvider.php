@@ -13,6 +13,7 @@ use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Laravel\Commands\GessoConfigMigrateCommand;
 use Studio\Gesso\Laravel\Commands\OpenApiRoutesCommand;
 use Studio\Gesso\Laravel\Commands\OpenApiStubsCommand;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 
 use function array_filter;
@@ -75,11 +76,8 @@ class GessoServiceProvider extends ServiceProvider
         // application set through config() is taken as that file would take
         // it, and one it got wrong keeps the default, as a wrong
         // `validation.max_errors` does.
-        $cacheMemory = LaravelConfig::get('fuzz.cache_memory_mb');
-        if (is_string($cacheMemory) && ctype_digit($cacheMemory)) {
-            $cacheMemory = (int) $cacheMemory;
-        }
-        SchemaValueValidator::configureCacheMemory(is_int($cacheMemory) && $cacheMemory >= 0 ? $cacheMemory : null);
+        SchemaValueValidator::configureCacheMemory(self::nonNegativeInt(LaravelConfig::get('fuzz.cache_memory_mb')));
+        SchemaValidatorRunner::configureSharedBudget(self::nonNegativeInt(LaravelConfig::get('validation.schema_cache_kb')));
 
         $this->publishes([
             __DIR__ . '/config.php' => $this->app->basePath(GessoConfig::FILENAME),
@@ -88,6 +86,15 @@ class GessoServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([OpenApiRoutesCommand::class, OpenApiStubsCommand::class, GessoConfigMigrateCommand::class]);
         }
+    }
+
+    private static function nonNegativeInt(mixed $value): ?int
+    {
+        if (is_string($value) && ctype_digit($value)) {
+            $value = (int) $value;
+        }
+
+        return is_int($value) && $value >= 0 ? $value : null;
     }
 
     /**

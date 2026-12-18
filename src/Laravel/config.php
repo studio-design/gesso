@@ -25,6 +25,8 @@ return [
     //     'skip_response_codes' => ['5\d\d'],
     //     'skip_request_validation_response_codes' => ['422', '400'],
     //     'redact_names' => ['authorization', 'cookie', 'api_key', 'token', 'secret', 'password'],
+    //     // Kibibytes of parsed schemas each worker keeps between validations.
+    //     'schema_cache_kb' => 512,
     // ],
 
     // 'fuzz' => [

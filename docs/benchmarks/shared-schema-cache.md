@@ -90,12 +90,55 @@ Keeping one opis loader per schema, rather than one for all, costs 0.5 to
 1.4 KB per schema (measured on a 30-property schema that retains about 49 KB)
 and no measurable time.
 
+## Lowering the budget
+
+`validation.schema_cache_kb` (issue #1037) sets the budget. Measured on
+2026-12-17 with PHP 8.5.12 (ARM64, `pcre.jit` off, no opcache) and
+opis/json-schema 2.6.3, on the change for issue #1037. Each row is the median
+of seven processes, run in turn with the other rows; times are for 1,000
+validations, each through a new validator, and each process reports the
+median of its five batches. Load peak is the process peak right after the
+spec is loaded, before anything is validated.
+
+| Resources | Budget | Retained | Process peak | Load peak | Response ms | Request ms |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 512 KiB | 9.22 MiB | 22.45 MiB | 14.02 MiB | 110 | 28 |
+| 100 | 128 KiB | 5.28 MiB | 15.73 MiB | 14.02 MiB | 304 | 114 |
+| 400 | 512 KiB | 14.83 MiB | 45.02 MiB | 45.02 MiB | 273 | 29 |
+| 400 | 128 KiB | 5.58 MiB | 45.02 MiB | 45.02 MiB | 310 | 116 |
+
+At 100 resources the 200 response schemas fit in 512 KiB and not in 128 KiB,
+so the lower budget parses again on most calls and costs three to four times
+the time. At 400 resources neither budget holds the response working set, so
+the default already parses again on most response calls and the lower budget
+adds about 14% to them. Request calls cost about four times as much at
+128 KiB at both sizes.
+
+The process peak follows the budget only while validation is what reaches it.
+At 400 resources loading the 867 KB spec reaches 45 MiB before any schema is
+parsed, and validation stays below that at either budget, so the peak does
+not move. The spec the script generates is not what sets it: freeing it
+before the load leaves 2.7 MiB in use, and the load alone still reaches
+40.3 MiB. At 100 resources loading peaks at 14 MiB, the full cache takes the
+process above it, and the lower budget brings the peak down with the retained
+memory.
+
+The map from where a schema sits in the spec to its cache entry is not part
+of the budget. It keeps up to 4,096 locations, about 0.9 MB, at any budget; a
+location whose schema was dropped has it parsed again.
+
+To measure a worker of your own suite, see
+[Memory per worker](../parallel.md#memory-per-worker).
+
 Reproduce locally:
 
 ```bash
 php benchmarks/shared-schema-cache.php 100 1000
 php benchmarks/shared-schema-cache.php 400 1000
+php benchmarks/shared-schema-cache.php 100 1000 128
+php benchmarks/shared-schema-cache.php 400 1000 128
 ```
 
-The arguments are the number of resources and the batch size. This is a
+The arguments are the number of resources, the batch size, and optionally the
+budget in kibibytes. `--json` prints the metrics as one JSON object. This is a
 focused benchmark of the validators, not an HTTP adapter benchmark.

@@ -147,6 +147,7 @@ require both Bearer and an API key.
 | `validation.skip_response_codes` | Status patterns whose bodies are not validated |
 | `validation.skip_request_validation_response_codes` | Documented statuses that downgrade request failures |
 | `validation.redact_names` | [Field names whose values are redacted](#redacted-values) |
+| `validation.schema_cache_kb` | [Parsed schemas kept between validations](parallel.md#memory-per-worker), in KiB of serialized schema (default `512`, about 14 MB of memory when full). Per process |
 | `strict.required.run` / `.per_call` | [Strict required](strict-required.md) gates |
 | `strict.additional_properties.run` / `.per_call` | [Strict additional properties](strict-additional-properties.md) gates |
 | `coverage.min_coverage.endpoint` / `.response` / `.sdk_exercise` / `.constrained_response` / `.strict` | [Coverage thresholds](coverage.md#coverage-threshold-gate) |
