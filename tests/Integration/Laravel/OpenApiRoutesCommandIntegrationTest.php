@@ -195,11 +195,13 @@ final class OpenApiRoutesCommandIntegrationTest extends TestCase
     /**
      * Issue #745: the fallback route is the only ambiguous route here, and
      * `--fail-on-undocumented` must keep ignoring it so existing CI is unchanged.
+     * `storage.*` is excluded because older Testbench skeletons register the
+     * local-disk `storage.local` routes, which would otherwise be undocumented.
      */
     #[Test]
     public function the_ambiguous_gate_fails_only_on_ambiguous_routes(): void
     {
-        $options = ['--exclude-route' => ['undocumented', 'internal.*', 'other-domain']];
+        $options = ['--exclude-route' => ['undocumented', 'internal.*', 'other-domain', 'storage.*']];
 
         $this->assertSame(1, Artisan::call('gesso:routes', [...$options, '--fail-on-ambiguous' => true]));
         $output = Artisan::output();
