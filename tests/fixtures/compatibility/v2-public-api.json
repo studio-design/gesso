@@ -9690,6 +9690,7 @@
         },
         "parent": null,
         "interfaces": [
+            "PHPUnit\\Runner\\Extension\\ChildProcessExtension",
             "PHPUnit\\Runner\\Extension\\Extension"
         ],
         "traits": [],

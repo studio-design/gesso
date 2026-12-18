@@ -209,8 +209,9 @@ merging sidecars left by the old one. A missing half is reported, not treated as
 empty: a strict SDK exercise threshold requires every worker to carry SDK
 exercise state (warn-only mode reports the missing workers and evaluates the
 available observations), `--baseline="violations=…"` requires every worker to carry
-the baseline half and to report that it started no child process
-(process-isolated tests), and violation-baseline stale evaluation is skipped with a
+the baseline half and to report that every child process it started
+(process-isolated tests) reported back, which only PHPUnit 13.4+ children do,
+and violation-baseline stale evaluation is skipped with a
 NOTE unless every worker carries `baselineHits`.
 
 Deprecation counts travel the same way. A worker never reaches the end-of-run

@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Studio\Gesso\PHPUnit;
 
 use const DEBUG_BACKTRACE_IGNORE_ARGS;
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
 use const SORT_STRING;
 
 use InvalidArgumentException;
 use PHPUnit\Event\EventFacadeIsSealedException;
-use PHPUnit\Runner\Extension\Extension;
+use PHPUnit\Runner\Extension\ChildProcessFacade;
 use PHPUnit\Runner\Extension\Facade;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use PHPUnit\TextUI\Configuration\Configuration;
@@ -23,6 +25,7 @@ use Studio\Gesso\Baseline\CoverageBaseline;
 use Studio\Gesso\Baseline\CoverageBaselineFile;
 use Studio\Gesso\Baseline\EnumBindingBaselineFile;
 use Studio\Gesso\Baseline\InvalidBaselineConfigurationException;
+use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
@@ -46,6 +49,7 @@ use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\EnumScanner;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\PartialRunDecision;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\Schema\EnumDriftReport;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -69,6 +73,8 @@ use function array_filter;
 use function array_slice;
 use function array_unshift;
 use function array_values;
+use function bin2hex;
+use function class_exists;
 use function count;
 use function ctype_digit;
 use function debug_backtrace;
@@ -76,22 +82,32 @@ use function dirname;
 use function explode;
 use function getcwd;
 use function getenv;
+use function getmypid;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_dir;
 use function is_string;
 use function is_writable;
+use function json_decode;
+use function json_encode;
 use function ksort;
 use function method_exists;
 use function mkdir;
+use function putenv;
+use function random_bytes;
 use function rtrim;
+use function spl_autoload_call;
+use function spl_autoload_register;
+use function spl_autoload_unregister;
 use function sprintf;
 use function str_starts_with;
 use function strtolower;
+use function sys_get_temp_dir;
+use function touch;
 use function trim;
 
-final class OpenApiCoverageExtension implements Extension
+final class OpenApiCoverageExtension implements ChildProcessHook
 {
     /**
      * Default location used by paratest workers when no `sidecar_dir`
@@ -100,6 +116,28 @@ final class OpenApiCoverageExtension implements Extension
      * tools won't collide with it.
      */
     public const DEFAULT_SIDECAR_SUBDIR = CoverageSidecarWriter::DEFAULT_SUBDIR;
+
+    /**
+     * Issue #865: the marker a child process leaves when it never touched Gesso.
+     *
+     * @internal
+     */
+    public const CHILD_UNUSED_PREFIX = 'unused-';
+
+    /**
+     * Issue #865: what a process-isolated test's child process applies, and
+     * where it leaves its observations for the parent, as JSON. Set by the
+     * parent, inherited by the child.
+     */
+    private const CHILD_PROCESS_ENV = 'GESSO_CHILD_PROCESS';
+
+    /**
+     * Issue #865: the settings a child process applied, or null while the
+     * test has not loaded Gesso.
+     *
+     * @var null|array<string, mixed>
+     */
+    private ?array $childSettings = null;
 
     public static function defaultSidecarDir(): string
     {
@@ -151,6 +189,93 @@ final class OpenApiCoverageExtension implements Extension
     }
 
     /**
+     * Issue #865 (PHPUnit 13.4+): apply the run's configuration inside a
+     * process-isolated test's child process, so the violation baseline and
+     * the validation policy hold there too. Nothing happens until the test
+     * first loads a Gesso class, so an isolated test that does not use Gesso
+     * pays nothing; the parent resolved every setting already, so the child
+     * reads neither gesso.php nor the baseline file up front.
+     *
+     * If the run state is already loaded (a preloaded or restored parent's
+     * files, a bootstrap that used Gesso), a later Gesso autoload may never
+     * come, so the settings apply at once. Every adapter assertion reaches
+     * the run state before it validates (the trackers, the baseline slots
+     * and `ViolationBaselineCollector::uncap()` live there), which makes it
+     * the one class worth checking.
+     *
+     * @internal
+     */
+    public function bootstrapChildProcess(Configuration $configuration, ChildProcessFacade $facade, ParameterCollection $parameters): void
+    {
+        $raw = getenv(self::CHILD_PROCESS_ENV);
+        if ($raw === false || $raw === '') {
+            return;
+        }
+
+        $this->childSettings = null;
+        $apply = function () use ($raw): void {
+            $settings = json_decode($raw, true);
+            if (is_array($settings)) {
+                $this->childSettings = $settings;
+                self::applyChildSettings($settings);
+            }
+        };
+        if (class_exists(RunState::class, false)) {
+            $apply();
+
+            return;
+        }
+
+        $hook = static function (string $class) use ($apply, &$hook): void {
+            if (!str_starts_with($class, 'Studio\\Gesso\\')) {
+                return;
+            }
+            spl_autoload_unregister($hook);
+            // Declared first: PHP refuses a nested autoload of a class that is
+            // being autoloaded, and the settings may use this very class.
+            spl_autoload_call($class);
+            $apply();
+        };
+        spl_autoload_register($hook, prepend: true);
+    }
+
+    /**
+     * Issue #865: hand the child process's observations to the parent. A
+     * child that never loaded Gesso leaves an empty marker, so the parent
+     * still counts it as reported.
+     *
+     * @internal
+     */
+    public function shutdownChildProcess(): void
+    {
+        $settings = $this->childSettings;
+        if ($settings === null) {
+            $raw = getenv(self::CHILD_PROCESS_ENV);
+            $dir = $raw === false ? null : json_decode($raw, true)['dir'] ?? null;
+            // A Gesso class loaded without the hook (preloading) may have
+            // recorded something; reporting nothing keeps the #858 fallback.
+            if (is_string($dir) && !class_exists(RunState::class, false) && (is_dir($dir) || @mkdir($dir, 0o700, true))) {
+                @touch($dir . '/' . self::CHILD_UNUSED_PREFIX . bin2hex(random_bytes(8)));
+            }
+
+            return;
+        }
+
+        $slots = RunState::slots();
+        $collected = $slots->baselineCollector?->baseline();
+        CoverageSidecarWriter::write($settings['dir'], bin2hex(random_bytes(8)), array_filter([
+            'coverage' => $slots->coverage?->exportStateOn(),
+            'strictRequired' => $slots->strictRequired?->isRecording() === true ? $slots->strictRequired->exportStateOn() : null,
+            'strictAdditionalProperties' => $slots->strictAdditionalProperties?->isRecording() === true ? $slots->strictAdditionalProperties->exportStateOn() : null,
+            'sdkExercise' => $slots->sdkExercise?->exportStateOn(),
+            'schemaBranches' => $slots->schemaBranches?->isRecording() === true ? $slots->schemaBranches->exportStateOn() : null,
+            'violations' => $collected === null || $collected->count() === 0 ? null : ViolationBaselineFile::toDocument($collected),
+            'hits' => $slots->baselineEnforcer?->hitKeys() ?: null,
+            'diagnostics' => $slots->childDiagnostics ?: null,
+        ], static fn(mixed $half): bool => $half !== null));
+    }
+
+    /**
      * Exposed for testing: accepts the injectable parts of bootstrap without
      * requiring a real PHPUnit `Configuration`, which is a `final readonly`
      * class with over 150 ctor parameters and is not reasonable to stub.
@@ -174,24 +299,22 @@ final class OpenApiCoverageExtension implements Extension
             $parameters = ExtensionParameters::load($parameters);
         }
 
+        // Issue #865: every setting a process-isolated test's child process
+        // must apply, resolved here once; see applyChildSettings(). A new
+        // run-wide switch below needs its entry here too.
+        $child = [];
+
+        $basePath = null;
         if ($parameters->has('spec_base_path')) {
             $basePath = $parameters->get('spec_base_path');
             if (!str_starts_with($basePath, '/')) {
                 $basePath = getcwd() . '/' . $basePath;
             }
-
-            // Replace only the base path and (when declared) the prefixes, so a
-            // bootstrap's HTTP client, host allowlist, and remote specs survive.
-            OpenApiSpecLoader::configure(...[
-                ...OpenApiSpecLoader::exportConfiguration() ?? [],
-                'basePath' => $basePath,
-                'stripPrefixes' => $parameters->has('strip_prefixes')
-                    ? $parameters->strings('strip_prefixes')
-                    : OpenApiSpecLoader::getStripPrefixes(),
-            ]);
-        } elseif ($parameters->has('strip_prefixes')) {
-            OpenApiSpecLoader::setStripPrefixes($parameters->strings('strip_prefixes'));
         }
+        $stripPrefixes = $parameters->has('strip_prefixes') ? $parameters->strings('strip_prefixes') : null;
+        self::configureSpecLoader($basePath, $stripPrefixes);
+        $child['basePath'] = $basePath;
+        $child['stripPrefixes'] = $stripPrefixes;
 
         $specs = ['front'];
         if ($parameters->has('specs')) {
@@ -303,6 +426,7 @@ final class OpenApiCoverageExtension implements Extension
                 Diagnostics::stderr("[Gesso] WARNING: Invalid validation_output parameter '{$rawValidationOutput}'. Valid values: text, json, agent, auto. Falling back to the configured format.\n");
             } else {
                 ValidationOutput::use($validationOutput);
+                $child['validationOutput'] = $validationOutput->value;
             }
         }
 
@@ -373,6 +497,7 @@ final class OpenApiCoverageExtension implements Extension
             // to union into the committed file.
             ViolationBaselineCollector::setCurrent(new ViolationBaselineCollector());
             $baselineGeneratePath = $baselineFile;
+            $child['baselineGenerate'] = true;
         } elseif (!$generationRequested && $baselineFile !== null) {
             // Issue #402: enforcement. A configured baseline_file that cannot
             // be loaded is FATAL — swallowing a typo'd path or a corrupted
@@ -393,6 +518,7 @@ final class OpenApiCoverageExtension implements Extension
             }
 
             ViolationBaselineEnforcer::setCurrent(new ViolationBaselineEnforcer($baseline));
+            $child['baselineFile'] = $baselineFile;
         }
 
         // Resolve strict first so threshold validation can promote bad values
@@ -466,6 +592,9 @@ final class OpenApiCoverageExtension implements Extension
         );
         StrictRequiredPerCallChecker::reset();
         StrictRequiredPerCallChecker::configure($strictRequiredPerCallMode);
+        if ($strictRequiredPerCallMode !== StrictRequiredPerCallMode::Off) {
+            $child['strictRequiredPerCall'] = $strictRequiredPerCallMode->value;
+        }
 
         $strictAdditionalPropertiesMode = self::resolveMode(
             $parameters,
@@ -489,6 +618,9 @@ final class OpenApiCoverageExtension implements Extension
         );
         StrictAdditionalPropertiesPerCallChecker::reset();
         StrictAdditionalPropertiesPerCallChecker::configure($strictAdditionalPropertiesPerCallMode);
+        if ($strictAdditionalPropertiesPerCallMode !== StrictAdditionalPropertiesPerCallMode::Off) {
+            $child['strictAdditionalPropertiesPerCall'] = $strictAdditionalPropertiesPerCallMode->value;
+        }
 
         // Skip the per-response body walk and inspection when both modes are
         // off. A parallel worker follows the same rule (issue #725): it then
@@ -510,9 +642,9 @@ final class OpenApiCoverageExtension implements Extension
         // parameter (absent → the default), and configure() overwrites
         // unconditionally so a process reused across bootstraps reflects the
         // current run.
-        DiscriminatorEnforcement::configure(
-            self::resolveBooleanFlag($parameters, 'enforce_discriminator', true),
-        );
+        $enforceDiscriminator = self::resolveBooleanFlag($parameters, 'enforce_discriminator', true);
+        DiscriminatorEnforcement::configure($enforceDiscriminator);
+        $child['discriminator'] = $enforceDiscriminator ? null : false;
 
         // Issue #445: scheme-scoped acknowledgement of unvalidatable security
         // schemes. Comma-separated `components.securitySchemes` names; absent
@@ -527,6 +659,7 @@ final class OpenApiCoverageExtension implements Extension
             ));
         }
         AcknowledgedSecuritySchemes::configure($acknowledgedSchemes);
+        $child['acknowledgedSchemes'] = $acknowledgedSchemes === [] ? null : $acknowledgedSchemes;
 
         // Issue #502 (additive half): validation-policy defaults that
         // previously existed only as Laravel config keys, so a plain PHPUnit
@@ -552,12 +685,33 @@ final class OpenApiCoverageExtension implements Extension
             skipRequestValidationResponseCodes: $skipRequestValidationResponseCodes,
             defaultSpec: $defaultSpec,
         );
-        ValidationPolicyDefaults::configureRedactNames(
-            $parameters->has('redact_names') ? $parameters->strings('redact_names') : null,
-        );
-        SchemaValueValidator::configureCacheMemory(
-            $parameters->has('fuzz_cache_memory_mb') ? (int) $parameters->get('fuzz_cache_memory_mb') : null,
-        );
+        $redactNames = $parameters->has('redact_names') ? $parameters->strings('redact_names') : null;
+        ValidationPolicyDefaults::configureRedactNames($redactNames);
+        $fuzzCacheMemory = $parameters->has('fuzz_cache_memory_mb') ? (int) $parameters->get('fuzz_cache_memory_mb') : null;
+        SchemaValueValidator::configureCacheMemory($fuzzCacheMemory);
+        $policy = [
+            'maxErrors' => $maxErrors,
+            'skipResponseCodes' => $skipResponseCodes,
+            'skipRequestValidationResponseCodes' => $skipRequestValidationResponseCodes,
+            'defaultSpec' => $defaultSpec,
+        ];
+        $child['policy'] = array_filter($policy, static fn(mixed $value): bool => $value !== null) === [] ? null : $policy;
+        $child['redactNames'] = $redactNames;
+        $child['fuzzCacheMemory'] = $fuzzCacheMemory;
+        $child['recording'] = [
+            $strictRequiredTracker->isRecording(),
+            $strictAdditionalPropertiesTracker->isRecording(),
+            $schemaBranchTracker->isRecording(),
+        ];
+
+        // Issue #865: unique per run, so a nested or concurrent run never
+        // reads another's children. The child creates it (0700) on write.
+        $childSidecarDir = sys_get_temp_dir() . '/gesso-child-' . getmypid() . '-' . bin2hex(random_bytes(6));
+        $child['dir'] = $childSidecarDir;
+        putenv(self::CHILD_PROCESS_ENV . '=' . json_encode(
+            array_filter($child, static fn(mixed $value): bool => $value !== null),
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
+        ));
 
         if ($facade === null) {
             return;
@@ -617,6 +771,7 @@ final class OpenApiCoverageExtension implements Extension
                 namedShardPartialRun: $namedShardPartialRun,
                 schemaBranchTracker: $schemaBranchTracker,
                 phpunitPrintsJson: $phpunitPrintsJson,
+                childSidecarDir: $childSidecarDir,
             ));
         } catch (EventFacadeIsSealedException $e) {
             if (!self::isPestParallelOrchestrator()) {
@@ -627,6 +782,76 @@ final class OpenApiCoverageExtension implements Extension
                 '[Gesso] NOTE: PHPUnit\'s event facade was already sealed when OpenApiCoverageExtension bootstrapped in the Pest --parallel orchestrator,'
                 . " so this process registers no coverage subscriber. It runs no tests; worker sidecars and `gesso coverage:merge` are unaffected.\n",
             );
+        }
+    }
+
+    /**
+     * Issue #865: in a fresh child process every switch starts at its
+     * default, so only the settings the parent changed are applied, and a
+     * class is touched only when its setting is not the default.
+     *
+     * @param array<string, mixed> $settings from {@see setupExtension()}
+     */
+    private static function applyChildSettings(array $settings): void
+    {
+        RunState::slots()->childDiagnostics = [];
+        if (isset($settings['basePath']) || isset($settings['stripPrefixes'])) {
+            self::configureSpecLoader($settings['basePath'] ?? null, $settings['stripPrefixes'] ?? null);
+        }
+        if (isset($settings['validationOutput'])) {
+            ValidationOutput::use(ValidationOutputFormat::from($settings['validationOutput']));
+        }
+        if (isset($settings['baselineFile'])) {
+            $path = $settings['baselineFile'];
+            ViolationBaselineEnforcer::setCurrent(new ViolationBaselineEnforcer(static fn(): ViolationBaseline => ViolationBaselineFile::read($path)));
+        } elseif (isset($settings['baselineGenerate'])) {
+            ViolationBaselineCollector::setCurrent(new ViolationBaselineCollector());
+        }
+        [$strictRequired, $strictAdditionalProperties, $schemaBranches] = $settings['recording'];
+        StrictRequiredTracker::current()->setRecording($strictRequired);
+        StrictAdditionalPropertiesTracker::current()->setRecording($strictAdditionalProperties);
+        if ($schemaBranches) {
+            SchemaBranchTracker::current()->setRecording(true);
+        }
+        if (isset($settings['strictRequiredPerCall'])) {
+            StrictRequiredPerCallChecker::configure(StrictRequiredPerCallMode::from($settings['strictRequiredPerCall']));
+        }
+        if (isset($settings['strictAdditionalPropertiesPerCall'])) {
+            StrictAdditionalPropertiesPerCallChecker::configure(StrictAdditionalPropertiesPerCallMode::from($settings['strictAdditionalPropertiesPerCall']));
+        }
+        if (isset($settings['discriminator'])) {
+            DiscriminatorEnforcement::configure(false);
+        }
+        if (isset($settings['acknowledgedSchemes'])) {
+            AcknowledgedSecuritySchemes::configure($settings['acknowledgedSchemes']);
+        }
+        if (isset($settings['policy'])) {
+            ValidationPolicyDefaults::configure(...$settings['policy']);
+        }
+        if (isset($settings['redactNames'])) {
+            ValidationPolicyDefaults::configureRedactNames($settings['redactNames']);
+        }
+        if (isset($settings['fuzzCacheMemory'])) {
+            SchemaValueValidator::configureCacheMemory($settings['fuzzCacheMemory']);
+        }
+    }
+
+    /**
+     * Replace only the base path and (when declared) the prefixes, so a
+     * bootstrap's HTTP client, host allowlist, and remote specs survive.
+     *
+     * @param null|list<string> $stripPrefixes
+     */
+    private static function configureSpecLoader(?string $basePath, ?array $stripPrefixes): void
+    {
+        if ($basePath !== null) {
+            OpenApiSpecLoader::configure(...[
+                ...OpenApiSpecLoader::exportConfiguration() ?? [],
+                'basePath' => $basePath,
+                'stripPrefixes' => $stripPrefixes ?? OpenApiSpecLoader::getStripPrefixes(),
+            ]);
+        } elseif ($stripPrefixes !== null) {
+            OpenApiSpecLoader::setStripPrefixes($stripPrefixes);
         }
     }
 

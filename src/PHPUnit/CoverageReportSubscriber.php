@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\PHPUnit;
 
 use Closure;
+use InvalidArgumentException;
 use PHPUnit\Event\TestRunner\ExecutionFinished;
 use PHPUnit\Event\TestRunner\ExecutionFinishedSubscriber;
 use RuntimeException;
@@ -18,6 +19,7 @@ use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Coverage\ConsoleCoverageRenderer;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
+use Studio\Gesso\Coverage\CoverageSidecarReader;
 use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\CoverageThresholdEvaluator;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
@@ -35,16 +37,23 @@ use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesMode;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredAsserter;
 use Studio\Gesso\Validation\Strict\StrictRequiredMode;
+use Studio\Gesso\Validation\Strict\StrictRequiredPerCallChecker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function count;
 use function function_exists;
 use function getenv;
+use function glob;
 use function implode;
+use function is_array;
+use function is_dir;
+use function is_string;
 use function posix_getppid;
 use function register_shutdown_function;
+use function rmdir;
 use function sprintf;
 use function trim;
+use function unlink;
 
 /**
  * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
@@ -123,6 +132,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      *                                                      violation-baseline hits for the merge.
      * @param bool $phpunitPrintsJson Issue #890: PHPUnit writes its result as JSON to stdout (`--json`, PHPUnit
      *                                13.5+). The console report goes to STDERR.
+     * @param null|string $childSidecarDir Issue #865: where process-isolated tests' child processes (PHPUnit 13.4+)
+     *                                     leave their observations; folded in before anything else at run end.
      */
     public function __construct(
         private array $specs,
@@ -155,6 +166,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         private ?PartialRunDecision $namedShardPartialRun = null,
         ?SchemaBranchTracker $schemaBranchTracker = null,
         private bool $phpunitPrintsJson = false,
+        private ?string $childSidecarDir = null,
     ) {
         // Eager resolution at construction time keeps the readonly invariant
         // honest: by the time any other method runs, $coverageTracker and
@@ -240,8 +252,24 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         return (string) posix_getppid();
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array<mixed>
+     */
+    private static function childHalf(array $payload, string $half): array
+    {
+        if (!is_array($payload[$half])) {
+            throw new InvalidArgumentException(sprintf('Child sidecar "%s" must be an array.', $half));
+        }
+
+        return $payload[$half];
+    }
+
     private function finishRun(): void
     {
+        $this->importChildSidecars();
+
         $workerToken = self::resolveWorkerToken();
         if ($workerToken !== null) {
             $this->writeWorkerSidecar($workerToken, self::resolveRunId());
@@ -593,6 +621,93 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
                 default => "{$shard}/{$paratestWorker}",
             },
         );
+    }
+
+    /**
+     * Issue #865: fold in what process-isolated tests' child processes
+     * recorded (written by {@see OpenApiCoverageExtension::shutdownChildProcess()}).
+     * A file that cannot be read is not counted, so the tracer still sees a
+     * child that did not report and the baseline keeps the #858 fallback.
+     */
+    private function importChildSidecars(): void
+    {
+        if ($this->childSidecarDir === null || !is_dir($this->childSidecarDir)) {
+            return;
+        }
+
+        $reported = 0;
+        foreach (glob($this->childSidecarDir . '/' . OpenApiCoverageExtension::CHILD_UNUSED_PREFIX . '*') ?: [] as $path) {
+            $reported++;
+            @unlink($path);
+        }
+        $unreadable = [];
+        foreach (CoverageSidecarReader::listPaths($this->childSidecarDir) as $path) {
+            try {
+                $this->importChildSidecar(CoverageSidecarReader::read($path));
+                $reported++;
+            } catch (InvalidArgumentException|RuntimeException $e) {
+                // Left uncounted: the run falls back as for a child that died.
+                $unreadable[] = $e->getMessage();
+            }
+            @unlink($path);
+        }
+        @rmdir($this->childSidecarDir);
+
+        if ($unreadable !== []) {
+            $this->writeStderr(sprintf(
+                "[Gesso] WARNING: %d child process report(s) could not be read (%s); their process-isolated tests count as child processes that did not report back.\n",
+                count($unreadable),
+                $unreadable[0],
+            ));
+        }
+
+        $this->baselineCompletionTracer?->childProcessesReported($reported);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @throws InvalidArgumentException on a malformed half
+     */
+    private function importChildSidecar(array $payload): void
+    {
+        foreach ([
+            'coverage' => $this->coverageTracker,
+            'strictRequired' => $this->strictRequiredTracker,
+            'strictAdditionalProperties' => $this->strictAdditionalPropertiesTracker,
+            'sdkExercise' => $this->sdkExerciseCoverageTracker,
+            'schemaBranches' => $this->schemaBranchTracker,
+        ] as $half => $tracker) {
+            if (isset($payload[$half])) {
+                $tracker->importStateOn(self::childHalf($payload, $half));
+            }
+        }
+        $collector = ViolationBaselineCollector::current();
+        if (isset($payload['violations']) && $collector !== null) {
+            foreach (ViolationBaselineFile::parseDocument(self::childHalf($payload, 'violations'))->sorted() as $fingerprint) {
+                $collector->record($fingerprint);
+            }
+        }
+        foreach (isset($payload['diagnostics']) ? self::childHalf($payload, 'diagnostics') : [] as $diagnostic) {
+            if (!is_array($diagnostic) || !is_string($diagnostic[0] ?? null) || !(is_string($diagnostic[1] ?? null) || ($diagnostic[1] ?? null) === null)) {
+                throw new InvalidArgumentException('Child sidecar "diagnostics" must list [message, note key] pairs.');
+            }
+            if ($diagnostic[1] === null) {
+                $this->writeStderr($diagnostic[0]);
+            } else {
+                StrictRequiredPerCallChecker::replayNote($diagnostic[1], $diagnostic[0]);
+            }
+        }
+        if (isset($payload['hits'])) {
+            $keys = [];
+            foreach (self::childHalf($payload, 'hits') as $key) {
+                if (!is_string($key)) {
+                    throw new InvalidArgumentException('Child sidecar "hits" must list fingerprint keys.');
+                }
+                $keys[] = $key;
+            }
+            ViolationBaselineEnforcer::current()?->markHitKeys($keys);
+        }
     }
 
     private function writeWorkerSidecar(string $token, ?string $runId): void

@@ -268,6 +268,17 @@ final class StrictRequiredPerCallChecker
     }
 
     /**
+     * Issue #865: print a note a process-isolated test's child process
+     * emitted, under the same once-per-run rule as this process's own.
+     *
+     * @internal
+     */
+    public static function replayNote(string $key, string $message): void
+    {
+        self::noteOnce($key, $message);
+    }
+
+    /**
      * Render the diagnostic emitted on a drifting observation. Lives as a
      * separate method so unit tests can pin the exact wire format —
      * downstream CI parsers (Slack notifiers, log scrapers) commonly grep
@@ -325,6 +336,6 @@ final class StrictRequiredPerCallChecker
             return;
         }
         self::$emittedNotes[$key] = true;
-        Diagnostics::stderr($message);
+        Diagnostics::stderr($message, $key);
     }
 }
