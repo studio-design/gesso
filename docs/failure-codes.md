@@ -986,6 +986,25 @@ How to fix:
 
 Do not lower the threshold or replace the schema with one that still accepts any body to make this pass.
 
+### GSO411
+
+**Changed response has no direct validation on record.** `coverage:gate --require-direct-validation` found a changed response that tests validated only through another declaration: a response matched it, but the validator selected a more specific status (`200` over `2XX`, either over `default`) or no content entry, so this declaration's schema was never checked.
+
+Emitted by `gesso coverage:gate --require-direct-validation`.
+
+Common causes:
+
+- Every tested status has an explicit code or range that takes precedence, so the changed range or `default` is never selected.
+- The only response sent a Content-Type the operation does not declare.
+- The coverage document was written by a Gesso version that does not record `directly_validated`.
+
+How to fix:
+
+- Add a test that returns a status and content type this declaration is selected for.
+- If the coverage document has no `directly_validated` field, rebuild it with this version of Gesso.
+
+Do not drop `--require-direct-validation` or point `--base-spec` at the changed spec to pass the gate.
+
 ## Strict contract gates (GSO5xx)
 
 ### GSO501

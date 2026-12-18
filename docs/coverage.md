@@ -248,6 +248,24 @@ run did not validate. To fail CI on an unconstrained row, set the
 [threshold gate](#coverage-threshold-gate) to `100` and turn on `strict`;
 without `strict` the gate only warns and the run still exits 0.
 
+## Direct validation
+
+A response is covered when any validated observation matches its row, so one
+`200` response marks the `200`, `2XX`, and `default` rows of the same content
+type as covered. The validator checked only one of those schemas: the
+declaration it selected, an explicit status before a range and a range before
+`default`. The JSON report's per-row `directly_validated` says whether a
+validation selected this row itself, by the same exact-key rule as the
+unconstrained flag above: status key and content-type key compared
+case-sensitively. A response sent with a `Content-Type` the operation does not
+declare selects no media type and makes no row direct. The flag is not shown
+in the console, Markdown, HTML, or JUnit reports. Like the unconstrained flag,
+it reads the spec as loaded when the report is rendered.
+
+[`gesso coverage:gate --require-direct-validation`](coverage-gate.md#stricter-checks)
+uses it to fail a changed response that was covered only through another
+declaration.
+
 ## Schema branches
 
 A response row can be covered while a whole side of its schema never was: a

@@ -81,6 +81,7 @@ response it would have hit is unknown.
 | `hits` | `integer` | Monotonic count of observations recorded for this pair across the run. |
 | `skip_reason` | `string \| null` | Latest non-null skip reason, when `response_state` is `"skipped"`. |
 | `unconstrained` | `boolean` | `true` when the row is `"validated"` and its declared body schema accepts every JSON value (see [Unconstrained responses](coverage.md#unconstrained-responses)). Always `false` for other states. |
+| `directly_validated` | `boolean` | `true` when a validated observation selected this row's own status and content-type keys, compared case-sensitively — not only another row's that matches the same response (see [Direct validation](coverage.md#direct-validation)). Always `false` for other states. Absent from reports written before the field existed. |
 
 ### Attribute skip
 
@@ -163,6 +164,9 @@ Each `one_sided` row has:
   `studio-design/openapi-contract-testing` to `studio-design/gesso`.
 - `response_unconstrained`, `unconstrained_response_count`, and the response-row
   `unconstrained` flag are additive within version 3; they are always present.
+- The response-row `directly_validated` flag is additive within version 3. The
+  current producer always writes it; reports from earlier versions do not
+  carry it, so the published schema does not list it in `required`.
 - The wire format used by paratest worker sidecars is **separate** from this schema. Coverage, strict, and SDK tracker state are versioned independently inside the sidecar envelope. Do not consume sidecar payloads as if they were the JSON report; they omit derived report fields and have a different compatibility policy.
 
 ## Generating the file

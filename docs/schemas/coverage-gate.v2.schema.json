@@ -18,10 +18,12 @@
       "type": "object",
       "properties": {
         "operations": { "type": "integer" },
-        "uncovered": { "type": "integer" }
+        "uncovered": { "type": "integer" },
+        "not_directly_validated": { "type": "integer", "description": "Responses failing --require-direct-validation (GSO411); 0 when the flag is off. Not part of uncovered." }
       },
       "required": ["operations", "uncovered"]
     },
+    "require_direct_validation": { "type": "boolean", "description": "Whether --require-direct-validation was given." },
     "operations": {
       "type": "array",
       "items": {
@@ -47,7 +49,8 @@
         "state": { "type": "string", "description": "Coverage state of the response, such as \"validated\", \"skipped\" or \"uncovered\"." },
         "covered": { "type": "boolean" },
         "code": { "type": ["string", "null"], "description": "Failure code when the response fails the gate, else null." },
-        "docs_url": { "type": ["string", "null"] }
+        "docs_url": { "type": ["string", "null"] },
+        "directly_validated": { "type": ["boolean", "null"], "description": "The coverage document's directly_validated for this response: whether a validation selected this declaration itself. null when the document does not record it, has no row for the response, or the response was removed." }
       },
       "required": ["status", "content_type", "change", "state", "covered", "code", "docs_url"]
     }

@@ -121,6 +121,7 @@ final class FailureCatalogue
         'GSO408' => 'the enum binding baseline (PHPUnit extension, at bootstrap)',
         'GSO409' => 'the enum binding baseline (PHPUnit extension, at bootstrap)',
         'GSO410' => 'the coverage threshold gate (PHPUnit extension and `gesso coverage:merge`)',
+        'GSO411' => '`gesso coverage:gate --require-direct-validation`',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
     ];
@@ -538,6 +539,20 @@ final class FailureCatalogue
             'causes' => ['The spec declares the response without describing its body.'],
             'fix' => ['Describe the response body in the spec: its type, properties, and `required` fields. The coverage report marks the unconstrained rows.'],
             'do_not' => 'Do not lower the threshold or replace the schema with one that still accepts any body to make this pass.',
+        ],
+        'GSO411' => [
+            'title' => 'Changed response has no direct validation on record',
+            'summary' => '`coverage:gate --require-direct-validation` found a changed response that tests validated only through another declaration: a response matched it, but the validator selected a more specific status (`200` over `2XX`, either over `default`) or no content entry, so this declaration\'s schema was never checked.',
+            'causes' => [
+                'Every tested status has an explicit code or range that takes precedence, so the changed range or `default` is never selected.',
+                'The only response sent a Content-Type the operation does not declare.',
+                'The coverage document was written by a Gesso version that does not record `directly_validated`.',
+            ],
+            'fix' => [
+                'Add a test that returns a status and content type this declaration is selected for.',
+                'If the coverage document has no `directly_validated` field, rebuild it with this version of Gesso.',
+            ],
+            'do_not' => 'Do not drop `--require-direct-validation` or point `--base-spec` at the changed spec to pass the gate.',
         ],
         'GSO501' => [
             'title' => 'Always-present response field is not required',

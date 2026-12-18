@@ -160,7 +160,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
     }
 
     /**
-     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}> $responses
+     * @param list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool, directlyValidated: bool}> $responses
      * @param list<array{statusKey: string, contentTypeKey: string}> $unexpectedObservations
      *
      * @return EndpointSummary
@@ -198,7 +198,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
     }
 
     /**
-     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool}
+     * @return array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool, directlyValidated: bool}
      */
     private static function row(
         string $statusKey,
@@ -215,6 +215,7 @@ final class MarkdownCoverageRendererLintTest extends TestCase
             'hits' => $hits,
             'skipReason' => $skipReason,
             'unconstrained' => $unconstrained,
+            'directlyValidated' => $unconstrained,
         ];
     }
 

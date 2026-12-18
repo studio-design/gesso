@@ -40,6 +40,7 @@ use function hash;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_string;
 use function json_encode;
 use function ksort;
@@ -69,8 +70,8 @@ use function usort;
  * through {@see OpenApiSpecLoader}, a pure `$ref` reshuffle that resolves to
  * the same tree reads as unchanged.
  *
- * @phpstan-type GateOptions array{base_spec?: string, spec?: string, coverage?: string, spec_name?: string, format?: string, output_file?: string, config?: string, help?: bool, invalid_options?: list<string>}
- * @phpstan-type GateResponse array{status: string, content_type: string, change: 'added'|'changed'|'removed', scope: 'response'|'request', state: string, covered: bool, code: ?string, docs_url: ?string}
+ * @phpstan-type GateOptions array{base_spec?: string, spec?: string, coverage?: string, spec_name?: string, format?: string, output_file?: string, config?: string, require_direct_validation?: bool, help?: bool, invalid_options?: list<string>}
+ * @phpstan-type GateResponse array{status: string, content_type: string, change: 'added'|'changed'|'removed', scope: 'response'|'request', state: string, covered: bool, code: ?string, docs_url: ?string, directly_validated: ?bool}
  * @phpstan-type GateOperation array{endpoint: string, change: 'added'|'changed'|'removed', responses: list<GateResponse>}
  * @phpstan-type IndexedResponse array{status: string, content_type: string, hash: string}
  * @phpstan-type IndexedOperation array{endpoint: string, shape: string, responses: array<string, IndexedResponse>}
@@ -84,6 +85,8 @@ final class CoverageGateCommand
     public const JSON_SCHEMA_VERSION = 2;
     public const EXIT_UNCOVERED_CHANGE = self::EXIT_FAILURE;
     private const CODE_UNCOVERED = 'GSO401';
+    private const CODE_NOT_DIRECT = 'GSO411';
+    private const EVIDENCE_MISSING_LINE = 'The coverage document does not record direct validation; rebuild it with this version of Gesso.';
 
     /** @param null|callable(string): void $stdoutWriter */
     public function __construct(
@@ -100,7 +103,7 @@ final class CoverageGateCommand
     public static function parseArgv(array $argv): array
     {
         /** @var GateOptions */
-        return ArgvParser::parse($argv, values: ['base_spec', 'spec', 'coverage', 'spec_name', 'format', 'output_file', 'config']);
+        return ArgvParser::parse($argv, flags: ['require_direct_validation'], values: ['base_spec', 'spec', 'coverage', 'spec_name', 'format', 'output_file', 'config']);
     }
 
     public static function usage(string $invocation = 'gesso coverage:gate'): string
@@ -129,11 +132,14 @@ final class CoverageGateCommand
               --output-file=<path> Write the report there instead of stdout.
               --config=<path>      gesso.php to default --coverage from (default:
                                    ./gesso.php when present). See docs/configuration.md.
+              --require-direct-validation
+                                   Also fail when a changed response was validated only
+                                   through another declaration. [GSO411]
               --help               Show this message.
 
             Exit codes:
               0  Every changed operation is covered (including "nothing changed").
-              1  A changed operation has a response no test validated.
+              1  A changed operation has a response no test validated, or a --require-* check failed.
               2  Command-line usage is invalid, or a spec / coverage file cannot be read.
 
             USAGE;
@@ -195,26 +201,33 @@ final class CoverageGateCommand
         $specName = $options['spec_name'] ?? pathinfo($this->absolutise($headPath), PATHINFO_FILENAME);
 
         try {
-            $states = $this->loadCoverage($coveragePath, $specName);
+            $coverage = CliDocuments::loadCoverageSpec($this->absolutise($coveragePath), $coveragePath, $specName);
         } catch (Throwable $e) {
             return $this->usageError($e->getMessage());
         }
 
-        $operations = $this->diff($baseIndex, $headIndex, $states);
+        $requireDirect = ($options['require_direct_validation'] ?? false) === true;
+        $operations = $this->diff($baseIndex, $headIndex, StubGenerator::statesFromCoverage($coverage), $this->directEvidence($coverage), $requireDirect);
 
         $uncovered = 0;
+        $notDirect = 0;
+        $evidenceMissing = false;
         foreach ($operations as $operation) {
             foreach ($operation['responses'] as $response) {
                 if (!$response['covered']) {
                     $uncovered++;
                 }
+                if ($response['code'] === self::CODE_NOT_DIRECT) {
+                    $notDirect++;
+                    $evidenceMissing = $evidenceMissing || $response['directly_validated'] === null;
+                }
             }
         }
 
         $rendered = match ($format) {
-            'markdown' => $this->renderMarkdown($operations, $uncovered),
-            'json' => $this->renderJson($operations, $uncovered),
-            default => $this->renderText($operations, $uncovered),
+            'markdown' => $this->renderMarkdown($operations, $uncovered, $notDirect, $evidenceMissing),
+            'json' => $this->renderJson($operations, $uncovered, $notDirect, $requireDirect),
+            default => $this->renderText($operations, $uncovered, $notDirect, $evidenceMissing),
         };
 
         try {
@@ -223,7 +236,7 @@ final class CoverageGateCommand
             return $this->usageError($e->getMessage());
         }
 
-        return $uncovered === 0 ? self::EXIT_OK : self::EXIT_UNCOVERED_CHANGE;
+        return $uncovered === 0 && $notDirect === 0 ? self::EXIT_OK : self::EXIT_UNCOVERED_CHANGE;
     }
 
     /**
@@ -233,6 +246,15 @@ final class CoverageGateCommand
     private static function escapeCell(string $value): string
     {
         return str_replace(['|', "\n", "\r"], ['\\|', '<br>', ''], $value);
+    }
+
+    private static function notDirectLine(int $count): string
+    {
+        return sprintf(
+            '%d changed response%s no direct validation on record.',
+            $count,
+            $count === 1 ? ' has' : 's have',
+        );
     }
 
     /**
@@ -534,10 +556,11 @@ final class CoverageGateCommand
      * @param array<string, IndexedOperation> $base
      * @param array<string, IndexedOperation> $head
      * @param array<string, string> $states
+     * @param array<string, bool> $direct
      *
      * @return list<GateOperation>
      */
-    private function diff(array $base, array $head, array $states): array
+    private function diff(array $base, array $head, array $states, array $direct, bool $requireDirect): array
     {
         $operations = [];
 
@@ -553,17 +576,27 @@ final class CoverageGateCommand
                 }
                 $state = $states[$endpoint . "\x1f" . $key] ?? 'uncovered';
                 $covered = $state === 'validated';
+                $directlyValidated = $direct[$endpoint . "\x1f" . $key] ?? null;
+                $scope = $before !== null && $before['hash'] === $response['hash'] ? 'request' : 'response';
+                // Issue #1013: a request-only change leaves the response
+                // schema as it was, so any validation of the row retests it.
+                $code = match (true) {
+                    !$covered => self::CODE_UNCOVERED,
+                    $requireDirect && $scope === 'response' && $directlyValidated !== true => self::CODE_NOT_DIRECT,
+                    default => null,
+                };
                 $touched[] = [
                     'status' => $response['status'],
                     'content_type' => $response['content_type'],
                     'change' => $before === null ? 'added' : 'changed',
                     // Only the request contract changed: the response is in
                     // scope because its operation is, not because it moved.
-                    'scope' => $before !== null && $before['hash'] === $response['hash'] ? 'request' : 'response',
+                    'scope' => $scope,
                     'state' => $state,
                     'covered' => $covered,
-                    'code' => $covered ? null : self::CODE_UNCOVERED,
-                    'docs_url' => $covered ? null : FailureCatalogue::docsUrl(self::CODE_UNCOVERED),
+                    'code' => $code,
+                    'docs_url' => $code === null ? null : FailureCatalogue::docsUrl($code),
+                    'directly_validated' => $directlyValidated,
                 ];
             }
 
@@ -583,6 +616,7 @@ final class CoverageGateCommand
                     'covered' => true,
                     'code' => null,
                     'docs_url' => null,
+                    'directly_validated' => null,
                 ];
             }
 
@@ -615,16 +649,29 @@ final class CoverageGateCommand
     }
 
     /**
-     * Read the `(method, path, status, content-type)` states out of a
-     * coverage document.
+     * Read each row's `directly_validated` out of a coverage document, keyed
+     * like {@see StubGenerator::statesFromCoverage()}. A row that does not
+     * carry a boolean (a report from before the field) has no entry.
      *
-     * @return array<string, string>
+     * @param array<string, mixed> $spec
+     *
+     * @return array<string, bool>
      */
-    private function loadCoverage(string $inputPath, string $specName): array
+    private function directEvidence(array $spec): array
     {
-        return StubGenerator::statesFromCoverage(
-            CliDocuments::loadCoverageSpec($this->absolutise($inputPath), $inputPath, $specName),
-        );
+        $direct = [];
+        foreach (is_array($spec['endpoints'] ?? null) ? $spec['endpoints'] : [] as $endpoint) {
+            if (!is_array($endpoint) || !is_string($endpoint['method'] ?? null) || !is_string($endpoint['path'] ?? null)) {
+                continue;
+            }
+            foreach (is_array($endpoint['responses'] ?? null) ? $endpoint['responses'] : [] as $response) {
+                if (is_array($response) && is_string($response['status_key'] ?? null) && is_string($response['content_type_key'] ?? null) && is_bool($response['directly_validated'] ?? null)) {
+                    $direct[$endpoint['method'] . ' ' . $endpoint['path'] . "\x1f" . $response['status_key'] . "\x1f" . $response['content_type_key']] = $response['directly_validated'];
+                }
+            }
+        }
+
+        return $direct;
     }
 
     /**
@@ -663,18 +710,19 @@ final class CoverageGateCommand
     }
 
     /** @param list<GateOperation> $operations */
-    private function renderJson(array $operations, int $uncovered): string
+    private function renderJson(array $operations, int $uncovered, int $notDirect, bool $requireDirect): string
     {
         return json_encode([
             'schema_version' => self::JSON_SCHEMA_VERSION,
             'tool' => ['name' => ToolVersion::PACKAGE, 'version' => ToolVersion::resolve()],
-            'summary' => ['operations' => count($operations), 'uncovered' => $uncovered],
+            'summary' => ['operations' => count($operations), 'uncovered' => $uncovered, 'not_directly_validated' => $notDirect],
+            'require_direct_validation' => $requireDirect,
             'operations' => $operations,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
     }
 
     /** @param list<GateOperation> $operations */
-    private function renderText(array $operations, int $uncovered): string
+    private function renderText(array $operations, int $uncovered, int $notDirect, bool $evidenceMissing): string
     {
         if ($operations === []) {
             return "[Gesso] No operation changed against the base spec.\n";
@@ -722,12 +770,18 @@ final class CoverageGateCommand
                 $uncovered,
                 $uncovered === 1 ? ' is' : 's are',
             );
+        if ($notDirect > 0) {
+            $lines[] = self::notDirectLine($notDirect);
+        }
+        if ($evidenceMissing) {
+            $lines[] = self::EVIDENCE_MISSING_LINE;
+        }
 
         return implode("\n", $lines) . "\n";
     }
 
     /** @param list<GateOperation> $operations */
-    private function renderMarkdown(array $operations, int $uncovered): string
+    private function renderMarkdown(array $operations, int $uncovered, int $notDirect, bool $evidenceMissing): string
     {
         $lines = ['### Gesso spec patch coverage', ''];
         if ($operations === []) {
@@ -743,6 +797,14 @@ final class CoverageGateCommand
                 $uncovered,
                 $uncovered === 1 ? ' is' : 's are',
             );
+        if ($notDirect > 0) {
+            $lines[] = '';
+            $lines[] = '**' . self::notDirectLine($notDirect) . '**';
+            if ($evidenceMissing) {
+                $lines[] = '';
+                $lines[] = self::EVIDENCE_MISSING_LINE;
+            }
+        }
         $lines[] = '';
         $lines[] = '| Operation | Change | Response | Coverage |';
         $lines[] = '| --- | --- | --- | --- |';
@@ -779,7 +841,7 @@ final class CoverageGateCommand
     private function describeState(array $response): string
     {
         return match ($response['state']) {
-            'validated' => 'covered',
+            'validated' => $response['code'] === self::CODE_NOT_DIRECT ? 'covered, NOT DIRECT' : 'covered',
             'skipped' => 'SKIPPED',
             'removed' => 'removed (not testable)',
             default => 'UNCOVERED',

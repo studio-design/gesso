@@ -348,3 +348,7 @@ name in `src/` is a comment recording that omission (`140e473`). A removal row f
 that does not exist can never stage its deprecation, so the ratchet in `v3-renames.json`
 could never reach zero. The row is deleted; #508's CLI surface is empty. Section D and
 "What each issue changes" above read accordingly.
+
+### 2026-12-17 — opt-in `coverage:gate` checks
+
+`coverage:gate`'s opt-in checks are boolean `--require-<evidence>` flags and have no `gesso.php` key. The first is `--require-direct-validation` (#1013).

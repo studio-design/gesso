@@ -91,13 +91,14 @@ sidecars, or when the sidecars hold no observations.
 {
     "schema_version": 2,
     "tool": { "name": "studio-design/gesso", "version": "3.0.0" },
-    "summary": { "operations": 1, "uncovered": 1 },
+    "summary": { "operations": 1, "uncovered": 1, "not_directly_validated": 0 },
+    "require_direct_validation": false,
     "operations": [
         {
             "endpoint": "DELETE /pets/{id}",
             "change": "added",
             "responses": [
-                { "status": "204", "content_type": "*", "change": "added", "scope": "response", "state": "uncovered", "covered": false, "code": "GSO401", "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso401" }
+                { "status": "204", "content_type": "*", "change": "added", "scope": "response", "state": "uncovered", "covered": false, "code": "GSO401", "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso401", "directly_validated": false }
             ]
         }
     ]
@@ -111,7 +112,12 @@ effective request contract changed (see
 [What counts as a change](coverage-gate.md#what-counts-as-a-change)). `state` is `validated`,
 `skipped`, `uncovered`, or `removed`. A response that is not covered carries
 the failure code [`GSO401`](failure-codes.md#gso401) in `code` and its page in
-`docs_url`; both are `null` otherwise. The text report prints the code after
+`docs_url`; both are `null` otherwise. Under `--require-direct-validation`, a
+covered response that was validated only through another declaration carries
+[`GSO411`](failure-codes.md#gso411) instead and is counted in
+`summary.not_directly_validated`; `directly_validated` repeats the coverage
+document's flag, `null` when it has none (see
+[Stricter checks](coverage-gate.md#stricter-checks)). The text report prints the code after
 the state, and the Markdown report links it. Both mark a `request` row: the
 text report appends `(request change)` and the Markdown report shows
 `changed (request)` in the Change column.
@@ -384,7 +390,7 @@ usage error. What counts as `1` differs by command:
 |---|---|---|---|
 | `doctor` | Every spec is compatible. Warnings may be present. | A spec cannot be loaded or enforced. | Invalid usage, or an unwritable `--output-file`. |
 | `coverage:merge` | The merge completed. Warnings may be on stderr. | A gate failed (threshold, strict mode, baseline, or expected shard count), or a worker wrote a failure marker. | Invalid usage, or an I/O failure (see below). |
-| `coverage:gate` | Every changed operation is covered. | A changed operation has a response that no test validated. | Invalid usage, an unreadable spec or coverage file, or an unwritable `--output-file`. |
+| `coverage:gate` | Every changed operation is covered. | A changed operation has a response that no test validated, or a --require-* check failed. | Invalid usage, an unreadable spec or coverage file, or an unwritable `--output-file`. |
 | `baseline:diff` | The head baseline has no entry the base lacks, or `--allow-growth` was given. | The head baseline gained entries; each is listed. | Invalid usage, a baseline file that cannot be read or is not a valid baseline, two files of different kinds, or an unwritable `--output-file`. |
 | `stubs` | Stubs were written, or there was nothing left to stub. | Reserved; not returned. | Invalid usage, an unreadable input, or an output file that cannot be written. |
 | `config:migrate` | Done. With `--check`, nothing is left to migrate. | With `--check`: a legacy setting, flag, test runner, or competitor package remains. | Invalid usage, a non-empty `gesso.php` without `--force`, a proposal that does not validate, or a `gesso.php` that cannot be written. |

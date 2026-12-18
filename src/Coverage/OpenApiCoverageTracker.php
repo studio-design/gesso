@@ -59,6 +59,7 @@ use function usort;
  *     hits: int,
  *     skipReason: ?string,
  *     unconstrained: bool,
+ *     directlyValidated: bool,
  * }
  * @phpstan-type EndpointSummary array{
  *     endpoint: string,
@@ -1084,7 +1085,9 @@ final class OpenApiCoverageTracker
      * against nothing AND a validated observation was recorded under exactly
      * (case-sensitively) this row's status and content-type keys. A `200` validation that only
      * reaches a `2XX` / `default` row through range matching, or a recording
-     * without a content type, says nothing about this row's schema.
+     * without a content type, says nothing about this row's schema. The same
+     * exact-key test is exposed as `directlyValidated` (issue #1013): whether
+     * the validator ever selected this row's declaration.
      *
      * @param list<DeclaredResponse> $declaredResponses
      * @param array<string, RecordedResponseCoverage> $recordedResponses
@@ -1155,6 +1158,7 @@ final class OpenApiCoverageTracker
                 'hits' => $hits,
                 'skipReason' => $skipReason,
                 'unconstrained' => $declared['unconstrained'] && $directlyValidated,
+                'directlyValidated' => $directlyValidated,
             ];
         }
 

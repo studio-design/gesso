@@ -228,6 +228,7 @@ class CoverageBaselineEvaluatorTest extends TestCase
                 'hits' => $state === ResponseCoverageState::Uncovered ? 0 : 1,
                 'skipReason' => null,
                 'unconstrained' => false,
+                'directlyValidated' => false,
             ];
             if ($state === ResponseCoverageState::Validated) {
                 $covered++;

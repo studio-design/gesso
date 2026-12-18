@@ -53,7 +53,8 @@
                             "response_state": "validated",
                             "hits": 1,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": true
                         }
                     ],
                     "covered_response_count": 1,
@@ -78,7 +79,8 @@
                             "response_state": "validated",
                             "hits": 1,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": true
                         }
                     ],
                     "covered_response_count": 1,
@@ -103,7 +105,8 @@
                             "response_state": "validated",
                             "hits": 2,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": true
                         },
                         {
                             "status_key": "404",
@@ -111,7 +114,8 @@
                             "response_state": "validated",
                             "hits": 1,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": true
                         }
                     ],
                     "covered_response_count": 2,
@@ -136,7 +140,8 @@
                             "response_state": "uncovered",
                             "hits": 0,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": false
                         }
                     ],
                     "covered_response_count": 0,

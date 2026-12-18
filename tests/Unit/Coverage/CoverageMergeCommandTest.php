@@ -1184,6 +1184,22 @@ class CoverageMergeCommandTest extends TestCase
     }
 
     #[Test]
+    public function direct_validation_survives_the_merge_from_whichever_worker_selected_the_row(): void
+    {
+        $this->assertSame(
+            ['5XX' => true, 'default' => true],
+            $this->mergedDirectValidation(['5XX', 'default']),
+        );
+        foreach ($this->sidecars() as $path) {
+            @unlink($path);
+        }
+        $this->assertSame(
+            ['5XX' => true, 'default' => false],
+            $this->mergedDirectValidation(['5XX', '5XX']),
+        );
+    }
+
+    #[Test]
     public function output_file_without_format_still_writes_markdown_and_keeps_the_console_on_stdout(): void
     {
         [$exit, $stdout] = $this->mergeOneWorker(['output_file' => $this->outputFile]);
@@ -4133,6 +4149,43 @@ class CoverageMergeCommandTest extends TestCase
     /**
      * Run `a` (older) covers GET, run `b` (newer) covers POST; two sidecars each.
      */
+    /**
+     * One worker per recorded status key on `range-keys-overlap`, merged to JSON.
+     *
+     * @param list<string> $statusKeys
+     *
+     * @return array<string, mixed> status key => `directly_validated`
+     */
+    private function mergedDirectValidation(array $statusKeys): array
+    {
+        foreach ($statusKeys as $i => $statusKey) {
+            $tracker = new OpenApiCoverageTracker();
+            $tracker->recordResponseOn('range-keys-overlap', 'GET', '/widgets', $statusKey, 'application/json', schemaValidated: true);
+            CoverageSidecarWriter::write($this->sidecarDir, (string) $i, self::coverageOnlySidecar($tracker->exportStateOn()));
+        }
+
+        $stdout = '';
+        $command = new CoverageMergeCommand(
+            stdoutWriter: static function (string $msg) use (&$stdout): void {
+                $stdout .= $msg;
+            },
+            stderrWriter: static fn(string $msg): null => null,
+        );
+        $this->assertSame(CoverageMergeCommand::EXIT_OK, $command->run([
+            'sidecar_dir' => $this->sidecarDir,
+            'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+            'specs' => ['range-keys-overlap'],
+            'format' => 'json',
+        ]));
+
+        $flags = [];
+        foreach (self::assertMatchesPublishedSchema('coverage', $stdout)['specs']['range-keys-overlap']['endpoints'][0]['responses'] as $row) {
+            $flags[$row['status_key']] = $row['directly_validated'];
+        }
+
+        return $flags;
+    }
+
     private function writeTwoRuns(): void
     {
         touch($this->writeSidecar('1', 'GET', '/v1/pets', '200', 'a'), time() - 120);
