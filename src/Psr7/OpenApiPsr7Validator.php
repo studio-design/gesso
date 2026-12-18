@@ -15,6 +15,7 @@ use Psr\Http\Message\UploadedFileInterface;
 use RuntimeException;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiPathItem;
@@ -50,6 +51,7 @@ final class OpenApiPsr7Validator
 {
     private readonly OpenApiRequestValidator $requestValidator;
     private readonly OpenApiResponseValidator $responseValidator;
+    private readonly ?TrafficRecorder $traffic;
 
     /**
      * @param null|int $maxErrors errors reported per request/response (0 = unlimited); `null` reads `validation.max_errors`, else 20
@@ -71,6 +73,7 @@ final class OpenApiPsr7Validator
             maxErrors: $maxErrors,
             skipResponseCodes: $skipResponseCodes,
         );
+        $this->traffic = TrafficRecorder::current();
     }
 
     /**
@@ -145,6 +148,10 @@ final class OpenApiPsr7Validator
                 $result->matchedPath(),
                 $result->isSkipped() ? $result->skipReason() : null,
             );
+            // Issue #779: an undecodable body has no value to replay.
+            if ($target === null && $decoded['errors'] === []) {
+                $this->traffic?->request($this->specName, $method, $path, $queryParams, $rawQueryString === '' ? null : $rawQueryString, $request->getHeaders(), $cookies, $contentType, $responseStatusCode, $decoded['body'], $result->matchedPath(), $decoded['presence'] ?? null);
+            }
         }
 
         return $result;
@@ -212,6 +219,10 @@ final class OpenApiPsr7Validator
                 schemaValidated: !$result->isSkipped(),
                 skipReason: $result->skipReason(),
             );
+            // Issue #779: an undecodable body has no value to replay.
+            if ($target === null && $decoded['errors'] === []) {
+                $this->traffic?->response($this->specName, $method, $requestPath, $response->getStatusCode(), $contentType, $response->getHeaders(), $decoded['body'], $result->matchedPath(), $this->opaqueBodyPresence($response->getBody(), $contentType, 'Response'));
+            }
         }
 
         return $result;
@@ -376,7 +387,8 @@ final class OpenApiPsr7Validator
      * rather than a silent pass).
      *
      * Opaque bodies carry a deferred presence probe, not a guessed absent
-     * value. Only the core's required-body check may invoke that probe.
+     * value. Only the core's required-body check and the traffic recorder
+     * (when recording is on) may invoke that probe.
      *
      * @return array{body: DecodedBody, errors: list<string>, presence?: DeferredBodyPresence}
      */
@@ -402,16 +414,8 @@ final class OpenApiPsr7Validator
                                 return true;
                             }
                         }
-                        $size = $request->getBody()->getSize();
-                        if ($size !== null) {
-                            return $size > 0;
-                        }
-                        $read = $this->readBody($request->getBody(), 'Request', presenceOnly: true);
-                        if ($read['errors'] !== []) {
-                            throw new RuntimeException(implode(' ', $read['errors']));
-                        }
 
-                        return $read['content'] !== null && $read['content'] !== '';
+                        return $this->streamHasContent($request->getBody(), 'Request');
                     } catch (Throwable $e) {
                         throw new RuntimeException($e->getMessage(), previous: $e);
                     }
@@ -501,6 +505,42 @@ final class OpenApiPsr7Validator
         }
 
         return $failure ?? ['content' => $content, 'errors' => []];
+    }
+
+    /** @throws RuntimeException when the stream cannot be read */
+    private function streamHasContent(StreamInterface $stream, string $subject): bool
+    {
+        $size = $stream->getSize();
+        if ($size !== null) {
+            return $size > 0;
+        }
+        $read = $this->readBody($stream, $subject, presenceOnly: true);
+        if ($read['errors'] !== []) {
+            throw new RuntimeException(implode(' ', $read['errors']));
+        }
+
+        return $read['content'] !== null && $read['content'] !== '';
+    }
+
+    /**
+     * Issue #779: a presence probe for an opaque response body, which
+     * {@see self::decodeBody()} passes as absent. Built only as an argument of
+     * `$this->traffic?->`, so a run that records nothing never builds it.
+     */
+    private function opaqueBodyPresence(StreamInterface $stream, ?string $contentType, string $subject): ?DeferredBodyPresence
+    {
+        $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType ?? '');
+        if (ContentTypeMatcher::isJsonOrUnspecified($contentType) || $normalizedType === FormBodyDecoder::URLENCODED || SequentialBodyDecoder::kind($normalizedType) !== null) {
+            return null;
+        }
+
+        return new DeferredBodyPresence(function () use ($stream, $subject): bool {
+            try {
+                return $this->streamHasContent($stream, $subject);
+            } catch (Throwable $e) {
+                throw new RuntimeException($e->getMessage(), previous: $e);
+            }
+        });
     }
 
     /**

@@ -8,6 +8,7 @@ use Closure;
 use JsonException;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
@@ -156,6 +157,10 @@ trait OpenApiAssertions
             'response.body',
             $decodeFailureDemoted,
         );
+        // Issue #779: the recorder cannot see the opaque body or the decode failure.
+        if (!$decodedBody->present) {
+            TrafficRecorder::current()?->describeAbsentBody($decodedBody, $content !== '', $decodeFailureDemoted);
+        }
 
         $result = $validator->validate(
             $specName,
@@ -217,6 +222,10 @@ trait OpenApiAssertions
             'request.body',
             $decodeFailureDemoted,
         );
+        // Issue #779: a demoted decode failure is not traffic to replay.
+        if ($decodeFailureDemoted) {
+            TrafficRecorder::current()?->describeAbsentBody($decodedBody, true, true);
+        }
 
         // The raw wire form, NOT Request::getQueryString(): Symfony's
         // normalization re-encodes and sorts pairs, which would corrupt the

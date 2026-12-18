@@ -235,6 +235,13 @@ reports naming the schema locations the validated responses only ever showed
 one way. It sits under `coverage` rather than `strict` because it reports and
 never gates.
 
+Amendment, 2026-12-17: `coverage.traffic_dir` (#779) is a new path leaf with
+no v2 spelling, default `null`. Setting it records the validated exchanges for
+replay against another spec. It follows `coverage.sidecar_dir`: a directory
+rather than a boolean plus a path, because the directory is the only thing to
+choose, and under `coverage` because, like the sidecars, it is a by-product of
+the run that a later command reads. It has no environment variable.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use Closure;
 use stdClass;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 
@@ -157,18 +158,20 @@ final class CurlCommandFormatter
      * input is not modified.
      *
      * @param array<array-key, mixed> $values
+     * @param null|Closure(string): bool $isSensitive replaces {@see self::isSensitiveName()}
      *
      * @return array<array-key, mixed>
      */
-    public static function redactValues(array $values): array
+    public static function redactValues(array $values, ?Closure $isSensitive = null): array
     {
+        $isSensitive ??= self::isSensitiveName(...);
         $redacted = [];
         foreach ($values as $name => $value) {
-            $redacted[$name] = is_string($name) && $value !== null && self::isSensitiveName($name)
+            $redacted[$name] = is_string($name) && $value !== null && $isSensitive($name)
                 ? self::REDACTED_PLACEHOLDER
                 : match (true) {
-                    $value instanceof stdClass => (object) self::redactValues(get_object_vars($value)),
-                    is_array($value) => self::redactValues($value),
+                    $value instanceof stdClass => (object) self::redactValues(get_object_vars($value), $isSensitive),
+                    is_array($value) => self::redactValues($value, $isSensitive),
                     default => $value,
                 };
         }
@@ -181,6 +184,29 @@ final class CurlCommandFormatter
         $mime = self::mime($contentType ?? '');
 
         return $mime === 'application/json' || str_ends_with($mime, '+json') || $mime === 'application/x-www-form-urlencoded';
+    }
+
+    /**
+     * Redact the values of `name=value` pairs (a query string or an
+     * urlencoded body) whose decoded names look sensitive.
+     *
+     * @param null|Closure(string): bool $isSensitive replaces {@see self::isSensitiveName()}
+     */
+    public static function redactPairs(string $encoded, ?Closure $isSensitive = null): string
+    {
+        $isSensitive ??= self::isSensitiveName(...);
+        $pairs = explode('&', $encoded);
+        foreach ($pairs as $index => $pair) {
+            $parts = explode('=', $pair, 2);
+            if (count($parts) !== 2) {
+                continue;
+            }
+            if ($isSensitive(rawurldecode($parts[0]))) {
+                $pairs[$index] = $parts[0] . '=' . self::REDACTED_PLACEHOLDER;
+            }
+        }
+
+        return implode('&', $pairs);
     }
 
     /**
@@ -209,26 +235,6 @@ final class CurlCommandFormatter
         }
 
         return $split[0] . '?' . self::redactPairs($split[1]);
-    }
-
-    /**
-     * Redact the values of `name=value` pairs (a query string or an
-     * urlencoded body) whose decoded names look sensitive.
-     */
-    private static function redactPairs(string $encoded): string
-    {
-        $pairs = explode('&', $encoded);
-        foreach ($pairs as $index => $pair) {
-            $parts = explode('=', $pair, 2);
-            if (count($parts) !== 2) {
-                continue;
-            }
-            if (self::isSensitiveName(rawurldecode($parts[0]))) {
-                $pairs[$index] = $parts[0] . '=' . self::REDACTED_PLACEHOLDER;
-            }
-        }
-
-        return implode('&', $pairs);
     }
 
     private static function mime(string $contentType): string
