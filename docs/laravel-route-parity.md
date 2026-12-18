@@ -105,17 +105,22 @@ With the specs and exclusions in config, a CI step needs no wrapper script:
 php artisan gesso:routes --format=json --fail-on-undocumented
 ```
 
-Enable either gate independently:
+Enable each gate independently:
 
 ```bash
 php artisan gesso:routes --fail-on-undocumented
 php artisan gesso:routes --fail-on-unimplemented
+php artisan gesso:routes --fail-on-ambiguous
 ```
 
 - `--fail-on-undocumented` exits `1` for registered-but-undocumented routes or
   unsupported route methods.
 - `--fail-on-unimplemented` exits `1` for documented-but-not-registered
   operations, excluding those classified under `external_operations`.
+- `--fail-on-ambiguous` exits `1` for ambiguous routes: fallback routes and
+  routes that match more than one operation in the same spec.
+  `--fail-on-undocumented` does not cover them. Exclude an intentional
+  fallback route by name with `--exclude-route`.
 - Invalid command options exit `2`; load/configuration failures exit `1`.
 
 ## JSON output
