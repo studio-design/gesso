@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use Studio\Gesso\Config\ConfigurationBridge;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
 
@@ -87,6 +88,7 @@ final class GessoConfigTest extends TestCase
             'coverage.min_coverage.endpoint',
             'coverage.min_coverage.response',
             'coverage.min_coverage.sdk_exercise',
+            'coverage.min_coverage.constrained_response',
             'coverage.min_coverage.strict',
             'coverage.report_output.markdown',
             'coverage.report_output.json',
@@ -147,6 +149,15 @@ final class GessoConfigTest extends TestCase
         yield 'string over a list' => ['string', 'spec.names'];
         yield 'strings over a path' => ['strings', 'spec.base_path'];
         yield 'boolOrString over a bool' => ['boolOrString', 'validation.enforce_discriminator'];
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideThe_constrained_response_threshold_rejects_a_non_percentCases(): iterable
+    {
+        yield 'over 100' => [101];
+        yield 'string' => ['x'];
     }
 
     #[Test]
@@ -417,6 +428,16 @@ final class GessoConfigTest extends TestCase
         GessoConfig::fromArray(['coverage' => ['min_coverage' => ['endpoint' => 101]]], '/tmp');
     }
 
+    #[Test]
+    #[DataProvider('provideThe_constrained_response_threshold_rejects_a_non_percentCases')]
+    public function the_constrained_response_threshold_rejects_a_non_percent(mixed $value): void
+    {
+        $this->expectException(InvalidGessoConfigurationException::class);
+        $this->expectExceptionMessage('"coverage.min_coverage.constrained_response" expected a number between 0 and 100');
+
+        GessoConfig::fromArray(['coverage' => ['min_coverage' => ['constrained_response' => $value]]], '/tmp');
+    }
+
     /**
      * ADR 0005: the deprecated bearer-only key survives as a value of the
      * superset key, so the setting is a boolean that grew a third state.
@@ -592,7 +613,7 @@ final class GessoConfigTest extends TestCase
                 'additional_properties' => ['run' => 'warn', 'per_call' => 'warn'],
             ],
             'coverage' => [
-                'min_coverage' => ['endpoint' => 90, 'response' => 80, 'sdk_exercise' => 50, 'strict' => true],
+                'min_coverage' => ['endpoint' => 90, 'response' => 80, 'sdk_exercise' => 50, 'constrained_response' => 100, 'strict' => true],
                 'report_output' => [
                     'markdown' => '/out/cov.md',
                     'json' => '/out/cov.json',
@@ -632,6 +653,8 @@ final class GessoConfigTest extends TestCase
         $this->assertSame(['legacy.show'], $config->strings('laravel.route_parity.external_operation_ids'));
         $this->assertSame(['internal.*'], $config->strings('laravel.route_parity.excluded_route_names'));
         $this->assertTrue($config->bool('coverage.min_coverage.strict'));
+        // The extension and coverage:merge read the member under this name.
+        $this->assertSame(100, ConfigurationBridge::phpunit($config)['min_constrained_response_coverage']);
     }
 
     /**

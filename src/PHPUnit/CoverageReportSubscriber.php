@@ -84,6 +84,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      *                                        a FAIL/WARN line. See issue #135.
      * @param null|float $minResponseCoverage Same idea, but at `(method, path, status, content-type)` granularity.
      * @param null|float $minSdkExerciseCoverage Gate SDK decoder exercise at eligible response-schema granularity.
+     * @param null|float $minConstrainedResponseCoverage Issue #856: gate the share of validated responses whose
+     *                                                   schema is not unconstrained (`100` = none unconstrained).
      * @param bool $minCoverageStrict Treat threshold misses as exit non-zero (default warn-only).
      * @param null|Closure(int): void $exitHandler Test seam for the strict-miss exit. Defaults to `exit(1)`
      *                                             deferred to shutdown, after PHPUnit has finished.
@@ -155,6 +157,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         private ?PartialRunDecision $namedShardPartialRun = null,
         ?SchemaBranchTracker $schemaBranchTracker = null,
         private bool $phpunitPrintsJson = false,
+        private ?float $minConstrainedResponseCoverage = null,
     ) {
         // Eager resolution at construction time keeps the readonly invariant
         // honest: by the time any other method runs, $coverageTracker and
@@ -316,7 +319,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
         $this->reportBaselineEnforcement();
 
-        if ($results === [] && ($this->minEndpointCoverage !== null || $this->minResponseCoverage !== null)) {
+        if ($results === [] && $this->hasHttpThreshold()) {
             $this->failOnEmptyResultsIfGated(httpOnly: true);
             if (!$this->minCoverageStrict && $this->partialRun === null) {
                 $this->evaluateThresholdGate($results, $sdkResults, includeHttp: false);
@@ -432,8 +435,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         bool $includeHttp = true,
     ): void {
         if (
-            (!$includeHttp || $this->minEndpointCoverage === null) &&
-            (!$includeHttp || $this->minResponseCoverage === null) &&
+            (!$includeHttp || !$this->hasHttpThreshold()) &&
             $this->minSdkExerciseCoverage === null
         ) {
             return;
@@ -455,6 +457,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             $includeHttp ? $this->minEndpointCoverage : null,
             $includeHttp ? $this->minResponseCoverage : null,
             $this->minSdkExerciseCoverage,
+            $includeHttp ? $this->minConstrainedResponseCoverage : null,
             $this->minCoverageStrict,
         );
 
@@ -469,6 +472,13 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         }
 
         $this->exitNonZero();
+    }
+
+    private function hasHttpThreshold(): bool
+    {
+        return $this->minEndpointCoverage !== null ||
+            $this->minResponseCoverage !== null ||
+            $this->minConstrainedResponseCoverage !== null;
     }
 
     /**
@@ -488,6 +498,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             $this->minEndpointCoverage,
             $this->minResponseCoverage,
             $this->minSdkExerciseCoverage,
+            $this->minConstrainedResponseCoverage,
         );
 
         return $status !== 'off' && $this->partialRun !== null ? 'skipped' : $status;
@@ -503,8 +514,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
     private function failOnEmptyResultsIfGated(bool $httpOnly = false): void
     {
         if (
-            $this->minEndpointCoverage === null &&
-            $this->minResponseCoverage === null &&
+            !$this->hasHttpThreshold() &&
             ($httpOnly || $this->minSdkExerciseCoverage === null)
         ) {
             return;

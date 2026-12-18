@@ -175,7 +175,7 @@ final class WebhookCallbackCoverageTest extends TestCase
         $endpoint = $this->endpoint(self::SPEC, 'POST #/webhooks/petDeleted');
         $this->assertSame(EndpointCoverageState::RequestOnly, $endpoint['state']);
         $this->assertSame(0, $endpoint['totalResponseCount']);
-        $this->assertFalse(CoverageThresholdEvaluator::evaluate($results, [], 100.0, null, null, false)['passed']);
+        $this->assertFalse(CoverageThresholdEvaluator::evaluate($results, [], 100.0, null, null, null, false)['passed']);
         // No response row, so nothing for the coverage baseline to list.
         foreach (CoverageBaselineEvaluator::collect($results)->sorted() as $entry) {
             $this->assertNotSame('#/webhooks/petDeleted', $entry->path);

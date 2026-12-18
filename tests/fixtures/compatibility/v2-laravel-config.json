@@ -44,6 +44,7 @@
             "endpoint": null,
             "response": null,
             "sdk_exercise": null,
+            "constrained_response": null,
             "strict": false
         },
         "report_output": {

@@ -6,10 +6,17 @@ namespace Studio\Gesso\Tests\Unit\Coverage;
 
 use const JSON_THROW_ON_ERROR;
 
+use PHPUnit\Event\TestRunner\ExecutionFinished;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use Studio\Gesso\Baseline\CoverageBaselineEntry;
+use Studio\Gesso\Baseline\CoverageBaselineEvaluator;
 use Studio\Gesso\Coverage\ConsoleCoverageRenderer;
+use Studio\Gesso\Coverage\CoverageMergeCommand;
+use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
+use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\HtmlCoverageRenderer;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\MarkdownCoverageRenderer;
@@ -18,15 +25,19 @@ use Studio\Gesso\Coverage\ResponseCoverageState;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
+use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function array_keys;
 use function file_put_contents;
+use function glob;
 use function json_decode;
 use function json_encode;
 use function ltrim;
 use function mkdir;
+use function ob_end_clean;
+use function ob_start;
 use function rmdir;
 use function substr_count;
 use function sys_get_temp_dir;
@@ -181,6 +192,78 @@ final class UnconstrainedResponseCoverageTest extends TestCase
             $this->assertSame(1, $result['responseUnconstrained']);
             $this->assertSame(['GET /empty 200 application/json' => true], $this->unconstrainedFlags($result, only: 'GET /empty'));
         }
+    }
+
+    /**
+     * Issue #856: the sequential subscriber and `coverage:merge` print the
+     * same GSO410 line for the same observations.
+     */
+    #[Test]
+    public function the_constrained_response_gate_reads_the_same_in_sequential_and_merged_runs(): void
+    {
+        $this->tracker->recordResponseOn(self::SPEC, 'GET', '/empty', '200', 'application/json', schemaValidated: true);
+        $this->tracker->recordResponseOn(self::SPEC, 'GET', '/typed', '200', 'application/json', schemaValidated: true);
+        $this->tracker->recordResponseOn(self::SPEC, 'GET', '/untyped', '200', 'application/json', schemaValidated: true);
+        $dir = sys_get_temp_dir() . '/gesso-constrained-gate-' . uniqid('', true);
+        mkdir($dir);
+
+        try {
+            $sequential = '';
+            $subscriber = new CoverageReportSubscriber(
+                specs: [self::SPEC],
+                outputFile: null,
+                consoleOutput: ConsoleOutput::DEFAULT,
+                githubSummaryPath: null,
+                coverageTracker: $this->tracker,
+                stderrWriter: static function (string $msg) use (&$sequential): void {
+                    $sequential .= $msg;
+                },
+                sidecarDir: $dir,
+                minCoverageStrict: true,
+                exitHandler: static function (int $code): void {},
+                minConstrainedResponseCoverage: 100.0,
+            );
+            ob_start();
+            $subscriber->notify((new ReflectionClass(ExecutionFinished::class))->newInstanceWithoutConstructor());
+            ob_end_clean();
+
+            CoverageSidecarWriter::write($dir, '1', ['envelopeVersion' => CoverageSidecarEnvelope::ENVELOPE_VERSION, 'coverage' => $this->tracker->exportStateOn()]);
+            $merged = '';
+            $exit = (new CoverageMergeCommand(
+                stderrWriter: static function (string $msg) use (&$merged): void {
+                    $merged .= $msg;
+                },
+                stdoutWriter: static fn(string $msg): null => null,
+            ))->run([
+                'sidecar_dir' => $dir,
+                'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+                'specs' => [self::SPEC],
+                'min_constrained_response_coverage' => 100.0,
+                'min_coverage_strict' => true,
+            ]);
+        } finally {
+            foreach (glob($dir . '/*') ?: [] as $file) {
+                unlink($file);
+            }
+            rmdir($dir);
+        }
+
+        $line = "[OpenAPI Coverage] FAIL: [GSO410] constrained response coverage 33.3% < threshold 100%.\n";
+        $this->assertStringContainsString($line, $sequential);
+        $this->assertStringContainsString($line, $merged);
+        $this->assertSame(1, $exit);
+    }
+
+    #[Test]
+    public function the_coverage_baseline_does_not_list_unconstrained_rows(): void
+    {
+        $this->tracker->recordResponseOn(self::SPEC, 'GET', '/empty', '200', 'application/json', schemaValidated: true);
+        $result = $this->tracker->computeCoverageOn(self::SPEC);
+
+        $this->assertSame(1, $result['responseUnconstrained']);
+        $this->assertFalse(CoverageBaselineEvaluator::collect([self::SPEC => $result])->contains(
+            CoverageBaselineEntry::create(self::SPEC, 'GET', '/empty', '200', 'application/json'),
+        ));
     }
 
     #[Test]

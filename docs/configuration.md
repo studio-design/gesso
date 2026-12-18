@@ -149,7 +149,7 @@ require both Bearer and an API key.
 | `validation.redact_names` | [Field names whose values are redacted](#redacted-values) |
 | `strict.required.run` / `.per_call` | [Strict required](strict-required.md) gates |
 | `strict.additional_properties.run` / `.per_call` | [Strict additional properties](strict-additional-properties.md) gates |
-| `coverage.min_coverage.endpoint` / `.response` / `.sdk_exercise` / `.strict` | [Coverage thresholds](coverage.md#coverage-threshold-gate) |
+| `coverage.min_coverage.endpoint` / `.response` / `.sdk_exercise` / `.constrained_response` / `.strict` | [Coverage thresholds](coverage.md#coverage-threshold-gate) |
 | `coverage.report_output.markdown` / `.json` / `.junit` / `.html` | Report files |
 | `coverage.console_report` | [Console report](coverage.md#console-modes) rows; `summary` under a detected coding agent when unset |
 | `coverage.sidecar_dir` | [Parallel](parallel.md) sidecar directory |

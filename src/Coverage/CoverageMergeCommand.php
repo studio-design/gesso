@@ -100,6 +100,7 @@ use function unlink;
  *     min_endpoint_coverage?: float|string,
  *     min_response_coverage?: float|string,
  *     min_sdk_exercise_coverage?: float|string,
+ *     min_constrained_response_coverage?: float|string,
  *     min_coverage_strict?: bool,
  *     strict_required?: string,
  *     strict_additional_properties?: string,
@@ -170,7 +171,7 @@ final class CoverageMergeCommand
     ];
 
     private const SHARED_LISTS = ['specs', 'strip_prefixes'];
-    private const SHARED_PERCENTS = ['min_endpoint_coverage', 'min_response_coverage', 'min_sdk_exercise_coverage'];
+    private const SHARED_PERCENTS = ['min_endpoint_coverage', 'min_response_coverage', 'min_sdk_exercise_coverage', 'min_constrained_response_coverage'];
 
     /** Set where a sidecar, report, or baseline file could not be read or written. */
     private bool $ioFailed = false;
@@ -235,7 +236,7 @@ final class CoverageMergeCommand
         // run()'s resolveThreshold is the single point of validation, so a
         // typo'd `--min-coverage="endpoint=eighty"` reaches the user as one
         // WARNING/FATAL instead of being dropped silently (issue #135 review C3).
-        foreach (['min_endpoint_coverage', 'min_response_coverage', 'min_sdk_exercise_coverage'] as $threshold) {
+        foreach (self::SHARED_PERCENTS as $threshold) {
             if (isset($opts[$threshold]) && is_numeric($opts[$threshold])) {
                 $opts[$threshold] = (float) $opts[$threshold];
             }
@@ -277,12 +278,14 @@ final class CoverageMergeCommand
               --github-step-summary=<path>  Append Markdown report to this file (also
                                             consults GITHUB_STEP_SUMMARY env var).
               --console-report=<mode>       default | all | uncovered_only | active_only | summary.
-              --min-coverage="endpoint=<pct>,response=<pct>,sdk_exercise=<pct>,strict"
+              --min-coverage="endpoint=<pct>,response=<pct>,sdk_exercise=<pct>,constrained_response=<pct>,strict"
                                             Coverage thresholds (0-100): fully-covered
                                             endpoints, (method, path, status, content-type)
-                                            responses, and response schemas exercised by an SDK
-                                            decoder callback. A miss warns; with `strict` it
-                                            exits non-zero. Name only the members you need.
+                                            responses, response schemas exercised by an SDK
+                                            decoder callback, and validated responses whose
+                                            schema is not unconstrained. A miss warns; with
+                                            `strict` it exits non-zero. Name only the members
+                                            you need.
               --strict-required="run=<mode>"
                                             off | warn | fail. Aggregate worker observations
                                             and assert no schema under-description drift
@@ -525,7 +528,7 @@ final class CoverageMergeCommand
             }
             $v3[$format . '_output'] = $path;
         }
-        foreach (self::members('--min-coverage', $typed['min_coverage'] ?? [], ['endpoint', 'response', 'sdk_exercise', 'strict']) as $member => $value) {
+        foreach (self::members('--min-coverage', $typed['min_coverage'] ?? [], ['endpoint', 'response', 'sdk_exercise', 'constrained_response', 'strict']) as $member => $value) {
             if ($member === 'strict') {
                 $v3['min_coverage_strict'] = ArgvParser::bool($value);
             } else {
@@ -699,7 +702,8 @@ final class CoverageMergeCommand
         $endpointResolution = $this->resolveThreshold('min_endpoint_coverage', $options['min_endpoint_coverage'] ?? null, $minStrict);
         $responseResolution = $this->resolveThreshold('min_response_coverage', $options['min_response_coverage'] ?? null, $minStrict);
         $sdkResolution = $this->resolveThreshold('min_sdk_exercise_coverage', $options['min_sdk_exercise_coverage'] ?? null, $minStrict);
-        if ($endpointResolution['fatal'] || $responseResolution['fatal'] || $sdkResolution['fatal']) {
+        $constrainedResolution = $this->resolveThreshold('min_constrained_response_coverage', $options['min_constrained_response_coverage'] ?? null, $minStrict);
+        if ($endpointResolution['fatal'] || $responseResolution['fatal'] || $sdkResolution['fatal'] || $constrainedResolution['fatal']) {
             // Strict-mode misconfiguration: a typo'd / out-of-range threshold
             // would otherwise silently disable the gate the user opted into.
             // Exit 2 mirrors the `--spec-base-path is required` config error.
@@ -708,6 +712,7 @@ final class CoverageMergeCommand
         $minEndpointPct = $endpointResolution['value'];
         $minResponsePct = $responseResolution['value'];
         $minSdkExercisePct = $sdkResolution['value'];
+        $minConstrainedResponsePct = $constrainedResolution['value'];
 
         try {
             $strictRequiredMode = StrictRequiredMode::fromConfigValue($options['strict_required'] ?? null);
@@ -922,7 +927,7 @@ final class CoverageMergeCommand
             // Strict-mode gate must fail-fast even before sidecars exist —
             // otherwise a misconfigured paratest dir or zero workers would
             // silently pass an opt-in CI gate (issue #135 review C2).
-            if ($minStrict && ($minEndpointPct !== null || $minResponsePct !== null || $minSdkExercisePct !== null)) {
+            if ($minStrict && ($minEndpointPct !== null || $minResponsePct !== null || $minSdkExercisePct !== null || $minConstrainedResponsePct !== null)) {
                 $this->writeStderr(sprintf(
                     '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO406') . " no contract test coverage was recorded; configured threshold cannot be evaluated. (no sidecars in %s)\n",
                     $sidecarDir,
@@ -1121,7 +1126,8 @@ final class CoverageMergeCommand
             $strictGated = $minStrict && (
                 $minEndpointPct !== null ||
                 $minResponsePct !== null ||
-                $minSdkExercisePct !== null
+                $minSdkExercisePct !== null ||
+                $minConstrainedResponsePct !== null
             );
             $strictAdditionalPropertiesFailure = $this->evaluateStrictAdditionalPropertiesGate(
                 $strictAdditionalPropertiesMode,
@@ -1158,7 +1164,7 @@ final class CoverageMergeCommand
             return $failed || $violationStaleFailure ? self::EXIT_FAILURE : self::EXIT_OK;
         }
 
-        $gate = CoverageThresholdEvaluator::status($results, $sdkResults, $minEndpointPct, $minResponsePct, $minSdkExercisePct);
+        $gate = CoverageThresholdEvaluator::status($results, $sdkResults, $minEndpointPct, $minResponsePct, $minSdkExercisePct, $minConstrainedResponsePct);
         // Issue #791: a merge with --baseline="violations=…" is a generation
         // merge, so every merged entry was demoted. Enforcement hits are not
         // in the sidecars, so an enforcing parallel run reports none.
@@ -1177,7 +1183,7 @@ final class CoverageMergeCommand
         }
         $writer->appendGithubStepSummary($reportResults, $sdkResults, $showSdk, $githubSummaryPath);
 
-        $httpThresholdUnavailable = $results === [] && ($minEndpointPct !== null || $minResponsePct !== null);
+        $httpThresholdUnavailable = $results === [] && ($minEndpointPct !== null || $minResponsePct !== null || $minConstrainedResponsePct !== null);
         if ($httpThresholdUnavailable) {
             $this->writeCoverageDiagnostic(
                 $minStrict ? 'FATAL' : 'WARNING',
@@ -1190,6 +1196,7 @@ final class CoverageMergeCommand
             $httpThresholdUnavailable ? null : $minEndpointPct,
             $httpThresholdUnavailable ? null : $minResponsePct,
             $minSdkExercisePct,
+            $httpThresholdUnavailable ? null : $minConstrainedResponsePct,
             $minStrict,
         );
 
@@ -1673,9 +1680,10 @@ final class CoverageMergeCommand
         ?float $minEndpointPct,
         ?float $minResponsePct,
         ?float $minSdkExercisePct,
+        ?float $minConstrainedResponsePct,
         bool $strict,
     ): bool {
-        if ($minEndpointPct === null && $minResponsePct === null && $minSdkExercisePct === null) {
+        if ($minEndpointPct === null && $minResponsePct === null && $minSdkExercisePct === null && $minConstrainedResponsePct === null) {
             return false;
         }
 
@@ -1685,6 +1693,7 @@ final class CoverageMergeCommand
             $minEndpointPct,
             $minResponsePct,
             $minSdkExercisePct,
+            $minConstrainedResponsePct,
             $strict,
         );
 

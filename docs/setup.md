@@ -122,6 +122,7 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `coverage.min_coverage.endpoint` | No | — | Minimum fully covered endpoint percentage (`0`–`100`). See [Coverage threshold gate](coverage.md#coverage-threshold-gate) |
 | `coverage.min_coverage.response` | No | — | Minimum validated response-row percentage (`0`–`100`) |
 | `coverage.min_coverage.sdk_exercise` | No | — | Minimum eligible response-schema percentage attempted by SDK decoder callbacks (`0`–`100`) |
+| `coverage.min_coverage.constrained_response` | No | — | Minimum percentage of validated response rows that are not [unconstrained](coverage.md#unconstrained-responses) (`0`–`100`, rounded down); `100` fails on any unconstrained row (`GSO410`) |
 | `coverage.min_coverage.strict` | No | `false` | When true, any configured coverage-threshold miss exits non-zero; otherwise misses warn only |
 | `strict.additional_properties.run` | No | `off` | Undocumented response-property gate: `off`, `warn`, or `fail`. See [`strict-additional-properties.md`](strict-additional-properties.md) |
 | `strict.additional_properties.per_call` | No | `off` | Immediate undocumented response-property warning: `off` or `warn`. Pair with PHPUnit `failOnWarning="true"` for per-test failure. |

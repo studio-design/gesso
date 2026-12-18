@@ -44,6 +44,7 @@ use function putenv;
 use function realpath;
 use function rmdir;
 use function str_repeat;
+use function str_replace;
 use function substr_count;
 use function sys_get_temp_dir;
 use function time;
@@ -3783,6 +3784,66 @@ class CoverageMergeCommandTest extends TestCase
     }
 
     /**
+     * Issue #856: `constrained_response` gates the merged run on validated
+     * responses whose schema constrains nothing.
+     */
+    #[Test]
+    public function a_strict_constrained_response_miss_exits_one_with_gso410(): void
+    {
+        [$exit, $stderr] = $this->mergeUnconstrainedWorker(['--min-coverage=constrained_response=100,strict']);
+
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString("[OpenAPI Coverage] FAIL: [GSO410] constrained response coverage 50% < threshold 100%.\n", $stderr);
+    }
+
+    #[Test]
+    public function a_warn_only_constrained_response_miss_exits_zero(): void
+    {
+        [$exit, $stderr] = $this->mergeUnconstrainedWorker(['--min-coverage=constrained_response=100']);
+
+        $this->assertSame(0, $exit);
+        $this->assertStringContainsString('[OpenAPI Coverage] WARN: [GSO410] constrained response coverage 50% < threshold 100%.', $stderr);
+    }
+
+    #[Test]
+    public function a_strict_constrained_response_gate_without_sidecars_exits_one_with_gso406(): void
+    {
+        [$exit, $stderr] = $this->mergeUnconstrainedWorker(['--min-coverage=constrained_response=100,strict'], record: false);
+
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('FATAL: [GSO406] no contract test coverage was recorded', $stderr);
+    }
+
+    #[Test]
+    public function a_malformed_strict_constrained_response_threshold_exits_two(): void
+    {
+        [$exit, $stderr] = $this->mergeUnconstrainedWorker(['--min-coverage=constrained_response=abc,strict']);
+
+        $this->assertSame(2, $exit);
+        $this->assertStringContainsString("min_constrained_response_coverage='abc' is not a number", $stderr);
+    }
+
+    #[Test]
+    public function the_constrained_response_threshold_defaults_from_gesso_php_and_the_flag_wins(): void
+    {
+        $this->writeConfig("'min_coverage' => ['constrained_response' => 100, 'strict' => true],");
+        // The default fixture spec declares only typed responses, so this
+        // worker validates one unconstrained row of the other spec.
+        $config = (string) file_get_contents($this->configPath());
+        file_put_contents($this->configPath(), str_replace("'names' => ['petstore-3.0']", "'names' => ['unconstrained-responses']", $config));
+        $tracker = new OpenApiCoverageTracker();
+        $tracker->recordResponseOn('unconstrained-responses', 'GET', '/empty', '200', 'application/json', schemaValidated: true);
+        CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar($tracker->exportStateOn()));
+        $command = new CoverageMergeCommand(
+            stdoutWriter: static fn(string $msg): null => null,
+            stderrWriter: static fn(string $msg): null => null,
+        );
+
+        $this->assertSame(1, $command->run(['config' => $this->configPath(), 'cleanup' => false]));
+        $this->assertSame(0, $command->run(['config' => $this->configPath(), ...CoverageMergeCommand::parseArgv(['--min-coverage=constrained_response=0'])]));
+    }
+
+    /**
      * A v10 sidecar carrying only the required coverage half.
      *
      * @param array<string, mixed> $coverageState
@@ -3792,6 +3853,40 @@ class CoverageMergeCommandTest extends TestCase
     private static function coverageOnlySidecar(array $coverageState): array
     {
         return ['envelopeVersion' => CoverageSidecarEnvelope::ENVELOPE_VERSION, 'coverage' => $coverageState];
+    }
+
+    /**
+     * Merge one worker that validated `GET /empty` (unconstrained) and
+     * `GET /typed` of the unconstrained-responses fixture.
+     *
+     * @param list<string> $argv
+     *
+     * @return array{int, string}
+     */
+    private function mergeUnconstrainedWorker(array $argv, bool $record = true): array
+    {
+        if ($record) {
+            $tracker = new OpenApiCoverageTracker();
+            $tracker->recordResponseOn('unconstrained-responses', 'GET', '/empty', '200', 'application/json', schemaValidated: true);
+            $tracker->recordResponseOn('unconstrained-responses', 'GET', '/typed', '200', 'application/json', schemaValidated: true);
+            CoverageSidecarWriter::write($this->sidecarDir, '1', self::coverageOnlySidecar($tracker->exportStateOn()));
+        }
+
+        $stderr = '';
+        $command = new CoverageMergeCommand(
+            stderrWriter: static function (string $msg) use (&$stderr): void {
+                $stderr .= $msg;
+            },
+            stdoutWriter: static fn(string $msg): null => null,
+        );
+        $exit = $command->run([
+            ...CoverageMergeCommand::parseArgv($argv),
+            'sidecar_dir' => $this->sidecarDir,
+            'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+            'specs' => ['unconstrained-responses'],
+        ]);
+
+        return [$exit, $stderr];
     }
 
     /**
