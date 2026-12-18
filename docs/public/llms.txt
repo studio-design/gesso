@@ -39,6 +39,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [Strict additional properties](https://studio-design.github.io/gesso/strict-additional-properties.md): name returned fields the schema does not declare when `additionalProperties` is omitted.
 - [Enum drift](https://studio-design.github.io/gesso/enum-drift.md): compare PHP backed enums with their `enum:` arrays in the spec.
 - [Laravel route parity](https://studio-design.github.io/gesso/laravel-route-parity.md): compare registered Laravel routes with spec operations to catch undocumented drift.
+- [PHPStan type aliases](https://studio-design.github.io/gesso/phpstan-aliases.md): write PHPStan type aliases from component and response schemas so static analysis checks every branch that builds a response.
 
 ## Explore
 

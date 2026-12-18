@@ -102,6 +102,14 @@ final class StubGenerator
         return $states;
     }
 
+    /** Response keys {@see ResponseStatusTargetEnumerator} accepts. */
+    public static function isStatusKey(string $status): bool
+    {
+        return $status === 'default' ||
+            preg_match('/^[1-5][0-9]{2}$/', $status) === 1 ||
+            preg_match('/^[1-5](?:XX|xx)$/', $status) === 1;
+    }
+
     /**
      * @param array<string, mixed> $spec resolved by OpenApiSpecLoader
      * @param null|array<string, string> $states `"METHOD path\x1fstatus\x1fcontentType" => response_state`,
@@ -159,14 +167,6 @@ final class StubGenerator
         ));
 
         return $plans;
-    }
-
-    /** Response keys {@see ResponseStatusTargetEnumerator} accepts. */
-    private static function isStatusKey(string $status): bool
-    {
-        return $status === 'default' ||
-            preg_match('/^[1-5][0-9]{2}$/', $status) === 1 ||
-            preg_match('/^[1-5](?:XX|xx)$/', $status) === 1;
     }
 
     /**

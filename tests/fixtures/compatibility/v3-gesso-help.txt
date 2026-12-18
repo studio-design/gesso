@@ -12,6 +12,7 @@ Commands:
   config:migrate   Move v2 or competitor validator settings to gesso.php.
   explain          Explain a failure code such as GSO212.
   fuzz:export      Export generated cases as JSON for non-PHP clients.
+  phpstan:aliases  Write PHPStan type aliases for a spec's schemas.
 
 Global options:
   --version        Print the installed Gesso version and exit.

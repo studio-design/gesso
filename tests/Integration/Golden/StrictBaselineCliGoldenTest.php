@@ -169,6 +169,13 @@ final class StrictBaselineCliGoldenTest extends GoldenOutputTestCase
         $this->assertGolden('cli/fuzz-export-json');
     }
 
+    #[Test]
+    public function phpstan_aliases(): void
+    {
+        $this->gesso(['phpstan:aliases', '--spec=' . self::spec(), '--output-file=build/aliases.neon']);
+        $this->assertGolden('cli/phpstan-aliases-neon');
+    }
+
     private static function spec(): string
     {
         return (string) realpath(__DIR__ . '/../../fixtures/golden/golden.json');
