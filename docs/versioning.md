@@ -142,6 +142,7 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   - v3.x: adds `coverage:gate --require-direct-validation` (GSO411), reading the
     coverage JSON response-row `directly_validated` flag
 - The Laravel `gesso:routes`, `gesso:stubs`, and `gesso:config-migrate` command surfaces (flags, exit codes, and versioned JSON output)
+- The Symfony `gesso:routes` console command surface (flags, exit codes, and versioned JSON output) and the `GessoBundle` that registers it
 - The [JSON Schemas](cli.md#json-schemas) of those versioned JSON documents
   (`docs/schemas/<document>.v<schema_version>.schema.json`) and their `$id`
   URLs follow the `schema_version` of the document they describe: an additive

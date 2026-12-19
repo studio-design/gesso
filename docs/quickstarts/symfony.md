@@ -6,7 +6,8 @@ composer require --dev "studio-design/gesso:^3.0@beta" phpunit/phpunit symfony/h
 
 Put the shared settings in a root `gesso.php` and register the extension in
 `phpunit.xml`. Gesso finds spec files through the PHPUnit extension, not a
-Symfony bundle:
+Symfony bundle (the optional `GessoBundle` only adds the
+[route parity](../symfony-route-parity.md) command):
 
 ```php
 <?php

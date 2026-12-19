@@ -24,6 +24,7 @@ use Studio\Gesso\Tests\Integration\ConfigMigrateCliIntegrationTest;
 use Studio\Gesso\Tests\Integration\DoctorCliIntegrationTest;
 use Studio\Gesso\Tests\Integration\Laravel\GessoConfigMigrateCommandIntegrationTest;
 use Studio\Gesso\Tests\Integration\Laravel\OpenApiRoutesCommandIntegrationTest;
+use Studio\Gesso\Tests\Integration\Symfony\GessoRoutesCommandIntegrationTest;
 use Studio\Gesso\Tests\Unit\Cli\BaselineDiffCommandTest;
 use Studio\Gesso\Tests\Unit\Cli\CoverageGateCommandTest;
 use Studio\Gesso\Tests\Unit\Cli\DoctorCommandTest;
@@ -112,6 +113,9 @@ final class JsonDocumentSchemasTest extends TestCase
             [OpenApiRoutesCommandIntegrationTest::class, 'configured_route_side_exclusions_apply_without_the_option', 'routeParityJson'],
             [LaravelRouteParityAnalyzerTest::class, 'ambiguous_and_unsupported_rows_match_the_published_schema'],
             [LaravelRouteParityAnalyzerTest::class, 'a_numeric_spec_name_is_emitted_as_a_string'],
+        ]],
+        'symfony-routes' => [2, [
+            [GessoRoutesCommandIntegrationTest::class, 'json_output_matches_the_published_schema'],
         ]],
     ];
 

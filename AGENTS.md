@@ -11,7 +11,7 @@ validating requests and responses against OpenAPI 3.0, 3.1, and 3.2. Its core is
 framework-agnostic; adapters support PHPUnit, Laravel, Symfony, and Pest. It also
 provides endpoint/response coverage, schema-driven exploration, enum-drift and
 strict-required checks, a spec doctor CLI, parallel coverage merging, and Laravel
-route/spec parity.
+and Symfony route/spec parity.
 
 Runtime dependencies are deliberately small. Framework, YAML, remote-reference,
 faker, and Pest packages are optional; see `composer.json` and `docs/setup.md`.
@@ -75,7 +75,7 @@ export/import and sidecar formats support parallel runs; treat versioned wire an
 JSON output formats as compatibility surfaces.
 
 Public symbols not marked `@internal`, CLI flags/exit codes, PHPUnit extension
-parameters, versioned Laravel route-parity JSON output, warning category prefixes,
+parameters, versioned Laravel and Symfony route-parity JSON output, warning category prefixes,
 and documented wire formats are covered by the v1.x compatibility policy. Read
 `docs/versioning.md` before changing any of them. Do not assert exact validator
 error prose unless the wording itself is the contract.
