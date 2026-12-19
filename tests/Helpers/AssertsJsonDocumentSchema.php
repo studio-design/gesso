@@ -44,7 +44,7 @@ trait AssertsJsonDocumentSchema
      * JSON pointer into the schema file) that declares them.
      */
     private const array PRODUCER_OPTIONAL_KEYS = [
-        'coverage' => ['/$defs/spec' => ['schema_branches', 'spec_digest']],
+        'coverage' => ['/$defs/spec' => ['schema_branches', 'spec_digest', 'strict_required', 'strict_additional_properties']],
         'coverage-gate' => ['' => ['report']],
         'doctor' => ['/$defs/issue' => ['pointer', 'schema_pointer']],
         // One schema describes both output forms; their own tests pin which

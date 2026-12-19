@@ -15,6 +15,8 @@ use Studio\Gesso\Internal\UnconstrainedSchema;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesReport;
+use Studio\Gesso\Validation\Strict\StrictRequiredReport;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 
@@ -98,6 +100,8 @@ use function usort;
  *     attributeSkippedRequests: int,
  *     schemaBranches?: SchemaBranchReport,
  *     specDigest?: SpecDigestBlock,
+ *     strictRequired?: list<StrictRequiredReport>,
+ *     strictAdditionalProperties?: list<StrictAdditionalPropertiesReport>,
  * }
  * @phpstan-type CoverageStatePayload array{
  *     version: int,

@@ -18,7 +18,7 @@ The JSON Schema is [`schemas/coverage.v3.schema.json`](schemas/coverage.v3.schem
 | `generated_at` | `string` | ISO-8601 timestamp (`DateTimeImmutable::ATOM`) for when the document was rendered. |
 | `tool` | `object` | `{ "name": "studio-design/gesso", "version": "<installed version or 'unknown'>" }`. The version is the release tag without its leading `v` (`3.0.0`, `3.0.0-beta.1`), or the branch name for a branch install (`dev-main`); see [Installed version](cli.md#installed-version). Useful for downstream consumers diagnosing format drift. `"unknown"` is emitted when Composer's `InstalledVersions` metadata is unavailable (e.g. running from a vendored checkout without `composer install`, or `replace`d in a parent project); the field is always a string so downstream JSON schema validators do not need a nullable type. |
 | `aggregate` | `object` | Rollup across every spec in the document. Lets consumers read one "total" without re-summing. See [aggregate fields](#aggregate-fields). |
-| `specs` | `object` | Keyed by spec name, always an object. Reports from 2.3.0 through 3.0.0-beta.3 encode spec names that are exactly `"0"`, `"1"`, … in that order as an array of the same values instead ([#871](https://github.com/studio-design/gesso/issues/871)). Each value is `{ "aggregates": …, "endpoints": [...], "unmatched_attribute_skips": [...], "sdk_exercise": … }`. `unmatched_attribute_skips` lists the [attribute skips](#attribute-skip) of calls that matched no operation the report lists. A run with `coverage.schema_branches` on adds [`schema_branches`](#schema-branches), and one with `coverage.spec_digest` on adds [`spec_digest`](#spec-digest). |
+| `specs` | `object` | Keyed by spec name, always an object. Reports from 2.3.0 through 3.0.0-beta.3 encode spec names that are exactly `"0"`, `"1"`, … in that order as an array of the same values instead ([#871](https://github.com/studio-design/gesso/issues/871)). Each value is `{ "aggregates": …, "endpoints": [...], "unmatched_attribute_skips": [...], "sdk_exercise": … }`. `unmatched_attribute_skips` lists the [attribute skips](#attribute-skip) of calls that matched no operation the report lists. A run with `coverage.schema_branches` on adds [`schema_branches`](#schema-branches), and one with `coverage.spec_digest` on adds [`spec_digest`](#spec-digest); a run that evaluated `strict.required.run` or `strict.additional_properties.run` adds [`strict_required` / `strict_additional_properties`](#strict-findings). |
 
 ## Aggregate fields
 
@@ -171,6 +171,42 @@ reads it; see
 ```json
 "spec_digest": { "version": 1, "digests": ["73ed45a6c3519bb9bf27e70dbbb14859"], "workers_missing": 0 }
 ```
+
+## Strict findings
+
+`specs.<name>.strict_required` is present only when the run evaluated
+[`strict.required.run`](strict-required.md) (`warn` or `fail`), and
+`specs.<name>.strict_additional_properties` only when it evaluated
+[`strict.additional_properties.run`](strict-additional-properties.md) (not
+`off`). A present key with `"findings": []` means the check ran and found
+nothing; a missing key means it did not run. A partial run writes no JSON
+report. The key is also left out when the check observed no response at
+all, and, for a merge, when any worker sidecar carried no observations for
+that check. Each block is `{ "findings": [...] }`, sorted by
+`endpoint`, `status_key`, `content_type_key`, then the pointer. The findings
+are the ones the run's GSO501 / GSO502 message lists.
+
+Each `strict_required.findings` row has:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `endpoint` | `string` | `"{METHOD} {path}"` identity. |
+| `status_key` | `string` | Matched spec response key. |
+| `content_type_key` | `string` | Matched spec media-type key. |
+| `schema_pointer` | `string` | Body location of the object, in the [strict-required pointer notation](strict-required.md) (`/`, `/data`, `/items[*]`, `[*]`). |
+| `missing_from_required` | `array<string>` | Keys present in every observed response at that location but not in `required`. |
+| `hits` | `integer` | Responses that contributed to the comparison. |
+
+Each `strict_additional_properties.findings` row has:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `endpoint` | `string` | `"{METHOD} {path}"` identity. |
+| `status_key` | `string` | Matched spec response key. |
+| `content_type_key` | `string` | Matched spec media-type key. |
+| `instance_pointer` | `string` | Body location of the undocumented property, in the same notation. |
+| `property` | `string` | The undocumented property name. |
+| `hits` | `integer` | Responses in which it was observed. |
 
 ## Compatibility policy
 

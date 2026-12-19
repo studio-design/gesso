@@ -7,6 +7,7 @@ namespace Studio\Gesso\Coverage;
 use const JSON_PRETTY_PRINT;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
+use const SORT_STRING;
 
 use DateTimeImmutable;
 use RuntimeException;
@@ -16,8 +17,10 @@ use Studio\Gesso\Internal\ToolVersion;
 
 use function array_keys;
 use function array_unique;
+use function array_values;
 use function json_encode;
 use function json_last_error_msg;
+use function ksort;
 use function sprintf;
 
 /**
@@ -100,6 +103,8 @@ use function sprintf;
  *     sdk_exercise: array<string, mixed>,
  *     schema_branches?: JsonSchemaBranches,
  *     spec_digest?: SpecDigestBlock,
+ *     strict_required?: array{findings: list<array{endpoint: string, status_key: string, content_type_key: string, schema_pointer: string, missing_from_required: list<string>, hits: int}>},
+ *     strict_additional_properties?: array{findings: list<array{endpoint: string, status_key: string, content_type_key: string, instance_pointer: string, property: string, hits: int}>},
  * }
  * @phpstan-type JsonSchemaBranches array{
  *     locations_observed: int,
@@ -235,6 +240,40 @@ final class JsonCoverageRenderer
             $specDigest = $result['specDigest'] ?? $sdkResults[$specName]['specDigest'] ?? null;
             if ($specDigest !== null) {
                 $specs[$specName]['spec_digest'] = $specDigest;
+            }
+            // Issue #783: present only when the gate evaluated this run.
+            $strictRequired = $result['strictRequired'] ?? $sdkResults[$specName]['strictRequired'] ?? null;
+            if ($strictRequired !== null) {
+                $rows = [];
+                foreach ($strictRequired as $report) {
+                    $rows[$report->method . ' ' . $report->path . "\0" . $report->statusKey . "\0" . $report->contentTypeKey . "\0" . $report->schemaPointer] = [
+                        'endpoint' => $report->method . ' ' . $report->path,
+                        'status_key' => $report->statusKey,
+                        'content_type_key' => $report->contentTypeKey,
+                        'schema_pointer' => $report->schemaPointer,
+                        'missing_from_required' => $report->missingFromRequired,
+                        'hits' => $report->hits,
+                    ];
+                }
+                // The tracker keeps recording order; the tuple is unique per finding.
+                ksort($rows, SORT_STRING);
+                $specs[$specName]['strict_required'] = ['findings' => array_values($rows)];
+            }
+            $strictAdditional = $result['strictAdditionalProperties'] ?? $sdkResults[$specName]['strictAdditionalProperties'] ?? null;
+            if ($strictAdditional !== null) {
+                $rows = [];
+                foreach ($strictAdditional as $report) {
+                    $rows[] = [
+                        'endpoint' => $report->method . ' ' . $report->path,
+                        'status_key' => $report->statusKey,
+                        'content_type_key' => $report->contentTypeKey,
+                        'instance_pointer' => $report->instancePointer,
+                        'property' => $report->propertyName,
+                        'hits' => $report->hits,
+                    ];
+                }
+                // detectAll() already sorts by method, path, response, then pointer.
+                $specs[$specName]['strict_additional_properties'] = ['findings' => $rows];
             }
         }
 

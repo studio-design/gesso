@@ -21,6 +21,10 @@ use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Helpers\FakeHttpClient;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesMode;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
+use Studio\Gesso\Validation\Strict\StrictRequiredMode;
+use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function file_get_contents;
 use function getenv;
@@ -612,6 +616,39 @@ class CoverageReportSubscriberThresholdTest extends TestCase
         $payload = self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($path));
         $this->assertSame(5, $payload['aggregate']['sdk_exercise']['response_total']);
         $this->assertSame(1, $payload['aggregate']['sdk_exercise']['response_exercised']);
+    }
+
+    /** Issue #783: a strict check with no observations did not evaluate the run, so its key stays out. */
+    #[Test]
+    public function json_output_leaves_out_strict_findings_when_nothing_was_observed(): void
+    {
+        $coverage = new OpenApiCoverageTracker();
+        $coverage->recordResponseOn('petstore-3.0', 'GET', '/v1/pets', '200', 'application/json', schemaValidated: true);
+        mkdir($this->tmpDir, 0o777, true);
+        $path = $this->tmpDir . '/coverage.json';
+
+        $subscriber = new CoverageReportSubscriber(
+            specs: ['petstore-3.0'],
+            outputFile: null,
+            consoleOutput: ConsoleOutput::DEFAULT,
+            githubSummaryPath: null,
+            coverageTracker: $coverage,
+            strictRequiredTracker: new StrictRequiredTracker(),
+            stderrWriter: static function (string $msg): void {},
+            jsonOutput: $path,
+            strictRequiredMode: StrictRequiredMode::Warn,
+            strictAdditionalPropertiesTracker: new StrictAdditionalPropertiesTracker(),
+            strictAdditionalPropertiesMode: StrictAdditionalPropertiesMode::Warn,
+        );
+
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        ob_get_clean();
+
+        /** @var array{specs: array<string, array<string, mixed>>} $payload */
+        $payload = self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($path));
+        $this->assertArrayNotHasKey('strict_required', $payload['specs']['petstore-3.0']);
+        $this->assertArrayNotHasKey('strict_additional_properties', $payload['specs']['petstore-3.0']);
     }
 
     #[Test]

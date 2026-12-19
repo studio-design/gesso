@@ -14,8 +14,11 @@ use Studio\Gesso\Coverage\EndpointCoverageState;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
+use Studio\Gesso\Coverage\StrictFindings;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Helpers\SdkExerciseCoverageResultFixture;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesReport;
+use Studio\Gesso\Validation\Strict\StrictRequiredReport;
 
 use function array_keys;
 use function explode;
@@ -412,6 +415,89 @@ class JsonCoverageRendererTest extends TestCase
             'content_type_key' => 'application/json',
             'hits' => 3,
         ], $sdk['unexpected_observations'][0]);
+    }
+
+    #[Test]
+    public function strict_finding_blocks_are_absent_when_neither_check_ran(): void
+    {
+        [$results, $sdkResults] = StrictFindings::attach($this->oneSpecResults(), [], null, null);
+
+        $spec = $this->decode(JsonCoverageRenderer::render($results, $this->fixedNow(), $sdkResults))['specs']['front'];
+
+        $this->assertArrayNotHasKey('strict_required', $spec);
+        $this->assertArrayNotHasKey('strict_additional_properties', $spec);
+    }
+
+    #[Test]
+    public function a_strict_check_that_ran_and_found_nothing_emits_an_empty_findings_list(): void
+    {
+        [$results, $sdkResults] = StrictFindings::attach($this->oneSpecResults(), [], [], []);
+
+        $spec = $this->decode(JsonCoverageRenderer::render($results, $this->fixedNow(), $sdkResults))['specs']['front'];
+
+        $this->assertSame(['findings' => []], $spec['strict_required']);
+        $this->assertSame(['findings' => []], $spec['strict_additional_properties']);
+    }
+
+    #[Test]
+    public function strict_findings_are_routed_by_spec_in_a_stable_order_with_every_field(): void
+    {
+        [$results, $sdkResults] = StrictFindings::attach(
+            $this->oneSpecResults(),
+            ['sdk-only' => SdkExerciseCoverageResultFixture::result()],
+            [
+                new StrictRequiredReport('front', 'GET', '/v1/pets', '200', 'application/json', ['name'], 2, '/data[*]'),
+                new StrictRequiredReport('front', 'GET', '/v1/pets', '200', 'application/json', ['id', 'tag'], 3, '/'),
+                new StrictRequiredReport('sdk-only', 'GET', '/v1/sdk-pets', '200', 'application/json', ['id'], 1),
+            ],
+            // StrictAdditionalPropertiesAsserter::detectAll() returns them sorted.
+            [
+                new StrictAdditionalPropertiesReport('front', 'GET', '/v1/pets', '200', 'application/json', '/data[*]/age', 'age', 4),
+                new StrictAdditionalPropertiesReport('front', 'POST', '/v1/pets', '201', 'application/json', '/nickname', 'nickname', 1),
+            ],
+        );
+
+        $specs = $this->decode(JsonCoverageRenderer::render($results, $this->fixedNow(), $sdkResults))['specs'];
+
+        $this->assertSame(['findings' => [
+            [
+                'endpoint' => 'GET /v1/pets',
+                'status_key' => '200',
+                'content_type_key' => 'application/json',
+                'schema_pointer' => '/',
+                'missing_from_required' => ['id', 'tag'],
+                'hits' => 3,
+            ],
+            [
+                'endpoint' => 'GET /v1/pets',
+                'status_key' => '200',
+                'content_type_key' => 'application/json',
+                'schema_pointer' => '/data[*]',
+                'missing_from_required' => ['name'],
+                'hits' => 2,
+            ],
+        ]], $specs['front']['strict_required']);
+        $this->assertSame(['findings' => [
+            [
+                'endpoint' => 'GET /v1/pets',
+                'status_key' => '200',
+                'content_type_key' => 'application/json',
+                'instance_pointer' => '/data[*]/age',
+                'property' => 'age',
+                'hits' => 4,
+            ],
+            [
+                'endpoint' => 'POST /v1/pets',
+                'status_key' => '201',
+                'content_type_key' => 'application/json',
+                'instance_pointer' => '/nickname',
+                'property' => 'nickname',
+                'hits' => 1,
+            ],
+        ]], $specs['front']['strict_additional_properties']);
+        // A spec with only SDK results carries the blocks too.
+        $this->assertSame('GET /v1/sdk-pets', $specs['sdk-only']['strict_required']['findings'][0]['endpoint']);
+        $this->assertSame(['findings' => []], $specs['sdk-only']['strict_additional_properties']);
     }
 
     #[Test]

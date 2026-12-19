@@ -24,6 +24,7 @@ use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageReportBuilder;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Coverage\StrictFindings;
 use Studio\Gesso\Internal\CoverageReportWriter;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Internal\Diagnostics;
@@ -33,9 +34,11 @@ use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesAsserter;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesMode;
+use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesReport;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredAsserter;
 use Studio\Gesso\Validation\Strict\StrictRequiredMode;
+use Studio\Gesso\Validation\Strict\StrictRequiredReport;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function count;
@@ -303,6 +306,22 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             }
         }
 
+        // Issue #783: one strict walk feeds both the JSON report and the gates.
+        $strictRequiredAnalysis = $this->strictRequiredMode !== StrictRequiredMode::Off && $this->partialRun === null
+            ? StrictRequiredAsserter::analyse($this->strictRequiredMode, $this->strictRequiredTracker)
+            : null;
+        $strictAdditionalPropertiesReports = $this->strictAdditionalPropertiesMode !== StrictAdditionalPropertiesMode::Off
+            ? StrictAdditionalPropertiesAsserter::detectAll($this->strictAdditionalPropertiesTracker)
+            : null;
+        // With nothing observed the check did not evaluate the run, so the
+        // report says nothing rather than "no findings".
+        [$reportResults, $sdkResults] = StrictFindings::attach(
+            $reportResults,
+            $sdkResults,
+            $this->strictRequiredTracker->recordedSpecsOn() === [] ? null : $strictRequiredAnalysis['reports'] ?? null,
+            $this->strictAdditionalPropertiesTracker->evaluationsOn() === 0 ? null : $strictAdditionalPropertiesReports,
+        );
+
         // Free cached spec data now that coverage has been computed. The
         // strict-required gate reads the specs again, so when it will run
         // the clear waits for it instead of making it load them twice.
@@ -320,8 +339,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             $this->writeBaselineFile();
             $this->reportBaselineEnforcement();
             $this->handleCoverageBaseline($results);
-            $this->evaluateStrictRequiredGate();
-            $this->evaluateStrictAdditionalPropertiesGate();
+            $this->evaluateStrictRequiredGate($strictRequiredAnalysis);
+            $this->evaluateStrictAdditionalPropertiesGate($strictAdditionalPropertiesReports);
             OpenApiSpecLoader::clearCache();
 
             return;
@@ -358,8 +377,8 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         // Issue #224: schema under-description detection runs after coverage
         // rendering so a strict-mode fail does not suppress the coverage
         // report users rely on for triaging the failure.
-        $this->evaluateStrictRequiredGate();
-        $this->evaluateStrictAdditionalPropertiesGate();
+        $this->evaluateStrictRequiredGate($strictRequiredAnalysis);
+        $this->evaluateStrictAdditionalPropertiesGate($strictAdditionalPropertiesReports);
         OpenApiSpecLoader::clearCache();
     }
 
@@ -372,28 +391,30 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      * Off mode, "no drift", partial-run, and unresolved-only short-circuit
      * cleanly so this method is safe to invoke unconditionally from the
      * sequential branch.
+     *
+     * `$analysis` is null when the mode is off or the run is partial.
+     *
+     * @param null|array{reports: list<StrictRequiredReport>, unresolved: list<string>, unwalkable: list<string>} $analysis
      */
-    private function evaluateStrictRequiredGate(): void
+    private function evaluateStrictRequiredGate(?array $analysis): void
     {
-        if ($this->strictRequiredMode === StrictRequiredMode::Off) {
-            return;
-        }
-
-        // Issue #221 alignment: strict_required's intersection is reliable
-        // only when the full suite ran. A `--filter` subset can show a key
-        // as "always present" simply because the broader suite's omissions
-        // were excluded from the run. Skip the gate and emit a one-line
-        // NOTE so the user understands why no drift block appeared.
-        if ($this->partialRun !== null) {
-            $this->writeStderr(
-                '[OpenAPI Strict Required] NOTE: strict_required is skipped on partial runs (--filter / --testsuite / etc.) '
-                . "because the intersection requires the full suite to be reliable. Run without filters to evaluate the gate.\n",
-            );
+        if ($analysis === null) {
+            // Issue #221 alignment: strict_required's intersection is reliable
+            // only when the full suite ran. A `--filter` subset can show a key
+            // as "always present" simply because the broader suite's omissions
+            // were excluded from the run. Skip the gate and emit a one-line
+            // NOTE so the user understands why no drift block appeared.
+            if ($this->strictRequiredMode !== StrictRequiredMode::Off) {
+                $this->writeStderr(
+                    '[OpenAPI Strict Required] NOTE: strict_required is skipped on partial runs (--filter / --testsuite / etc.) '
+                    . "because the intersection requires the full suite to be reliable. Run without filters to evaluate the gate.\n",
+                );
+            }
 
             return;
         }
 
-        ['reports' => $reports, 'unresolved' => $unresolved, 'unwalkable' => $unwalkable] = StrictRequiredAsserter::analyse($this->strictRequiredMode);
+        ['reports' => $reports, 'unresolved' => $unresolved, 'unwalkable' => $unwalkable] = $analysis;
 
         foreach (StrictRequiredAsserter::renderNotes($unresolved, $unwalkable) as $note) {
             $this->writeStderr($note);
@@ -419,14 +440,12 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $this->exitNonZero();
     }
 
-    private function evaluateStrictAdditionalPropertiesGate(): void
+    /**
+     * @param null|list<StrictAdditionalPropertiesReport> $reports null when the mode is off
+     */
+    private function evaluateStrictAdditionalPropertiesGate(?array $reports): void
     {
-        if ($this->strictAdditionalPropertiesMode === StrictAdditionalPropertiesMode::Off) {
-            return;
-        }
-
-        $reports = StrictAdditionalPropertiesAsserter::detectAll($this->strictAdditionalPropertiesTracker);
-        if ($reports === []) {
+        if ($reports === null || $reports === []) {
             return;
         }
 
