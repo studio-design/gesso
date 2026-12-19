@@ -41,7 +41,9 @@ use function strtoupper;
  * (issue #437). See `docs/strict-required.md` "Known limitations" before
  * relying on those constructs.
  *
- * @internal Consumed by the strict-required asserter / per-call checker only.
+ * @internal Consumed by the strict-required asserter / per-call checker and by
+ *           the rule-parity field lookup, which reuses the nullable-union fold
+ *           so both read OpenAPI 3.1 nullable unions the same way.
  */
 final class StrictRequiredSchemaWalker
 {
@@ -278,6 +280,34 @@ final class StrictRequiredSchemaWalker
     }
 
     /**
+     * Move an `anyOf` / `oneOf` whose branches all match only `null` but one
+     * into `allOf`. An object or array value can only match that one branch,
+     * so walking it is as safe as walking the bare schema; this is how
+     * OpenAPI 3.1 writes a nullable `$ref` (issue #751).
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, mixed>
+     */
+    public static function foldNullableUnions(array $schema): array
+    {
+        foreach (['anyOf', 'oneOf'] as $keyword) {
+            $branches = $schema[$keyword] ?? null;
+            if (!is_array($branches)) {
+                continue;
+            }
+            $others = array_values(array_filter($branches, static fn(mixed $branch): bool => !self::matchesOnlyNull($branch)));
+            if (count($others) !== 1 || !is_array($others[0])) {
+                continue;
+            }
+            unset($schema[$keyword]);
+            $schema['allOf'] = [...(is_array($schema['allOf'] ?? null) ? $schema['allOf'] : []), $others[0]];
+        }
+
+        return $schema;
+    }
+
+    /**
      * @param array<string, mixed> $schema
      * @param array<string, list<string>> $walked
      * @param list<array{pointer: string, reason: string}> $disjunctions
@@ -325,34 +355,6 @@ final class StrictRequiredSchemaWalker
         if ($reason !== null) {
             $disjunctions[] = ['pointer' => $pointer, 'reason' => $reason];
         }
-    }
-
-    /**
-     * Move an `anyOf` / `oneOf` whose branches all match only `null` but one
-     * into `allOf`. An object or array value can only match that one branch,
-     * so walking it is as safe as walking the bare schema; this is how
-     * OpenAPI 3.1 writes a nullable `$ref` (issue #751).
-     *
-     * @param array<string, mixed> $schema
-     *
-     * @return array<string, mixed>
-     */
-    private static function foldNullableUnions(array $schema): array
-    {
-        foreach (['anyOf', 'oneOf'] as $keyword) {
-            $branches = $schema[$keyword] ?? null;
-            if (!is_array($branches)) {
-                continue;
-            }
-            $others = array_values(array_filter($branches, static fn(mixed $branch): bool => !self::matchesOnlyNull($branch)));
-            if (count($others) !== 1 || !is_array($others[0])) {
-                continue;
-            }
-            unset($schema[$keyword]);
-            $schema['allOf'] = [...(is_array($schema['allOf'] ?? null) ? $schema['allOf'] : []), $others[0]];
-        }
-
-        return $schema;
     }
 
     private static function matchesOnlyNull(mixed $branch): bool
