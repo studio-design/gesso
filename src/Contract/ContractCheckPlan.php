@@ -25,11 +25,13 @@ use Studio\Gesso\Validation\Request\SecuritySchemeIntrospector;
 use Studio\Gesso\Validation\Request\SecurityValidator;
 use Throwable;
 
+use function array_diff;
 use function array_filter;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_replace;
 use function array_values;
 use function count;
 use function crc32;
@@ -43,9 +45,12 @@ use function is_array;
 use function is_callable;
 use function is_int;
 use function is_object;
+use function is_scalar;
 use function is_string;
+use function preg_match_all;
 use function sprintf;
 use function strtolower;
+use function strval;
 
 /**
  * Fluent, process-local plan that dispatches named negative contract checks
@@ -78,6 +83,12 @@ final class ContractCheckPlan
 
     /** @var null|callable(ExploredCase): mixed */
     private $dispatch;
+
+    /** @var null|callable(ExploredOperation): void */
+    private $authenticateSecondIdentity;
+
+    /** @var null|callable(ExploredOperation): ?array<string, mixed> */
+    private $ownedObject;
 
     /** True only when the dispatcher was registered through {@see self::dispatchIsolatedUsing()}. */
     private bool $stateIsolated = false;
@@ -204,6 +215,36 @@ final class ContractCheckPlan
         return $this;
     }
 
+    /**
+     * Authenticate as an identity that does not own the object
+     * {@see self::ownedObjectUsing()} names. Only `object_level_authorization`
+     * uses it, in place of `authenticateUsing()` for its probe.
+     *
+     * @param callable(ExploredOperation): void $callback
+     */
+    public function authenticateSecondIdentityUsing(callable $callback): self
+    {
+        $this->authenticateSecondIdentity = $callback;
+
+        return $this;
+    }
+
+    /**
+     * Path parameter values, keyed by placeholder name, that address an object
+     * the `authenticateUsing()` identity owns; null skips the operation. Only
+     * `object_level_authorization` calls it, once per operation and outside
+     * the setUp/tearDown hooks. The spec cannot say who owns what, so the
+     * suite has to.
+     *
+     * @param callable(ExploredOperation): ?array<string, mixed> $callback
+     */
+    public function ownedObjectUsing(callable $callback): self
+    {
+        $this->ownedObject = $callback;
+
+        return $this;
+    }
+
     public function report(): ContractCheckSummary
     {
         if ($this->dispatch === null) {
@@ -250,6 +291,7 @@ final class ContractCheckPlan
                     ContractCheck::UnsupportedMethod => $this->buildUnsupportedMethodProbes($check, $path, $pathItem, $matching, $derivedSeed, $skips, $paths),
                     ContractCheck::NegativeDataRejection => $this->buildNegativeDataProbes($check, $path, $matching, $derivedSeed, $skips, $probedPathSet, $dispatchedProbes),
                     ContractCheck::PositiveDataAcceptance => $this->buildPositiveDataProbes($check, $path, $matching, $derivedSeed, $skips),
+                    ContractCheck::ObjectLevelAuthorization => $this->buildObjectLevelAuthorizationProbes($check, $path, $spec, $matching, $derivedSeed, $skips, $probedPathSet, $dispatchedProbes),
                 };
 
                 [$expected, $expectedClasses] = $this->expectationFor($check);
@@ -312,7 +354,7 @@ final class ContractCheckPlan
      *
      * @throws InvalidArgumentException when the effective `security` node is malformed
      */
-    private static function requiresAuthentication(array $spec, array $rawOperation, ExploredOperation $operation): bool
+    private static function requiresAuthentication(ContractCheck $check, array $spec, array $rawOperation, ExploredOperation $operation): bool
     {
         $security = SecurityValidator::effectiveSecurity($spec, $rawOperation);
         if ($security === null) {
@@ -320,6 +362,7 @@ final class ContractCheckPlan
         }
         if (!is_array($security) || !array_is_list($security)) {
             throw new InvalidArgumentException(self::malformedSecurityMessage(
+                $check,
                 $operation,
                 sprintf('operation/root-level `security` must be a list of requirement objects, got %s.', get_debug_type($security)),
             ));
@@ -345,7 +388,7 @@ final class ContractCheckPlan
                 continue;
             }
             if (!is_array($entry) || $entry === []) {
-                throw new InvalidArgumentException(self::malformedSecurityMessage($operation, sprintf(
+                throw new InvalidArgumentException(self::malformedSecurityMessage($check, $operation, sprintf(
                     'security requirement at index %s must be an object mapping scheme names to scope arrays, got %s.',
                     (string) $entryIndex,
                     $entry === [] ? 'an empty array' : get_debug_type($entry),
@@ -361,6 +404,7 @@ final class ContractCheckPlan
                 $defects = SecurityValidator::inspectRequirementPair($schemeName, $scopes, $schemes)['defects'];
                 if ($defects !== []) {
                     throw new InvalidArgumentException(self::malformedSecurityMessage(
+                        $check,
                         $operation,
                         implode(' ', array_map(self::describeSecurityDefect(...), $defects)),
                     ));
@@ -401,10 +445,11 @@ final class ContractCheckPlan
         };
     }
 
-    private static function malformedSecurityMessage(ExploredOperation $operation, string $reason): string
+    private static function malformedSecurityMessage(ContractCheck $check, ExploredOperation $operation, string $reason): string
     {
         return sprintf(
-            "ignored_auth cannot decide whether %s '%s' requires authentication: %s Fix the spec — reading a malformed declaration as \"no authentication required\" would silently probe nothing.",
+            "%s cannot decide whether %s '%s' requires authentication: %s Fix the spec — reading a malformed declaration as \"no authentication required\" would silently probe nothing.",
+            $check->value,
             $operation->method,
             $operation->path,
             $reason,
@@ -544,6 +589,54 @@ final class ContractCheckPlan
     }
 
     /**
+     * @param list<string> $placeholders
+     *
+     * @throws InvalidArgumentException when the values cannot address the object
+     */
+    private static function assertOwnedObject(mixed $owned, array $placeholders, ExploredOperation $operation): void
+    {
+        if (!is_array($owned) || $owned === []) {
+            throw new InvalidArgumentException(sprintf(
+                "ownedObjectUsing() must return null or a non-empty map of path parameter values for %s '%s', got %s.",
+                $operation->method,
+                $operation->path,
+                is_array($owned) ? 'an empty array' : get_debug_type($owned),
+            ));
+        }
+        $unknown = array_diff(array_map(strval(...), array_keys($owned)), $placeholders);
+        if ($unknown !== []) {
+            throw new InvalidArgumentException(sprintf(
+                "ownedObjectUsing() returned '%s' for %s '%s', which has only the path parameters '%s'.",
+                implode("', '", $unknown),
+                $operation->method,
+                $operation->path,
+                implode("', '", $placeholders),
+            ));
+        }
+        // A generated value would fill the gap with an object nobody owns.
+        $missing = array_diff($placeholders, array_map(strval(...), array_keys($owned)));
+        if ($missing !== []) {
+            throw new InvalidArgumentException(sprintf(
+                "ownedObjectUsing() returned no value for '%s' of %s '%s'; every path parameter must address the owned object.",
+                implode("', '", $missing),
+                $operation->method,
+                $operation->path,
+            ));
+        }
+        foreach ($owned as $name => $value) {
+            if (!is_scalar($value) || $value === '') {
+                throw new InvalidArgumentException(sprintf(
+                    "ownedObjectUsing() returned %s for '%s' of %s '%s'; a path parameter value must be a non-empty scalar.",
+                    $value === '' ? 'an empty string' : get_debug_type($value),
+                    (string) $name,
+                    $operation->method,
+                    $operation->path,
+                ));
+            }
+        }
+    }
+
+    /**
      * The name of a query credential whose key the probe, as its receiver
      * reads it, does not carry as intended: present without credentials
      * (`$expected === null`), or not exactly `$expected`. Another parameter
@@ -629,7 +722,7 @@ final class ContractCheckPlan
         $probes = [];
 
         foreach ($matching as [$operation, $rawOperation]) {
-            if (!self::requiresAuthentication($spec, $rawOperation, $operation)) {
+            if (!self::requiresAuthentication($check, $spec, $rawOperation, $operation)) {
                 $skips[] = new ContractCheckSkip(
                     $check,
                     $path,
@@ -964,6 +1057,90 @@ final class ContractCheckPlan
         return $probes;
     }
 
+    /**
+     * The control request sends the first identity to an object it owns; the
+     * probe sends the second identity to the same object and must be refused.
+     * Only operations whose answer the spec ties to the caller (effective
+     * `security`) and to one object (a path parameter) qualify — see ADR 0007,
+     * amendment of 2026-12-17.
+     *
+     * @param array<string, mixed> $spec
+     * @param non-empty-list<array{ExploredOperation, array<string, mixed>}> $matching
+     * @param list<ContractCheckSkip> $skips
+     * @param array<string, true> $probedPathSet
+     *
+     * @return list<ContractCheckProbe>
+     */
+    private function buildObjectLevelAuthorizationProbes(
+        ContractCheck $check,
+        string $path,
+        array $spec,
+        array $matching,
+        int $derivedSeed,
+        array &$skips,
+        array &$probedPathSet,
+        int &$dispatchedProbes,
+    ): array {
+        $probes = [];
+        foreach ($matching as [$operation, $rawOperation]) {
+            if (!self::requiresAuthentication($check, $spec, $rawOperation, $operation)) {
+                $skips[] = new ContractCheckSkip($check, $path, $operation->method, 'Operation has no effective security requirement (or declares an entry permitting unauthenticated access); its answer does not depend on the caller.');
+
+                continue;
+            }
+            preg_match_all('/\{([^{}]+)\}/', $operation->path, $placeholders);
+            if ($placeholders[1] === []) {
+                $skips[] = new ContractCheckSkip($check, $path, $operation->method, 'The operation has no path parameter, so it does not address one object.');
+
+                continue;
+            }
+            $missingHooks = array_keys(array_filter([
+                'authenticateUsing()' => $this->authenticate === null,
+                'authenticateSecondIdentityUsing()' => $this->authenticateSecondIdentity === null,
+                'ownedObjectUsing()' => $this->ownedObject === null,
+            ]));
+            if ($missingHooks !== []) {
+                $skips[] = new ContractCheckSkip($check, $path, $operation->method, sprintf(
+                    'The check needs two identities and an object the first one owns; register %s.',
+                    implode(', ', $missingHooks),
+                ));
+
+                continue;
+            }
+            if (!$this->supportsExplorerMethod($check, $path, $operation, $skips) ||
+                $this->skipsStateChange($check, $path, $operation, 'second-identity probe', 'object-level authorization', $skips)) {
+                continue;
+            }
+
+            $owned = ($this->ownedObject)($operation);
+            if ($owned === null) {
+                $skips[] = new ContractCheckSkip($check, $path, $operation->method, 'ownedObjectUsing() returned null, so there is no object of the first identity to request.');
+
+                continue;
+            }
+            self::assertOwnedObject($owned, $placeholders[1], $operation);
+
+            $case = $this->validCaseFor($check, $path, $operation, $derivedSeed, $skips);
+            if ($case === null) {
+                continue;
+            }
+            $case = $case->withPathParams(array_replace($case->pathParams, $owned));
+            if (!$this->controlSucceeds($check, $path, $operation, $case, $derivedSeed, 'object-level authorization', 'second-identity probe', $skips, $probedPathSet, $dispatchedProbes)) {
+                continue;
+            }
+            $probes[] = new ContractCheckProbe(
+                $case,
+                $operation,
+                $operation->operationId,
+                'second identity, object owned by the first',
+                authenticate: false,
+                secondIdentity: true,
+            );
+        }
+
+        return $probes;
+    }
+
     /** @param list<ContractCheckSkip> $skips */
     private function supportsExplorerMethod(ContractCheck $check, string $path, ExploredOperation $operation, array &$skips): bool
     {
@@ -1237,7 +1414,11 @@ final class ContractCheckPlan
 
         // Probes that exist to prove authentication is enforced must not be
         // handed credentials by the plan's own hook.
-        return $this->runWithOperationHooks($probe->operation, $probe->authenticate, function () use ($check, $case, $derivedSeed): array {
+        return $this->runWithOperationHooks($probe->operation, $probe->authenticate, function () use ($check, $probe, $case, $derivedSeed): array {
+            if ($probe->secondIdentity && $this->authenticateSecondIdentity !== null) {
+                ($this->authenticateSecondIdentity)($probe->operation);
+            }
+
             try {
                 $response = ($this->dispatch)($case);
 

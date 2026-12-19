@@ -191,7 +191,8 @@
             "MissingRequiredHeader": "missing_required_header",
             "UnsupportedMethod": "unsupported_method",
             "NegativeDataRejection": "negative_data_rejection",
-            "PositiveDataAcceptance": "positive_data_acceptance"
+            "PositiveDataAcceptance": "positive_data_acceptance",
+            "ObjectLevelAuthorization": "object_level_authorization"
         },
         "constants": [],
         "properties": {
@@ -560,6 +561,27 @@
                     }
                 ]
             },
+            "authenticateSecondIdentityUsing": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "self",
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "callback",
+                        "type": "callable",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    }
+                ]
+            },
             "authenticateUsing": {
                 "static": false,
                 "final": false,
@@ -885,6 +907,27 @@
                     {
                         "name": "tags",
                         "type": "array",
+                        "optional": false,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": {
+                            "unavailable": true
+                        },
+                        "attributes": []
+                    }
+                ]
+            },
+            "ownedObjectUsing": {
+                "static": false,
+                "final": false,
+                "abstract": false,
+                "returns_reference": false,
+                "return_type": "self",
+                "attributes": [],
+                "parameters": [
+                    {
+                        "name": "callback",
+                        "type": "callable",
                         "optional": false,
                         "variadic": false,
                         "by_reference": false,

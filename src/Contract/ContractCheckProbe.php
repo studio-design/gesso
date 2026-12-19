@@ -27,6 +27,8 @@ final readonly class ContractCheckProbe
      * @param bool $authenticate false for probes whose whole point is the
      *                           absence of credentials — running the plan's
      *                           authenticate hook would defeat the check
+     * @param bool $secondIdentity true when the plan's second-identity hook
+     *                             authenticates the probe instead
      */
     public function __construct(
         public ExploredCase $case,
@@ -34,5 +36,6 @@ final readonly class ContractCheckProbe
         public ?string $operationId = null,
         public ?string $mutation = null,
         public bool $authenticate = true,
+        public bool $secondIdentity = false,
     ) {}
 }

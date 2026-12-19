@@ -213,3 +213,31 @@ tracking issue [#874](https://github.com/studio-design/gesso/issues/874).
 6. **Release window, added gate.** CI is green on PHPUnit 12 and 13, Pest 4
    and 5, and PHP 8.3 to 8.6. The `phpunit/phpunit >=14` conflict is widened
    in a 3.x minor once a lane is green.
+
+### 2026-12-17 — an authorization probe passes the inclusion criterion (#778)
+
+[#778](https://github.com/studio-design/gesso/issues/778) asked whether an
+object-level authorization check is "part of checking an implementation
+against its spec". It is, under three conditions, and the criterion's wording
+does not change.
+
+OpenAPI has no vocabulary for ownership, so "user B must not read user A's
+object" cannot be derived from a spec. What a spec does declare is that an
+operation's answer depends on the caller (`security`) and that it addresses
+one object (a path parameter). The check stays inside that:
+
+1. Only operations whose effective `security` demands credentials are probed,
+   by the same rule as `ignored_auth`. A spec with no `security` gets no
+   probes.
+2. Only operations with a path parameter are probed.
+3. The suite supplies only what the spec cannot express: the two identities
+   and the identifier of an object the first one owns. `authenticateUsing()`
+   already supplies credentials on the same terms.
+
+The expected answer (`403` or `404`) comes from outside the spec, as the
+`Allow` header of `unsupported_method` (RFC 9110) and the `409`/`429` of
+`positive_data_acceptance` already do.
+
+This does not make Gesso a security scanner. A probe whose target set does not
+come from the spec (injection payloads, rate limits, SSRF) fails the second
+half of the criterion and stays out.

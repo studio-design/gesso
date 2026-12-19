@@ -2156,6 +2156,13 @@ final class PublicApiBaselineTest extends TestCase
             $expected[ExploresOpenApiEndpoint::class]['methods'][$method]['parameters'][] = $syntax('Php');
         }
 
+        // #778: the additive object_level_authorization check and its two hooks.
+        $expected[ContractCheck::class]['cases']['ObjectLevelAuthorization'] = 'object_level_authorization';
+        foreach (['authenticateSecondIdentityUsing', 'ownedObjectUsing'] as $method) {
+            $expected[ContractCheckPlan::class]['methods'][$method] = $expected[ContractCheckPlan::class]['methods']['authenticateUsing'];
+        }
+        ksort($expected[ContractCheckPlan::class]['methods']);
+
         // v3.0: the validators take the body as a DecodedBody only
         // (UPGRADING.md, "Validator body argument").
         $this->assertSame('requestBody', $expected[OpenApiRequestValidator::class]['methods']['validate']['parameters'][5]['name']);

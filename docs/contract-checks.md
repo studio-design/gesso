@@ -43,6 +43,7 @@ exploded array as its last element; see
 | `unsupported_method` | one deterministically chosen undocumented method per documented path | `405`, with an `Allow` header |
 | `negative_data_rejection` | per operation: five requests that each break one schema keyword of the valid request, gated behind a 2xx control request; state-changing methods need `dispatchIsolatedUsing()` | any `4xx` |
 | `positive_data_acceptance` | per operation: the valid request | any `2xx` or `3xx`, `401`, `403`, `404`, `409`, `429` |
+| `object_level_authorization` | per secured operation with a path parameter: the valid request for an object the first identity owns, sent as a second identity, gated behind a 2xx control request as the first; state-changing methods need `dispatchIsolatedUsing()` | `403`, `404` |
 
 `dispatchUsing()` may return an `int` status, a PSR-7 response, or any object
 exposing `getStatusCode(): int` (Symfony `Response`, Laravel `TestResponse`).
@@ -52,6 +53,9 @@ The same `includeTags()`/`excludePaths()`/… filters and
 operations passes the filters. `ignored_auth` is the one exception to
 `authenticateUsing()`: its probes deliberately bypass the hook, because
 handing them credentials is exactly what the check exists to prevent.
+`object_level_authorization` sends its probe through
+`authenticateSecondIdentityUsing()` instead, and is the only check that reads
+it or `ownedObjectUsing()`.
 
 Override an expectation per check with
 `expectedStatuses(ContractCheck::UnsupportedMethod, [405, 404])` for frameworks
@@ -242,7 +246,68 @@ limiting). Use `setUpUsing()` / `authenticateUsing()` to turn those into a 2xx
 where the suite can, or `expectedStatusClasses(ContractCheck::PositiveDataAcceptance, [2])`
 to require one. Unlike Schemathesis, a 5xx is a failure.
 
-### Reading the results
+### `object_level_authorization`
+
+User B must not read user A's object ([OWASP API1:2023, Broken Object Level
+Authorization](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/)).
+OpenAPI cannot say who owns what, so the suite supplies the two identities and
+an object the first one owns; the spec decides which operations qualify
+([ADR 0007, 2026-12-17 amendment](adr/0007-v3-scope-and-release-window.md#2026-12-17--an-authorization-probe-passes-the-inclusion-criterion-778)):
+
+```php
+use Studio\Gesso\Fuzz\ExploredOperation;
+
+$summary = OpenApiContractChecks::run('shop', seed: 7)
+    ->checks([ContractCheck::ObjectLevelAuthorization])
+    ->authenticateUsing(function (): void {
+        $this->actingAs($this->alice);
+    })
+    ->authenticateSecondIdentityUsing(function (): void {
+        $this->actingAs($this->bob);
+    })
+    ->ownedObjectUsing(fn (ExploredOperation $op): ?array => match ($op->operationId) {
+        'showOrder' => ['orderId' => $this->aliceOrder->id],
+        default => null,
+    })
+    ->dispatchUsing(fn (ExploredCase $case): int => $this->send($case)->getStatusCode())
+    ->report();
+```
+
+Per operation, in order — each step that does not hold records a skip:
+
+1. Its effective `security` demands credentials, by the same rule as
+   [`ignored_auth`](#ignored_auth); a malformed declaration is a hard error.
+2. Its path template has a parameter.
+3. `authenticateUsing()`, `authenticateSecondIdentityUsing()`, and
+   `ownedObjectUsing()` are all registered. Without them nothing is dispatched.
+4. A state-changing method needs `dispatchIsolatedUsing()`.
+5. `ownedObjectUsing()` returns a value for every path parameter, keyed by
+   placeholder name, addressing an object the first identity owns, or null to
+   skip the operation. It runs once per operation, outside `setUpUsing()` /
+   `tearDownUsing()`. A missing or unknown name, or a value that is not a
+   non-empty scalar, throws `InvalidArgumentException`: a generated value
+   would address an object nobody owns.
+6. The control — the valid request with those values — is sent as the first
+   identity and must answer 2xx.
+7. The probe sends the same request as the second identity:
+   `setUpUsing()`, `authenticateSecondIdentityUsing()`, the dispatch,
+   `tearDownUsing()`. `authenticateUsing()` does not run for it.
+
+Only `403` and `404` pass. A `401` fails too: the second identity is signed in,
+so the API refused the credentials rather than the object.
+
+Limits:
+
+- The verdict is the status alone. An object both identities may read, or a
+  `200` with the object's data withheld, fails; exclude the operation with
+  `excludeOperations()` or widen `expectedStatuses()`.
+- The plan cannot tell whether the second identity is really a different
+  user; that is the suite's side of the contract. Nor does it check where the
+  returned identifiers route: a value that turns `/members/{id}` into the
+  documented `/members/me` probes that operation instead.
+- Only path parameters address the object, and the plan never creates one: it
+  does not follow links from a create operation.
+
 
 `ContractCheckFailure::describe()` names the check, the operation, the mutation
 the probe dispatched, the expected and actual status, and a replayable curl
@@ -266,7 +331,10 @@ documentation and CI dashboards line up, and the probes match its behavior:
 invalid ones), `unsupported_method` expects 405, and
 `missing_required_header` expects a client error. Deliberate differences: Gesso accepts 403 alongside 401 for `ignored_auth`
 (many PHP frameworks answer an unauthenticated request with 403), and neither
-`negative_data_rejection` nor `positive_data_acceptance` accepts a 5xx. The
+`negative_data_rejection` nor `positive_data_acceptance` accepts a 5xx.
+`object_level_authorization` asks Schemathesis's question, but the identities
+and the owned object come from hooks rather than configuration, and the
+verdict is the status only. The
 `Allow` header on a 405 is asserted, as in Schemathesis. The rest of the Schemathesis check
 catalog (`use_after_free`, `ensure_resource_availability`,
 `max_response_time`, and the response-conformance family) is out of scope here;
