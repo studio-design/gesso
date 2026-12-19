@@ -266,6 +266,20 @@ Configuration: gesso.php `'strict' => ['required' => ['run' => 'off'|'warn'|'fai
                     }
                 ],
                 "unexpected_observations": []
+            },
+            "strict_required": {
+                "findings": [
+                    {
+                        "endpoint": "GET /pets",
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "schema_pointer": "[*]",
+                        "missing_from_required": [
+                            "tag"
+                        ],
+                        "hits": 1
+                    }
+                ]
             }
         }
     }

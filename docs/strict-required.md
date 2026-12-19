@@ -130,6 +130,8 @@ The fix is to update the spec:
 
 After re-running the suite the diagnostic disappears and downstream SDK consumers receive concrete (non-optional) types for the three fields.
 
+The [JSON coverage report](coverage-json-schema.md#strict-findings) lists the same findings under `specs.<name>.strict_required`.
+
 ## Per-call mode
 
 The default `strict_required` mode aggregates observations and reports drift only after the run finishes. Endpoints with a single test case never reach the `hits >= 2` threshold needed to confirm "this key appears in *every* call" — they silently pass even when the spec is under-described.

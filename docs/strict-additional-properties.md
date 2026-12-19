@@ -43,6 +43,8 @@ type that returned it, and the number of observations. Arrays use the same
   - /items[*]/internal_score (internal_score) — spec 'front', GET /catalog, 200, application/json; observed in 3 response(s)
 ```
 
+The [JSON coverage report](coverage-json-schema.md#strict-findings) lists the same findings under `specs.<name>.strict_additional_properties`.
+
 ## Declaration rules
 
 At every observed object node, Gesso combines declarations from the effective

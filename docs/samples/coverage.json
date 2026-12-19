@@ -170,6 +170,33 @@
                     }
                 ],
                 "unexpected_observations": []
+            },
+            "strict_required": {
+                "findings": [
+                    {
+                        "endpoint": "GET /v1/pets",
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "schema_pointer": "/data[*]",
+                        "missing_from_required": [
+                            "id",
+                            "name"
+                        ],
+                        "hits": 3
+                    }
+                ]
+            },
+            "strict_additional_properties": {
+                "findings": [
+                    {
+                        "endpoint": "GET /v1/pets",
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "instance_pointer": "/data[*]/nickname",
+                        "property": "nickname",
+                        "hits": 2
+                    }
+                ]
             }
         }
     }
