@@ -7,11 +7,13 @@
         "name": "studio-design/gesso",
         "version": "<version>"
     },
-    "require_spec_digest": true,
     "summary": {
         "operations": 1,
-        "uncovered": 1
+        "uncovered": 1,
+        "not_directly_validated": 0
     },
+    "require_direct_validation": false,
+    "require_spec_digest": true,
     "operations": [
         {
             "endpoint": "POST /pets",
@@ -21,10 +23,12 @@
                     "status": "201",
                     "content_type": "*",
                     "change": "added",
+                    "scope": "response",
                     "state": "uncovered",
                     "covered": false,
                     "code": "GSO401",
-                    "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso401"
+                    "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso401",
+                    "directly_validated": false
                 }
             ]
         }

@@ -173,7 +173,8 @@ A coverage document from a Gesso version before this check has no
 and the report says to rebuild the document with this version.
 
 The flag is evaluated against the spec the coverage document was collected
-against. The gate does not check that this is the `--spec` given.
+against. Add `--require-spec-digest` to also check that this is the `--spec`
+given ([below](#reports-collected-against-another-spec)).
 
 ### Reports collected against another spec
 

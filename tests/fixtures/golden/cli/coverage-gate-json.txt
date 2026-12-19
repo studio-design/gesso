@@ -7,13 +7,13 @@
         "name": "studio-design/gesso",
         "version": "<version>"
     },
-    "require_spec_digest": false,
     "summary": {
         "operations": 1,
         "uncovered": 1,
         "not_directly_validated": 0
     },
     "require_direct_validation": false,
+    "require_spec_digest": false,
     "operations": [
         {
             "endpoint": "POST /pets",
