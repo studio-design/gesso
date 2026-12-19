@@ -54,6 +54,7 @@ final class OpenApiSpecExploration
     private int $linkMutations = 0;
     private ?LinkFollower $linkFollower = null;
     private QuerySyntax $querySyntax = QuerySyntax::OpenApi;
+    private ?RegressionTestWriter $regressionWriter = null;
 
     public function __construct(
         private readonly string $specName,
@@ -94,6 +95,30 @@ final class OpenApiSpecExploration
     public function querySyntax(QuerySyntax $querySyntax): self
     {
         $this->querySyntax = $querySyntax;
+
+        return $this;
+    }
+
+    /**
+     * Opt in to writing each failing case out as a test that sends the
+     * reduced request and fails until the failure is fixed: one file per
+     * failure in `$directory` (relative to the working directory), never
+     * overwriting one. The failure message names the file. `$adapter` is
+     * `laravel` (a PHPUnit class) or `pest`; `$namespace` applies to
+     * `laravel`, `$requestPrefix` (such as `/api`) is prepended to the
+     * request path, and `$baseClass` defaults to `Tests\TestCase`.
+     *
+     * Reduction dispatches the failing case again, once per top-level body
+     * member.
+     */
+    public function writeRegressionTestsTo(
+        string $directory,
+        string $adapter,
+        string $namespace = '',
+        string $requestPrefix = '',
+        ?string $baseClass = null,
+    ): self {
+        $this->regressionWriter = RegressionTestWriter::create($directory, $adapter, $this->specName, $namespace, $requestPrefix, $baseClass);
 
         return $this;
     }
@@ -246,6 +271,14 @@ final class OpenApiSpecExploration
         $this->runWithOperationHooks($operation, true, function () use ($operation, $cases, &$executedCases, &$skips): void {
             foreach ($cases as $caseIndex => $generatedCase) {
                 $case = $generatedCase;
+                $dispatch = $this->dispatch;
+                $sent = false;
+                $returned = false;
+                $response = null;
+                // A hook can write into the generated objects; keep what was generated for redaction.
+                $generated = $this->regressionWriter !== null && $this->mutateCase !== null
+                    ? RegressionTestWriter::snapshot($generatedCase)
+                    : $generatedCase;
 
                 try {
                     if ($this->mutateCase !== null) {
@@ -256,13 +289,22 @@ final class OpenApiSpecExploration
                         $case = $mutatedCase;
                     }
 
-                    $response = ($this->dispatch)($case, $operation);
+                    $sent = true;
+                    $response = $dispatch($case, $operation);
+                    $returned = true;
                     if ($this->assertResponse !== null) {
                         ($this->assertResponse)($response, $case, $operation);
                     }
                     $executedCases++;
                 } catch (Throwable $e) {
-                    throw new RuntimeException($this->caseFailureMessage($operation, $case, $caseIndex), 0, $e);
+                    $message = $this->caseFailureMessage($operation, $case, $caseIndex);
+                    if ($this->regressionWriter !== null) {
+                        $message .= "\n" . ($sent
+                            ? $this->regressionWriter->write($operation, $generated, $case, $e, $returned, $response, $dispatch, $this->assertResponse, $this->setUp !== null || $this->authenticate !== null)
+                            : 'Regression test: not written: the case failed before it was dispatched');
+                    }
+
+                    throw new RuntimeException($message, 0, $e);
                 }
 
                 // After the try/catch so a chain failure keeps its own ordered-chain message.

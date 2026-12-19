@@ -1,0 +1,126 @@
+{
+    "openapi": "3.1.0",
+    "info": {"title": "Regression test writer fixture", "version": "1.0.0"},
+    "paths": {
+        "/items": {
+            "post": {
+                "operationId": "createItem",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["a", "b", "c", "d", "e"],
+                                "properties": {
+                                    "a": {"type": "string", "minLength": 1},
+                                    "b": {"type": "string", "minLength": 1},
+                                    "c": {"type": "string", "minLength": 1},
+                                    "d": {"type": "string", "minLength": 1},
+                                    "e": {"type": "string", "minLength": 1}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {"201": {"description": "Created"}, "422": {"description": "Invalid"}}
+            }
+        },
+        "/forms": {
+            "post": {
+                "operationId": "submitForm",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["name"],
+                                "properties": {"name": {"type": "string", "minLength": 1}}
+                            }
+                        }
+                    }
+                },
+                "responses": {"201": {"description": "Created"}}
+            }
+        },
+        "/nested": {
+            "post": {
+                "operationId": "createNested",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["a", "z"],
+                                "properties": {
+                                    "a": {"type": "object", "additionalProperties": false},
+                                    "z": {"type": "string", "minLength": 1}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {"201": {"description": "Created"}}
+            }
+        },
+        "/things": {
+            "get": {
+                "operationId": "listThings",
+                "parameters": [
+                    {"name": "q", "in": "query", "required": true, "schema": {"type": "string", "enum": ["x"]}},
+                    {"name": "X-Trace", "in": "header", "required": true, "schema": {"type": "string", "enum": ["t1"]}},
+                    {"name": "n", "in": "cookie", "required": true, "schema": {"type": "string", "enum": ["6"]}}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/login": {
+            "post": {
+                "operationId": "login",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["user", "password"],
+                                "properties": {
+                                    "user": {"type": "string", "minLength": 1},
+                                    "password": {"type": "string", "minLength": 1}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {"200": {"description": "OK"}}
+            }
+        },
+        "/nullable": {
+            "post": {
+                "operationId": "postNull",
+                "requestBody": {
+                    "required": true,
+                    "content": {"application/json": {"schema": {"type": "null"}}}
+                },
+                "responses": {"201": {"description": "Created"}}
+            }
+        },
+        "/odd*/items": {
+            "get": {
+                "operationId": "oddPath",
+                "responses": {"200": {"description": "OK"}}
+            }
+        }
+    }
+}

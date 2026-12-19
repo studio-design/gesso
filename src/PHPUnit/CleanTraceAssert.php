@@ -8,6 +8,7 @@ use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\AssertionFailedError;
 use RuntimeException;
 use Studio\Gesso\Internal\StackTraceFilter;
+use Throwable;
 
 use function class_exists;
 
@@ -43,6 +44,12 @@ final class CleanTraceAssert
         } catch (AssertionFailedError $e) {
             StackTraceFilter::rethrowWithCleanTrace($e);
         }
+    }
+
+    /** Whether `$e` is a failed PHPUnit (or Pest) assertion; false without PHPUnit. */
+    public static function isAssertionFailure(Throwable $e): bool
+    {
+        return $e instanceof AssertionFailedError;
     }
 
     private static function requirePhpUnit(): void

@@ -15,6 +15,7 @@ use Studio\Gesso\Fuzz\FailureReducer;
 use Studio\Gesso\HttpMethod;
 
 use function http_build_query;
+use function in_array;
 use function parse_str;
 use function str_repeat;
 use function str_replace;
@@ -240,6 +241,23 @@ class ExploredCaseTest extends TestCase
         );
 
         $this->assertSame(['trigger' => true], $reduced->body);
+    }
+
+    #[Test]
+    public function reducer_keeps_a_list_body_a_list(): void
+    {
+        $case = new ExploredCase(['a', 'b', 'c'], [], [], [], HttpMethod::POST, '/things');
+        $seen = [];
+
+        $reduced = FailureReducer::reduce($case, static function (ExploredCase $candidate) use (&$seen): ?string {
+            $seen[] = $candidate->bodyAsJson();
+
+            return in_array('b', (array) $candidate->body, true) ? 'status:500' : null;
+        });
+
+        // Every candidate goes out as a JSON array, never `{"1":"b"}`.
+        $this->assertSame(['["a","b","c"]', '["b","c"]', '["c"]', '["b"]'], $seen);
+        $this->assertSame('["b"]', $reduced->bodyAsJson());
     }
 
     #[Test]
