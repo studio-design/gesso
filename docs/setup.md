@@ -22,6 +22,7 @@ of `bin/gesso` from a library checkout uses that checkout's dependencies.
 - [Raw JSON request bodies with `jsonRaw()`](#raw-json-request-bodies-with-jsonraw)
 - [Auto-validate every request](#auto-validate-every-request)
 - [Skip request validation when the response is a documented 4xx](#skip-request-validation-when-the-response-is-a-documented-4xx)
+- [Report spec-valid requests a validation rule rejects](#report-spec-valid-requests-a-validation-rule-rejects)
 - [Auto-inject dummy credentials](#auto-inject-dummy-credentials)
 - [HTTP `$ref` resolution (opt-in)](#http-ref-resolution-opt-in)
 - [Remote spec sources (opt-in)](#remote-spec-sources-opt-in)
@@ -801,6 +802,71 @@ Notes:
 - **Documented-only**: the downgrade only applies when the response status is in the matched operation's `responses` map (exact match, range key like `4XX`, or `default`). An undocumented 4xx still fails — that's a real spec gap.
 - **Failure-only**: a request that passes validation cleanly stays Success even if the response is a documented 4xx (legitimate business-logic 422 on a perfectly-shaped payload is not demoted).
 - **Coverage**: downgraded requests are recorded with the skip reason so the coverage report distinguishes "request was validated cleanly" from "request was downgraded because of a documented 4xx".
+
+## Report spec-valid requests a validation rule rejects
+
+A request that passes request validation but gets a 422 from a Laravel
+validation rule the schema could have expressed is drift: a client generated
+from the spec sends it and fails. With `laravel.rule_rejections` the trait
+reads the handled `ValidationException` on the response and reports each
+such rule as `[GSO117]`:
+
+```php
+return [
+    'laravel' => [
+        'auto_validate_request' => true, // required: the check reads the request verdict
+        'rule_rejections' => 'fail',     // 'off' (default), 'warn' (STDERR), or 'fail'
+    ],
+];
+```
+
+```text
+OpenAPI request for POST /v1/pets is valid against the spec but was rejected by Laravel validation (spec: front):
+[GSO117] name: rejected by Laravel rule max:5, but the request is valid against the spec. Schema keywords that can express it: maxLength, maximum, maxItems.
+```
+
+Only rules with a schema equivalent are reported:
+
+| Laravel rule | Schema keyword |
+| --- | --- |
+| `required` | `required`; `minLength`, `minItems` or a non-null `type` when the value was empty |
+| `present` | `required` |
+| `string`, `integer`, `numeric`, `boolean` | `type` |
+| `array` | `type`; `properties` and `additionalProperties` for `array:keys` |
+| `in`, `Rule::enum()` | `enum` |
+| `min`, `max`, `size`, `between` | `minLength` / `maxLength`, `minimum` / `maximum`, `minItems` / `maxItems` |
+
+`unique`, `exists`, custom rules and closures, conditional rules
+(`required_if`, ...), rules that compare fields (`gt`, `same`, ...), and
+format rules (`email`, `uuid`, `regex`, ...) are ignored, as is any rule on an
+uploaded file. A conditional rule built with `Rule::requiredIf()` resolves to
+`required` before validation, so when its condition holds it is reported as
+`required`.
+
+Notes:
+
+- **Success only**: a request the spec rejects, or whose validation was
+  downgraded by a documented 4xx, skipped, or turned off for the call
+  (`withoutRequestValidation()`, `#[SkipOpenApi]`, `expectInvalidRequest()`),
+  is never reported.
+- **Fields**: `parameter` in the JSON output is the Laravel attribute with
+  array indexes as `*` (`items.*.name`); the message names the real one
+  (`items.1.name`). The message does not quote the value sent; the
+  `Reproduce:` curl line carries the request as usual.
+- **Not seen**: a `FormRequest::failedValidation()` override that throws
+  `HttpResponseException`, `withoutExceptionHandling()`, and an exception
+  handler or middleware that replaces the response hide the validator.
+  A call through `withOpenApiTarget()` (webhooks, callbacks) is not checked.
+- **False positives**: a `Validator::make()` on data other than the request
+  is reported as if it checked the request. Middleware such as `TrimStrings`
+  and `ConvertEmptyStringsToNull` run before the rules, so a `required` or
+  `string` rule can reject a value the spec accepts as sent; a field the spec
+  does not declare can be reported for `required`. Use
+  `withoutRequestValidation()` for that call, `warn`, or the
+  [violation baseline](baseline.md).
+- `warn` prints a line once per path, field, and rule within a test and does
+  not record a baseline entry; `fail` goes through the violation baseline like
+  any other request failure.
 
 ## Auto-inject dummy credentials
 

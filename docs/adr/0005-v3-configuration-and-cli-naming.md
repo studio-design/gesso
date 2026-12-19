@@ -271,6 +271,13 @@ with no v2 spelling, in a new `symfony` section. They mean for the Symfony
 Artisan one. They are not shared `route_parity` leaves: a project with both
 adapters would then exclude Laravel route names from its Symfony routes.
 
+Amendment, 2026-12-17: `laravel.rule_rejections` (#743) is a new leaf with no
+v2 spelling: `off` (the default), `warn`, or `fail` for a spec-valid request a
+Laravel validation rule with a schema equivalent rejected. It sits under
+`laravel` for the reason `laravel.require_skip_reason` does: only the Laravel
+trait sees the handled `ValidationException`, so under `validation` or
+`strict` a Symfony user could set `fail` and get nothing.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

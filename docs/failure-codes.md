@@ -332,6 +332,25 @@ How to fix:
 
 Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`, or regenerate the violation baseline to make this pass.
 
+### GSO117
+
+**Spec-valid request rejected by a Laravel validation rule.** The request is valid against the spec, but a Laravel validation rule the schema could express (`required`, `in`, `max`, a type rule, ...) rejected it. A client generated from the spec can send this request and get a 422. Reported by the Laravel adapter when `laravel.rule_rejections` is `fail`; a warning on STDERR under `warn`.
+
+Validator issue category `request.validation_rule`.
+
+Common causes:
+
+- The spec lacks a constraint the application enforces (a `maxLength`, an `enum`, a `required` field).
+- The rule checks data other than the request (a `Validator::make()` in the controller), so the request verdict does not apply to it.
+
+How to fix:
+
+- Spec wrong: add the schema keyword the message names to the field.
+- Rule wrong: relax the rule to match the spec.
+- Rule on other data: call `withoutRequestValidation()` for that call, or use `warn`.
+
+Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`, or regenerate the violation baseline to make this pass.
+
 ## Response validation (GSO2xx)
 
 ### GSO201

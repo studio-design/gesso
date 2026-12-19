@@ -10,7 +10,10 @@ use const FILTER_VALIDATE_BOOLEAN;
 use const STDERR;
 
 use Closure;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use JsonException;
 use RuntimeException;
@@ -26,6 +29,7 @@ use Studio\Gesso\Internal\OpenApiAssertionCore;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationOutcome;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\SkipOpenApiResolver;
@@ -39,8 +43,10 @@ use Studio\Gesso\Validation\Strict\ConfigEnumParser;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\DiscriminatorEnforcement;
 use Studio\Gesso\Validation\Support\HeaderNormalizer;
+use Studio\Gesso\ValidationIssue;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use WeakMap;
@@ -51,10 +57,12 @@ use function filter_var;
 use function function_exists;
 use function fwrite;
 use function get_debug_type;
+use function implode;
 use function in_array;
 use function is_array;
 use function is_int;
 use function is_string;
+use function preg_replace;
 use function sprintf;
 use function strlen;
 use function strtolower;
@@ -155,6 +163,16 @@ trait ValidatesOpenApiSchema
 
     /** @internal Set by withOpenApiTarget(), bound to the next request createTestRequest() builds. */
     private ?OpenApiPathItem $nextOpenApiTarget = null;
+
+    /** @internal #743: the automatic request verdict of the call in flight, read by the rule-rejection check. */
+    private ?OpenApiValidationResult $autoRequestResult = null;
+
+    /**
+     * @internal #743: the `warn` line of `laravel.rule_rejections` prints once per path, field and rule.
+     *
+     * @var array<string, true>
+     */
+    private array $ruleRejectionsWarned = [];
 
     /**
      * @internal Targets bound to the request they were set for, so a
@@ -517,10 +535,13 @@ trait ValidatesOpenApiSchema
         $this->attributeSkipNoted = false;
         $this->attributeSkipDispatchMethod = $validationRequest?->getMethod();
         $this->attributeSkipDispatchPath = $path;
+        $this->autoRequestResult = null;
 
         try {
             $this->maybeAutoValidateOpenApiRequest($validationRequest, $method, $path, $response->getStatusCode());
             $this->maybeAutoAssertOpenApiSchema($testResponse, $method, $path);
+            // After the response hook, so a failure here cannot leak its per-call flags.
+            $this->reportRuleRejections($testResponse, $validationRequest);
         } finally {
             $this->attributeSkipDispatchMethod = null;
             $this->attributeSkipDispatchPath = null;
@@ -607,7 +628,7 @@ trait ValidatesOpenApiSchema
             return;
         }
 
-        $this->runRequestAssertionFor($request, $dispatchMethod, $path, $responseStatusCode);
+        $this->autoRequestResult = $this->runRequestAssertionFor($request, $dispatchMethod, $path, $responseStatusCode);
     }
 
     protected function maybeAutoAssertOpenApiSchema(
@@ -900,6 +921,9 @@ trait ValidatesOpenApiSchema
     /**
      * @internal #886: the body of {@see self::runRequestAssertion()}, taking
      * the method as the string the core validator reads.
+     *
+     * @return null|OpenApiValidationResult null when the baseline replaced an
+     *                                      undecodable body, so the verdict says nothing about it
      */
     private function runRequestAssertionFor(
         Request $request,
@@ -907,7 +931,7 @@ trait ValidatesOpenApiSchema
         ?string $path,
         ?int $responseStatusCode,
         ?OpenApiPathItem $target = null,
-    ): void {
+    ): ?OpenApiValidationResult {
         $specName = $this->resolveOpenApiSpec();
         if ($specName === '') {
             CleanTraceAssert::fail(self::EMPTY_SPEC_MESSAGE);
@@ -998,6 +1022,8 @@ trait ValidatesOpenApiSchema
             fn(): string => $this->requestReproduceCommand($request),
             $decodeFailureDemoted ? 'request.body' : null,
         );
+
+        return $decodeFailureDemoted ? null : $result;
     }
 
     /**
@@ -1305,6 +1331,109 @@ trait ValidatesOpenApiSchema
             'off', 'warn', 'fail' => $mode,
             default => CleanTraceAssert::fail(sprintf(
                 'gesso.laravel.require_skip_reason must be one of off, warn, fail, got %s.',
+                var_export($raw, true),
+            )),
+        };
+    }
+
+    /**
+     * Issue #743: a request the spec accepts but a Laravel rule with a schema
+     * equivalent ({@see StructuralRules}) rejected is spec drift. Only a
+     * `Success` request verdict counts: `Skipped` also reads as valid.
+     *
+     * @internal Laravel dispatch plumbing.
+     */
+    private function reportRuleRejections(TestResponse $response, ?Request $request): void
+    {
+        // Laravel's routing pipeline attaches the handled exception to an
+        // Illuminate response; `??` keeps a plain Symfony response silent.
+        $exception = $response->exception ?? null;
+        if (!$exception instanceof ValidationException) {
+            return;
+        }
+        $mode = $this->ruleRejectionsMode();
+        if ($mode === 'off') {
+            return;
+        }
+        if (!$this->isAutoValidateRequestEnabled()) {
+            CleanTraceAssert::fail('gesso.laravel.rule_rejections needs gesso.laravel.auto_validate_request = true: the check reads the request verdict.');
+        }
+        $requestResult = $this->autoRequestResult;
+        if ($request === null || $requestResult?->outcome() !== OpenApiValidationOutcome::Success) {
+            return;
+        }
+
+        $specName = $this->resolveOpenApiSpec();
+        $method = strtoupper($request->getMethod());
+        $path = $requestResult->matchedPath() ?? $request->getPathInfo();
+        /** @var array<string, mixed> $files */
+        $files = $request->files->all();
+
+        $messages = [];
+        $issues = [];
+        foreach ($exception->validator->failed() as $attribute => $rules) {
+            $attribute = (string) $attribute;
+            // An uploaded file's size is not a schema value; a list of files' count is.
+            if (Arr::get($files, $attribute) instanceof UploadedFile) {
+                continue;
+            }
+            $field = (string) preg_replace('/(?<=^|\.)\d+(?=\.|$)/', '*', $attribute);
+            foreach ($rules as $rule => $parameters) {
+                $keywords = StructuralRules::KEYWORDS[$rule] ?? null;
+                if ($keywords === null) {
+                    continue;
+                }
+                $keyword = Str::snake(Str::afterLast($rule, '\\'));
+                $message = sprintf(
+                    '%s: rejected by Laravel rule %s, but the request is valid against the spec. Schema keywords that can express it: %s.',
+                    $attribute,
+                    $parameters === [] ? $keyword : $keyword . ':' . implode(',', $parameters),
+                    implode(', ', $keywords),
+                );
+
+                if ($mode === 'warn') {
+                    $key = "{$method} {$path}\0{$field}\0{$keyword}";
+                    if (!isset($this->ruleRejectionsWarned[$key])) {
+                        $this->ruleRejectionsWarned[$key] = true;
+                        Diagnostics::stderr(sprintf("[Gesso] WARNING: %s %s %s (spec: %s): %s\n", FailureCatalogue::tag('GSO117'), $method, $path, $specName, $message));
+                    }
+
+                    continue;
+                }
+                $messages[] = $message;
+                $issues[] = new ValidationIssue('request.validation_rule', $message, keyword: $keyword, method: $method, path: $path, parameter: $field);
+            }
+        }
+
+        if ($messages === []) {
+            return;
+        }
+        $this->assertLaravelOpenApiResult(
+            OpenApiValidationResult::failure($messages, $path, issues: $issues),
+            $specName,
+            $method,
+            $path,
+            "OpenAPI request for {$method} {$path} is valid against the spec but was rejected by Laravel validation (spec: {$specName})",
+            fn(): string => $this->requestReproduceCommand($request),
+        );
+    }
+
+    /**
+     * `laravel.rule_rejections`, normalised like {@see self::requireSkipReasonMode()}.
+     *
+     * @internal Laravel config plumbing.
+     *
+     * @return 'fail'|'off'|'warn'
+     */
+    private function ruleRejectionsMode(): string
+    {
+        $raw = LaravelConfig::get('laravel.rule_rejections', 'off');
+        $mode = is_string($raw) ? ConfigEnumParser::normalize($raw) : null;
+
+        return match ($mode) {
+            'off', 'warn', 'fail' => $mode,
+            default => CleanTraceAssert::fail(sprintf(
+                'gesso.laravel.rule_rejections must be one of off, warn, fail, got %s.',
                 var_export($raw, true),
             )),
         };
