@@ -528,6 +528,8 @@ final class OpenApiPsr7ValidatorTest extends TestCase
         $this->assertFalse($result->isValid());
         $this->assertStringContainsString('could not be parsed as JSON', $result->errorMessage());
         $this->assertSame('/widgets/{id}', $result->matchedPath());
+        $this->assertSame('psr7', $result->specName());
+        $this->assertSame('POST', $result->matchedMethod());
     }
 
     #[Test]

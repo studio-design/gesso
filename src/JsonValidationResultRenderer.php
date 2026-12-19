@@ -27,7 +27,8 @@ use function sprintf;
  *  - `schema_version`: int, bumped on incompatible structural changes
  *  - `tool`: `{ name, version }` for downstream consumers diagnosing drift
  *  - `outcome`: `success` | `failure` | `skipped`
- *  - `matched`: `{ path, status_code, content_type }` operation context
+ *  - `spec`: the spec name the validator checked against, else null
+ *  - `matched`: `{ method, path, status_code, content_type }` operation context
  *  - `skip_reason`: string reason for skipped outcomes, else null
  *  - `reproduce_command`: caller-supplied reproduction command, else null
  *  - `issues`: one entry per {@see ValidationIssue}, snake_case fields
@@ -67,6 +68,10 @@ final class JsonValidationResultRenderer
                 'schema_pointer' => $issue->schemaPointer,
                 'actual' => $issue->actual,
                 'expected' => $issue->expected,
+                'schema_origin' => $issue->schemaOrigin === null ? null : [
+                    'file' => $issue->schemaOrigin->file,
+                    'pointer' => $issue->schemaOrigin->pointer,
+                ],
                 'parameter' => $issue->parameter,
                 'method' => $issue->method,
                 'path' => $issue->path,
@@ -82,7 +87,9 @@ final class JsonValidationResultRenderer
                 'version' => ToolVersion::resolve(),
             ],
             'outcome' => $result->outcome()->value,
+            'spec' => $result->specName(),
             'matched' => [
+                'method' => $result->matchedMethod(),
                 'path' => $result->matchedPath(),
                 'status_code' => $result->matchedStatusCode(),
                 'content_type' => $result->matchedContentType(),

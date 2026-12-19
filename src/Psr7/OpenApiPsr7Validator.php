@@ -282,6 +282,8 @@ final class OpenApiPsr7Validator
             $result->matchedContentType(),
             array_merge($adapterIssues, $result->issues()),
             $result->isTruncated(),
+            $result->specName(),
+            $result->matchedMethod(),
         );
     }
 

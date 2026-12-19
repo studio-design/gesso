@@ -5,7 +5,9 @@
         "version": "dev-main"
     },
     "outcome": "failure",
+    "spec": "petstore-3.0",
     "matched": {
+        "method": "POST",
         "path": "/v1/pets",
         "status_code": null,
         "content_type": "application/json"
@@ -23,6 +25,7 @@
             "schema_pointer": "/type",
             "actual": "\"maybe\"",
             "expected": "\"boolean\"",
+            "schema_origin": null,
             "parameter": "dryRun",
             "method": "POST",
             "path": "/v1/pets",
@@ -39,6 +42,7 @@
             "schema_pointer": "/properties/name/type",
             "actual": "42",
             "expected": "\"string\"",
+            "schema_origin": null,
             "parameter": null,
             "method": "POST",
             "path": "/v1/pets",
