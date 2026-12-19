@@ -980,9 +980,10 @@ class CoverageGateCommandTest extends TestCase
         $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(format: 'json'));
 
         $report = self::assertMatchesPublishedSchema('coverage-gate', $this->stdout);
-        $this->assertSame(['schema_version', 'tool', 'summary', 'require_direct_validation', 'operations'], array_keys($report));
+        $this->assertSame(['schema_version', 'tool', 'summary', 'require_direct_validation', 'require_spec_digest', 'operations'], array_keys($report));
         $this->assertSame(['operations' => 3, 'uncovered' => 1, 'not_directly_validated' => 0], $report['summary']);
         $this->assertFalse($report['require_direct_validation']);
+        $this->assertFalse($report['require_spec_digest']);
         $this->assertSame(CoverageGateCommand::JSON_SCHEMA_VERSION, $report['schema_version']);
         $this->assertSame(1, $report['summary']['uncovered']);
         $this->assertSame(['endpoint', 'change', 'responses'], array_keys($report['operations'][0]));

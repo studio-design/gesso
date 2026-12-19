@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Internal\Deprecations;
+use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
@@ -36,7 +37,8 @@ use function sprintf;
  *   "deprecations":               { "version": 1, "deprecations": { } },
  *   "baseline":                   { "baseline_version": 1, "violations": [ ], "separateProcess": null },
  *   "baselineHits":               { "version": 1, "baselineDigest": "…", "hits": { }, "...": null },
- *   "schemaBranches":             { "version": 1, "observations": { } }
+ *   "schemaBranches":             { "version": 1, "observations": { } },
+ *   "specDigests":                { "version": 1, "digests": { "<spec>": "<xxh128>" } }
  * }
  * ```
  *
@@ -46,7 +48,8 @@ use function sprintf;
  * `version` fields stay owned by their trackers ({@see StrictRequiredTracker},
  * {@see StrictAdditionalPropertiesTracker}, {@see Deprecations},
  * {@see ViolationBaselineFile}, {@see ViolationBaselineEnforcer} for
- * `baselineHits`, {@see SchemaBranchTracker}) and evolve independently.
+ * `baselineHits`, {@see SchemaBranchTracker}, {@see SpecDigest} for `specDigests`) and evolve
+ * independently.
  *
  * Gesso 3 reads only envelope 10 (#505): the legacy envelopes 2-9 and the
  * bare v1 coverage state are rejected. Sidecars are per-run artifacts, so the
@@ -70,6 +73,7 @@ use function sprintf;
  *     baseline?: array<string, mixed>,
  *     baselineHits?: array<string, mixed>,
  *     schemaBranches?: SchemaBranchState,
+ *     specDigests?: array<string, mixed>,
  * }
  * @phpstan-type ParsedEnvelope array{
  *     coverage: array<string, mixed>,
@@ -80,6 +84,7 @@ use function sprintf;
  *     baseline: array<string, mixed>|null,
  *     baselineHits: array<string, mixed>|null,
  *     schemaBranches: array<string, mixed>|null,
+ *     specDigests: array<string, mixed>|null,
  * }
  */
 final class CoverageSidecarEnvelope
@@ -103,6 +108,7 @@ final class CoverageSidecarEnvelope
      * @param null|array<string, mixed> $strictAdditionalPropertiesState
      * @param null|array<string, mixed> $sdkExerciseState
      * @param null|array<string, mixed> $deprecationsState
+     * @param null|array<string, mixed> $specDigestsState
      *
      * @phpstan-param CoverageStatePayload $coverageState
      * @phpstan-param null|StrictRequiredStatePayload $strictRequiredState
@@ -120,6 +126,7 @@ final class CoverageSidecarEnvelope
         ?array $deprecationsState = null,
         ?array $baselineHitsState = null,
         ?array $schemaBranchesState = null,
+        ?array $specDigestsState = null,
     ): array {
         $payload = [
             'envelopeVersion' => self::ENVELOPE_VERSION,
@@ -134,6 +141,7 @@ final class CoverageSidecarEnvelope
             'baseline' => $baselineDocument,
             'baselineHits' => $baselineHitsState,
             'schemaBranches' => $schemaBranchesState,
+            'specDigests' => $specDigestsState,
         ] as $key => $half) {
             if ($half !== null) {
                 $payload[$key] = $half;
@@ -175,6 +183,7 @@ final class CoverageSidecarEnvelope
             'baseline' => self::presentHalf($payload, 'baseline'),
             'baselineHits' => self::presentHalf($payload, 'baselineHits'),
             'schemaBranches' => self::presentHalf($payload, 'schemaBranches'),
+            'specDigests' => self::presentHalf($payload, 'specDigests'),
         ];
     }
 

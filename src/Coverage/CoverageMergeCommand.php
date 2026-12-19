@@ -26,6 +26,7 @@ use Studio\Gesso\Internal\CoverageReportWriter;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\FailureCatalogue;
+use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Internal\TerminalText;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
@@ -642,6 +643,40 @@ final class CoverageMergeCommand
     }
 
     /**
+     * Issue #1014: a worker's `specDigests` half, by spec name. Null when the
+     * worker did not record digests.
+     *
+     * @param null|array<string, mixed> $half
+     *
+     * @return null|array<string, string>
+     *
+     * @throws InvalidArgumentException on an unknown version or a malformed half
+     */
+    private static function specDigests(?array $half): ?array
+    {
+        if ($half === null) {
+            return null;
+        }
+        if (($half['version'] ?? null) !== SpecDigest::VERSION) {
+            throw new InvalidArgumentException(sprintf('Unsupported "specDigests" version; this merge reads version %d.', SpecDigest::VERSION));
+        }
+        $digests = $half['digests'] ?? null;
+        if (!is_array($digests)) {
+            throw new InvalidArgumentException('Sidecar envelope "specDigests" must hold a "digests" object.');
+        }
+
+        $bySpec = [];
+        foreach ($digests as $spec => $digest) {
+            if (!is_string($digest)) {
+                throw new InvalidArgumentException(sprintf('Sidecar envelope "specDigests" holds a non-string digest for spec "%s".', $spec));
+            }
+            $bySpec[(string) $spec] = $digest;
+        }
+
+        return $bySpec;
+    }
+
+    /**
      * @param MergeOptions $options
      *
      * @phpstan-impure sets `$ioFailed`, which run() reads afterwards
@@ -974,6 +1009,10 @@ final class CoverageMergeCommand
         $sidecarsWithoutSdkExercise = 0;
         $sidecarsWithoutDeprecations = 0;
         $sidecarsWithoutSchemaBranches = 0;
+        // Issue #1014: by spec, what each worker that recorded it reported.
+        $specDigests = [];
+        $specDigestsMissing = [];
+        $anySpecDigests = false;
         $deprecationStates = [];
         $hitUnion = new ViolationBaselineHitUnion();
         // Each sidecar is read and folded in turn, so peak memory is the
@@ -1007,6 +1046,16 @@ final class CoverageMergeCommand
                     $schemaBranchTracker->importStateOn($parsed['schemaBranches']);
                 } else {
                     $sidecarsWithoutSchemaBranches++;
+                }
+                $workerDigests = self::specDigests($parsed['specDigests']);
+                $anySpecDigests = $anySpecDigests || $workerDigests !== null;
+                foreach (array_keys(is_array($parsed['coverage']['specs'] ?? null) ? $parsed['coverage']['specs'] : []) as $spec) {
+                    $spec = (string) $spec;
+                    if (isset($workerDigests[$spec])) {
+                        $specDigests[$spec][] = $workerDigests[$spec];
+                    } else {
+                        $specDigestsMissing[$spec] = ($specDigestsMissing[$spec] ?? 0) + 1;
+                    }
                 }
                 if ($parsed['deprecations'] !== null) {
                     $deprecationStates[] = $parsed['deprecations'];
@@ -1111,6 +1160,21 @@ final class CoverageMergeCommand
                     "[Gesso] NOTE: %d worker sidecar(s) carry no schema-branch observations; the schema-branch report covers the other workers only.\n",
                     $sidecarsWithoutSchemaBranches,
                 ));
+            }
+        }
+        // Issue #1014: copied from the workers, never computed from the spec
+        // files as they are now.
+        if ($anySpecDigests) {
+            foreach ($reportResults as $spec => $result) {
+                $result['specDigest'] = SpecDigest::block($specDigests[(string) $spec] ?? [], $specDigestsMissing[(string) $spec] ?? 0);
+                $reportResults[$spec] = $result;
+            }
+            // A spec with no HTTP result: no worker recorded HTTP coverage on it.
+            foreach ($sdkResults as $spec => $result) {
+                if (!isset($reportResults[$spec])) {
+                    $result['specDigest'] = SpecDigest::block([], 0);
+                    $sdkResults[$spec] = $result;
+                }
             }
         }
         if ($results === [] && $sdkResults === []) {

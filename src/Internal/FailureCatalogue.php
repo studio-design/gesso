@@ -122,6 +122,8 @@ final class FailureCatalogue
         'GSO409' => 'the enum binding baseline (PHPUnit extension, at bootstrap)',
         'GSO410' => 'the coverage threshold gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO411' => '`gesso coverage:gate --require-direct-validation`',
+        'GSO412' => '`gesso coverage:gate --require-spec-digest`',
+        'GSO413' => '`gesso coverage:gate --require-spec-digest`',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
     ];
@@ -553,6 +555,20 @@ final class FailureCatalogue
                 'If the coverage document has no `directly_validated` field, rebuild it with this version of Gesso.',
             ],
             'do_not' => 'Do not drop `--require-direct-validation` or point `--base-spec` at the changed spec to pass the gate.',
+        ],
+        'GSO412' => [
+            'title' => 'Coverage report was collected against a different spec',
+            'summary' => '`coverage:gate --require-spec-digest` found that the coverage document was collected against a spec the gate would read as changed from `--spec`, or merges workers that disagree on it.',
+            'causes' => ['A CI cache restored a coverage report from an earlier revision.', 'A file the spec references changed after the tests ran.', 'Parallel workers ran against different checkouts.'],
+            'fix' => ['Re-run the tests against this revision and gate the new report.', 'Key a cached report on the spec files, `$ref` targets included.'],
+            'do_not' => 'Do not drop `--require-spec-digest` to reuse a report from another revision: it can approve a response the current schema rejects.',
+        ],
+        'GSO413' => [
+            'title' => 'Coverage report does not record its spec',
+            'summary' => '`coverage:gate --require-spec-digest` found no spec digest it can compare in the coverage document.',
+            'causes' => ['`coverage.spec_digest` is off.', 'The report was written by an older Gesso, or by another Gesso version than the gate.', 'A parallel worker did not record the digest, or its spec no longer loaded.'],
+            'fix' => ['Enable `coverage.spec_digest` and rebuild the report with this version of Gesso, every worker on the same version.'],
+            'do_not' => 'Do not hand-edit `spec_digest` into the report: the digest is the evidence.',
         ],
         'GSO501' => [
             'title' => 'Always-present response field is not required',

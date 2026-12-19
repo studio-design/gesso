@@ -65,6 +65,7 @@ final class ConfigurationBridge
         'enum_binding_baseline_stale' => ['baseline_stale.enum_bindings', 'string'],
         'schema_branches' => ['coverage.schema_branches', 'bool'],
         'min_constrained_response_coverage' => ['coverage.min_coverage.constrained_response', 'number'],
+        'spec_digest' => ['coverage.spec_digest', 'bool'],
     ];
 
     /**

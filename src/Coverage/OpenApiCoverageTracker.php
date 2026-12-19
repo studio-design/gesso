@@ -9,6 +9,7 @@ use const SORT_STRING;
 
 use InvalidArgumentException;
 use Studio\Gesso\Internal\RunState;
+use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\Internal\UnconstrainedSchema;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -40,6 +41,7 @@ use function usort;
 
 /**
  * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
+ * @phpstan-import-type SpecDigestBlock from SpecDigest
  *
  * @phpstan-type RecordedResponseCoverage array{
  *     state: ResponseCoverageState,
@@ -95,6 +97,7 @@ use function usort;
  *     unmatchedAttributeSkips: list<AttributeSkipEntry>,
  *     attributeSkippedRequests: int,
  *     schemaBranches?: SchemaBranchReport,
+ *     specDigest?: SpecDigestBlock,
  * }
  * @phpstan-type CoverageStatePayload array{
  *     version: int,

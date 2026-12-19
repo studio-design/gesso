@@ -6,6 +6,7 @@ namespace Studio\Gesso\Coverage;
 
 use InvalidArgumentException;
 use Studio\Gesso\Fuzz\SpecPathsPreflight;
+use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolutionOutcome;
@@ -27,6 +28,7 @@ use function usort;
  * @internal Output is consumed by coverage renderers and threshold gates.
  *
  * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
+ * @phpstan-import-type SpecDigestBlock from SpecDigest
  *
  * @phpstan-type SdkExerciseResponseRow array{
  *   endpoint: string,
@@ -51,6 +53,7 @@ use function usort;
  *   responseUnexercised: int,
  *   unexpectedObservations: list<SdkExerciseUnexpected>,
  *   schemaBranches?: SchemaBranchReport,
+ *   specDigest?: SpecDigestBlock,
  * }
  */
 final class SdkExerciseCoverageReportBuilder

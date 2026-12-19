@@ -1,0 +1,46 @@
+=== run <repo>/bin/gesso coverage:gate --base-spec=base.json --spec=<repo>/tests/fixtures/golden/golden.json --coverage=coverage.json --require-spec-digest --format=json
+--- exit 1
+--- stdout
+{
+    "schema_version": 2,
+    "tool": {
+        "name": "studio-design/gesso",
+        "version": "<version>"
+    },
+    "summary": {
+        "operations": 1,
+        "uncovered": 1,
+        "not_directly_validated": 0
+    },
+    "require_direct_validation": false,
+    "require_spec_digest": true,
+    "operations": [
+        {
+            "endpoint": "POST /pets",
+            "change": "added",
+            "responses": [
+                {
+                    "status": "201",
+                    "content_type": "*",
+                    "change": "added",
+                    "scope": "response",
+                    "state": "uncovered",
+                    "covered": false,
+                    "code": "GSO401",
+                    "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso401",
+                    "directly_validated": false
+                }
+            ]
+        }
+    ],
+    "report": {
+        "spec_digest": {
+            "status": "missing",
+            "code": "GSO413",
+            "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso413"
+        }
+    }
+}
+
+--- stderr
+

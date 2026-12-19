@@ -14,6 +14,23 @@
       },
       "required": ["name", "version"]
     },
+    "require_spec_digest": { "type": "boolean", "description": "Whether --require-spec-digest was given." },
+    "report": {
+      "type": "object",
+      "description": "Checks on the coverage document itself. Present only when --require-spec-digest is given.",
+      "properties": {
+        "spec_digest": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string", "description": "Currently \"match\", \"mismatch\", \"mixed\", \"missing\" or \"unobserved\"." },
+            "code": { "type": ["string", "null"], "description": "GSO412 or GSO413 when the check fails, else null." },
+            "docs_url": { "type": ["string", "null"] }
+          },
+          "required": ["status", "code", "docs_url"]
+        }
+      },
+      "required": ["spec_digest"]
+    },
     "summary": {
       "type": "object",
       "properties": {

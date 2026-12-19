@@ -257,6 +257,13 @@ serialized schema, of which a parsed schema retains up to 28 times, whereas
 the explorers' budget counts measured memory. Kibibytes, because the default
 is below one megabyte.
 
+Amendment, 2026-12-17: `coverage.spec_digest` (#1014) is a new boolean leaf
+with no v2 spelling, default `false`. It records in the coverage JSON which
+spec the run validated against. It sits under `coverage` because it only
+writes evidence; `coverage:gate --require-spec-digest` is what fails on it.
+The opt-in checks of `coverage:gate` are `--require-<evidence>` booleans and
+have no `gesso.php` key.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

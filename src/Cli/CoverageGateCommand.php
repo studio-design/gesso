@@ -9,6 +9,7 @@ use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
 use const PATHINFO_FILENAME;
+use const SORT_STRING;
 
 use JsonException;
 use RuntimeException;
@@ -19,6 +20,7 @@ use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\FailureCatalogue;
+use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -31,21 +33,25 @@ use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Throwable;
 
+use function array_filter;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_unique;
 use function count;
 use function hash;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_bool;
+use function is_int;
 use function is_string;
 use function json_encode;
 use function ksort;
 use function max;
 use function pathinfo;
+use function rtrim;
 use function sprintf;
 use function str_pad;
 use function str_replace;
@@ -70,7 +76,8 @@ use function usort;
  * through {@see OpenApiSpecLoader}, a pure `$ref` reshuffle that resolves to
  * the same tree reads as unchanged.
  *
- * @phpstan-type GateOptions array{base_spec?: string, spec?: string, coverage?: string, spec_name?: string, format?: string, output_file?: string, config?: string, require_direct_validation?: bool, help?: bool, invalid_options?: list<string>}
+ * @phpstan-type GateOptions array{base_spec?: string, spec?: string, coverage?: string, spec_name?: string, format?: string, output_file?: string, config?: string, require_direct_validation?: bool, require_spec_digest?: bool, help?: bool, invalid_options?: list<string>}
+ * @phpstan-type DigestCheck array{status: 'match'|'mismatch'|'mixed'|'missing'|'unobserved', code: ?string, docs_url: ?string}
  * @phpstan-type GateResponse array{status: string, content_type: string, change: 'added'|'changed'|'removed', scope: 'response'|'request', state: string, covered: bool, code: ?string, docs_url: ?string, directly_validated: ?bool}
  * @phpstan-type GateOperation array{endpoint: string, change: 'added'|'changed'|'removed', responses: list<GateResponse>}
  * @phpstan-type IndexedResponse array{status: string, content_type: string, hash: string}
@@ -87,6 +94,8 @@ final class CoverageGateCommand
     private const CODE_UNCOVERED = 'GSO401';
     private const CODE_NOT_DIRECT = 'GSO411';
     private const EVIDENCE_MISSING_LINE = 'The coverage document does not record direct validation; rebuild it with this version of Gesso.';
+    private const CODE_SPEC_MISMATCH = 'GSO412';
+    private const CODE_SPEC_UNKNOWN = 'GSO413';
 
     /** @param null|callable(string): void $stdoutWriter */
     public function __construct(
@@ -103,7 +112,7 @@ final class CoverageGateCommand
     public static function parseArgv(array $argv): array
     {
         /** @var GateOptions */
-        return ArgvParser::parse($argv, flags: ['require_direct_validation'], values: ['base_spec', 'spec', 'coverage', 'spec_name', 'format', 'output_file', 'config']);
+        return ArgvParser::parse($argv, flags: ['require_direct_validation', 'require_spec_digest'], values: ['base_spec', 'spec', 'coverage', 'spec_name', 'format', 'output_file', 'config']);
     }
 
     public static function usage(string $invocation = 'gesso coverage:gate'): string
@@ -135,6 +144,11 @@ final class CoverageGateCommand
               --require-direct-validation
                                    Also fail when a changed response was validated only
                                    through another declaration. [GSO411]
+              --require-spec-digest
+                                   Also fail when the coverage document was collected
+                                   against a different spec than --spec, or does not
+                                   record which spec it was collected against.
+                                   [GSO412, GSO413]
               --help               Show this message.
 
             Exit codes:
@@ -143,6 +157,18 @@ final class CoverageGateCommand
               2  Command-line usage is invalid, or a spec / coverage file cannot be read.
 
             USAGE;
+    }
+
+    /**
+     * The digest of what this gate compares: two specs share it exactly when
+     * the gate sees no change between them. Null when a node cannot be
+     * fingerprinted, since such a node never compares equal.
+     *
+     * @param array<string, mixed> $spec resolved by {@see OpenApiSpecLoader}
+     */
+    public static function specDigest(array $spec): ?string
+    {
+        return self::digestOf((new self(stderrWriter: static fn() => null))->index($spec, ''));
     }
 
     /** @param GateOptions $options */
@@ -205,9 +231,13 @@ final class CoverageGateCommand
         } catch (Throwable $e) {
             return $this->usageError($e->getMessage());
         }
+        $states = StubGenerator::statesFromCoverage($coverage);
+
+        $requireSpecDigest = ($options['require_spec_digest'] ?? false) === true;
+        $digestCheck = $requireSpecDigest ? $this->checkSpecDigest($coverage, $states, self::digestOf($headIndex)) : null;
 
         $requireDirect = ($options['require_direct_validation'] ?? false) === true;
-        $operations = $this->diff($baseIndex, $headIndex, StubGenerator::statesFromCoverage($coverage), $this->directEvidence($coverage), $requireDirect);
+        $operations = $this->diff($baseIndex, $headIndex, $states, $this->directEvidence($coverage), $requireDirect);
 
         $uncovered = 0;
         $notDirect = 0;
@@ -225,9 +255,9 @@ final class CoverageGateCommand
         }
 
         $rendered = match ($format) {
-            'markdown' => $this->renderMarkdown($operations, $uncovered, $notDirect, $evidenceMissing),
-            'json' => $this->renderJson($operations, $uncovered, $notDirect, $requireDirect),
-            default => $this->renderText($operations, $uncovered, $notDirect, $evidenceMissing),
+            'markdown' => $this->renderMarkdown($operations, $uncovered, $notDirect, $evidenceMissing, $digestCheck),
+            'json' => $this->renderJson($operations, $uncovered, $notDirect, $requireDirect, $requireSpecDigest, $digestCheck),
+            default => $this->renderText($operations, $uncovered, $notDirect, $evidenceMissing, $digestCheck),
         };
 
         try {
@@ -236,7 +266,44 @@ final class CoverageGateCommand
             return $this->usageError($e->getMessage());
         }
 
-        return $uncovered === 0 && $notDirect === 0 ? self::EXIT_OK : self::EXIT_UNCOVERED_CHANGE;
+        return $uncovered === 0 && $notDirect === 0 && ($digestCheck['code'] ?? null) === null ? self::EXIT_OK : self::EXIT_UNCOVERED_CHANGE;
+    }
+
+    /** @param array<string, IndexedOperation> $index */
+    private static function digestOf(array $index): ?string
+    {
+        $operations = [];
+        foreach ($index as $endpoint => $operation) {
+            $hashes = [$operation['shape']];
+            $responses = [];
+            foreach ($operation['responses'] as $key => $response) {
+                $responses[$key] = $hashes[] = $response['hash'];
+            }
+            foreach ($hashes as $hash) {
+                if (str_starts_with($hash, 'unencodable:')) {
+                    return null;
+                }
+            }
+            ksort($responses, SORT_STRING);
+            $operations[$endpoint] = [$operation['shape'], $responses];
+        }
+        ksort($operations, SORT_STRING);
+
+        // A path or media type that is not valid UTF-8 cannot be encoded either.
+        $encoded = json_encode([SpecDigest::VERSION, $operations], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return $encoded === false ? null : hash('xxh128', $encoded);
+    }
+
+    /** @param null|DigestCheck $check */
+    private static function describeDigestCheck(?array $check): ?string
+    {
+        return match ($check['status'] ?? null) {
+            'mismatch' => 'Coverage report was collected against a different spec than --spec.',
+            'mixed' => 'Coverage report merges workers that ran against different specs.',
+            'missing' => 'Coverage report does not record which spec it was collected against. Enable `coverage.spec_digest` and rebuild it with this version of Gesso (every worker on the same version).',
+            default => null,
+        };
     }
 
     /**
@@ -255,6 +322,45 @@ final class CoverageGateCommand
             $count,
             $count === 1 ? ' has' : 's have',
         );
+    }
+
+    /**
+     * @param array<string, mixed> $coverage the coverage document's entry for the spec
+     * @param array<string, string> $states
+     *
+     * @return DigestCheck
+     */
+    private function checkSpecDigest(array $coverage, array $states, ?string $head): array
+    {
+        $block = $coverage['spec_digest'] ?? null;
+        $digests = is_array($block) ? $block['digests'] ?? null : null;
+        $status = 'missing';
+        if ($head !== null &&
+            is_array($block) &&
+            ($block['version'] ?? null) === SpecDigest::VERSION &&
+            is_int($block['workers_missing'] ?? null) &&
+            is_array($digests) &&
+            array_is_list($digests) &&
+            array_filter($digests, is_string(...)) === $digests) {
+            $status = match (true) {
+                count(array_unique($digests)) > 1 => 'mixed',
+                $digests !== [] && $digests[0] !== $head => 'mismatch',
+                $block['workers_missing'] !== 0 => 'missing',
+                $digests !== [] => 'match',
+                // No worker loaded the spec, so no test touched it and the
+                // report holds nothing to reuse.
+                !in_array('validated', $states, true) && !in_array('skipped', $states, true) => 'unobserved',
+                default => 'missing',
+            };
+        }
+
+        $code = match ($status) {
+            'mismatch', 'mixed' => self::CODE_SPEC_MISMATCH,
+            'missing' => self::CODE_SPEC_UNKNOWN,
+            default => null,
+        };
+
+        return ['status' => $status, 'code' => $code, 'docs_url' => $code === null ? null : FailureCatalogue::docsUrl($code)];
     }
 
     /**
@@ -709,23 +815,37 @@ final class CoverageGateCommand
         return $canonical;
     }
 
-    /** @param list<GateOperation> $operations */
-    private function renderJson(array $operations, int $uncovered, int $notDirect, bool $requireDirect): string
+    /**
+     * @param list<GateOperation> $operations
+     * @param null|DigestCheck $digestCheck
+     */
+    private function renderJson(array $operations, int $uncovered, int $notDirect, bool $requireDirect, bool $requireSpecDigest, ?array $digestCheck): string
     {
-        return json_encode([
+        $document = [
             'schema_version' => self::JSON_SCHEMA_VERSION,
             'tool' => ['name' => ToolVersion::PACKAGE, 'version' => ToolVersion::resolve()],
             'summary' => ['operations' => count($operations), 'uncovered' => $uncovered, 'not_directly_validated' => $notDirect],
             'require_direct_validation' => $requireDirect,
+            'require_spec_digest' => $requireSpecDigest,
             'operations' => $operations,
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
+        ];
+        if ($digestCheck !== null) {
+            $document['report'] = ['spec_digest' => $digestCheck];
+        }
+
+        return json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
     }
 
-    /** @param list<GateOperation> $operations */
-    private function renderText(array $operations, int $uncovered, int $notDirect, bool $evidenceMissing): string
+    /**
+     * @param list<GateOperation> $operations
+     * @param null|DigestCheck $digestCheck
+     */
+    private function renderText(array $operations, int $uncovered, int $notDirect, bool $evidenceMissing, ?array $digestCheck): string
     {
+        $digestLine = self::describeDigestCheck($digestCheck);
+        $digestLine = $digestLine === null ? '' : $digestLine . ' ' . FailureCatalogue::tag((string) $digestCheck['code']) . "\n";
         if ($operations === []) {
-            return "[Gesso] No operation changed against the base spec.\n";
+            return $digestLine . "[Gesso] No operation changed against the base spec.\n";
         }
 
         $changed = 0;
@@ -763,6 +883,9 @@ final class CoverageGateCommand
         }
 
         $lines[] = '';
+        if ($digestLine !== '') {
+            $lines[] = rtrim($digestLine);
+        }
         $lines[] = $uncovered === 0
             ? 'All changed responses are covered.'
             : sprintf(
@@ -780,10 +903,18 @@ final class CoverageGateCommand
         return implode("\n", $lines) . "\n";
     }
 
-    /** @param list<GateOperation> $operations */
-    private function renderMarkdown(array $operations, int $uncovered, int $notDirect, bool $evidenceMissing): string
+    /**
+     * @param list<GateOperation> $operations
+     * @param null|DigestCheck $digestCheck
+     */
+    private function renderMarkdown(array $operations, int $uncovered, int $notDirect, bool $evidenceMissing, ?array $digestCheck): string
     {
         $lines = ['### Gesso spec patch coverage', ''];
+        $digestLine = self::describeDigestCheck($digestCheck);
+        if ($digestLine !== null) {
+            $lines[] = sprintf('**%s** ([%s](%s))', $digestLine, (string) $digestCheck['code'], (string) $digestCheck['docs_url']);
+            $lines[] = '';
+        }
         if ($operations === []) {
             $lines[] = 'No operation changed against the base spec.';
 

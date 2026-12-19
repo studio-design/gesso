@@ -56,7 +56,8 @@
         },
         "console_report": "default",
         "sidecar_dir": null,
-        "schema_branches": false
+        "schema_branches": false,
+        "spec_digest": false
     },
     "baseline": {
         "violations": null,

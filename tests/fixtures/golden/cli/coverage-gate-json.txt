@@ -13,6 +13,7 @@
         "not_directly_validated": 0
     },
     "require_direct_validation": false,
+    "require_spec_digest": false,
     "operations": [
         {
             "endpoint": "POST /pets",

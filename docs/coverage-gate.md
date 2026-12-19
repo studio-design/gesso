@@ -173,7 +173,34 @@ A coverage document from a Gesso version before this check has no
 and the report says to rebuild the document with this version.
 
 The flag is evaluated against the spec the coverage document was collected
-against. The gate does not check that this is the `--spec` given.
+against. Add `--require-spec-digest` to also check that this is the `--spec`
+given ([below](#reports-collected-against-another-spec)).
+
+### Reports collected against another spec
+
+The gate trusts the coverage document to come from a test run against `--spec`. A report restored from a CI cache, or written before a file the spec `$ref`s changed, can mark a response `validated` that the current schema would reject, and the gate passes it. Checking the entry file alone misses this: the entry can be byte-identical while a referenced file changed.
+
+With [`coverage.spec_digest`](configuration.md) on, the test run records a digest of the spec it validated against in the [coverage JSON](coverage-json-schema.md#spec-digest). `--require-spec-digest` compares it with the digest of `--spec`:
+
+| Report | Result |
+|---|---|
+| Same digest as `--spec` | Passes on to the usual coverage check. |
+| A different digest | Fails with [GSO412](failure-codes.md#gso412). |
+| Parallel workers that recorded different digests | Fails with [GSO412](failure-codes.md#gso412). |
+| No digest: setting off, an older Gesso, a worker that did not record one, another digest version | Fails with [GSO413](failure-codes.md#gso413). |
+| No digest because no test touched the spec | Passes on to the usual coverage check. |
+
+The text and Markdown reports name the failure in one line above the summary; the per-response rows keep their own [GSO401](failure-codes.md#gso401) codes. The JSON report carries it as `report.spec_digest`.
+
+The digest is a hash of exactly what this gate compares: the fingerprint of every operation's effective request contract and of every response tuple, after `$ref` resolution, together with the OpenAPI family and the default schema dialect. Two specs therefore share a digest exactly when the gate would see no change between them. That means:
+
+- a split spec and the same spec inlined into one file have the same digest, and so do two checkouts in different directories;
+- a change in any referenced file, an inline change, an OpenAPI family change or a `jsonSchemaDialect` change gives a new digest;
+- file paths, file contents outside the resolved operations (unused `components`, `info`), and timestamps play no part.
+
+The test run computes the digest once per spec at the end of the run, from the spec as the loader resolved it, never per assertion. It is off by default because it walks the whole resolved spec once: about 34 ms for 2,000 operations ([benchmark](benchmarks/spec-digest.md)). A parallel worker records it in its sidecar, and `gesso coverage:merge` copies the workers' values without reading the spec files again, so a merge step cannot produce evidence the workers did not see.
+
+**CI caches.** Keep the cache key of a reused coverage report tied to every spec file, `$ref` targets included, and gate with `--require-spec-digest`: a report from a different spec then fails with GSO412 instead of approving a response the current spec rejects. Comparing the digest is the safety net, not the cache key: recompute coverage when the gate fails.
 
 ## Options
 
@@ -187,10 +214,11 @@ against. The gate does not check that this is the `--spec` given.
 | `--output-file=<path>` | Write the report there instead of stdout. The parent directory must exist. |
 | `--config=<path>` | [`gesso.php`](configuration.md) to default `--coverage` from. Defaults to `./gesso.php` when present. `--spec-name` still follows `--spec`. |
 | `--require-direct-validation` | Also fail when a changed response was validated only through another declaration ([GSO411](failure-codes.md#gso411)). See [Stricter checks](#stricter-checks). |
+| `--require-spec-digest` | Also fail when the coverage document was collected against a different spec than `--spec`, or does not record which spec it was collected against. See [Stricter checks](#stricter-checks). |
 
 ## Machine-readable output
 
-`--format=json` prints one document with the keys `schema_version` (currently `2`), `tool`, `summary` (`operations`, `uncovered`, `not_directly_validated`), `require_direct_validation` (whether the flag was given), and `operations`. Each operation has `endpoint`, `change`, and `responses[]`, and each response has `status`, `content_type`, `change`, `scope` (`response` or `request`, see [What counts as a change](#what-counts-as-a-change)), `state`, `covered`, the failure `code` and `docs_url` of a failing response (otherwise `null`), and `directly_validated` — the coverage document's flag for the row, or `null` when the document does not record it, has no such row, or the response was removed. Additive changes keep `schema_version` at `2`; removals, renames, and type changes bump it. See the [CLI reference](cli.md#gate-json) for an example, and [`schemas/coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) for the JSON Schema.
+`--format=json` prints one document with the keys `schema_version` (currently `2`), `tool`, `summary` (`operations`, `uncovered`, `not_directly_validated`), `require_direct_validation` and `require_spec_digest` (whether each flag was given), and `operations`. With `--require-spec-digest` it also has `report.spec_digest` with `status` (`match`, `mismatch`, `mixed`, `missing` or `unobserved`), `code` (`GSO412`, `GSO413` or `null`) and `docs_url`. Each operation has `endpoint`, `change`, and `responses[]`, and each response has `status`, `content_type`, `change`, `scope` (`response` or `request`, see [What counts as a change](#what-counts-as-a-change)), `state`, `covered`, the failure `code` and `docs_url` of a failing response (otherwise `null`), and `directly_validated` — the coverage document's flag for the row, or `null` when the document does not record it, has no such row, or the response was removed. Additive changes keep `schema_version` at `2`; removals, renames, and type changes bump it. See the [CLI reference](cli.md#gate-json) for an example, and [`schemas/coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) for the JSON Schema.
 
 ## Exit codes
 

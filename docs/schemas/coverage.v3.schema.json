@@ -98,7 +98,8 @@
         "endpoints": { "type": "array", "items": { "$ref": "#/$defs/endpoint" } },
         "unmatched_attribute_skips": { "type": "array", "items": { "$ref": "#/$defs/attributeSkip" } },
         "sdk_exercise": { "$ref": "#/$defs/sdkExercise" },
-        "schema_branches": { "$ref": "#/$defs/schemaBranches" }
+        "schema_branches": { "$ref": "#/$defs/schemaBranches" },
+        "spec_digest": { "$ref": "#/$defs/specDigest" }
       },
       "required": ["aggregates", "endpoints", "sdk_exercise"]
     },
@@ -230,6 +231,16 @@
         }
       },
       "required": ["locations_observed", "locations_one_sided", "locations_unproven", "workers_missing", "one_sided"]
+    },
+    "specDigest": {
+      "type": "object",
+      "description": "Present only when the run recorded spec digests (coverage.spec_digest). Read by coverage:gate --require-spec-digest.",
+      "properties": {
+        "version": { "type": "integer", "description": "Digest algorithm version. Digests of different versions are not comparable." },
+        "digests": { "type": "array", "items": { "type": "string" }, "description": "Distinct digests of the spec the run validated against, sorted. More than one means the merged workers disagree." },
+        "workers_missing": { "type": "integer", "description": "Workers that recorded coverage on this spec but no digest." }
+      },
+      "required": ["version", "digests", "workers_missing"]
     }
   }
 }
