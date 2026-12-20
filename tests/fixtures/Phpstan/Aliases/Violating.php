@@ -40,6 +40,18 @@ final class Violating
         return ['unexpected']; // reported
     }
 
+    /** @return OpenApiNamedPet */
+    public function allOfBranchKeyMissing(): array
+    {
+        return ['id' => 1, 'name' => 'Rex', 'status' => 'sold']; // reported
+    }
+
+    /** @return OpenApiPetKey */
+    public function valueNoAnyOfBranchAccepts(?bool $self, int $id): int|string
+    {
+        return $self === null ? $id : ($self ? 'self' : 'other'); // reported
+    }
+
     /** @return OpenApiError */
     public function keySetOnlyInABranch(bool $found): array
     {

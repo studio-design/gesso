@@ -47,6 +47,18 @@ final class Conforming
         return ['primary' => 'a', 'secondary' => 'b'];
     }
 
+    /** @return OpenApiNamedPet */
+    public function namedPet(): array
+    {
+        return [...$this->pet(false), 'nickname' => 'R'];
+    }
+
+    /** @return OpenApiPetKey */
+    public function petKey(bool $self): int|string
+    {
+        return $self ? 'self' : 7;
+    }
+
     /** @return OpenApiPlaceholder */
     public function placeholder(): string
     {

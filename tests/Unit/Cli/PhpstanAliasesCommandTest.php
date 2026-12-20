@@ -76,6 +76,17 @@ final class PhpstanAliasesCommandTest extends TestCase
         yield 'single-branch allOf' => ['3.1.0', ['allOf' => [['type' => 'string']], 'description' => 'd'], 'string'];
         yield 'oneOf null idiom' => ['3.1.0', ['oneOf' => [['type' => 'string'], ['type' => 'null']]], 'string|null'];
         yield 'anyOf null idiom, null first' => ['3.1.0', ['anyOf' => [['type' => 'null'], ['type' => 'integer']]], 'int|null'];
+        yield 'anyOf' => ['3.1.0', ['anyOf' => [['type' => 'string'], ['type' => 'integer', 'minimum' => 0], ['type' => 'array', 'items' => ['type' => 'string']]], 'description' => 'd'], 'string|int|list<string>'];
+        yield 'anyOf with overlapping branches' => ['3.1.0', ['anyOf' => [['type' => 'string'], ['type' => 'string', 'maxLength' => 2], ['type' => ['string', 'null']]]], 'string|string|null'];
+        yield '3.0 nullable anyOf' => ['3.0.3', ['anyOf' => [['type' => 'string'], ['type' => 'integer']], 'nullable' => true], 'string|int|null'];
+        yield 'allOf of open objects' => ['3.1.0', ['allOf' => [
+            ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'tag' => ['type' => 'string']], 'required' => ['id']],
+            ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'tag' => ['type' => 'string']], 'required' => ['name', 'tag', 'extra'], 'additionalProperties' => true],
+            ['type' => 'object'],
+        ], 'description' => 'd'], 'array{id: int, tag: string, name: string, extra: mixed, ...<string, mixed>}'];
+        yield 'allOf required names equal only as numbers' => ['3.1.0', ['allOf' => [['type' => 'object', 'required' => ['01']], ['type' => 'object', 'required' => ['1.0']]]], "array{'01': mixed, '1.0': mixed, ...<string, mixed>}"];
+        yield 'allOf of objects without properties' => ['3.1.0', ['allOf' => [['type' => 'object'], ['type' => ['object']]]], 'array<string, mixed>'];
+        yield '3.0 nullable allOf' => ['3.0.3', ['allOf' => [['type' => 'object', 'properties' => ['a' => ['type' => 'integer']]], ['type' => 'object', 'required' => ['a']]], 'nullable' => true], 'array{a: int, ...<string, mixed>}|null'];
         yield 'required key missing from open properties' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']], 'required' => ['b']], 'array{a?: int, b: mixed, ...<string, mixed>}'];
         yield 'required key typed by additionalProperties' => ['3.1.0', ['type' => 'object', 'required' => ['b'], 'additionalProperties' => ['type' => 'string']], 'array{b: string, ...<string, string>}'];
         yield 'writeOnly property is left out' => ['3.1.0', ['type' => 'object', 'properties' => ['a' => ['type' => 'integer'], 'secret' => ['type' => 'string', 'writeOnly' => true]], 'required' => ['a', 'secret'], 'additionalProperties' => false], 'array{a: int}'];
@@ -103,11 +114,21 @@ final class PhpstanAliasesCommandTest extends TestCase
         yield 'closed object requiring an undeclared key' => ['3.1.0', ['T' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string']], 'required' => ['b'], 'additionalProperties' => false]], 'components.schemas.T: required property "b" is not in properties of a closed object at #/components/schemas/T'];
         yield 'control character in a key' => ['3.1.0', ['T' => ['type' => 'object', 'properties' => ["a\nb" => ['type' => 'string']]]], 'components.schemas.T: property name with a control character at #/components/schemas/T/properties/a\nb'];
         yield 'oneOf null idiom whose other branch accepts null' => ['3.1.0', ['T' => ['oneOf' => [['type' => ['string', 'null']], ['type' => 'null']]]], 'components.schemas.T: oneOf at #/components/schemas/T'];
-        yield 'multi-branch allOf (PR 2)' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object'], ['type' => 'object', 'properties' => ['a' => ['type' => 'string']]]]]], 'components.schemas.T: allOf at #/components/schemas/T'];
+        yield 'allOf with a closed branch' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object', 'additionalProperties' => false], ['type' => 'object', 'properties' => ['a' => ['type' => 'string']]]]]], 'components.schemas.T: allOf branch that is not an open object at #/components/schemas/T/allOf/0'];
+        yield 'allOf with an additionalProperties schema' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object'], ['type' => 'object', 'additionalProperties' => ['type' => 'string']]]]], 'components.schemas.T: allOf branch that is not an open object at #/components/schemas/T/allOf/1'];
+        yield 'allOf with a null additionalProperties' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object'], ['type' => 'object', 'additionalProperties' => null]]]], 'components.schemas.T: allOf branch that is not an open object at #/components/schemas/T/allOf/1'];
+        yield 'allOf with a non-object branch' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object'], ['type' => 'string']]]], 'components.schemas.T: allOf branch that is not an open object at #/components/schemas/T/allOf/1'];
+        yield 'allOf with an untyped branch' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object'], ['required' => ['a']]]]], 'components.schemas.T: allOf branch that is not an open object at #/components/schemas/T/allOf/1'];
+        yield 'allOf branches typing one property differently' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object', 'properties' => ['a' => ['type' => 'string']]], ['type' => 'object', 'properties' => ['a' => ['type' => 'string', 'minLength' => 1]]]]]], 'components.schemas.T: allOf branches give property "a" different schemas at #/components/schemas/T/allOf/1/properties/a'];
+        yield 'allOf branch with an unsupported keyword' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object'], ['type' => 'object', 'not' => ['required' => ['a']]]]]], 'components.schemas.T: unsupported keyword "not" at #/components/schemas/T/allOf/1'];
+        yield 'allOf with structural siblings' => ['3.1.0', ['T' => ['type' => 'object', 'allOf' => [['type' => 'object'], ['type' => 'object']]]], 'components.schemas.T: allOf at #/components/schemas/T'];
+        yield 'allOf branch forbidding a property' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object'], ['type' => 'object', 'properties' => ['s' => ['type' => 'string', 'writeOnly' => true]]]]]], 'components.schemas.T: forbidden property "s" on an open object at #/components/schemas/T/allOf/1/properties/s'];
+        yield 'allOf property without an exact type' => ['3.1.0', ['T' => ['allOf' => [['type' => 'object'], ['type' => 'object', 'properties' => ['a' => ['oneOf' => [['type' => 'string'], ['type' => 'integer']]]]]]]], 'components.schemas.T: oneOf at #/components/schemas/T/allOf/1/properties/a'];
         yield 'writeOnly property on an open object' => ['3.1.0', ['T' => ['type' => 'object', 'properties' => ['a' => ['type' => 'integer'], 'secret' => ['type' => 'string', 'writeOnly' => true]]]], 'components.schemas.T: forbidden property "secret" on an open object at #/components/schemas/T/properties/secret'];
         yield 'forbidden property required by a closed object' => ['3.1.0', ['T' => ['type' => 'object', 'properties' => ['a' => false], 'required' => ['a'], 'additionalProperties' => false]], 'components.schemas.T: forbidden property "a" is required at #/components/schemas/T/properties/a'];
         yield 'required that is not a list of names' => ['3.1.0', ['T' => ['type' => 'object', 'required' => [123]]], 'components.schemas.T: malformed required at #/components/schemas/T/required'];
-        yield 'general anyOf (PR 2)' => ['3.1.0', ['T' => ['anyOf' => [['type' => 'string'], ['type' => 'integer']]]], 'components.schemas.T: anyOf at #/components/schemas/T'];
+        yield 'anyOf with a branch without an exact type' => ['3.1.0', ['T' => ['anyOf' => [['type' => 'string'], ['type' => 'object', 'patternProperties' => ['^x' => ['type' => 'string']]]]]], 'components.schemas.T: unsupported keyword "patternProperties" at #/components/schemas/T/anyOf/1'];
+        yield 'anyOf with structural siblings' => ['3.1.0', ['T' => ['type' => 'string', 'anyOf' => [['minLength' => 1], ['maxLength' => 0]]]], 'components.schemas.T: anyOf at #/components/schemas/T'];
     }
 
     /** @return iterable<string, array{list<string>, string}> */
