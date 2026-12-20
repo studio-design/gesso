@@ -28,14 +28,18 @@ use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesTracker;
 use Studio\Gesso\Validation\Strict\StrictRequiredPerCallChecker;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\DiscriminatorEnforcement;
+use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 use Studio\Gesso\ValidationOutput;
 
 use function array_map;
+use function bin2hex;
 use function fopen;
 use function getenv;
 use function json_decode;
 use function putenv;
+use function random_bytes;
+use function rmdir;
 use function sys_get_temp_dir;
 use function tempnam;
 use function unlink;
@@ -48,6 +52,7 @@ use function unlink;
 final class OpenApiCoverageExtensionChildProcessTest extends TestCase
 {
     private string $baselineFile = '';
+    private string $trafficDir = '';
 
     protected function setUp(): void
     {
@@ -56,6 +61,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
         $baseline = new ViolationBaseline();
         $baseline->add(new ViolationFingerprint('refs-valid', 'GET', '/a', '200', null, 'response.body', '', 'type'));
         ViolationBaselineFile::write($this->baselineFile, $baseline);
+        $this->trafficDir = sys_get_temp_dir() . '/gesso-child-traffic-' . bin2hex(random_bytes(6));
         OpenApiCoverageExtension::overrideStderrForTesting(fopen('php://memory', 'w+') ?: null);
     }
 
@@ -65,6 +71,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
         OpenApiCoverageExtension::overrideStderrForTesting(null);
         putenv('GESSO_CHILD_PROCESS');
         @unlink($this->baselineFile);
+        @rmdir($this->trafficDir);
         parent::tearDown();
     }
 
@@ -87,6 +94,8 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
             'default_spec' => 'refs-valid',
             'redact_names' => 'X-Token',
             'fuzz_cache_memory_mb' => '7',
+            'schema_cache_kb' => '64',
+            'traffic_dir' => $this->trafficDir,
         ]);
         $parent = $this->snapshot();
 
@@ -155,6 +164,8 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
         StrictRequiredPerCallChecker::reset();
         StrictAdditionalPropertiesPerCallChecker::reset();
         SchemaValueValidator::configureCacheMemory(null);
+        SchemaValidatorRunner::configureSharedBudget(null);
+        RunState::slots()->traffic = null;
         ViolationBaselineEnforcer::resetCurrent();
         ViolationBaselineCollector::resetCurrent();
         OpenApiCoverageTracker::resetCurrent();
@@ -182,6 +193,8 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
             $statics[$class] = (new ReflectionClass($class))->getStaticProperties();
         }
         $statics[SchemaValueValidator::class] = (new ReflectionClass(SchemaValueValidator::class))->getStaticPropertyValue('maxCachedBytes');
+        $statics[SchemaValidatorRunner::class] = (new ReflectionClass(SchemaValidatorRunner::class))->getStaticPropertyValue('maxSharedBytes');
+        $traffic = RunState::slots()->traffic;
 
         return $statics + [
             'basePath' => OpenApiSpecLoader::exportConfiguration()['basePath'] ?? null,
@@ -196,6 +209,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
                 ViolationBaselineEnforcer::current()?->baseline()->sorted() ?? [],
             ),
             'collecting' => ViolationBaselineCollector::current() !== null,
+            'trafficDir' => $traffic === null ? null : (new ReflectionClass($traffic))->getProperty('dir')->getValue($traffic),
         ];
     }
 }

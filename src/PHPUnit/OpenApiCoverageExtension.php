@@ -562,7 +562,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         // Issue #1014: opt-in, so a run that did not ask computes no digest.
         $specDigest = self::resolveBooleanFlag($parameters, 'spec_digest', false);
 
-        self::installTrafficRecorder($parameters);
+        $child['trafficDir'] = self::installTrafficRecorder($parameters);
 
         // Issue #224: schema under-description detection mode is read from
         // phpunit.xml here so a misspelled `strict_required=` value
@@ -707,6 +707,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         $child['policy'] = array_filter($policy, static fn(mixed $value): bool => $value !== null) === [] ? null : $policy;
         $child['redactNames'] = $redactNames;
         $child['fuzzCacheMemory'] = $fuzzCacheMemory;
+        $child['schemaCacheKb'] = $schemaCacheKb;
         $child['recording'] = [
             $strictRequiredTracker->isRecording(),
             $strictAdditionalPropertiesTracker->isRecording(),
@@ -845,6 +846,13 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         if (isset($settings['fuzzCacheMemory'])) {
             SchemaValueValidator::configureCacheMemory($settings['fuzzCacheMemory']);
         }
+        if (isset($settings['schemaCacheKb'])) {
+            SchemaValidatorRunner::configureSharedBudget($settings['schemaCacheKb']);
+        }
+        // The parent created the directory; each process writes its own file.
+        if (isset($settings['trafficDir'])) {
+            TrafficRecorder::setCurrent(new TrafficRecorder($settings['trafficDir']));
+        }
     }
 
     /**
@@ -907,14 +915,15 @@ final class OpenApiCoverageExtension implements ChildProcessHook
     /**
      * Issue #779: `traffic_dir` turns on traffic recording. Like a failed
      * sidecar write, a directory that cannot be used is a warning, not a
-     * failed run: recording feeds a later check, not this one.
+     * failed run: recording feeds a later check, not this one. Returns the
+     * directory, for process-isolated tests' child processes (issue #865).
      */
-    private static function installTrafficRecorder(ExtensionParameters $parameters): void
+    private static function installTrafficRecorder(ExtensionParameters $parameters): ?string
     {
         // Not TrafficRecorder::resetCurrent(): a run without traffic_dir must not load the recorder class.
         RunState::slots()->traffic = null;
         if (!$parameters->has('traffic_dir') || trim($parameters->get('traffic_dir')) === '') {
-            return;
+            return null;
         }
         $dir = $parameters->get('traffic_dir');
         if (!str_starts_with($dir, '/')) {
@@ -922,10 +931,15 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         }
 
         try {
-            TrafficRecorder::setCurrent(new TrafficRecorder(CoverageSidecarWriter::ensureDir($dir, 'traffic dir')));
+            $dir = CoverageSidecarWriter::ensureDir($dir, 'traffic dir');
         } catch (RuntimeException $e) {
             Diagnostics::stderr("[Gesso] WARNING: traffic recording is off: {$e->getMessage()}\n");
+
+            return null;
         }
+        TrafficRecorder::setCurrent(new TrafficRecorder($dir));
+
+        return $dir;
     }
 
     /**
