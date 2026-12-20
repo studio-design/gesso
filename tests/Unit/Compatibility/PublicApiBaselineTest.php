@@ -8,7 +8,6 @@ use const JSON_THROW_ON_ERROR;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use PHPUnit\Runner\Extension\ChildProcessExtension;
 use PHPUnit\Runner\Extension\Extension;
 use Studio\Gesso\Attribute\BoundToOpenApiEnum;
 use Studio\Gesso\Contract\ContractCheck;
@@ -101,6 +100,9 @@ use function str_replace;
 
 final class PublicApiBaselineTest extends TestCase
 {
+    /** PHPUnit 13.4+ only; a string, so PHPStan on PHPUnit 12 resolves no missing class. */
+    private const CHILD_PROCESS_EXTENSION = 'PHPUnit\\Runner\\Extension\\ChildProcessExtension';
+
     #[Test]
     public function inventory_normalises_self_without_hiding_explicit_class_names(): void
     {
@@ -206,7 +208,7 @@ final class PublicApiBaselineTest extends TestCase
         );
         // The baseline is captured on PHPUnit 13.4+; older versions have no
         // ChildProcessExtension for the extension to implement (#865).
-        if (!interface_exists(ChildProcessExtension::class)) {
+        if (!interface_exists(self::CHILD_PROCESS_EXTENSION)) {
             $extension = OpenApiCoverageExtension::class;
             $expected[$extension]['interfaces'] = [Extension::class];
         }
@@ -2214,7 +2216,7 @@ final class PublicApiBaselineTest extends TestCase
 
         // #865: PHPUnit 13.4+ also bootstraps the extension in the child
         // process of a process-isolated test (captured on PHPUnit 13.4+).
-        $expected[OpenApiCoverageExtension::class]['interfaces'] = [ChildProcessExtension::class, Extension::class];
+        $expected[OpenApiCoverageExtension::class]['interfaces'] = [self::CHILD_PROCESS_EXTENSION, Extension::class];
 
         ksort($expected);
 

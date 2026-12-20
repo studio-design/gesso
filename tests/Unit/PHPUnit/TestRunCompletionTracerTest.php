@@ -17,7 +17,6 @@ use PHPUnit\Event\TestSuite\TestSuite;
 use PHPUnit\Event\TestSuite\TestSuiteWithName;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use PHPUnit\Runner\Extension\ChildProcessExtension;
 use ReflectionClass;
 use ReflectionProperty;
 use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
@@ -28,6 +27,9 @@ use function interface_exists;
 
 class TestRunCompletionTracerTest extends TestCase
 {
+    /** PHPUnit 13.4+ only; a string, so PHPStan on PHPUnit 12 resolves no missing class. */
+    private const CHILD_PROCESS_EXTENSION = 'PHPUnit\\Runner\\Extension\\ChildProcessExtension';
+
     #[Test]
     public function a_tracer_that_never_saw_the_test_plan_is_not_clean(): void
     {
@@ -168,8 +170,8 @@ class TestRunCompletionTracerTest extends TestCase
     public function the_extension_is_a_child_process_extension_where_phpunit_has_one(): void
     {
         $this->assertSame(
-            interface_exists(ChildProcessExtension::class),
-            isset(class_implements(OpenApiCoverageExtension::class)[ChildProcessExtension::class]),
+            interface_exists(self::CHILD_PROCESS_EXTENSION),
+            isset(class_implements(OpenApiCoverageExtension::class)[self::CHILD_PROCESS_EXTENSION]),
         );
     }
 

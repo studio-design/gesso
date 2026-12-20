@@ -11,7 +11,6 @@ use const SORT_STRING;
 
 use InvalidArgumentException;
 use PHPUnit\Event\EventFacadeIsSealedException;
-use PHPUnit\Runner\Extension\ChildProcessFacade;
 use PHPUnit\Runner\Extension\Facade;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use PHPUnit\TextUI\Configuration\Configuration;
@@ -205,9 +204,13 @@ final class OpenApiCoverageExtension implements ChildProcessHook
      * and `ViolationBaselineCollector::uncap()` live there), which makes it
      * the one class worth checking.
      *
+     * `$facade` is `object`, a wider type than PHPUnit 13.4's
+     * `ChildProcessFacade`, so the signature names no class that PHPUnit 12
+     * lacks. It is unused.
+     *
      * @internal
      */
-    public function bootstrapChildProcess(Configuration $configuration, ChildProcessFacade $facade, ParameterCollection $parameters): void
+    public function bootstrapChildProcess(Configuration $configuration, object $facade, ParameterCollection $parameters): void
     {
         $raw = getenv(self::CHILD_PROCESS_ENV);
         if ($raw === false || $raw === '') {
