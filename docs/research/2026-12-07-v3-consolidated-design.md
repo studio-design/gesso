@@ -339,7 +339,7 @@ Not users: `CoverageMergeCommand` keeps configuring the loader and leaving it (t
 | Process start | holder created lazily | none until `configure()` or `setStripPrefixes()` | built-in defaults |
 | Extension boot | holder installed; five fresh trackers set; baseline slots per mode | new repository only if `spec.base_path` is declared; prefixes replaced only if declared | written from the bridged settings, as today |
 | Each test, static backup on | not copied, not restored | copied and restored | copied and restored |
-| Process-isolated test | the child's observations do not return (the #858 NOTE covers baselines) | child reloads | child defaults |
+| Process-isolated test | PHPUnit 13.4+: once the test first loads a Gesso class, the child applies the settings the parent resolved, and returns its observations in a file the parent folds in at execution finished (#865); earlier, PHPT, or a child that died: they do not return (the #858 NOTE covers baselines) | child reloads | PHPUnit 13.4+: as extension boot; earlier: child defaults |
 | Execution finished | subscriber reads its pinned trackers; the sequential strict gate reads `current()` | whatever is configured, or the construction-time config if nothing is | — |
 | paratest worker | exported through the unchanged envelope | as extension boot | as extension boot |
 | `coverage:merge` | local trackers; four installed | configures the loader and leaves it | — |

@@ -8,6 +8,9 @@ use const FILE_APPEND;
 use const PHP_EOL;
 use const STDERR;
 
+use Studio\Gesso\Validation\Strict\StrictRequiredPerCallChecker;
+
+use function class_exists;
 use function fflush;
 use function file_put_contents;
 use function fwrite;
@@ -33,8 +36,21 @@ final class Diagnostics
         self::$stderrOverride = $stream;
     }
 
-    public static function stderr(string $message): void
+    /**
+     * @param null|string $noteKey the {@see StrictRequiredPerCallChecker} once-per-run key, so the
+     *                             parent of a child process (issue #865) can print the note once
+     */
+    public static function stderr(string $message, ?string $noteKey = null): void
     {
+        // class_exists() without autoload: a process that never touched the
+        // run state cannot be a child process that buffers.
+        $slots = class_exists(RunState::class, false) ? RunState::slots() : null;
+        if ($slots !== null && $slots->childDiagnostics !== null) {
+            $slots->childDiagnostics[] = [$message, $noteKey];
+
+            return;
+        }
+
         fwrite(self::$stderrOverride ?? STDERR, $message);
     }
 

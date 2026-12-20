@@ -10,6 +10,7 @@ use PHPUnit\Event\Test\Failed;
 use PHPUnit\Event\Test\Finished;
 use PHPUnit\Event\Test\MarkedIncomplete;
 use PHPUnit\Event\Test\Skipped;
+use PHPUnit\Event\TestRunner\ChildProcessStarted;
 use PHPUnit\Event\TestRunner\ExecutionStarted;
 use PHPUnit\Event\TestSuite\Skipped as TestSuiteSkipped;
 use PHPUnit\Event\TestSuite\TestSuite;
@@ -18,10 +19,17 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
+use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
 use Studio\Gesso\PHPUnit\TestRunCompletionTracer;
+
+use function class_implements;
+use function interface_exists;
 
 class TestRunCompletionTracerTest extends TestCase
 {
+    /** PHPUnit 13.4+ only; a string, so PHPStan on PHPUnit 12 resolves no missing class. */
+    private const CHILD_PROCESS_EXTENSION = 'PHPUnit\\Runner\\Extension\\ChildProcessExtension';
+
     #[Test]
     public function a_tracer_that_never_saw_the_test_plan_is_not_clean(): void
     {
@@ -116,6 +124,65 @@ class TestRunCompletionTracerTest extends TestCase
         $tracer->trace($this->event(Finished::class));
 
         $this->assertSame('2 failed, 1 skipped, 3 of 4 tests finished', $tracer->describe());
+    }
+
+    #[Test]
+    public function a_run_without_child_processes_has_no_separate_process_reason(): void
+    {
+        $this->assertNull((new TestRunCompletionTracer())->separateProcessReason());
+    }
+
+    #[Test]
+    public function child_processes_that_reported_nothing_keep_the_issue_858_reason(): void
+    {
+        $tracer = $this->tracerWithChildProcesses(2);
+
+        $this->assertSame(
+            '2 child process(es) ran, so process-isolated tests ran where the violation baseline is not applied',
+            $tracer->separateProcessReason(),
+        );
+    }
+
+    #[Test]
+    public function child_processes_that_all_reported_back_leave_no_reason(): void
+    {
+        // Issue #865: PHPUnit 13.4+ child processes hand their observations back.
+        $tracer = $this->tracerWithChildProcesses(2);
+        $tracer->childProcessesReported(1);
+        $tracer->childProcessesReported(1);
+
+        $this->assertNull($tracer->separateProcessReason());
+    }
+
+    #[Test]
+    public function a_child_process_that_did_not_report_back_is_named(): void
+    {
+        $tracer = $this->tracerWithChildProcesses(2);
+        $tracer->childProcessesReported(1);
+
+        $this->assertSame(
+            '1 of 2 child process(es) did not report back, so process-isolated tests ran where the violation baseline is not applied',
+            $tracer->separateProcessReason(),
+        );
+    }
+
+    #[Test]
+    public function the_extension_is_a_child_process_extension_where_phpunit_has_one(): void
+    {
+        $this->assertSame(
+            interface_exists(self::CHILD_PROCESS_EXTENSION),
+            isset(class_implements(OpenApiCoverageExtension::class)[self::CHILD_PROCESS_EXTENSION]),
+        );
+    }
+
+    private function tracerWithChildProcesses(int $count): TestRunCompletionTracer
+    {
+        $tracer = new TestRunCompletionTracer();
+        for ($i = 0; $i < $count; $i++) {
+            $tracer->trace($this->event(ChildProcessStarted::class));
+        }
+
+        return $tracer;
     }
 
     private function executionStarted(int $plannedTests): ExecutionStarted

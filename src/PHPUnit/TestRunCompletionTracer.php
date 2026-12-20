@@ -43,7 +43,9 @@ use function sprintf;
  * test runs where Gesso's extension is not bootstrapped, so its baselined
  * violations are neither suppressed, counted as hits, nor generated. It is
  * kept out of {@see completedCleanly()}, which the coverage-baseline gate
- * also reads, so that gate keeps its behaviour.
+ * also reads, so that gate keeps its behaviour. On PHPUnit 13.4+ the
+ * extension runs in the child too and reports back (issue #865); only the
+ * children that did not report count.
  *
  * Registered as a tracer (not per-event subscribers) because PHPUnit's
  * subscriber interfaces declare incompatible `notify()` signatures, so one
@@ -61,6 +63,7 @@ final class TestRunCompletionTracer implements Tracer
     private int $incomplete = 0;
     private int $suitesSkipped = 0;
     private int $childProcesses = 0;
+    private int $childProcessesReported = 0;
 
     public function trace(Event $event): void
     {
@@ -83,17 +86,30 @@ final class TestRunCompletionTracer implements Tracer
         return $this->plannedTests;
     }
 
+    /** Issue #865: child processes whose observations reached this process. */
+    public function childProcessesReported(int $count): void
+    {
+        $this->childProcessesReported += $count;
+    }
+
     /**
      * Why the violation baseline cannot judge this run, or null when every
-     * test ran in this process. PHPUnit starts a child process per
-     * process-isolated test (and several per PHPT test); PHPUnit 12.0's event
-     * carries no reason, so any child process counts.
+     * test ran in this process or in a child that reported back. PHPUnit
+     * starts a child process per process-isolated test (and several per PHPT
+     * test, none of which report); PHPUnit 12.0's event carries no reason, so
+     * any child process counts.
      */
     public function separateProcessReason(): ?string
     {
-        return $this->childProcesses === 0
-            ? null
-            : sprintf('%d child process(es) ran, so process-isolated tests ran where the violation baseline is not applied', $this->childProcesses);
+        return match (true) {
+            $this->childProcesses <= $this->childProcessesReported => null,
+            $this->childProcessesReported === 0 => sprintf('%d child process(es) ran, so process-isolated tests ran where the violation baseline is not applied', $this->childProcesses),
+            default => sprintf(
+                '%d of %d child process(es) did not report back, so process-isolated tests ran where the violation baseline is not applied',
+                $this->childProcesses - $this->childProcessesReported,
+                $this->childProcesses,
+            ),
+        };
     }
 
     public function completedCleanly(): bool

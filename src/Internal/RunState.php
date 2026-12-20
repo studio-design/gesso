@@ -54,6 +54,15 @@ final class RunState
     /** @var array<string, string> */
     public array $deprecationRemovedIn = [];
 
+    /**
+     * Issue #865: what {@see Diagnostics::stderr()} wrote inside a
+     * process-isolated test's child process, where any stderr output errors
+     * the test; the parent prints it. Null outside such a child.
+     *
+     * @var null|list<array{string, null|string}> message, StrictRequiredPerCallChecker note key
+     */
+    public ?array $childDiagnostics = null;
+
     private function __construct() {}
 
     public function __serialize(): never

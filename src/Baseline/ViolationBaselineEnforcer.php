@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Baseline;
 
+use Closure;
 use InvalidArgumentException;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\OpenApiValidationResult;
 
 use function array_filter;
+use function array_flip;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
@@ -58,7 +61,19 @@ final class ViolationBaselineEnforcer
     /** @var array<string, true> keyed by fingerprint key */
     private array $hitKeys = [];
 
-    public function __construct(private readonly ViolationBaseline $baseline) {}
+    /** @var Closure(): ViolationBaseline|ViolationBaseline */
+    private Closure|ViolationBaseline $baseline;
+
+    /**
+     * @param Closure(): ViolationBaseline|ViolationBaseline $baseline a closure defers reading the
+     *                                                                 file to the first violation
+     *                                                                 (issue #865: a child process
+     *                                                                 whose tests pass never reads it)
+     */
+    public function __construct(Closure|ViolationBaseline $baseline)
+    {
+        $this->baseline = $baseline;
+    }
 
     public static function current(): ?self
     {
@@ -190,7 +205,7 @@ final class ViolationBaselineEnforcer
             }
 
             $fingerprint = ViolationFingerprint::fromIssue($specName, $issue, $fallbackMethod, $fallbackPath);
-            if ($this->baseline->contains($fingerprint)) {
+            if ($this->baseline()->contains($fingerprint)) {
                 $this->hitKeys[$fingerprint->key()] = true;
             } else {
                 $allBaselined = false;
@@ -215,7 +230,7 @@ final class ViolationBaselineEnforcer
     ): bool {
         $fingerprint = ViolationFingerprint::forDecodeFailure($specName, $method, $path, $category);
 
-        if (!$this->baseline->contains($fingerprint)) {
+        if (!$this->baseline()->contains($fingerprint)) {
             return false;
         }
 
@@ -226,7 +241,41 @@ final class ViolationBaselineEnforcer
 
     public function baseline(): ViolationBaseline
     {
+        if ($this->baseline instanceof Closure) {
+            $this->baseline = ($this->baseline)();
+        }
+
         return $this->baseline;
+    }
+
+    /**
+     * Keys of the entries hit so far (issue #865: what a child process hands
+     * back; reading them never loads a deferred baseline).
+     *
+     * @return list<string>
+     */
+    public function hitKeys(): array
+    {
+        return array_keys($this->hitKeys);
+    }
+
+    /**
+     * Mark entries a child process hit, by {@see hitKeys()}. Keys outside
+     * this baseline are ignored.
+     *
+     * @param list<string> $keys
+     */
+    public function markHitKeys(array $keys): void
+    {
+        if ($keys === []) {
+            return;
+        }
+        $keys = array_flip($keys);
+        foreach ($this->baseline()->sorted() as $fingerprint) {
+            if (array_key_exists($fingerprint->key(), $keys)) {
+                $this->hitKeys[$fingerprint->key()] = true;
+            }
+        }
     }
 
     public function hitCount(): int
@@ -244,7 +293,7 @@ final class ViolationBaselineEnforcer
     public function staleEntries(): array
     {
         return array_values(array_filter(
-            $this->baseline->sorted(),
+            $this->baseline()->sorted(),
             fn(ViolationFingerprint $fingerprint): bool => !array_key_exists($fingerprint->key(), $this->hitKeys),
         ));
     }
@@ -256,7 +305,7 @@ final class ViolationBaselineEnforcer
     public function markHits(ViolationBaseline $hits): void
     {
         foreach ($hits->sorted() as $fingerprint) {
-            if ($this->baseline->contains($fingerprint)) {
+            if ($this->baseline()->contains($fingerprint)) {
                 $this->hitKeys[$fingerprint->key()] = true;
             }
         }
@@ -276,7 +325,7 @@ final class ViolationBaselineEnforcer
     public function exportState(?string $partialRun, ?string $incomplete, ?string $shard): array
     {
         $hits = new ViolationBaseline();
-        foreach ($this->baseline->sorted() as $fingerprint) {
+        foreach ($this->baseline()->sorted() as $fingerprint) {
             if (array_key_exists($fingerprint->key(), $this->hitKeys)) {
                 $hits->add($fingerprint);
             }
@@ -284,7 +333,7 @@ final class ViolationBaselineEnforcer
 
         return [
             'version' => self::HIT_STATE_VERSION,
-            'enforced' => ViolationBaselineFile::toDocument($this->baseline),
+            'enforced' => ViolationBaselineFile::toDocument($this->baseline()),
             'hits' => ViolationBaselineFile::toDocument($hits),
             'partialRun' => $partialRun,
             'incomplete' => $incomplete,
