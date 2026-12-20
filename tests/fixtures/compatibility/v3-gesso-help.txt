@@ -8,6 +8,7 @@ Commands:
   coverage:merge   Combine parallel-worker coverage sidecars.
   coverage:gate    Fail when a spec change touches an uncovered operation.
   baseline:diff    Fail when a baseline file gained entries against a base.
+  traffic:check    Fail when recorded traffic the base spec accepted breaks.
   stubs            Write test stubs for the responses no test covers.
   config:migrate   Move v2 or competitor validator settings to gesso.php.
   explain          Explain a failure code such as GSO212.

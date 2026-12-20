@@ -17,6 +17,7 @@ use Studio\Gesso\Cli\DoctorCommand;
 use Studio\Gesso\Cli\ExplainCommand;
 use Studio\Gesso\Cli\FuzzExportCommand;
 use Studio\Gesso\Cli\StubsCommand;
+use Studio\Gesso\Cli\TrafficCheckCommand;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\JsonValidationResultRenderer;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
@@ -31,6 +32,7 @@ use Studio\Gesso\Tests\Unit\Cli\DoctorCommandTest;
 use Studio\Gesso\Tests\Unit\Cli\ExplainCommandTest;
 use Studio\Gesso\Tests\Unit\Cli\FuzzExportCommandTest;
 use Studio\Gesso\Tests\Unit\Cli\StubsCommandTest;
+use Studio\Gesso\Tests\Unit\Cli\TrafficCheckCommandTest;
 use Studio\Gesso\Tests\Unit\Coverage\CoverageMergeCommandTest;
 use Studio\Gesso\Tests\Unit\Coverage\JsonCoverageRendererTest;
 use Studio\Gesso\Tests\Unit\JsonValidationResultRendererTest;
@@ -91,6 +93,9 @@ final class JsonDocumentSchemasTest extends TestCase
         'baseline-diff' => [BaselineDiffCommand::JSON_SCHEMA_VERSION, [
             [BaselineDiffCommandTest::class, 'json_report_for_violations'],
             [BaselineDiffCommandTest::class, 'json_report_for_coverage'],
+        ]],
+        'traffic-check' => [TrafficCheckCommand::JSON_SCHEMA_VERSION, [
+            [TrafficCheckCommandTest::class, 'json_report_lists_each_changed_exchange'],
         ]],
         'stubs' => [StubsCommand::JSON_SCHEMA_VERSION, [
             [StubsCommandTest::class, 'json_format_lists_written_skipped_and_not_stubbed'],

@@ -28,6 +28,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [Coverage report](https://studio-design.github.io/gesso/coverage.md): report formats, endpoint markers, and `(method, path, status, content-type)` coverage granularity.
 - [Coverage baseline](https://studio-design.github.io/gesso/coverage-baseline.md): commit the set of uncovered responses and fail on new ones by name, instead of maintaining a coverage percentage.
 - [Spec patch coverage gate](https://studio-design.github.io/gesso/coverage-gate.md): fail a pull request when it changes an operation that no test exercises.
+- [Recorded traffic check](https://studio-design.github.io/gesso/traffic-check.md): replay the exchanges the suite recorded against the base branch's spec and fail when one it accepted no longer holds.
 - [Test stub scaffolding](https://studio-design.github.io/gesso/stubs.md): generate PHPUnit test skeletons for the responses a coverage document reports as uncovered.
 - [HTML report](https://studio-design.github.io/gesso/coverage-html-output.md): the single self-contained HTML coverage report.
 - [Parallel test runners](https://studio-design.github.io/gesso/parallel.md): merge per-worker coverage sidecars from paratest or `pest --parallel`.
@@ -89,6 +90,7 @@ JSON Schema (draft 2020-12) of each versioned JSON document Gesso writes, listed
 - [doctor.v2.schema.json](https://studio-design.github.io/gesso/schemas/doctor.v2.schema.json): `gesso doctor --format=json`.
 - [coverage-gate.v2.schema.json](https://studio-design.github.io/gesso/schemas/coverage-gate.v2.schema.json): `gesso coverage:gate --format=json`.
 - [baseline-diff.v1.schema.json](https://studio-design.github.io/gesso/schemas/baseline-diff.v1.schema.json): `gesso baseline:diff --format=json`.
+- [traffic-check.v1.schema.json](https://studio-design.github.io/gesso/schemas/traffic-check.v1.schema.json): `gesso traffic:check --format=json`.
 - [stubs.v2.schema.json](https://studio-design.github.io/gesso/schemas/stubs.v2.schema.json): `gesso stubs --format=json`.
 - [explain.v1.schema.json](https://studio-design.github.io/gesso/schemas/explain.v1.schema.json): `gesso explain --format=json`.
 - [config-migrate.v1.schema.json](https://studio-design.github.io/gesso/schemas/config-migrate.v1.schema.json): `gesso config:migrate --format=json`.

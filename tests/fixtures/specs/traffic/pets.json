@@ -1,0 +1,72 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "traffic:check pets",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/pets": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": { "$ref": "#/components/schemas/NewPet" }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Pet" }
+                            }
+                        }
+                    },
+                    "422": { "description": "Invalid pet" }
+                }
+            }
+        },
+        "/pets/{id}": {
+            "parameters": [
+                { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+            ],
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "A pet",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Pet" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "NewPet": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                    "name": { "type": "string" },
+                    "tag": { "type": "string" },
+                    "kind": { "type": "string", "enum": ["cat", "dog"] }
+                }
+            },
+            "Pet": {
+                "type": "object",
+                "required": ["id", "name"],
+                "properties": {
+                    "id": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "status": { "type": "string", "enum": ["available", "sold"] },
+                    "access_token": { "type": "string", "format": "uuid" }
+                }
+            }
+        }
+    }
+}

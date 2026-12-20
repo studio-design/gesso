@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/traffic-check.v1.schema.json",
+  "title": "Gesso traffic:check JSON, schema_version 1",
+  "description": "Report of gesso traffic:check --format=json. Field reference: https://studio-design.github.io/gesso/3.x/cli#trafficcheck-json. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "name": { "const": "studio-design/gesso" },
+        "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+      },
+      "required": ["name", "version"]
+    },
+    "spec": { "type": "string", "description": "Spec name the replayed exchanges were recorded under." },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "records": { "type": "integer", "description": "Exchanges recorded for the spec." },
+        "checked": { "type": "integer", "description": "Exchanges validated against both specs." },
+        "findings": { "type": "integer" },
+        "failing": { "type": "integer", "description": "Findings that fail the command." },
+        "skipped_redacted": { "type": "integer", "description": "Exchanges with a failure at a redacted value; those failures are ignored." },
+        "not_checked": {
+          "type": "object",
+          "properties": {
+            "body_not_recorded": { "type": "integer", "description": "Exchanges whose body the recorder did not keep." },
+            "added_in_head": { "type": "integer", "description": "Exchanges with an operation or status the base spec does not declare." }
+          },
+          "required": ["body_not_recorded", "added_in_head"]
+        }
+      },
+      "required": ["records", "checked", "findings", "failing", "skipped_redacted", "not_checked"]
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
+  },
+  "required": ["schema_version", "tool", "spec", "summary", "findings"],
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "properties": {
+        "endpoint": { "type": "string", "description": "Method and path template, such as \"GET /pets/{id}\"." },
+        "kind": { "enum": ["request", "response"] },
+        "status": { "type": ["string", "null"], "description": "Response status; for a request, the status it was answered with, if recorded." },
+        "content_type": { "type": ["string", "null"] },
+        "change": { "enum": ["rejected_by_head", "rejected_by_base", "undeclared_in_head"] },
+        "fails": { "type": "boolean" },
+        "exchanges": { "type": "integer" },
+        "pointer": { "type": ["string", "null"], "description": "For undeclared_in_head, the JSON pointer of the property in the body." },
+        "messages": { "type": "array", "items": { "type": "string" }, "description": "Up to three validation errors from the rejecting spec." },
+        "code": { "type": ["string", "null"], "description": "Failure code; null until one is assigned." },
+        "docs_url": { "type": ["string", "null"] }
+      },
+      "required": ["endpoint", "kind", "status", "content_type", "change", "fails", "exchanges", "pointer", "messages", "code", "docs_url"]
+    }
+  }
+}
