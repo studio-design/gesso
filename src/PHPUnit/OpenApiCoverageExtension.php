@@ -47,6 +47,7 @@ use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\EnumScanner;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\PartialRunDecision;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\Schema\EnumDriftReport;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -687,7 +688,8 @@ final class OpenApiCoverageExtension implements Extension
      */
     private static function installTrafficRecorder(ExtensionParameters $parameters): void
     {
-        TrafficRecorder::resetCurrent();
+        // Not TrafficRecorder::resetCurrent(): a run without traffic_dir must not load the recorder class.
+        RunState::slots()->traffic = null;
         if (!$parameters->has('traffic_dir') || trim($parameters->get('traffic_dir')) === '') {
             return;
         }

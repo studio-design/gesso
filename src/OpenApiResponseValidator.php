@@ -12,6 +12,7 @@ use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Validation\Response\ResponseBodyValidationResult;
 use Studio\Gesso\Validation\Response\ResponseBodyValidator;
@@ -91,7 +92,9 @@ final class OpenApiResponseValidator
         $this->strictRequiredTracker = $strictRequiredTracker ?? StrictRequiredTracker::current();
         $this->strictAdditionalPropertiesTracker = StrictAdditionalPropertiesTracker::current();
         $this->schemaBranchTracker = SchemaBranchTracker::current();
-        $this->traffic = TrafficRecorder::current();
+        // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
+        // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+        $this->traffic = RunState::slots()->traffic;
     }
 
     /**

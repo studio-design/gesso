@@ -9,6 +9,7 @@ use RuntimeException;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\TrafficRecorder;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Validation\Request\CookieParameterValidator;
 use Studio\Gesso\Validation\Request\HeaderParameterValidator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
@@ -98,7 +99,9 @@ final class OpenApiRequestValidator
             $skipRequestValidationResponseCodes ?? ValidationPolicyDefaults::skipRequestValidationResponseCodes(),
             'skipRequestValidationResponseCodes',
         );
-        $this->traffic = TrafficRecorder::current();
+        // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
+        // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+        $this->traffic = RunState::slots()->traffic;
     }
 
     /**

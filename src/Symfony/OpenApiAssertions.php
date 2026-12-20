@@ -12,6 +12,7 @@ use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -159,7 +160,9 @@ trait OpenApiAssertions
         );
         // Issue #779: the recorder cannot see the opaque body or the decode failure.
         if (!$decodedBody->present) {
-            TrafficRecorder::current()?->describeAbsentBody($decodedBody, $content !== '', $decodeFailureDemoted);
+            // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
+            // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+            RunState::slots()->traffic?->describeAbsentBody($decodedBody, $content !== '', $decodeFailureDemoted);
         }
 
         $result = $validator->validate(
@@ -224,7 +227,9 @@ trait OpenApiAssertions
         );
         // Issue #779: a demoted decode failure is not traffic to replay.
         if ($decodeFailureDemoted) {
-            TrafficRecorder::current()?->describeAbsentBody($decodedBody, true, true);
+            // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
+            // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+            RunState::slots()->traffic?->describeAbsentBody($decodedBody, true, true);
         }
 
         // The raw wire form, NOT Request::getQueryString(): Symfony's

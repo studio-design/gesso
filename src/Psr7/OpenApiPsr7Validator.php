@@ -17,6 +17,7 @@ use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\WireQueryParser;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
@@ -73,7 +74,9 @@ final class OpenApiPsr7Validator
             maxErrors: $maxErrors,
             skipResponseCodes: $skipResponseCodes,
         );
-        $this->traffic = TrafficRecorder::current();
+        // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
+        // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+        $this->traffic = RunState::slots()->traffic;
     }
 
     /**
