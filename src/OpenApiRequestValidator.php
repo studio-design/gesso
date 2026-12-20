@@ -8,6 +8,8 @@ use LogicException;
 use RuntimeException;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Validation\Request\CookieParameterValidator;
 use Studio\Gesso\Validation\Request\HeaderParameterValidator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
@@ -58,6 +60,7 @@ final class OpenApiRequestValidator
     private readonly SecurityValidator $securityValidator;
     private readonly RequestBodyValidator $bodyValidator;
     private readonly StatusCodePatternSet $skipPatterns;
+    private readonly ?TrafficRecorder $traffic;
 
     /**
      * @param null|int $maxErrors Maximum number of reported errors (0 =
@@ -96,6 +99,9 @@ final class OpenApiRequestValidator
             $skipRequestValidationResponseCodes ?? ValidationPolicyDefaults::skipRequestValidationResponseCodes(),
             'skipRequestValidationResponseCodes',
         );
+        // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
+        // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+        $this->traffic = RunState::slots()->traffic;
     }
 
     /**
@@ -162,6 +168,10 @@ final class OpenApiRequestValidator
                 $matchedPath,
                 $result->isSkipped() ? $result->skipReason() : null,
             );
+            // Issue #779: webhooks and callbacks have no path to replay against another spec.
+            if ($target === null) {
+                $this->traffic?->request($specName, $method, $requestPath, $queryParams, $rawQueryString, $headers, $cookies, $contentType, $responseStatusCode, $requestBody, $matchedPath);
+            }
         }
 
         return $result;

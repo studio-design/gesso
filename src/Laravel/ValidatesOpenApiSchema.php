@@ -20,12 +20,14 @@ use RuntimeException;
 use Studio\Gesso\Attribute\SkipOpenApi;
 use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -852,6 +854,12 @@ trait ValidatesOpenApiSchema
             'response.body',
             $decodeFailureDemoted,
         );
+        // Issue #779: the recorder cannot see the opaque body or the decode failure.
+        if (!$decodedBody->present) {
+            // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
+            // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+            RunState::slots()->traffic?->describeAbsentBody($decodedBody, $content !== '', $decodeFailureDemoted);
+        }
 
         $result = $validator->validate(
             $specName,
@@ -958,6 +966,12 @@ trait ValidatesOpenApiSchema
             'request.body',
             $decodeFailureDemoted,
         );
+        // Issue #779: a demoted decode failure is not traffic to replay.
+        if ($decodeFailureDemoted) {
+            // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
+            // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+            RunState::slots()->traffic?->describeAbsentBody($body, true, true);
+        }
 
         $credentials = $target === null
             ? $this->resolveAutoInjectCredentials($specName, $resolvedMethod, $resolvedPath, $headers, $cookies, $queryParams)

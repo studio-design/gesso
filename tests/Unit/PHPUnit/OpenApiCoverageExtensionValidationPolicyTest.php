@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use ReflectionProperty;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\Deprecations;
@@ -27,6 +28,7 @@ use function bin2hex;
 use function fclose;
 use function file_put_contents;
 use function fopen;
+use function glob;
 use function mkdir;
 use function random_bytes;
 use function range;
@@ -73,6 +75,7 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
         SchemaValueValidator::configureCacheMemory(null);
         SchemaValidatorRunner::configureSharedBudget(null);
         SchemaBranchTracker::resetCurrent();
+        TrafficRecorder::resetCurrent();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -117,6 +120,34 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
 
         $this->bootstrap(['schema_branches' => true]);
         $this->assertTrue(SchemaBranchTracker::current()->isRecording());
+    }
+
+    #[Test]
+    public function traffic_recording_is_off_unless_a_traffic_dir_is_set(): void
+    {
+        $dir = sys_get_temp_dir() . '/gesso-traffic-' . bin2hex(random_bytes(6));
+
+        $this->bootstrap(specs: 'traffic-recorder');
+        $this->assertNull(TrafficRecorder::current());
+        (new OpenApiResponseValidator())->validate('traffic-recorder', 'GET', '/items', 200, DecodedBody::fromJsonValue(1), 'application/json');
+
+        $this->bootstrap(['traffic_dir' => $dir], specs: 'traffic-recorder');
+
+        try {
+            $this->assertNotNull(TrafficRecorder::current());
+            $this->assertSame([], glob($dir . '/*') ?: [], 'no file until something is recorded');
+            (new OpenApiResponseValidator())->validate('traffic-recorder', 'GET', '/items', 200, DecodedBody::fromJsonValue(1), 'application/json');
+            $this->assertCount(1, glob($dir . '/traffic-*.jsonl') ?: []);
+
+            $this->bootstrap(specs: 'traffic-recorder');
+            $this->assertNull(TrafficRecorder::current(), 'a later bootstrap without the setting turns it off');
+        } finally {
+            TrafficRecorder::resetCurrent();
+            foreach (glob($dir . '/*') ?: [] as $file) {
+                unlink($file);
+            }
+            rmdir($dir);
+        }
     }
 
     #[Test]

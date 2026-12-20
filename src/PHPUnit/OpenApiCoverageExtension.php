@@ -35,6 +35,7 @@ use Studio\Gesso\Coverage\InvalidThresholdConfigurationException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\Exception\EnumBindingException;
 use Studio\Gesso\Exception\EnumBindingReason;
 use Studio\Gesso\Exception\EnumDriftException;
@@ -46,6 +47,7 @@ use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\EnumScanner;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\PartialRunDecision;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\Schema\EnumDriftReport;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -435,6 +437,8 @@ final class OpenApiCoverageExtension implements Extension
         // Issue #1014: opt-in, so a run that did not ask computes no digest.
         $specDigest = self::resolveBooleanFlag($parameters, 'spec_digest', false);
 
+        self::installTrafficRecorder($parameters);
+
         // Issue #224: schema under-description detection mode is read from
         // phpunit.xml here so a misspelled `strict_required=` value
         // hard-fails bootstrap before any subscriber wiring.
@@ -675,6 +679,30 @@ final class OpenApiCoverageExtension implements Extension
         }
 
         return false;
+    }
+
+    /**
+     * Issue #779: `traffic_dir` turns on traffic recording. Like a failed
+     * sidecar write, a directory that cannot be used is a warning, not a
+     * failed run: recording feeds a later check, not this one.
+     */
+    private static function installTrafficRecorder(ExtensionParameters $parameters): void
+    {
+        // Not TrafficRecorder::resetCurrent(): a run without traffic_dir must not load the recorder class.
+        RunState::slots()->traffic = null;
+        if (!$parameters->has('traffic_dir') || trim($parameters->get('traffic_dir')) === '') {
+            return;
+        }
+        $dir = $parameters->get('traffic_dir');
+        if (!str_starts_with($dir, '/')) {
+            $dir = getcwd() . '/' . $dir;
+        }
+
+        try {
+            TrafficRecorder::setCurrent(new TrafficRecorder(CoverageSidecarWriter::ensureDir($dir, 'traffic dir')));
+        } catch (RuntimeException $e) {
+            Diagnostics::stderr("[Gesso] WARNING: traffic recording is off: {$e->getMessage()}\n");
+        }
     }
 
     /**
