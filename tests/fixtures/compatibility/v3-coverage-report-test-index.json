@@ -53,7 +53,8 @@
                             "response_state": "validated",
                             "hits": 2,
                             "skip_reason": null,
-                            "unconstrained": true
+                            "unconstrained": true,
+                            "directly_validated": true
                         },
                         {
                             "status_key": "503",
@@ -61,7 +62,8 @@
                             "response_state": "skipped",
                             "hits": 1,
                             "skip_reason": "status 503 matched skip pattern 5\\d\\d",
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": false
                         }
                     ],
                     "covered_response_count": 1,
@@ -100,7 +102,8 @@
                             "response_state": "uncovered",
                             "hits": 0,
                             "skip_reason": null,
-                            "unconstrained": false
+                            "unconstrained": false,
+                            "directly_validated": false
                         }
                     ],
                     "covered_response_count": 0,
@@ -124,6 +127,33 @@
                 "response_unexercised": 0,
                 "responses": [],
                 "unexpected_observations": []
+            },
+            "strict_required": {
+                "findings": [
+                    {
+                        "endpoint": "GET /v1/pets",
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "schema_pointer": "[*]",
+                        "missing_from_required": [
+                            "id",
+                            "name"
+                        ],
+                        "hits": 2
+                    }
+                ]
+            },
+            "strict_additional_properties": {
+                "findings": [
+                    {
+                        "endpoint": "GET /v1/pets",
+                        "status_key": "200",
+                        "content_type_key": "application/json",
+                        "instance_pointer": "[*]/nickname",
+                        "property": "nickname",
+                        "hits": 2
+                    }
+                ]
             },
             "test_index": {
                 "truncated": false,
