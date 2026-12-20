@@ -53,6 +53,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [CI integration](https://studio-design.github.io/gesso/ci.md): Step Summary, coverage output formats, and partial-run behaviour in CI.
 - [GitHub Actions](https://studio-design.github.io/gesso/recipes/github-actions.md): publish the coverage report as a Step Summary and workflow artifact.
 - [Scramble + Laravel](https://studio-design.github.io/gesso/recipes/scramble.md): validate Laravel test responses against a Scramble-generated OpenAPI document.
+- [API Platform](https://studio-design.github.io/gesso/recipes/api-platform.md): validate every API Platform functional-test request and response against its generated OpenAPI document.
 - [Fuzzing and drift checks](https://studio-design.github.io/gesso/recipes/advanced-validation.md): wire fuzzing, enum drift, and strict-required detection into CI jobs.
 
 ## Concepts

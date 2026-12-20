@@ -6,8 +6,9 @@ composer require --dev "studio-design/gesso:^3.0@beta" phpunit/phpunit symfony/h
 
 Put the shared settings in a root `gesso.php` and register the extension in
 `phpunit.xml`. Gesso finds spec files through the PHPUnit extension, not a
-Symfony bundle (the optional `GessoBundle` only adds the
-[route parity](../symfony-route-parity.md) command):
+Symfony bundle (the optional `GessoBundle` adds the
+[route parity](../symfony-route-parity.md) command and
+[automatic validation](../contract-testing-symfony.md#automatic-validation)):
 
 ```php
 <?php
@@ -67,7 +68,9 @@ Run the CI-tested [`examples/symfony`](https://github.com/studio-design/gesso/tr
 composer test
 ```
 
-For a full application, call `assertOpenApiExchange($client)` after `KernelBrowser::request()`. Both forms record coverage.
+For a full application, call `assertOpenApiExchange($client)` after `KernelBrowser::request()`, or let
+[`ValidatesOpenApiExchanges`](../contract-testing-symfony.md#automatic-validation) validate every request
+without a call; the [API Platform recipe](../recipes/api-platform.md) sets it up. Both forms record coverage.
 
 Receiving webhooks or callbacks? Each assertion takes
 `target: OpenApiPathItem::webhook('newPet')`; see

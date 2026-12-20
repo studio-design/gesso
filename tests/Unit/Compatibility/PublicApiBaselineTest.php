@@ -71,6 +71,7 @@ use Studio\Gesso\Spec\RemoteSpecSource;
 use Studio\Gesso\Symfony\GessoBundle;
 use Studio\Gesso\Symfony\OpenApiAssertions as SymfonyOpenApiAssertions;
 use Studio\Gesso\Symfony\OpenApiHttpFake as SymfonyOpenApiHttpFake;
+use Studio\Gesso\Symfony\ValidatesOpenApiExchanges;
 use Studio\Gesso\Tests\Helpers\PublicApiInventory;
 use Studio\Gesso\Tests\Unit\Compatibility\Fixture\PublicApiImplicitConstructorFixture;
 use Studio\Gesso\Tests\Unit\Compatibility\Fixture\PublicApiInternalTraitConsumerFixture;
@@ -2176,6 +2177,9 @@ final class PublicApiBaselineTest extends TestCase
 
         // #781: the Symfony bundle that registers gesso:routes (additive).
         $expected[GessoBundle::class] = $actual[GessoBundle::class];
+        // #782: the trait that validates every kernel exchange (additive).
+        $expected[ValidatesOpenApiExchanges::class] = $actual[ValidatesOpenApiExchanges::class];
+        unset($expected[ValidatesOpenApiExchanges::class]['trait_composition']);
 
         // #790: the spec name and method the validator checked, and where a
         // failing schema node was declared (additive: two accessors, two
