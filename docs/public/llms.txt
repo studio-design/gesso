@@ -40,6 +40,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [Enum drift](https://studio-design.github.io/gesso/enum-drift.md): compare PHP backed enums with their `enum:` arrays in the spec.
 - [Laravel route parity](https://studio-design.github.io/gesso/laravel-route-parity.md): compare registered Laravel routes with spec operations to catch undocumented drift.
 - [Symfony route parity](https://studio-design.github.io/gesso/symfony-route-parity.md): compare registered Symfony routes with spec operations to catch undocumented drift.
+- [PHPStan type aliases](https://studio-design.github.io/gesso/phpstan-aliases.md): write PHPStan type aliases from component and response schemas so static analysis checks every branch that builds a response.
 
 ## Explore
 

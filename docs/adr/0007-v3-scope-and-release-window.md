@@ -241,3 +241,14 @@ The expected answer (`403` or `404`) comes from outside the spec, as the
 This does not make Gesso a security scanner. A probe whose target set does not
 come from the spec (injection payloads, rate limits, SSRF) fails the second
 half of the criterion and stays out.
+
+### 2026-12-18 — PHPStan type aliases pass the inclusion criterion (#738)
+
+`gesso phpstan:aliases` writes PHPStan `typeAliases` derived from a spec's
+component and response schemas. It passes both halves of ADR 0004's
+criterion: it is a batch step like `stubs`, and its output lets a static
+analyser check the code that builds a response against the spec. It is not
+spec generation: nothing is derived into the spec. Three conditions keep it
+inside the criterion: a schema with no exact type is listed as not generated,
+never widened; PHPStan stays a development dependency; Gesso never runs
+PHPStan.

@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Cli\CoverageGateCommand;
 use Studio\Gesso\Cli\DoctorCommand;
 use Studio\Gesso\Cli\FuzzExportCommand;
+use Studio\Gesso\Cli\PhpstanAliasesCommand;
 use Studio\Gesso\Cli\StubsCommand;
 use Studio\Gesso\Internal\YamlAvailability;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
@@ -84,6 +85,7 @@ final class InProcessCliLoaderResetTest extends TestCase
             'stubs' => $untouched,
             'coverage:gate' => $untouched,
             'fuzz:export' => $untouched,
+            'phpstan:aliases' => $untouched,
         ], [
             'doctor' => $this->loaderStateAfter(static fn(): int => (new DoctorCommand($sink, $sink))->run([
                 'specs' => [self::YAML_SPEC],
@@ -101,6 +103,9 @@ final class InProcessCliLoaderResetTest extends TestCase
             'fuzz:export' => $this->loaderStateAfter(static fn(): int => (new FuzzExportCommand($sink, $sink))->run(FuzzExportCommand::parseArgv([
                 '--spec=' . self::YAML_SPEC,
                 '--cases=1',
+            ]))),
+            'phpstan:aliases' => $this->loaderStateAfter(static fn(): int => (new PhpstanAliasesCommand($sink, $sink))->run(PhpstanAliasesCommand::parseArgv([
+                '--spec=' . self::YAML_SPEC,
             ]))),
         ]);
     }

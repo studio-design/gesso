@@ -15,6 +15,7 @@ subcommands share. Each command's own page has its full option list.
 | `gesso config:migrate` | Move a v2 or competitor validator setup to `gesso.php`. | [below](#migrate-a-configuration-configmigrate) |
 | `gesso explain` | Explain a failure code such as `GSO212`. | [Failure codes](failure-codes.md) |
 | `gesso fuzz:export` | Export generated request and response cases as JSON for non-PHP clients. | [SDK round trips](sdk-roundtrip.md#non-php-clients-export-the-cases) |
+| `gesso phpstan:aliases` | Write PHPStan type aliases for a spec's schemas. | [PHPStan type aliases](phpstan-aliases.md) |
 
 `gesso --help` lists the commands, and `gesso --version` prints the installed
 version. `--help` on a subcommand prints that command's usage, including its exit codes.
@@ -48,9 +49,10 @@ It also takes `--output-file` to write that report to a file instead of stdout.
 | `stubs` | `text`, `json` | `text` | the run summary (written, skipped, and not-stubbed files) |
 | `explain` | `text`, `json` | `text` | the explanation, or the list of codes |
 | `fuzz:export` | `json` | `json` | the exported cases |
+| `phpstan:aliases` | `neon` | `neon` | the alias file |
 | `coverage:merge` | `text`, `markdown`, `json`, `junit`, `html` | `text`; `markdown` when `--output-file` is given | the primary report |
 
-These rules apply to all seven. `config:migrate` takes `--format=text|json`
+These rules apply to all eight. `config:migrate` takes `--format=text|json`
 but no `--output-file`: its file output is `gesso.php` itself, written by
 `--write`.
 
@@ -61,7 +63,7 @@ but no `--output-file`: its file output is `gesso.php` itself, written by
 - The parent directory of `--output-file` must already exist. Gesso does not
   create it, and the other report sinks work the same way.
 - An `--output-file` that cannot be written exits `2`. On `doctor`,
-  `coverage:gate`, `baseline:diff` and `stubs` the message is
+  `coverage:gate`, `baseline:diff`, `stubs` and `phpstan:aliases` the message is
   `Cannot write --output-file: <path>`, then the usage text. On
   `coverage:merge` the failure is reported as
   `[OpenAPI Coverage] FATAL: Failed to write … report to …`, the same as its
@@ -403,6 +405,7 @@ usage error. What counts as `1` differs by command:
 | `config:migrate` | Done. With `--check`, nothing is left to migrate. | With `--check`: a legacy setting, flag, test runner, or competitor package remains. | Invalid usage, a non-empty `gesso.php` without `--force`, a proposal that does not validate, or a `gesso.php` that cannot be written. |
 | `explain` | The code was explained, or every code was listed. | Reserved; not returned. | An unknown code, invalid usage, or an unwritable `--output-file`. |
 | `fuzz:export` | The cases were written. Skips are listed in the document. | Case generation failed, or the spec yields no case. | Invalid usage, an unreadable spec, an `--operation-id` matching no exported operation, or an unwritable `--output-file` or temporary directory. |
+| `phpstan:aliases` | The aliases were written, or `--check` found the file up to date. Schemas not generated are listed in the file. | With `--check`: the file is missing or out of date. | Invalid usage, a spec that cannot be read or loaded, or an `--output-file` that cannot be written or, with `--check`, read. |
 
 An I/O failure of `coverage:merge` is a sidecar that cannot be read, a report
 or baseline file that cannot be written, a coverage baseline that cannot be
