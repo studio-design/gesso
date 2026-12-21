@@ -11,6 +11,7 @@ use LogicException;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Laravel\Commands\GessoConfigMigrateCommand;
+use Studio\Gesso\Laravel\Commands\GessoRulesCommand;
 use Studio\Gesso\Laravel\Commands\OpenApiRoutesCommand;
 use Studio\Gesso\Laravel\Commands\OpenApiStubsCommand;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
@@ -84,7 +85,7 @@ class GessoServiceProvider extends ServiceProvider
         ], self::CONFIG_KEY);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([OpenApiRoutesCommand::class, OpenApiStubsCommand::class, GessoConfigMigrateCommand::class]);
+            $this->commands([OpenApiRoutesCommand::class, OpenApiStubsCommand::class, GessoConfigMigrateCommand::class, GessoRulesCommand::class]);
         }
     }
 

@@ -47,6 +47,7 @@ trait AssertsJsonDocumentSchema
         'coverage' => ['/$defs/spec' => ['schema_branches', 'spec_digest', 'strict_required', 'strict_additional_properties', 'test_index']],
         'coverage-gate' => ['' => ['report']],
         'suggest' => ['' => ['extends']],
+        'laravel-rules' => ['/properties/unanalysed/items' => ['form_request', 'field', 'rule', 'detail']],
         'doctor' => ['/$defs/issue' => ['pointer', 'schema_pointer']],
         // One schema describes both output forms; their own tests pin which
         // keys each form carries.

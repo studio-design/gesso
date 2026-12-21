@@ -30,6 +30,7 @@ final readonly class RouteParityResult implements JsonSerializable
      * @param list<RouteOnlyEntry> $registeredButUndocumented
      * @param list<AmbiguousEntry> $ambiguous
      * @param list<UnsupportedEntry> $unsupported
+     * @param list<?int> $matchedRouteIds The `id` of the route input behind each `$matched` row; not serialized.
      */
     public function __construct(
         public array $specs,
@@ -39,6 +40,7 @@ final readonly class RouteParityResult implements JsonSerializable
         public array $registeredButUndocumented,
         public array $ambiguous,
         public array $unsupported,
+        public array $matchedRouteIds = [],
     ) {}
 
     /** Whether the result breaks any of the gates the caller turned on. */

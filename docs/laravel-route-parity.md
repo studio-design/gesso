@@ -7,7 +7,8 @@ may never have been documented.
 
 Route parity complements contract coverage. Parity checks that a route and an
 operation exist; runtime coverage still proves that tests exercised the
-operation and validated its responses.
+operation and validated its responses. [`gesso:rules`](laravel-rule-parity.md)
+compares the validation rules behind the matched routes with the spec.
 
 ## Configuration
 

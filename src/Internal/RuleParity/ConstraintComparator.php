@@ -33,7 +33,8 @@ use function str_starts_with;
  * A constraint only the rule has is always reported (`rule_stricter`); one
  * only the schema has is reported (`spec_stricter`) only when the rule side is
  * `complete`, because an unread rule may enforce it; both present but unequal
- * is `different`.
+ * is `different`. Presence and nullability do not need `complete`: the rule
+ * side says when it cannot tell.
  *
  * @internal Rule-parity implementation detail; not a public contract.
  *
@@ -80,7 +81,7 @@ final class ConstraintComparator
         $mismatches = [];
         $unanalysed = [];
         $emit = static function (string $keyword, ?string $ruleSide, ?string $schemaSide, string $direction) use (&$mismatches, $rule, $field): void {
-            if ($direction === 'spec_stricter' && !$rule->complete) {
+            if ($direction === 'spec_stricter' && !$rule->complete && $keyword !== 'presence' && $keyword !== 'nullable') {
                 return;
             }
             $mismatches[] = self::mismatch($field, $keyword, $ruleSide, $schemaSide, $direction);
@@ -127,6 +128,9 @@ final class ConstraintComparator
      */
     private static function compareType(FieldConstraints $rule, array $schema, array $types, callable $emit): void
     {
+        if ($rule->type === 'scalar') {
+            return;
+        }
         $schemaSide = $types === [] ? null : 'type: ' . implode('|', $types);
         if ($rule->type === null) {
             if ($schemaSide !== null) {

@@ -52,13 +52,16 @@ final class LaravelRouteParityAnalyzer
      */
     private function inputs(iterable $routes, array $requiredMiddleware): Generator
     {
+        $id = -1;
         foreach ($routes as $route) {
+            $id++;
             // Laravel registers a route with no method under no verb, whereas the core reads an empty list as "any method".
             if ($route->methods() === [] && !$route->isFallback) {
                 continue;
             }
 
             yield [
+                'id' => $id,
                 'methods' => $route->methods(),
                 'uri' => $route->uri(),
                 'paths' => $this->expandOptionalUri($route->uri()),

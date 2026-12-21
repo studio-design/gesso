@@ -25,6 +25,7 @@ use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 use Studio\Gesso\Tests\Integration\ConfigMigrateCliIntegrationTest;
 use Studio\Gesso\Tests\Integration\DoctorCliIntegrationTest;
 use Studio\Gesso\Tests\Integration\Laravel\GessoConfigMigrateCommandIntegrationTest;
+use Studio\Gesso\Tests\Integration\Laravel\GessoRulesCommandIntegrationTest;
 use Studio\Gesso\Tests\Integration\Laravel\OpenApiRoutesCommandIntegrationTest;
 use Studio\Gesso\Tests\Integration\Symfony\GessoRoutesCommandIntegrationTest;
 use Studio\Gesso\Tests\Unit\Cli\BaselineDiffCommandTest;
@@ -123,6 +124,11 @@ final class JsonDocumentSchemasTest extends TestCase
             [OpenApiRoutesCommandIntegrationTest::class, 'configured_route_side_exclusions_apply_without_the_option', 'routeParityJson'],
             [LaravelRouteParityAnalyzerTest::class, 'ambiguous_and_unsupported_rows_match_the_published_schema'],
             [LaravelRouteParityAnalyzerTest::class, 'a_numeric_spec_name_is_emitted_as_a_string'],
+        ]],
+        // RuleParityResult::jsonSerialize() emits the literal 1.
+        'laravel-rules' => [1, [
+            [GessoRulesCommandIntegrationTest::class, 'a_body_mismatch_names_the_operation_the_field_and_both_sides', 'rulesJson'],
+            [GessoRulesCommandIntegrationTest::class, 'operations_that_cannot_be_compared_are_listed', 'rulesJson'],
         ]],
         'symfony-routes' => [2, [
             [GessoRoutesCommandIntegrationTest::class, 'json_output_matches_the_published_schema'],
