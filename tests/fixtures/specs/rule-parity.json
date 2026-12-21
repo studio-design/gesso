@@ -1,0 +1,52 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Rule parity", "version": "1.0.0" },
+  "paths": {
+    "/articles": {
+      "get": {
+        "operationId": "articles.list",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string", "maxLength": 50 } },
+          { "name": "filter[status]", "in": "query", "schema": { "type": "string", "enum": ["draft", "published"] } },
+          { "name": "ids[]", "in": "query", "schema": { "type": "array", "items": { "type": "integer" }, "maxItems": 10 } }
+        ],
+        "responses": { "200": { "description": "ok" } }
+      },
+      "post": {
+        "operationId": "articles.create",
+        "parameters": [{ "name": "notify", "in": "query", "schema": { "type": "string" } }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title", "views"],
+                "properties": {
+                  "title": { "type": "string", "maxLength": 100 },
+                  "summary": { "type": ["string", "null"] },
+                  "status": { "type": "string", "enum": ["draft", "published"] },
+                  "views": { "type": "integer", "minimum": 0 },
+                  "tags": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string", "maxLength": 20 } } } },
+                  "email": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "created" } }
+      }
+    },
+    "/articles/{article}": {
+      "put": { "operationId": "articles.update", "requestBody": { "content": { "text/plain": { "schema": { "type": "string" } } } }, "responses": { "200": { "description": "ok" } } },
+      "patch": { "operationId": "articles.patch", "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "title": { "type": "string" } } } } } }, "responses": { "200": { "description": "ok" } } },
+      "delete": { "operationId": "articles.delete", "responses": { "204": { "description": "gone" } } }
+    },
+    "/match": {
+      "post": {
+        "operationId": "match",
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "maxLength": 10 } } } } } },
+        "responses": { "200": { "description": "ok" } }
+      }
+    }
+  }
+}

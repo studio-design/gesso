@@ -41,6 +41,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [Strict additional properties](https://studio-design.github.io/gesso/strict-additional-properties.md): name returned fields the schema does not declare when `additionalProperties` is omitted.
 - [Enum drift](https://studio-design.github.io/gesso/enum-drift.md): compare PHP backed enums with their `enum:` arrays in the spec.
 - [Laravel route parity](https://studio-design.github.io/gesso/laravel-route-parity.md): compare registered Laravel routes with spec operations to catch undocumented drift.
+- [Laravel rule parity](https://studio-design.github.io/gesso/laravel-rule-parity.md): compare FormRequest validation rules with request schemas without sending a request.
 - [Symfony route parity](https://studio-design.github.io/gesso/symfony-route-parity.md): compare registered Symfony routes with spec operations to catch undocumented drift.
 - [PHPStan type aliases](https://studio-design.github.io/gesso/phpstan-aliases.md): write PHPStan type aliases from component and response schemas so static analysis checks every branch that builds a response.
 
@@ -99,6 +100,7 @@ JSON Schema (draft 2020-12) of each versioned JSON document Gesso writes, listed
 - [config-migrate.v1.schema.json](https://studio-design.github.io/gesso/schemas/config-migrate.v1.schema.json): `gesso config:migrate --format=json`.
 - [fuzz-export.v1.schema.json](https://studio-design.github.io/gesso/schemas/fuzz-export.v1.schema.json): `gesso fuzz:export`.
 - [laravel-routes.v2.schema.json](https://studio-design.github.io/gesso/schemas/laravel-routes.v2.schema.json): `php artisan gesso:routes --format=json`.
+- [laravel-rules.v1.schema.json](https://studio-design.github.io/gesso/schemas/laravel-rules.v1.schema.json): `php artisan gesso:rules --format=json`.
 - [symfony-routes.v2.schema.json](https://studio-design.github.io/gesso/schemas/symfony-routes.v2.schema.json): `bin/console gesso:routes --format=json`.
 
 ## Optional

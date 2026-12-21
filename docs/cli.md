@@ -253,6 +253,7 @@ schema's `$id`. The file name carries the `schema_version` it describes.
 | Config migration | [`config-migrate.v1.schema.json`](schemas/config-migrate.v1.schema.json) | `config:migrate --format=json`, `php artisan gesso:config-migrate --format=json` |
 | Fuzz export | [`fuzz-export.v1.schema.json`](schemas/fuzz-export.v1.schema.json) | `fuzz:export` |
 | Laravel route parity | [`laravel-routes.v2.schema.json`](schemas/laravel-routes.v2.schema.json) | `php artisan gesso:routes --format=json` |
+| Laravel rule parity | [`laravel-rules.v1.schema.json`](schemas/laravel-rules.v1.schema.json) | `php artisan gesso:rules --format=json` |
 | Symfony route parity | [`symfony-routes.v2.schema.json`](schemas/symfony-routes.v2.schema.json) | `bin/console gesso:routes --format=json` |
 
 The schemas are open: an object accepts fields it does not declare, so a

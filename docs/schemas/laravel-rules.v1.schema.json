@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/laravel-rules.v1.schema.json",
+  "title": "Gesso Laravel rule parity JSON, schema_version 1",
+  "description": "Report of php artisan gesso:rules --format=json. Field reference: https://studio-design.github.io/gesso/3.x/laravel-rule-parity. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "specs": { "type": "array", "items": { "type": "string" } },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "operations": { "type": "integer", "description": "Operations a selected route implements." },
+        "compared": { "type": "integer", "description": "Operations with at least one field compared." },
+        "mismatches": { "type": "integer" },
+        "new": { "type": "integer", "description": "Mismatches that fail the command." },
+        "baselined": { "type": "integer" },
+        "stale_baseline": { "type": "integer" },
+        "unanalysed": { "type": "integer" }
+      },
+      "required": ["operations", "compared", "mismatches", "new", "baselined", "stale_baseline", "unanalysed"]
+    },
+    "mismatches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "spec": { "type": "string" },
+          "method": { "type": "string" },
+          "openapi_path": { "type": "string" },
+          "operation_id": { "type": ["string", "null"] },
+          "form_request": { "type": "string" },
+          "location": { "type": "string", "description": "Currently \"body\" or \"query\"." },
+          "field": { "type": "string", "description": "The key in rules()." },
+          "keyword": { "type": "string", "description": "Currently \"field\", \"presence\", \"nullable\", \"type\", \"enum\", \"min\" or \"max\"." },
+          "rule": { "type": ["string", "null"], "description": "What the rules say, null when they say nothing." },
+          "schema": { "type": ["string", "null"], "description": "What the spec says, null when it says nothing." },
+          "direction": { "type": "string", "description": "Currently \"rule_stricter\", \"spec_stricter\" or \"different\"." },
+          "baselined": { "type": "boolean" }
+        },
+        "required": ["spec", "method", "openapi_path", "operation_id", "form_request", "location", "field", "keyword", "rule", "schema", "direction", "baselined"]
+      }
+    },
+    "unanalysed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "spec": { "type": "string" },
+          "method": { "type": "string" },
+          "openapi_path": { "type": "string" },
+          "operation_id": { "type": ["string", "null"] },
+          "route_uri": { "type": "string" },
+          "form_request": { "type": "string" },
+          "field": { "type": "string" },
+          "rule": { "type": "string" },
+          "reason": { "type": "string", "description": "A reason code from the field reference. New codes may be added." },
+          "detail": { "type": "string" }
+        },
+        "required": ["spec", "method", "openapi_path", "operation_id", "route_uri", "reason"]
+      }
+    },
+    "stale_baseline": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "spec": { "type": "string" },
+          "method": { "type": "string" },
+          "openapi_path": { "type": "string" },
+          "location": { "type": "string" },
+          "field": { "type": "string" },
+          "keyword": { "type": "string" }
+        },
+        "required": ["spec", "method", "openapi_path", "location", "field", "keyword"]
+      }
+    }
+  },
+  "required": ["schema_version", "specs", "summary", "mismatches", "unanalysed", "stale_baseline"]
+}

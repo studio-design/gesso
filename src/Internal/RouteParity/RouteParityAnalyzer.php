@@ -38,9 +38,9 @@ use function trim;
  * @internal Not part of the package's public API.
  *
  * @phpstan-type Filters array{prefix?: ?string, domains?: list<string>, excluded_route_names?: list<string>, excluded_operation_ids?: list<string>, excluded_openapi_paths?: list<string>}
- * @phpstan-type RouteInput array{methods: list<string>, uri: string, paths: list<string>, name: ?string, domain: ?string, fallback: bool, accepts?: Closure(): bool}
+ * @phpstan-type RouteInput array{methods: list<string>, uri: string, paths: list<string>, name: ?string, domain: ?string, fallback: bool, accepts?: Closure(): bool, id?: int}
  * @phpstan-type Operation array{spec: string, method: string, openapi_path: string, normalized_path: string, prefixed_paths: list<string>, operation_id: ?string}
- * @phpstan-type RegisteredRoute array{method: string, route_uri: string, normalized_path: string, route_name: ?string, domain: ?string}
+ * @phpstan-type RegisteredRoute array{method: string, route_uri: string, normalized_path: string, route_name: ?string, domain: ?string, id: ?int}
  */
 final class RouteParityAnalyzer
 {
@@ -144,6 +144,7 @@ final class RouteParityAnalyzer
         }
 
         $matched = [];
+        $matchedRouteIds = [];
         $routeOnly = [];
         $matchedOperationIndexes = [];
 
@@ -193,6 +194,7 @@ final class RouteParityAnalyzer
                 $index = $indexesForSpec[0];
                 $operation = $operations[$index];
                 $matchedOperationIndexes[$index] = true;
+                $matchedRouteIds[] = $route['id'];
                 $matched[] = [
                     'spec' => $operation['spec'],
                     'method' => $operation['method'],
@@ -236,6 +238,7 @@ final class RouteParityAnalyzer
             registeredButUndocumented: $routeOnly,
             ambiguous: $ambiguous,
             unsupported: $unsupported,
+            matchedRouteIds: $matchedRouteIds,
         );
     }
 
@@ -404,6 +407,7 @@ final class RouteParityAnalyzer
             'normalized_path' => $normalizedPath,
             'route_name' => $route['name'],
             'domain' => $route['domain'],
+            'id' => $route['id'] ?? null,
         ];
     }
 

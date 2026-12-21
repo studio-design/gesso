@@ -378,6 +378,7 @@ export default defineConfig({
           { text: 'Strict additional properties', link: '/strict-additional-properties' },
           { text: 'Enum drift', link: '/enum-drift' },
           { text: 'Laravel route parity', link: '/laravel-route-parity' },
+          { text: 'Laravel rule parity', link: '/laravel-rule-parity' },
           { text: 'Symfony route parity', link: '/symfony-route-parity' },
           { text: 'PHPStan type aliases', link: '/phpstan-aliases' }
         ]

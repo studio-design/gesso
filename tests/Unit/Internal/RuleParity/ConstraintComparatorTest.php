@@ -83,6 +83,30 @@ final class ConstraintComparatorTest extends TestCase
     }
 
     #[Test]
+    public function a_value_set_without_a_type_rule_already_fixes_the_type(): void
+    {
+        $this->assertSame([], self::compare(
+            new FieldConstraints('s', enum: ['a', 'b'], complete: true),
+            ['properties' => ['s' => ['type' => 'string', 'enum' => ['a', 'b']]]],
+        )['mismatches']);
+    }
+
+    #[Test]
+    public function strict_scalar_types_compare_with_the_schema_type(): void
+    {
+        $schema = static fn(string $type): array => ['properties' => ['n' => ['type' => $type]]];
+
+        $this->assertSame([], self::compare(new FieldConstraints('n', type: 'integer', complete: true), $schema('integer'))['mismatches']);
+        $this->assertSame([], self::compare(new FieldConstraints('n', type: 'number', complete: true), $schema('integer'))['mismatches']);
+        $this->assertSame(
+            [['keyword' => 'type', 'direction' => 'different']],
+            self::keywords(self::compare(new FieldConstraints('n', type: 'integer', complete: true), $schema('string'))),
+        );
+        // Accepts both, so there is nothing to compare.
+        $this->assertSame([], self::compare(new FieldConstraints('n', type: 'scalar', complete: true), $schema('string'))['mismatches']);
+    }
+
+    #[Test]
     public function numeric_bounds_and_exclusive_minimum(): void
     {
         $rule = new FieldConstraints('n', sizeOf: 'numeric', min: 1, complete: true);

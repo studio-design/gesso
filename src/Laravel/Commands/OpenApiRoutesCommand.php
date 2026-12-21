@@ -11,25 +11,17 @@ use const JSON_UNESCAPED_SLASHES;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
-use InvalidArgumentException;
 use JsonException;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Internal\RouteParity\RouteParityResult;
-use Studio\Gesso\Laravel\LaravelConfig;
 use Studio\Gesso\Laravel\RouteParity\LaravelRouteParityAnalyzer;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Throwable;
 
-use function array_filter;
 use function array_map;
-use function array_merge;
-use function array_unique;
-use function array_values;
 use function count;
 use function implode;
 use function in_array;
-use function is_array;
-use function is_string;
 use function json_encode;
 use function trim;
 
@@ -133,92 +125,6 @@ final class OpenApiRoutesCommand extends Command
             (bool) $this->option('fail-on-unimplemented'),
             (bool) $this->option('fail-on-ambiguous'),
         ) ? self::FAILURE : self::SUCCESS;
-    }
-
-    /** @return list<string> */
-    private function specNames(): array
-    {
-        $specs = $this->stringListOption('spec');
-        if ($specs === []) {
-            $specs = array_values(array_unique($this->configStringList('spec.names')));
-        }
-
-        return $specs !== [] ? $specs : [$this->configuredDefaultSpec()];
-    }
-
-    /** @return array{string, list<string>} */
-    private function loaderConfiguration(Application $application): array
-    {
-        $basePath = $this->configuredSpecBasePath($application);
-
-        $stripPrefixes = LaravelConfig::get('spec.strip_prefixes', []);
-        if (!is_array($stripPrefixes)) {
-            throw new InvalidArgumentException('gesso.spec.strip_prefixes must be an array of strings.');
-        }
-
-        $normalizedPrefixes = [];
-        foreach ($stripPrefixes as $prefix) {
-            if (!is_string($prefix) || trim($prefix) === '') {
-                throw new InvalidArgumentException(
-                    'gesso.spec.strip_prefixes must contain only non-empty strings.',
-                );
-            }
-            $normalizedPrefixes[] = $prefix;
-        }
-
-        return [$basePath, $normalizedPrefixes];
-    }
-
-    private function nullableStringOption(string $name): ?string
-    {
-        $value = $this->option($name);
-        if (!is_string($value) || trim($value) === '') {
-            return null;
-        }
-
-        return trim($value);
-    }
-
-    /** @return list<string> */
-    private function stringListOption(string $name): array
-    {
-        $value = $this->option($name);
-        if (!is_array($value)) {
-            return [];
-        }
-
-        return array_values(array_filter(array_map(
-            static fn(mixed $entry): string => is_string($entry) ? trim($entry) : '',
-            $value,
-        ), static fn(string $entry): bool => $entry !== ''));
-    }
-
-    /** @return list<string> */
-    private function mergedExclusions(string $option, string $configKey): array
-    {
-        return array_values(array_unique(array_merge(
-            $this->configStringList($configKey),
-            $this->stringListOption($option),
-        )));
-    }
-
-    /** @return list<string> */
-    private function configStringList(string $configKey): array
-    {
-        $configured = LaravelConfig::get($configKey, []);
-        if (!is_array($configured)) {
-            throw new InvalidArgumentException("gesso.{$configKey} must be an array of strings.");
-        }
-
-        $normalized = [];
-        foreach ($configured as $entry) {
-            if (!is_string($entry) || trim($entry) === '') {
-                throw new InvalidArgumentException("gesso.{$configKey} must contain only non-empty strings.");
-            }
-            $normalized[] = trim($entry);
-        }
-
-        return $normalized;
     }
 
     private function renderText(RouteParityResult $result): void
