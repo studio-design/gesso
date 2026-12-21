@@ -40,6 +40,8 @@ use function str_replace;
  * being replaced) and print the result only after the write succeeded.
  *
  * @internal Implementation of the regeneration warning and `baseline:diff`.
+ *
+ * @phpstan-import-type RuleBaselineEntry from RuleBaselineFile
  */
 final class BaselineGrowth
 {
@@ -190,6 +192,51 @@ final class BaselineGrowth
             . "  GSO408 no longer reports a removed or re-pointed binding, nor GSO409 an added one:\n"
             . self::listing($lines, $path)
             . self::CLOSING;
+    }
+
+    /**
+     * The warning for regenerating the rule baseline at `$path`, or `null`
+     * when no coding agent is detected.
+     *
+     * @param array<string, RuleBaselineEntry> $after by {@see RuleBaselineFile::key()}
+     */
+    public static function agentRuleWarning(string $path, array $after): ?string
+    {
+        if (!AgentEnvironment::detected()) {
+            return null;
+        }
+
+        $head = sprintf('[Gesso] WARNING: a coding agent regenerated the rule baseline %s: ', $path);
+        $missing = !file_exists($path);
+        $before = [];
+        if (!$missing) {
+            try {
+                if (!is_file($path)) {
+                    throw new InvalidArgumentException('not a regular file');
+                }
+                $before = RuleBaselineFile::read($path);
+            } catch (InvalidArgumentException) {
+                return $head . self::unreadable(self::count(count($after), 'entry', 'entries'));
+            }
+        }
+
+        $added = array_diff_key($after, $before);
+        $text = $head . sprintf(
+            "%s added (%s%d -> %d entries%s).\n",
+            $added === [] ? 'no entries' : self::count(count($added), 'entry', 'entries'),
+            $missing ? 'no previous file, ' : '',
+            count($before),
+            count($after),
+            $missing ? '' : sprintf(', %d removed', count(array_diff_key($before, $after))),
+        );
+        if ($added !== []) {
+            $text .= "  Each added entry accepts a rule and a schema that disagree:\n" . self::listing(array_map(
+                static fn(array $entry): string => sprintf('+ [%s] %s %s %s %s keyword=%s', $entry['spec'], $entry['method'], $entry['openapi_path'], $entry['location'], $entry['field'], $entry['keyword']),
+                array_values($added),
+            ), $path);
+        }
+
+        return $text . self::CLOSING;
     }
 
     private static function unreadable(string $written): string

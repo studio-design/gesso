@@ -32,11 +32,12 @@ use function trim;
 
 /**
  * JSON envelope (version field plus one entry list) shared by the committed
- * coverage, violation and enum binding baseline files; each passes its own
+ * coverage, violation, enum binding and rule baseline files; each passes its own
  * labels and keys so error text stays per-format.
  *
  * @internal Implementation detail of {@see CoverageBaselineFile},
- *           {@see ViolationBaselineFile} and {@see EnumBindingBaselineFile}.
+ *           {@see ViolationBaselineFile}, {@see EnumBindingBaselineFile} and
+ *           {@see RuleBaselineFile}.
  */
 final class BaselineFileFormat
 {

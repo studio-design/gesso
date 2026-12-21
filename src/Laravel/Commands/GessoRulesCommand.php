@@ -11,24 +11,37 @@ use const JSON_UNESCAPED_SLASHES;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
+use InvalidArgumentException;
+use Studio\Gesso\Baseline\BaselineFileFormat;
+use Studio\Gesso\Baseline\BaselineGrowth;
+use Studio\Gesso\Baseline\BaselineStaleMode;
+use Studio\Gesso\Baseline\RuleBaselineFile;
+use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\RuleParity\RuleParityResult;
+use Studio\Gesso\Internal\SpecPath;
+use Studio\Gesso\Laravel\LaravelConfig;
 use Studio\Gesso\Laravel\Rules\LaravelRuleParityAnalyzer;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
+use function array_filter;
 use function array_map;
 use function array_values;
 use function count;
 use function implode;
 use function in_array;
+use function is_string;
 use function json_encode;
+use function sprintf;
 use function trim;
 
 /**
  * @internal Registered by GessoServiceProvider. Use the `gesso:rules`
  *           Artisan command rather than constructing this class directly.
+ *
+ * @phpstan-import-type RuleBaselineEntry from RuleBaselineFile
  */
 final class GessoRulesCommand extends Command
 {
@@ -50,8 +63,25 @@ final class GessoRulesCommand extends Command
 
             return self::INVALID;
         }
+        $partial = false;
+        foreach (['spec', 'prefix', 'middleware', 'domain', 'exclude-route'] as $option) {
+            $partial = $partial || !in_array($this->option($option), [null, '', []], true);
+        }
+        $generate = BaselineFileFormat::generationRequested();
+        if ($generate && $partial) {
+            $this->components->error('GESSO_BASELINE_GENERATE writes the whole rule baseline. Run it without --spec and the route filters.');
+
+            return self::INVALID;
+        }
 
         try {
+            $baselinePath = $this->baselinePath($application);
+            if ($generate && $baselinePath === null) {
+                throw new InvalidArgumentException("GESSO_BASELINE_GENERATE requires baseline.rules. Set 'baseline' => ['rules' => 'gesso-rule-baseline.json'] in gesso.php.");
+            }
+            $staleMode = $this->staleMode();
+            // Read first: a broken file is reported before rules() runs.
+            $baseline = $baselinePath === null || $generate ? [] : $this->readBaseline($baselinePath);
             $specNames = $this->specNames();
             [$basePath, $stripPrefixes] = $this->loaderConfiguration($application);
             $specs = OpenApiSpecLoader::using(static function () use ($basePath, $stripPrefixes, $specNames): array {
@@ -70,6 +100,13 @@ final class GessoRulesCommand extends Command
                 'domains' => $this->stringListOption('domain'),
                 'excluded_route_names' => $this->mergedExclusions('exclude-route', 'laravel.route_parity.excluded_route_names'),
             ]);
+            if ($generate && $baselinePath !== null) {
+                $baseline = RuleBaselineFile::index($result->mismatches);
+                $agentWarning = BaselineGrowth::agentRuleWarning($baselinePath, $baseline);
+                RuleBaselineFile::write($baselinePath, array_values($baseline));
+                Diagnostics::stderr(sprintf("[Gesso] Rule baseline written: %d mismatch(es) → %s\n", count($baseline), $baselinePath) . $agentWarning);
+            }
+            $result = $result->withBaseline($baseline, !$partial && $staleMode !== BaselineStaleMode::Off);
             $json = $format === 'json'
                 ? json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
                 : null;
@@ -81,7 +118,53 @@ final class GessoRulesCommand extends Command
 
         $json !== null ? $this->output->writeln($json, OutputInterface::OUTPUT_RAW) : $this->renderText($result);
 
-        return $result->mismatches === [] ? self::SUCCESS : self::FAILURE;
+        return $result->newMismatches() > 0 || ($staleMode === BaselineStaleMode::Fail && $result->staleBaseline !== []) ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function baselinePath(Application $application): ?string
+    {
+        $path = $this->configuredPath($application, 'rules');
+        foreach ($path === null ? [] : ['violations', 'coverage', 'enum_bindings'] as $other) {
+            if ($this->configuredPath($application, $other) === $path) {
+                throw new InvalidArgumentException("baseline.rules and baseline.{$other} both point at {$path}. Each baseline needs its own file; change one of them in gesso.php.");
+            }
+        }
+
+        return $path;
+    }
+
+    private function configuredPath(Application $application, string $baseline): ?string
+    {
+        $path = LaravelConfig::get('baseline.' . $baseline);
+        if ($path === null) {
+            return null;
+        }
+        if (!is_string($path) || trim($path) === '') {
+            throw new InvalidArgumentException("gesso.baseline.{$baseline} must be a non-empty file path or null.");
+        }
+
+        return SpecPath::isAbsolute($path) ? $path : $application->basePath($path);
+    }
+
+    private function staleMode(): BaselineStaleMode
+    {
+        $mode = LaravelConfig::get('baseline_stale.rules', 'note');
+
+        return (is_string($mode) ? BaselineStaleMode::tryFrom($mode) : null)
+            ?? throw new InvalidArgumentException('gesso.baseline_stale.rules must be off, note or fail.');
+    }
+
+    /** @return array<string, RuleBaselineEntry> */
+    private function readBaseline(string $path): array
+    {
+        try {
+            return RuleBaselineFile::read($path);
+        } catch (InvalidArgumentException $e) {
+            throw new InvalidArgumentException(
+                "baseline.rules could not be loaded: {$e->getMessage()} Generate it with `GESSO_BASELINE_GENERATE=1 php artisan gesso:rules`, fix the path, or remove baseline.rules from gesso.php.",
+                previous: $e,
+            );
+        }
     }
 
     private function renderText(RuleParityResult $result): void
@@ -89,14 +172,18 @@ final class GessoRulesCommand extends Command
         $this->components->info('FormRequest rules and OpenAPI request schemas');
         $this->line('Specs: ' . implode(', ', $result->specs));
         $this->newLine();
-        $this->table(['Operations', 'Compared', 'Mismatches', 'Not analysed'], [[
+        $this->table(['Operations', 'Compared', 'New mismatches', 'Baselined', 'Stale baseline', 'Not analysed'], [[
             $result->operations,
             $result->compared,
-            count($result->mismatches),
+            $result->newMismatches(),
+            count($result->mismatches) - $result->newMismatches(),
+            count($result->staleBaseline),
             count($result->unanalysed),
         ]]);
 
-        if ($result->mismatches !== []) {
+        // As with the other baselines, what is accepted is counted, not listed.
+        $new = array_values(array_filter($result->mismatches, static fn(array $m): bool => !$m['baselined']));
+        if ($new !== []) {
             $this->components->warn('Mismatches');
             $this->table(['Operation', 'Field', 'Keyword', 'Rule', 'Schema', 'Direction'], array_map(static fn(array $m): array => [
                 $m['method'] . ' ' . $m['openapi_path'],
@@ -105,7 +192,16 @@ final class GessoRulesCommand extends Command
                 OutputFormatter::escape($m['rule'] ?? '-'),
                 OutputFormatter::escape($m['schema'] ?? '-'),
                 $m['direction'],
-            ], $result->mismatches));
+            ], $new));
+        }
+        if ($result->staleBaseline !== []) {
+            $this->components->warn('Stale baseline entries: no longer reported, remove them');
+            $this->table(['Spec', 'Operation', 'Field', 'Keyword'], array_map(static fn(array $s): array => [
+                $s['spec'],
+                $s['method'] . ' ' . $s['openapi_path'],
+                $s['location'] . ' ' . $s['field'],
+                $s['keyword'],
+            ], $result->staleBaseline));
         }
         if ($result->unanalysed !== []) {
             $this->components->warn('Not analysed');

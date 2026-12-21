@@ -64,12 +64,14 @@
     "baseline": {
         "violations": null,
         "coverage": null,
-        "enum_bindings": null
+        "enum_bindings": null,
+        "rules": null
     },
     "baseline_stale": {
         "violations": "note",
         "coverage": "note",
-        "enum_bindings": "note"
+        "enum_bindings": "note",
+        "rules": "note"
     },
     "enum_drift": {
         "enabled": false,

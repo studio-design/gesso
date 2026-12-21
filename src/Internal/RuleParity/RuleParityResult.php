@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Studio\Gesso\Internal\RuleParity;
 
 use JsonSerializable;
+use Studio\Gesso\Baseline\RuleBaselineFile;
 
 use function array_filter;
+use function array_values;
 use function count;
 
 /**
@@ -38,10 +40,35 @@ final readonly class RuleParityResult implements JsonSerializable
         public array $staleBaseline = [],
     ) {}
 
+    /**
+     * Marks the mismatches the baseline accepts. Entries that matched nothing
+     * are stale only when the whole configured comparison ran.
+     *
+     * @param array<string, StaleEntry> $baseline by {@see RuleBaselineFile::key()}
+     */
+    public function withBaseline(array $baseline, bool $reportStale): self
+    {
+        $mismatches = [];
+        $stale = $baseline;
+        foreach ($this->mismatches as $mismatch) {
+            $key = RuleBaselineFile::key($mismatch);
+            $mismatches[] = [...$mismatch, 'baselined' => isset($baseline[$key])];
+            unset($stale[$key]);
+        }
+
+        return new self($this->specs, $this->operations, $this->compared, $mismatches, $this->unanalysed, $reportStale ? array_values($stale) : []);
+    }
+
+    /** Mismatches no baseline entry accepts. */
+    public function newMismatches(): int
+    {
+        return count(array_filter($this->mismatches, static fn(array $m): bool => !$m['baselined']));
+    }
+
     /** @return array<string, mixed> */
     public function jsonSerialize(): array
     {
-        $baselined = count(array_filter($this->mismatches, static fn(array $m): bool => $m['baselined']));
+        $new = $this->newMismatches();
 
         return [
             'schema_version' => 1,
@@ -50,8 +77,8 @@ final readonly class RuleParityResult implements JsonSerializable
                 'operations' => $this->operations,
                 'compared' => $this->compared,
                 'mismatches' => count($this->mismatches),
-                'new' => count($this->mismatches) - $baselined,
-                'baselined' => $baselined,
+                'new' => $new,
+                'baselined' => count($this->mismatches) - $new,
                 'stale_baseline' => count($this->staleBaseline),
                 'unanalysed' => count($this->unanalysed),
             ],

@@ -123,6 +123,11 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   from the file is reported per the stale mode (GSO409). Unknown
   `enum_binding_baseline_version` values, top-level keys, and entry fields are
   rejected.
+- The Laravel rule baseline file (`rule_baseline_version` 1): the `mismatches`
+  entry fields (`spec`, `method`, `openapi_path`, `location`, `field`,
+  `keyword`), the `baseline.rules` / `baseline_stale.rules` `gesso.php` keys
+  (same values as `baseline_stale.violations`), and `GESSO_BASELINE_GENERATE`
+  on `gesso:rules` writing it. Unknown versions, keys and fields are rejected.
 - Named contract checks (`Studio\Gesso\Contract\`; the pre-2.7
   `Studio\Gesso\Fuzz\` spellings are deprecated aliases removed in v3.0):
   `ContractCheck` names and default expected statuses and status classes, the
