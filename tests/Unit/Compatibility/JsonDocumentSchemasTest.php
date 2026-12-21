@@ -17,6 +17,7 @@ use Studio\Gesso\Cli\DoctorCommand;
 use Studio\Gesso\Cli\ExplainCommand;
 use Studio\Gesso\Cli\FuzzExportCommand;
 use Studio\Gesso\Cli\StubsCommand;
+use Studio\Gesso\Cli\SuggestCommand;
 use Studio\Gesso\Cli\TrafficCheckCommand;
 use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\JsonValidationResultRenderer;
@@ -32,6 +33,7 @@ use Studio\Gesso\Tests\Unit\Cli\DoctorCommandTest;
 use Studio\Gesso\Tests\Unit\Cli\ExplainCommandTest;
 use Studio\Gesso\Tests\Unit\Cli\FuzzExportCommandTest;
 use Studio\Gesso\Tests\Unit\Cli\StubsCommandTest;
+use Studio\Gesso\Tests\Unit\Cli\SuggestCommandTest;
 use Studio\Gesso\Tests\Unit\Cli\TrafficCheckCommandTest;
 use Studio\Gesso\Tests\Unit\Coverage\CoverageMergeCommandTest;
 use Studio\Gesso\Tests\Unit\Coverage\JsonCoverageRendererTest;
@@ -99,6 +101,9 @@ final class JsonDocumentSchemasTest extends TestCase
         ]],
         'stubs' => [StubsCommand::JSON_SCHEMA_VERSION, [
             [StubsCommandTest::class, 'json_format_lists_written_skipped_and_not_stubbed'],
+        ]],
+        'suggest' => [SuggestCommand::JSON_SCHEMA_VERSION, [
+            [SuggestCommandTest::class, 'each_action_names_the_tests_behind_it', 'overlay'],
         ]],
         'explain' => [ExplainCommand::JSON_SCHEMA_VERSION, [
             [ExplainCommandTest::class, 'explains_one_code_as_json'],
@@ -172,7 +177,8 @@ final class JsonDocumentSchemasTest extends TestCase
         $schema = self::publishedJsonDocumentSchema($match[1], (int) $match[2]);
         $this->assertSame('https://json-schema.org/draft/2020-12/schema', $schema->{'$schema'} ?? null);
         $this->assertSame(self::ID_BASE . $name, $schema->{'$id'} ?? null);
-        $this->assertSame((int) $match[2], $schema->properties->schema_version->const ?? null);
+        $versioned = $schema->properties->{'x-gesso'} ?? $schema;
+        $this->assertSame((int) $match[2], $versioned->properties->schema_version->const ?? null);
         $this->assertNotEmpty($schema->title ?? null);
         $this->assertNotEmpty($schema->description ?? null);
         $this->assertNotSame([], self::jsonDocumentSchemaErrors($schema, '{}'), "{$name} accepts {}");

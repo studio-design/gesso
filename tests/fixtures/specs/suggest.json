@@ -1,0 +1,46 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "gesso suggest", "version": "1.0.0" },
+  "paths": {
+    "/inline": { "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "integer" },
+        "name": { "type": "string" },
+        "it's/odd": { "type": "string" },
+        "data": { "type": "array", "items": { "type": "object", "properties": { "a": { "type": "string" }, "b": { "type": "string" } } } }
+      }
+    } } } } } } },
+    "/once": { "get": { "responses": { "200": { "$ref": "#/components/responses/Once" } } } },
+    "/shared/{id}": { "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Pet" } } } } } } },
+    "/shared": { "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Pet" } } } } } } } },
+    "/composed": { "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": {
+      "allOf": [
+        { "type": "object", "properties": { "x": { "type": "string" } } },
+        { "type": "object", "required": ["y"], "properties": { "x": { "type": "string" }, "y": { "type": "string" } } }
+      ]
+    } } } } } } },
+    "/nullable": { "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": {
+      "type": "object", "properties": { "owner": { "anyOf": [{ "type": "null" }, { "$ref": "#/components/schemas/Owner" }] } }
+    } } } } } } },
+    "/siblings": { "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": {
+      "$ref": "#/components/schemas/Base", "properties": { "extra": { "type": "string" } }
+    } } } } } } },
+    "/union": { "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": {
+      "oneOf": [{ "type": "object", "properties": { "a": { "type": "string" } } }, { "type": "object", "properties": { "b": { "type": "string" } } }]
+    } } } } } } },
+    "/inside": { "get": { "responses": { "200": { "description": "ok", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Outer/properties/inner" } } } } } } }
+  },
+  "components": {
+    "responses": { "Once": { "description": "ok", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Single" } } } } },
+    "schemas": {
+      "Single": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" } } },
+      "Pet": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" }, "name": { "type": "string" } } },
+      "Owner": { "type": "object", "properties": { "email": { "type": "string" } } },
+      "Base": { "type": "object", "properties": { "id": { "type": "integer" } } },
+      "Outer": { "type": "object", "properties": { "inner": { "type": "object", "properties": { "z": { "type": "string" } } } } },
+      "UsesOuter": { "$ref": "#/components/schemas/Outer" }
+    }
+  }
+}

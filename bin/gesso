@@ -11,6 +11,7 @@ use Studio\Gesso\Cli\ExplainCommand;
 use Studio\Gesso\Cli\FuzzExportCommand;
 use Studio\Gesso\Cli\PhpstanAliasesCommand;
 use Studio\Gesso\Cli\StubsCommand;
+use Studio\Gesso\Cli\SuggestCommand;
 use Studio\Gesso\Cli\TrafficCheckCommand;
 use Studio\Gesso\Coverage\CoverageMergeCommand;
 use Studio\Gesso\Internal\ToolVersion;
@@ -52,6 +53,7 @@ $usage = <<<'USAGE'
       baseline:diff    Fail when a baseline file gained entries against a base.
       traffic:check    Fail when recorded traffic the base spec accepted breaks.
       stubs            Write test stubs for the responses no test covers.
+      suggest          Write spec fixes a test run backs as an OpenAPI Overlay.
       config:migrate   Move v2 or competitor validator settings to gesso.php.
       explain          Explain a failure code such as GSO212.
       fuzz:export      Export generated cases as JSON for non-PHP clients.
@@ -111,6 +113,11 @@ if ($commandName === 'traffic:check') {
 if ($commandName === 'stubs') {
     $command = new StubsCommand(invocation: 'gesso stubs');
     exit($command->run(StubsCommand::parseArgv($argv)));
+}
+
+if ($commandName === 'suggest') {
+    $command = new SuggestCommand(invocation: 'gesso suggest');
+    exit($command->run(SuggestCommand::parseArgv($argv)));
 }
 
 if ($commandName === 'config:migrate') {

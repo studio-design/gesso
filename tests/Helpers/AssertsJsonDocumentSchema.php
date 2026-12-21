@@ -46,6 +46,7 @@ trait AssertsJsonDocumentSchema
     private const array PRODUCER_OPTIONAL_KEYS = [
         'coverage' => ['/$defs/spec' => ['schema_branches', 'spec_digest', 'strict_required', 'strict_additional_properties', 'test_index']],
         'coverage-gate' => ['' => ['report']],
+        'suggest' => ['' => ['extends']],
         'doctor' => ['/$defs/issue' => ['pointer', 'schema_pointer']],
         // One schema describes both output forms; their own tests pin which
         // keys each form carries.
@@ -59,7 +60,8 @@ trait AssertsJsonDocumentSchema
     {
         $decoded = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
         self::assertIsArray($decoded, "{$document} output is not a JSON object");
-        $version = $decoded['schema_version'] ?? null;
+        // An Overlay's own top level is fixed by its specification.
+        $version = $decoded['schema_version'] ?? $decoded['x-gesso']['schema_version'] ?? null;
         self::assertTrue(is_int($version), "{$document} output has no integer schema_version");
 
         $schema = self::closedJsonDocumentSchema(

@@ -10,6 +10,7 @@ use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_filter;
 use function array_key_exists;
+use function array_key_first;
 use function array_push;
 use function array_unique;
 use function array_values;
@@ -293,18 +294,29 @@ final class StrictRequiredSchemaWalker
     {
         foreach (['anyOf', 'oneOf'] as $keyword) {
             $branches = $schema[$keyword] ?? null;
-            if (!is_array($branches)) {
-                continue;
-            }
-            $others = array_values(array_filter($branches, static fn(mixed $branch): bool => !self::matchesOnlyNull($branch)));
-            if (count($others) !== 1 || !is_array($others[0])) {
+            $only = is_array($branches) ? self::onlyNonNullBranch($branches) : null;
+            if ($only === null) {
                 continue;
             }
             unset($schema[$keyword]);
-            $schema['allOf'] = [...(is_array($schema['allOf'] ?? null) ? $schema['allOf'] : []), $others[0]];
+            $schema['allOf'] = [...(is_array($schema['allOf'] ?? null) ? $schema['allOf'] : []), $branches[$only]];
         }
 
         return $schema;
+    }
+
+    /**
+     * The key of the one union branch that can match something other than
+     * `null`, or null when there is no such single branch.
+     *
+     * @param array<array-key, mixed> $branches
+     */
+    public static function onlyNonNullBranch(array $branches): null|int|string
+    {
+        $others = array_filter($branches, static fn(mixed $branch): bool => !self::matchesOnlyNull($branch));
+        $only = array_key_first($others);
+
+        return count($others) === 1 && is_array($others[$only]) ? $only : null;
     }
 
     /**
