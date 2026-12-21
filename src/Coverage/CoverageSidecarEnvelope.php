@@ -39,6 +39,7 @@ use function sprintf;
  *   "baselineHits":               { "version": 1, "baselineDigest": "…", "hits": { }, "...": null },
  *   "schemaBranches":             { "version": 1, "observations": { } },
  *   "specDigests":                { "version": 1, "digests": { "<spec>": "<xxh128>" } }
+ *   "testIndex":                  { "version": 1, "specs": { } }
  * }
  * ```
  *
@@ -48,7 +49,8 @@ use function sprintf;
  * `version` fields stay owned by their trackers ({@see StrictRequiredTracker},
  * {@see StrictAdditionalPropertiesTracker}, {@see Deprecations},
  * {@see ViolationBaselineFile}, {@see ViolationBaselineEnforcer} for
- * `baselineHits`, {@see SchemaBranchTracker}, {@see SpecDigest} for `specDigests`) and evolve
+ * `baselineHits`, {@see SchemaBranchTracker}, {@see SpecDigest} for `specDigests`,
+ * {@see TestIndexTracker}) and evolve
  * independently.
  *
  * Gesso 3 reads only envelope 10 (#505): the legacy envelopes 2-9 and the
@@ -62,6 +64,7 @@ use function sprintf;
  * @phpstan-import-type StrictRequiredStatePayload from StrictRequiredTracker
  * @phpstan-import-type StrictAdditionalPropertiesState from StrictAdditionalPropertiesTracker
  * @phpstan-import-type SchemaBranchState from SchemaBranchTracker
+ * @phpstan-import-type TestIndexState from TestIndexTracker
  *
  * @phpstan-type SidecarEnvelopePayload array{
  *     envelopeVersion: int,
@@ -74,6 +77,7 @@ use function sprintf;
  *     baselineHits?: array<string, mixed>,
  *     schemaBranches?: SchemaBranchState,
  *     specDigests?: array<string, mixed>,
+ *     testIndex?: TestIndexState,
  * }
  * @phpstan-type ParsedEnvelope array{
  *     coverage: array<string, mixed>,
@@ -85,6 +89,7 @@ use function sprintf;
  *     baselineHits: array<string, mixed>|null,
  *     schemaBranches: array<string, mixed>|null,
  *     specDigests: array<string, mixed>|null,
+ *     testIndex: array<string, mixed>|null,
  * }
  */
 final class CoverageSidecarEnvelope
@@ -114,6 +119,7 @@ final class CoverageSidecarEnvelope
      * @phpstan-param null|StrictRequiredStatePayload $strictRequiredState
      * @phpstan-param null|StrictAdditionalPropertiesState $strictAdditionalPropertiesState
      * @phpstan-param null|SchemaBranchState $schemaBranchesState
+     * @phpstan-param null|TestIndexState $testIndexState
      *
      * @return SidecarEnvelopePayload
      */
@@ -127,6 +133,7 @@ final class CoverageSidecarEnvelope
         ?array $baselineHitsState = null,
         ?array $schemaBranchesState = null,
         ?array $specDigestsState = null,
+        ?array $testIndexState = null,
     ): array {
         $payload = [
             'envelopeVersion' => self::ENVELOPE_VERSION,
@@ -142,6 +149,7 @@ final class CoverageSidecarEnvelope
             'baselineHits' => $baselineHitsState,
             'schemaBranches' => $schemaBranchesState,
             'specDigests' => $specDigestsState,
+            'testIndex' => $testIndexState,
         ] as $key => $half) {
             if ($half !== null) {
                 $payload[$key] = $half;
@@ -184,6 +192,7 @@ final class CoverageSidecarEnvelope
             'baselineHits' => self::presentHalf($payload, 'baselineHits'),
             'schemaBranches' => self::presentHalf($payload, 'schemaBranches'),
             'specDigests' => self::presentHalf($payload, 'specDigests'),
+            'testIndex' => self::presentHalf($payload, 'testIndex'),
         ];
     }
 
@@ -217,8 +226,8 @@ final class CoverageSidecarEnvelope
      * PHP stores the spec name "0" as the integer key 0, so a spec-keyed map
      * holding only "0", "1", … is a list that `json_encode()` would write as
      * a JSON array (#916). Cast those maps to objects; the trackers read both
-     * shapes back through {@see SpecKeyedMap}. {@see SchemaBranchTracker}
-     * casts its own map.
+     * shapes back through {@see SpecKeyedMap}. {@see SchemaBranchTracker} and
+     * {@see TestIndexTracker} cast their own maps.
      *
      * @param array<string, mixed> $state
      *

@@ -15,6 +15,7 @@ use Psr\Http\Message\UploadedFileInterface;
 use RuntimeException;
 use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Internal\RunState;
@@ -53,6 +54,7 @@ final class OpenApiPsr7Validator
     private readonly OpenApiRequestValidator $requestValidator;
     private readonly OpenApiResponseValidator $responseValidator;
     private readonly ?TrafficRecorder $traffic;
+    private readonly ?TestIndexTracker $testIndexTracker;
 
     /**
      * @param null|int $maxErrors errors reported per request/response (0 = unlimited); `null` reads `validation.max_errors`, else 20
@@ -77,6 +79,7 @@ final class OpenApiPsr7Validator
         // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
         // nothing never loads the recorder class (it showed in the peak-memory benchmark).
         $this->traffic = RunState::slots()->traffic;
+        $this->testIndexTracker = RunState::slots()->testIndex;
     }
 
     /**
@@ -222,6 +225,10 @@ final class OpenApiPsr7Validator
                 schemaValidated: !$result->isSkipped(),
                 skipReason: $result->skipReason(),
             );
+            // Issue #1015: null unless the test index is on.
+            if ($this->testIndexTracker !== null) {
+                $this->testIndexTracker->recordResult($this->specName, $method, $result);
+            }
             // Issue #779: an undecodable body has no value to replay.
             if ($target === null && $decoded['errors'] === []) {
                 $this->traffic?->response($this->specName, $method, $requestPath, $response->getStatusCode(), $contentType, $response->getHeaders(), $decoded['body'], $result->matchedPath(), $this->opaqueBodyPresence($response->getBody(), $contentType, 'Response'));

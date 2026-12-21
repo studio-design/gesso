@@ -58,7 +58,8 @@
         "sidecar_dir": null,
         "schema_branches": false,
         "spec_digest": false,
-        "traffic_dir": null
+        "traffic_dir": null,
+        "test_index": false
     },
     "baseline": {
         "violations": null,

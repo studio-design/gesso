@@ -99,8 +99,8 @@ final class GessoConfigTest extends TestCase
             'coverage.sidecar_dir',
             'coverage.schema_branches',
             'coverage.spec_digest',
-
             'coverage.traffic_dir',
+            'coverage.test_index',
             'baseline.violations',
             'baseline.coverage',
             'baseline.enum_bindings',
@@ -651,8 +651,8 @@ final class GessoConfigTest extends TestCase
                 'sidecar_dir' => '/out/sidecars',
                 'schema_branches' => true,
                 'spec_digest' => true,
-
                 'traffic_dir' => '/out/traffic',
+                'test_index' => true,
             ],
             'baseline' => ['violations' => '/out/v.json', 'coverage' => '/out/c.json', 'enum_bindings' => '/out/e.json'],
             'baseline_stale' => ['violations' => 'fail', 'coverage' => 'off', 'enum_bindings' => 'fail'],

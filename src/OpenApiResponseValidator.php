@@ -10,6 +10,7 @@ use RuntimeException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchObserver;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\RunState;
@@ -57,6 +58,7 @@ final class OpenApiResponseValidator
     private readonly StrictRequiredTracker $strictRequiredTracker;
     private readonly SchemaBranchTracker $schemaBranchTracker;
     private readonly ?TrafficRecorder $traffic;
+    private readonly ?TestIndexTracker $testIndexTracker;
 
     /**
      * @param null|int $maxErrors Maximum number of reported errors (0 =
@@ -91,10 +93,14 @@ final class OpenApiResponseValidator
         $this->headerValidator = new ResponseHeaderValidator($runner);
         $this->strictRequiredTracker = $strictRequiredTracker ?? StrictRequiredTracker::current();
         $this->strictAdditionalPropertiesTracker = StrictAdditionalPropertiesTracker::current();
-        $this->schemaBranchTracker = SchemaBranchTracker::current();
+        // One slot lookup serves all three: the test index, empty unless the
+        // extension turned it on, adds no call to the default path.
+        $slots = RunState::slots();
+        $this->schemaBranchTracker = $slots->schemaBranches ??= new SchemaBranchTracker();
         // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
         // nothing never loads the recorder class (it showed in the peak-memory benchmark).
-        $this->traffic = RunState::slots()->traffic;
+        $this->traffic = $slots->traffic;
+        $this->testIndexTracker = $slots->testIndex;
     }
 
     /**
@@ -154,6 +160,10 @@ final class OpenApiResponseValidator
             // Issue #779: webhooks and callbacks have no path to replay against another spec.
             if ($target === null) {
                 $this->traffic?->response($specName, $method, $requestPath, $statusCode, $responseContentType, $responseHeaders, $responseBody, $matchedPath);
+            }
+            // Issue #1015: null unless the test index is on.
+            if ($this->testIndexTracker !== null) {
+                $this->testIndexTracker->recordResult($specName, $method, $result);
             }
         }
 

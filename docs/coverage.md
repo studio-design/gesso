@@ -371,6 +371,42 @@ elsewhere in the schema). A property is never added to an object already at its
 `maxProperties`, which would always fail. With the setting off the validator
 does no extra work. See the [benchmark](benchmarks/schema-branches.md).
 
+## Test index
+
+With `coverage.test_index` set to `true` in `gesso.php` (it is off by
+default), the [JSON report](coverage-json-schema.md#test-index) lists, for
+each declared response, the PHPUnit test methods that validated it. After a
+spec edit, [`coverage:gate`](coverage-gate.md) names the changed responses and
+the index names the tests to rerun first; see the
+[recipe](recipes/focused-rerun.md).
+
+- A response is indexed under the declaration it was validated against: a
+  `201` validated against `2XX` is listed under `2XX` only, and a `403`
+  validated against `default` under `default` only. A failing validation is
+  indexed; a skipped one (`validation.skip_response_codes`), a status or a media type the
+  spec does not declare are not.
+- A test is its class and method. Data set names and arguments are never
+  recorded, since they can carry request data; `data_provider` says the
+  method has a data provider, so its rerun has to select every data set.
+  Repeated calls, `--repeat` and data sets each list the method once.
+- A response keeps at most 20 tests, the first in class and method order; the
+  entry and the block then say `truncated: true`.
+- Validations outside a test method (`setUpBeforeClass()`,
+  `tearDownAfterClass()`) are counted in `observations_without_test` and not
+  attributed. Tests that run in a separate process are not indexed.
+- Only the automatic recording of the validators and framework adapters is
+  indexed; a manual `recordResponseOn()` call is not.
+- Parallel workers export the index in their sidecar and
+  `gesso coverage:merge` unions it; `workers_missing` counts workers that
+  carried none. See [Parallel](parallel.md#sidecar-compatibility).
+- It appears in the JSON report only. A partial run (`--filter`, `--group`,
+  …) writes no report, so the index is always the last full run's: the one
+  at `generated_at`. A test renamed or removed since then selects nothing.
+- It reports and never gates.
+
+With the setting off the slot stays empty, and the validator adds one null check per response. See the
+[benchmark](benchmarks/test-index.md).
+
 ## Coverage threshold gate
 
 Optional CI gate that fails the run when contract or SDK exercise coverage drops below a configured percentage — the contract-testing analogue of PHPUnit's own `--coverage-threshold`. All metrics are aggregated across every spec listed in `spec.names`. The thresholds are the members of `coverage.min_coverage` in `gesso.php`:

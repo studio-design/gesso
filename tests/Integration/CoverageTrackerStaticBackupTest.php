@@ -69,7 +69,8 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         mkdir($this->dir . '/sidecars', 0o755, recursive: true);
         file_put_contents($this->dir . '/gesso.php', '<?php return ' . var_export([
             'spec' => ['base_path' => $this->repoRoot . '/tests/fixtures/specs', 'names' => ['psr7'], 'default' => 'psr7'],
-            'coverage' => ['sidecar_dir' => 'sidecars', 'traffic_dir' => 'traffic', 'report_output' => ['json' => 'coverage.json']],
+            // test_index on: the extension installs that tracker only when it records.
+            'coverage' => ['sidecar_dir' => 'sidecars', 'report_output' => ['json' => 'coverage.json'], 'test_index' => true, 'traffic_dir' => 'traffic'],
         ], true) . ';');
     }
 
@@ -120,6 +121,7 @@ final class CoverageTrackerStaticBackupTest extends TestCase
                 'strictAdditionalProperties' => true,
                 'schemaBranches' => true,
                 'sdkExercise' => true,
+                'testIndex' => true,
             ],
         ], json_decode((string) file_get_contents($this->dir . '/state.json'), true, flags: JSON_THROW_ON_ERROR));
     }
@@ -168,6 +170,7 @@ final class CoverageTrackerStaticBackupTest extends TestCase
         foreach (['strictRequired', 'strictAdditionalProperties', 'schemaBranches'] as $half) {
             $this->assertSame(['GET /body/null', 'GET /body/scalar'], array_keys($envelope[$half]['observations']['psr7']), $half);
         }
+        $this->assertSame(['GET /body/null', 'GET /body/scalar'], array_keys($envelope['testIndex']['specs']['psr7']['responses']));
 
         [$mergeExit, $mergeOutput] = $this->spawn([
             PHP_BINARY,

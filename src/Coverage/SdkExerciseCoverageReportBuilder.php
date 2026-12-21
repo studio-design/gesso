@@ -31,6 +31,7 @@ use function usort;
  *
  * @phpstan-import-type SchemaBranchReport from SchemaBranchTracker
  * @phpstan-import-type SpecDigestBlock from SpecDigest
+ * @phpstan-import-type TestIndexReport from TestIndexTracker
  *
  * @phpstan-type SdkExerciseResponseRow array{
  *   endpoint: string,
@@ -58,6 +59,7 @@ use function usort;
  *   specDigest?: SpecDigestBlock,
  *   strictRequired?: list<StrictRequiredReport>,
  *   strictAdditionalProperties?: list<StrictAdditionalPropertiesReport>,
+ *   testIndex?: TestIndexReport,
  * }
  */
 final class SdkExerciseCoverageReportBuilder
