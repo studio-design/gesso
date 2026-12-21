@@ -9,8 +9,11 @@ use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Tests\Integration\TestIndexIntegrationTest;
+
+use function class_exists;
 
 /**
  * Issue #1107, run by {@see TestIndexIntegrationTest}: the same response
@@ -51,7 +54,7 @@ final class IsolatedTest extends TestCase
     #[RunInSeparateProcess]
     public function test_isolated_without_gesso(): void
     {
-        $this->assertNotSame('', self::class);
+        $this->assertFalse(class_exists(RunState::class, false), 'The run settings must wait until a test uses Gesso.');
     }
 
     private function validate(string $path, mixed $body): void

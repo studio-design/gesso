@@ -207,9 +207,10 @@ final class OpenApiCoverageExtension implements ChildProcessHook
      *
      * `$facade` is `object`, a wider type than PHPUnit 13.4's
      * `ChildProcessFacade`, so the signature names no class that PHPUnit 12
-     * lacks. It is used only for the test index (issue #1107), which has to
-     * know the running test before that test loads Gesso, so with the index on
-     * the settings apply at once.
+     * lacks. It is used only for the test index (issue #1107): PHPUnit
+     * announces the running test before that test loads Gesso, so a tracker
+     * outside the run state notes it, and joins the run state when the
+     * settings apply.
      *
      * @internal
      */
@@ -221,19 +222,22 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         }
 
         $this->childSettings = null;
-        $apply = function () use ($raw): void {
+        $testIndexTracker = null;
+        // Before the hook below, which these classes would trigger.
+        if (method_exists($facade, 'registerSubscribers') && (json_decode($raw, true)['recording'][3] ?? false) === true) {
+            $testIndexTracker = new TestIndexTracker();
+            $facade->registerSubscribers(...TestIndexSubscribers::for($testIndexTracker));
+        }
+        $apply = function () use ($raw, $testIndexTracker): void {
             $settings = json_decode($raw, true);
             if (is_array($settings)) {
                 $this->childSettings = $settings;
+                if ($testIndexTracker !== null) {
+                    TestIndexTracker::setCurrent($testIndexTracker);
+                }
                 self::applyChildSettings($settings);
             }
         };
-        if (method_exists($facade, 'registerSubscribers') && (json_decode($raw, true)['recording'][3] ?? false) === true) {
-            $apply();
-            $facade->registerSubscribers(...TestIndexSubscribers::for(TestIndexTracker::current()));
-
-            return;
-        }
         if (class_exists(RunState::class, false)) {
             $apply();
 
