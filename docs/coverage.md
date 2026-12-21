@@ -309,15 +309,30 @@ other outcome, passes the same whole-body validation. The property is removed
 or the array replaced by `[]`; or the property is set, or the array replaced
 by a one-element list, with a candidate value: the first `const`, `enum[0]`,
 `default` or `example` the schema declares, then the zero value of its `type`
-(`""`, `0`, `false`, `[]`, `{}`, or `null` without a type). The zero value is
-tried only when the schema has no keyword that could reject it (`format`,
-`pattern`, `minimum`, `minLength`, `required`, `writeOnly`, …), because a
-proof that fails is retried on every response. So a property that `not: {}`,
-`writeOnly`, `dependentRequired` or `minProperties` keeps present or absent is
-never reported as a gap. A location whose other outcome was never shown or
-proven is counted as "not judged" instead. Only the first
-instance of a location in a body is tried, and a proof that throws proves
-nothing.
+(`""`, `0`, `false`, `[]`, `{}`, or `null` without a type). A string whose
+`format` rejects `""` gets a sample value of that format instead:
+`1970-01-01` (`date`), `00:00:00Z` (`time`), `1970-01-01T00:00:00Z`
+(`date-time`), `P1D` (`duration`), `https://example.com/` (`uri`, `iri`),
+`192.0.2.1` (`ipv4`), `2001:db8::1` (`ipv6`), `example.com` (`hostname`,
+`idn-hostname`), `00000000-0000-4000-8000-000000000000` (`uuid`),
+`a@example.com` (`email`, `idn-email`) or `0` (`relative-json-pointer`). The
+zero value or sample is tried only when the schema has no keyword that could
+reject it (`pattern`, `minimum`, `minLength`, `required`, `writeOnly`, …), and
+a sample only when it fits `maxLength`, because a proof that fails is retried
+on every response. So a property that `not: {}`, `writeOnly`,
+`dependentRequired` or `minProperties` keeps present or absent is never
+reported as a gap. A location whose other outcome was never shown or proven is
+counted as "not judged" instead. Only the first instance of a location in a
+body is tried, and a proof that throws proves nothing.
+
+These proofs share a budget of 100 whole-body validations per body
+(`STRUCTURE_PROOF_BUDGET`), one per candidate value, charged in walk order
+whatever earlier responses showed, so a sequential run and the same work
+split across workers try the same locations. A location the budget cannot pay
+for is not judged by that body. So in a body with more than 100 optional
+properties and arrays whose other outcome it does not show, the ones past the
+budget stay "not judged" even when they could be proven; another body that
+shows fewer such locations can still judge them.
 
 An `enum` value is listed as unseen only when the first instance in a body,
 replaced by that value, passes the same whole-body validation, so a value the
@@ -331,8 +346,8 @@ share a budget: at most 32 whole-body validations per body
 (`PROOF_BUDGET`), charged in walk order and declaration order. A row the
 budget leaves unfinished, or whose proof threw, is counted as incomplete and
 never listed as "never", so an `enum` of more than 33 values is always
-incomplete. `array`, `property` and `nullable` proofs do not count against
-the budget.
+incomplete. `array` and `property` proofs have their own budget, above, and
+`nullable` rows need no proof.
 
 A `oneOf` / `anyOf` branch is seen when an instance matches that branch and no
 other. Which branches an instance matches is found by validating it against
@@ -417,7 +432,8 @@ copy of the whole body for each optional property or array whose other
 outcome the response has not shown or proven yet, and again on every response
 while a candidate keeps failing (an invalid `example`, or a constraint from
 elsewhere in the schema). A property is never added to an object already at its
-`maxProperties`, which would always fail. `enum` values and union branches
+`maxProperties`, which would always fail. Optional properties and arrays add
+at most `STRUCTURE_PROOF_BUDGET` (100) such validations per body, `enum` values and union branches
 add at most `PROOF_BUDGET` (32) such validations per body, and union branches
 at most `PROBE_BUDGET` (512) validations of one instance against one branch. With the setting off the validator
 does no extra work. See the [benchmark](benchmarks/schema-branches.md).

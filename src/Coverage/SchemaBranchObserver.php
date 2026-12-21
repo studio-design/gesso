@@ -36,6 +36,7 @@ use function property_exists;
 use function sprintf;
 use function str_replace;
 use function str_starts_with;
+use function strlen;
 use function substr;
 
 /**
@@ -57,6 +58,8 @@ use function substr;
  * reasoning adds an outcome, so a row with one outcome is reached but not
  * judged. Only the first instance of a location in a body is tried, and
  * a property is never added to an object already at its `maxProperties`.
+ * These proofs share {@see self::STRUCTURE_PROOF_BUDGET} per body; a
+ * location the budget cannot pay for stays unjudged.
  *
  * An `enum` row lists the declared values the bodies showed, and each other
  * one only once the first instance in a body, replaced by it, passed the
@@ -107,6 +110,35 @@ final class SchemaBranchObserver
      * visit order whatever earlier bodies showed, for the same reason.
      */
     public const PROBE_BUDGET = 512;
+
+    /**
+     * Whole-body validations the `array` and `property` rows may spend per
+     * body, apart from {@see self::PROOF_BUDGET}. Charged per candidate in
+     * visit order, before looking at what earlier bodies proved, for the same
+     * reason; a location it cannot pay for stays unjudged.
+     */
+    public const STRUCTURE_PROOF_BUDGET = 100;
+
+    /**
+     * A value each `format` accepts, tried where opis rejects the empty
+     * string. Other formats accept `""` or are not checked by opis.
+     */
+    public const FORMAT_SAMPLES = [
+        'date' => '1970-01-01',
+        'time' => '00:00:00Z',
+        'date-time' => '1970-01-01T00:00:00Z',
+        'duration' => 'P1D',
+        'uri' => 'https://example.com/',
+        'iri' => 'https://example.com/',
+        'ipv4' => '192.0.2.1',
+        'ipv6' => '2001:db8::1',
+        'hostname' => 'example.com',
+        'idn-hostname' => 'example.com',
+        'uuid' => '00000000-0000-4000-8000-000000000000',
+        'email' => 'a@example.com',
+        'idn-email' => 'a@example.com',
+        'relative-json-pointer' => '0',
+    ];
 
     private const OTHER = [
         self::EMPTY => self::NON_EMPTY, self::NON_EMPTY => self::EMPTY,
@@ -159,7 +191,7 @@ final class SchemaBranchObserver
         'maxLength' => true, 'multipleOf' => true, 'maxItems' => true, 'uniqueItems' => true, 'items' => true,
         'prefixItems' => true, 'unevaluatedItems' => true, 'maxProperties' => true, 'properties' => true,
         'additionalProperties' => true, 'patternProperties' => true, 'propertyNames' => true,
-        'unevaluatedProperties' => true, 'dependentRequired' => true,
+        'unevaluatedProperties' => true, 'dependentRequired' => true, 'format' => true,
     ];
 
     /**
@@ -223,12 +255,18 @@ final class SchemaBranchObserver
         self::$root = [];
 
         if ($accepts !== null) {
+            $budget = self::STRUCTURE_PROOF_BUDGET;
             foreach ($firsts as $pointer => [$path, $name, $child]) {
                 if (count($rows[$pointer]['outcomes']) !== 1) {
                     continue;
                 }
                 $other = self::OTHER[(string) array_key_first($rows[$pointer]['outcomes'])];
-                if (!isset($known[$pointer]['outcomes'][$other]) && self::proves($accepts, $body, $path, $name, $other, $child)) {
+                $candidates = $other === self::PRESENT || $other === self::NON_EMPTY ? self::candidates($child) : [null];
+                if ($candidates === [] || count($candidates) > $budget) {
+                    continue;
+                }
+                $budget -= count($candidates);
+                if (!isset($known[$pointer]['outcomes'][$other]) && self::proves($accepts, $body, $path, $name, $other, $candidates)) {
                     $rows[$pointer]['outcomes'][$other] = false;
                 }
             }
@@ -604,10 +642,10 @@ final class SchemaBranchObserver
      * accepted. Each try changes a fresh copy. A throw proves nothing.
      *
      * @param list<int|string> $path
+     * @param list<mixed> $candidates values to try for a new property or element
      */
-    private static function proves(Closure $accepts, mixed $body, array $path, ?string $name, string $outcome, mixed $child): bool
+    private static function proves(Closure $accepts, mixed $body, array $path, ?string $name, string $outcome, array $candidates): bool
     {
-        $candidates = $outcome === self::PRESENT || $outcome === self::NON_EMPTY ? self::candidates($child) : [null];
         foreach ($candidates as $candidate) {
             try {
                 if ($accepts(self::changed($body, $path, $name, $outcome, $candidate))) {
@@ -727,13 +765,15 @@ final class SchemaBranchObserver
     /**
      * At most two values to try for a new property or element: the first of
      * `const`, `enum[0]`, `default` or `example` the schema declares, then
-     * the zero value of its first non-null `type` (`null` without one).
+     * the zero value of its first non-null `type` (`null` without one), or
+     * for a string the {@see self::FORMAT_SAMPLES} value of its `format`.
      *
      * The zero value is tried only when every keyword of the schema is one
-     * it cannot fail ({@see self::ZERO_SAFE}, `x-` extensions). A proof that
-     * fails is retried on every response, and validates the whole body each
-     * time; `format`, `minimum`, `required` and the like would make it fail
-     * for good. Skipping a candidate can only leave a location unjudged.
+     * it cannot fail ({@see self::ZERO_SAFE}, `x-` extensions), and a format
+     * sample only when it fits `maxLength`. A proof that fails is retried on
+     * every response, and validates the whole body each time; `pattern`,
+     * `minimum`, `required` and the like would make it fail for good.
+     * Skipping a candidate can only leave a location unjudged.
      *
      * @return list<mixed>
      */
@@ -777,6 +817,13 @@ final class SchemaBranchObserver
                     default => null,
                 };
                 break;
+            }
+        }
+        if ($zero === '' && is_string($schema['format'] ?? null) && isset(self::FORMAT_SAMPLES[$schema['format']])) {
+            $zero = self::FORMAT_SAMPLES[$schema['format']];
+            $maxLength = SchemaCount::normalize($schema['maxLength'] ?? null);
+            if (is_int($maxLength) && $maxLength < strlen($zero)) {
+                return $candidates;
             }
         }
         if ($candidates === [] || $candidates[0] !== $zero) {

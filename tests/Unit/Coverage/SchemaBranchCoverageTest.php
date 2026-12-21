@@ -53,9 +53,11 @@ use function putenv;
 use function rmdir;
 use function sprintf;
 use function str_contains;
+use function strcmp;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
+use function usort;
 
 /**
  * Issue #742: the report names every schema location with an outcome the
@@ -108,6 +110,13 @@ final class SchemaBranchCoverageTest extends TestCase
     {
         yield 'OpenAPI 3.0 nullable keyword' => ['schema-branches-3.0', '/properties/nickname/nullable'];
         yield 'OpenAPI 3.2 type list' => ['schema-branches-3.2', '/properties/nickname/type'];
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function provideAn_optional_property_with_a_format_is_listed_as_never_presentCases(): iterable
+    {
+        yield 'OpenAPI 3.0' => ['schema-branches-3.0'];
+        yield 'OpenAPI 3.2' => ['schema-branches-3.2'];
     }
 
     /** @return iterable<string, array{string, string, string}> */
@@ -463,6 +472,48 @@ final class SchemaBranchCoverageTest extends TestCase
         $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/min-properties', 'json' => '{"p":"x"}']], self::block(1, 1, [
             self::row('/min-properties', '/properties/q', 'property', ['absent'], ['present']),
         ], unproven: 1));
+    }
+
+    #[Test]
+    #[DataProvider('provideAn_optional_property_with_a_format_is_listed_as_never_presentCases')]
+    public function an_optional_property_with_a_format_is_listed_as_never_present(string $spec): void
+    {
+        // every sample value passes the real validator, including the 3.0 pipeline
+        $rows = [];
+        foreach (SchemaBranchObserver::FORMAT_SAMPLES as $format => $_) {
+            $rows[] = self::row('/formats', '/properties/' . $format, 'property', ['absent'], ['present']);
+        }
+        $rows[] = self::row('/formats', '/properties/int64', 'property', ['absent'], ['present']);
+        usort($rows, static fn(array $a, array $b): int => strcmp($a['schema_pointer'], $b['schema_pointer']));
+
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/formats', 'json' => '{}']], self::block(15, 15, $rows));
+    }
+
+    #[Test]
+    public function a_format_sample_a_sibling_keyword_rules_out_leaves_the_property_unjudged(): void
+    {
+        $spec = 'schema-branches-3.2';
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/format-unprovable', 'json' => '{}']], self::block(1, 1, [
+            self::row('/format-unprovable', '/properties/c', 'property', ['absent'], ['present']),
+        ], unproven: 2));
+        $this->assertBlockInEveryMode($spec, [['spec' => $spec, 'path' => '/format-pinned', 'json' => '{"u":"00000000-0000-4000-8000-000000000000"}']], self::block(1, 1, [
+            self::row('/format-pinned', '/properties/v', 'property', ['absent'], ['present']),
+        ], unproven: 1));
+    }
+
+    #[Test]
+    public function locations_past_the_structure_proof_budget_stay_unjudged_in_every_mode(): void
+    {
+        $spec = 'schema-branches-budget-3.2';
+        $rows = [];
+        for ($i = 0; $i < SchemaBranchObserver::STRUCTURE_PROOF_BUDGET; $i++) {
+            $rows[] = self::row('/wide', sprintf('/properties/p%03d', $i), 'property', ['absent'], ['present']);
+        }
+        $body = ['spec' => $spec, 'path' => '/wide', 'json' => '{}'];
+
+        $this->assertBlockInEveryMode($spec, [$body], self::block(100, 100, $rows, unproven: 20));
+        // the second body is charged for the first 100 although they are known, so it never reaches the rest
+        $this->assertBlockInEveryMode($spec, [$body, $body], self::block(100, 100, $rows, unproven: 20));
     }
 
     #[Test]
