@@ -85,6 +85,7 @@ final class SuggestCommandTest extends TestCase
     {
         yield 'no test index' => [['strict_required' => ['findings' => []]], 'Set coverage.test_index to true'];
         yield 'no strict findings' => [['test_index' => ['entries' => []]], 'Set strict.required.run or strict.additional_properties.run'];
+        yield 'unreadable test' => [['test_index' => ['entries' => [['endpoint' => 'GET /inline', 'status_key' => '200', 'content_type_key' => 'application/json', 'tests' => [[]]]]], 'strict_required' => ['findings' => []]], 'cannot read'];
         yield 'unreadable finding' => [['test_index' => ['entries' => []], 'strict_required' => ['findings' => [['endpoint' => 'GET /inline']]]], 'cannot read'];
     }
 

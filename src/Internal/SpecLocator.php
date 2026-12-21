@@ -138,13 +138,18 @@ final class SpecLocator
     /**
      * Whether an edit at the place also changes what another part of the
      * document says: some reference other than the ones followed to reach it
-     * points at the place or at something that contains it.
+     * points at the place or at something that contains it, or a followed one
+     * led out of `components`, to a schema that is also in use where it is
+     * written.
      *
      * @param Place $place
      */
     public function isShared(array $place): bool
     {
         foreach ([...$place['trail'], ['base' => $place['base'], 'at' => $place['at']]] as $step) {
+            if ($step['base'] !== null && ($step['base'][0] ?? null) !== 'components') {
+                return true;
+            }
             $at = array_map(strval(...), $step['at']);
             foreach ($this->references as $reference) {
                 $to = array_map(strval(...), $reference['to']);
@@ -238,7 +243,8 @@ final class SpecLocator
     private function objectAt(string $endpoint, string $status, string $contentType, ?array $tokens): array|string
     {
         $this->leftDocument = false;
-        [$method, $path] = StrictRequiredSchemaWalker::splitEndpointKey($endpoint);
+        // Not splitEndpointKey(), which upper-cases: custom methods are case-sensitive.
+        [$method, $path] = [...explode(' ', $endpoint, 2), ''];
         if (str_starts_with($path, '#')) {
             return self::WEBHOOK_OR_CALLBACK;
         }
@@ -247,14 +253,15 @@ final class SpecLocator
         }
 
         $place = ['node' => $this->spec, 'base' => null, 'at' => [], 'trail' => []];
-        foreach (['paths', $path, strtolower($method), 'responses', $status, 'content', $contentType, 'schema'] as $key) {
-            $place = $this->child($place, $key);
-            if ($place === null) {
-                return $this->stopped();
-            }
+        $item = $this->descendAll($place, ['paths', $path]);
+        $operation = $item === null ? null : $this->child($item, strtolower($method))
+            ?? $this->descendAll($item, ['additionalOperations', $method]);
+        $schema = $operation === null ? null : $this->descendAll($operation, ['responses', $status, 'content', $contentType, 'schema']);
+        if ($schema === null) {
+            return $this->stopped();
         }
 
-        $layers = $this->layers($place, []);
+        $layers = $this->layers($schema, []);
         foreach ($tokens as $token) {
             $next = null;
             if ($token !== null) {
@@ -262,10 +269,12 @@ final class SpecLocator
                 $next = $owner === null ? null : self::descend(self::descend($owner, 'properties'), $token);
             } else {
                 foreach ($layers as $layer) {
-                    if (is_array($layer['node']) && isset($layer['node']['items'])) {
+                    // `[*]` does not say which element, and these have schemas of their own.
+                    if (self::map($layer['node'], 'prefixItems') !== []) {
+                        return self::NOT_FOUND;
+                    }
+                    if ($next === null && is_array($layer['node']) && isset($layer['node']['items'])) {
                         $next = self::descend($layer, 'items');
-
-                        break;
                     }
                 }
             }
@@ -282,6 +291,24 @@ final class SpecLocator
     private function stopped(): string
     {
         return $this->leftDocument ? self::EXTERNAL_REF : self::NOT_FOUND;
+    }
+
+    /**
+     * @param Place $place
+     * @param list<string> $keys
+     *
+     * @return null|Place
+     */
+    private function descendAll(array $place, array $keys): ?array
+    {
+        foreach ($keys as $key) {
+            $place = $this->child($place, $key);
+            if ($place === null) {
+                return null;
+            }
+        }
+
+        return $place;
     }
 
     /**

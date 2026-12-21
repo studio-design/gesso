@@ -115,6 +115,40 @@ final class SpecLocatorTest extends TestCase
         $this->assertSame(SpecLocator::NOT_FOUND, $locator->declaring('GET /x', '200', 'application/json', '/', 'id'));
     }
 
+    /** The one reference is the way here, but `GET /y` owns the schema. */
+    #[Test]
+    public function a_schema_written_inline_elsewhere_is_shared(): void
+    {
+        $locator = self::withSchema(['$ref' => '#/paths/~1y/get/responses/200/content/application~1json/schema'], paths: ['/y' => self::pathItem([
+            'type' => 'object', 'properties' => ['id' => ['type' => 'integer']],
+        ])]);
+        $place = $locator->declaring('GET /x', '200', 'application/json', '/', 'id');
+
+        $this->assertIsArray($place);
+        $this->assertTrue($locator->isShared($place));
+    }
+
+    /** `[*]` stands for every element, and `prefixItems` gives some of them another schema. */
+    #[Test]
+    public function an_array_with_prefix_items_is_not_a_place(): void
+    {
+        $locator = self::withSchema(['type' => 'array', 'prefixItems' => [['type' => 'object']], 'items' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']]]]);
+
+        $this->assertSame(SpecLocator::NOT_FOUND, $locator->parentOf('GET /x', '200', 'application/json', '[*]/new', 'new'));
+    }
+
+    #[Test]
+    public function a_custom_method_is_found_by_its_exact_name(): void
+    {
+        $item = ['additionalOperations' => ['purgeAll' => self::pathItem(['type' => 'object'])['get']]];
+        $locator = self::withSchema(['type' => 'object'], '3.2.0', paths: ['/y' => $item]);
+        $place = $locator->parentOf('purgeAll /y', '200', 'application/json', '/new', 'new');
+
+        $this->assertIsArray($place);
+        $this->assertSame(['paths', '/y', 'additionalOperations', 'purgeAll'], [$place['at'][0], $place['at'][1], $place['at'][2], $place['at'][3]]);
+        $this->assertSame(SpecLocator::NOT_FOUND, $locator->parentOf('PURGEALL /y', '200', 'application/json', '/new', 'new'));
+    }
+
     #[Test]
     public function a_discriminator_mapping_counts_as_a_reference(): void
     {
@@ -134,17 +168,28 @@ final class SpecLocatorTest extends TestCase
     /**
      * @param array<string, mixed> $schema
      * @param array<string, mixed> $extra
+     * @param array<string, mixed> $paths
      */
-    private static function withSchema(array $schema, string $version = '3.1.0', array $extra = []): SpecLocator
+    private static function withSchema(array $schema, string $version = '3.1.0', array $extra = [], array $paths = []): SpecLocator
     {
         return new SpecLocator(SpecDocumentDecoder::decodeJson(json_encode([
             'openapi' => $version,
-            'paths' => ['/x' => ['get' => ['responses' => ['200' => ['content' => ['application/json' => ['schema' => $schema]]]]]]],
+            'paths' => ['/x' => self::pathItem($schema), ...$paths],
             'components' => ['schemas' => [
                 'Pet' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']]],
                 'Loop' => ['$ref' => '#/components/schemas/Loop'],
                 ...$extra,
             ]],
         ], JSON_THROW_ON_ERROR), 'inline'));
+    }
+
+    /**
+     * @param array<string, mixed> $schema
+     *
+     * @return array{get: array<string, mixed>}
+     */
+    private static function pathItem(array $schema): array
+    {
+        return ['get' => ['responses' => ['200' => ['content' => ['application/json' => ['schema' => $schema]]]]]];
     }
 }

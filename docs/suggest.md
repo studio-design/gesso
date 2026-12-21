@@ -122,9 +122,9 @@ stderr, with a `reason`:
 | `external-ref` | The schema is in another file. An Overlay edits one document. |
 | `property-not-declared` | No schema declares the property, so `required` is not the place to start. |
 | `already-in-spec` | The spec already has it. It changed after the run. |
-| `not-found` | The location is not in the spec, or is inside an `anyOf` / `oneOf`, where the branch is not known. |
+| `not-found` | The location is not in the spec, or is inside an `anyOf` / `oneOf` or an array with `prefixItems`, where the finding does not say which schema applied. |
 | `webhook-or-callback` | Webhook and callback operations are not supported. |
-| `no-test-evidence` | The test index has no test for the response, for example because it was validated outside a test method. |
+| `no-test-evidence` | The test index has no test for the response, for example because it was validated outside a test method, or only by tests that [run in their own process](https://github.com/studio-design/gesso/issues/1107). |
 
 With no action at all, no Overlay is written, because one needs at least one
 action. The exit code is still `0`. See [exit codes](cli.md#exit-codes).

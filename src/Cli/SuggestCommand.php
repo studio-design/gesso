@@ -33,6 +33,7 @@ use function file_get_contents;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_file;
 use function is_int;
 use function is_readable;
@@ -302,6 +303,11 @@ final class SuggestCommand
         $byResponse = [];
         foreach (self::rows($index, 'entries') as $entry) {
             $tests = is_array($entry['tests'] ?? null) ? array_values($entry['tests']) : [];
+            foreach ($tests as $test) {
+                if (!is_string($test['class'] ?? null) || !is_string($test['method'] ?? null) || !is_bool($test['data_provider'] ?? null)) {
+                    throw new RuntimeException('The coverage file has a test index entry this version cannot read.');
+                }
+            }
             if ($tests !== []) {
                 $byResponse[self::responseKey($entry)] = ['tests' => $tests, 'truncated' => ($entry['truncated'] ?? true) !== false];
             }
