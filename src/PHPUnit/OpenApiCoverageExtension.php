@@ -11,6 +11,7 @@ use const SORT_STRING;
 
 use InvalidArgumentException;
 use PHPUnit\Event\EventFacadeIsSealedException;
+use PHPUnit\Runner\Extension\ChildProcessFacade;
 use PHPUnit\Runner\Extension\Facade;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use PHPUnit\TextUI\Configuration\Configuration;
@@ -207,7 +208,9 @@ final class OpenApiCoverageExtension implements ChildProcessHook
      *
      * `$facade` is `object`, a wider type than PHPUnit 13.4's
      * `ChildProcessFacade`, so the signature names no class that PHPUnit 12
-     * lacks. It is unused.
+     * lacks. It is used only for the test index (issue #1107), which has to
+     * know the running test before that test loads Gesso, so with the index on
+     * the settings apply at once.
      *
      * @internal
      */
@@ -226,6 +229,12 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 self::applyChildSettings($settings);
             }
         };
+        if ($facade instanceof ChildProcessFacade && (json_decode($raw, true)['recording'][3] ?? false) === true) {
+            $apply();
+            $facade->registerSubscribers(...TestIndexSubscribers::for(TestIndexTracker::current()));
+
+            return;
+        }
         if (class_exists(RunState::class, false)) {
             $apply();
 
@@ -275,6 +284,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             'strictAdditionalProperties' => $slots->strictAdditionalProperties?->isRecording() === true ? $slots->strictAdditionalProperties->exportStateOn() : null,
             'sdkExercise' => $slots->sdkExercise?->exportStateOn(),
             'schemaBranches' => $slots->schemaBranches?->isRecording() === true ? $slots->schemaBranches->exportStateOn() : null,
+            'testIndex' => $slots->testIndex?->isRecording() === true ? $slots->testIndex->exportStateOn() : null,
             'violations' => $collected === null || $collected->count() === 0 ? null : ViolationBaselineFile::toDocument($collected),
             'hits' => $slots->baselineEnforcer?->hitKeys() ?: null,
             'diagnostics' => $slots->childDiagnostics ?: null,
@@ -724,6 +734,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             $strictRequiredTracker->isRecording(),
             $strictAdditionalPropertiesTracker->isRecording(),
             $schemaBranchTracker->isRecording(),
+            $testIndexTracker->isRecording(),
         ];
 
         // Issue #865: unique per run, so a nested or concurrent run never
@@ -835,11 +846,14 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         } elseif (isset($settings['baselineGenerate'])) {
             ViolationBaselineCollector::setCurrent(new ViolationBaselineCollector());
         }
-        [$strictRequired, $strictAdditionalProperties, $schemaBranches] = $settings['recording'];
+        [$strictRequired, $strictAdditionalProperties, $schemaBranches, $testIndex] = $settings['recording'];
         StrictRequiredTracker::current()->setRecording($strictRequired);
         StrictAdditionalPropertiesTracker::current()->setRecording($strictAdditionalProperties);
         if ($schemaBranches) {
             SchemaBranchTracker::current()->setRecording(true);
+        }
+        if ($testIndex) {
+            TestIndexTracker::current()->setRecording(true);
         }
         if (isset($settings['strictRequiredPerCall'])) {
             StrictRequiredPerCallChecker::configure(StrictRequiredPerCallMode::from($settings['strictRequiredPerCall']));

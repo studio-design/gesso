@@ -16,6 +16,7 @@ use Studio\Gesso\Baseline\ViolationFingerprint;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Internal\RunState;
@@ -86,6 +87,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
             'strict_required_per_call' => 'warn',
             'strict_additional_properties_per_call' => 'warn',
             'schema_branches' => true,
+            'test_index' => true,
             'enforce_discriminator' => false,
             'acknowledged_unvalidatable_schemes' => 'legacy',
             'max_errors' => '3',
@@ -173,6 +175,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
         StrictAdditionalPropertiesTracker::resetCurrent();
         SdkExerciseCoverageTracker::resetCurrent();
         SchemaBranchTracker::resetCurrent();
+        TestIndexTracker::resetCurrent();
         RunState::slots()->childDiagnostics = null;
     }
 
@@ -203,6 +206,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
                 StrictRequiredTracker::current()->isRecording(),
                 StrictAdditionalPropertiesTracker::current()->isRecording(),
                 SchemaBranchTracker::current()->isRecording(),
+                RunState::slots()->testIndex?->isRecording() ?? false,
             ],
             'enforced' => array_map(
                 static fn(ViolationFingerprint $fingerprint): string => $fingerprint->key(),

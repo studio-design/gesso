@@ -10,6 +10,7 @@ use const PHP_BINARY;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Runner\Extension\ChildProcessExtension;
 use Studio\Gesso\Tests\Integration\Fixture\TestIndex\TraceTest;
 
 use function array_column;
@@ -20,6 +21,7 @@ use function file_put_contents;
 use function getenv;
 use function glob;
 use function implode;
+use function interface_exists;
 use function is_dir;
 use function is_resource;
 use function json_decode;
@@ -146,6 +148,57 @@ final class TestIndexIntegrationTest extends TestCase
         $this->assertArrayNotHasKey('test_index', json_decode((string) file_get_contents($this->dir . '/coverage.json'), true, flags: JSON_THROW_ON_ERROR)['specs']['test-index']);
     }
 
+    /** Issue #1107: each test runs in a child process, and the index is the one of an ordinary run. */
+    #[Test]
+    public function process_isolation_does_not_change_the_index(): void
+    {
+        $this->requireChildProcessExtensions();
+        [$exit, $output] = $this->phpunit(true, []);
+        $this->assertSame(0, $exit, $output);
+        $ordinary = $this->index();
+        $this->assertNotSame([], $ordinary['entries']);
+
+        unlink($this->dir . '/coverage.json');
+        [$exit, $output] = $this->phpunit(true, ['--process-isolation']);
+        $this->assertSame(0, $exit, $output);
+        $this->assertSame($ordinary, $this->index());
+    }
+
+    /** Issue #1107, in one process and through a worker sidecar and `coverage:merge`. */
+    #[Test]
+    public function a_test_in_its_own_process_is_indexed_next_to_an_ordinary_one(): void
+    {
+        $this->requireChildProcessExtensions();
+        $class = 'Studio\Gesso\Tests\Integration\Fixture\TestIndex\IsolatedTest';
+        $expected = [
+            'GET /cats' => [['class' => $class, 'method' => 'test_isolated_with_data', 'data_provider' => true]],
+            'GET /pets' => [
+                ['class' => $class, 'method' => 'test_isolated', 'data_provider' => false],
+                ['class' => $class, 'method' => 'test_ordinary', 'data_provider' => false],
+            ],
+        ];
+
+        [$exit, $output] = $this->phpunit(true, [], files: ['IsolatedTest.php']);
+        $this->assertSame(0, $exit, $output);
+        $index = $this->index();
+        $this->assertSame($expected, array_column($index['entries'], 'tests', 'endpoint'));
+        $this->assertSame(0, $index['observations_without_test']);
+        $this->assertStringNotContainsString('secret-', (string) file_get_contents($this->dir . '/coverage.json'));
+
+        unlink($this->dir . '/coverage.json');
+        [$exit, $output] = $this->phpunit(true, [], ['GESSO_SIDECAR_TOKEN' => 'a'], ['IsolatedTest.php']);
+        $this->assertSame(0, $exit, $output);
+        [$exit, $output] = $this->spawn([
+            PHP_BINARY, 'bin/gesso', 'coverage:merge',
+            '--sidecar-dir=' . $this->dir . '/sidecars',
+            '--spec-base-path=' . $this->repoRoot . '/tests/fixtures/specs',
+            '--spec-name=test-index',
+            '--report=json:' . $this->dir . '/coverage.json',
+        ], []);
+        $this->assertSame(0, $exit, $output);
+        $this->assertSame($expected, array_column($this->index()['entries'], 'tests', 'endpoint'));
+    }
+
     /** PHPUnit emits no Finished event for a test whose setUp() did not complete. */
     #[Test]
     #[DataProvider('provideA_test_aborted_in_set_up_leaves_no_context_behindCases')]
@@ -158,6 +211,19 @@ final class TestIndexIntegrationTest extends TestCase
         // tearDownAfterClass() validated GET /cats after the aborted test.
         $this->assertSame(1, $index['observations_without_test'], $output);
         $this->assertSame(['GET /pets'], array_column($index['entries'], 'endpoint'), $output);
+    }
+
+    /** @return array{entries: list<array<string, mixed>>, observations_without_test: int} */
+    private function index(): array
+    {
+        return json_decode((string) file_get_contents($this->dir . '/coverage.json'), true, flags: JSON_THROW_ON_ERROR)['specs']['test-index']['test_index'];
+    }
+
+    private function requireChildProcessExtensions(): void
+    {
+        if (!interface_exists(ChildProcessExtension::class)) {
+            $this->markTestSkipped('Before PHPUnit 13.4 no extension runs in a child process, so its tests are not indexed.');
+        }
     }
 
     /**

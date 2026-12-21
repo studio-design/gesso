@@ -741,6 +741,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             'strictAdditionalProperties' => $this->strictAdditionalPropertiesTracker,
             'sdkExercise' => $this->sdkExerciseCoverageTracker,
             'schemaBranches' => $this->schemaBranchTracker,
+            'testIndex' => $this->testIndexTracker,
         ] as $half => $tracker) {
             if (isset($payload[$half])) {
                 $tracker->importStateOn(self::childHalf($payload, $half));
