@@ -25,10 +25,11 @@ use function strlen;
  * the process-wide {@see ValidationOutput} format so Laravel, Symfony, Pest,
  * and PSR-7 emit the same shape (issue #282, stage 3).
  *
- * Text mode prints one line per issue, led by its failure code:
+ * Text mode prints one line per issue, led by its failure code and followed
+ * by the schema's declaration when the validator could name it:
  *
  *     {header}:
- *     [GSO212] {message}
+ *     [GSO212] {message} (schema: front.json#/components/schemas/Pet)
  *     Reproduce: {curl}
  *
  * Agent mode (v3 vision item A2) packs every field an agent needs onto the
@@ -36,7 +37,7 @@ use function strlen;
  * laravel/pao) still carries it; no pretty-printed JSON, no ANSI:
  *
  *     {header}:
- *     [GSO212] response GET /v1/pets 200 application/json schema=/items/type actual=1 expected="string" {message}
+ *     [GSO212] response GET /v1/pets 200 application/json schema=/items/type origin=front.json#/components/schemas/Pet actual=1 expected="string" {message}
  *     Reproduce: {curl}
  *     Explain: vendor/bin/gesso explain GSO212
  *
@@ -170,6 +171,10 @@ final class FailureOutput
                 $parts = [...$parts, ...self::agentContext($issue)];
             }
             $parts[] = $agent ? self::oneLine($issue->message) : $issue->message;
+            $origin = self::origin($issue);
+            if (!$agent && $origin !== null) {
+                $parts[] = "(schema: {$origin})";
+            }
             $lines[] = implode(' ', $parts);
         }
 
@@ -185,7 +190,8 @@ final class FailureOutput
 
     /**
      * `request|response`, method, path, status, content type, then the
-     * schema pointer and value excerpts when the validator reported them.
+     * schema pointer, its origin and value excerpts when the validator
+     * reported them.
      *
      * @return list<string>
      */
@@ -197,13 +203,21 @@ final class FailureOutput
                 $parts[] = $value;
             }
         }
-        foreach (['schema' => $issue->schemaPointer, 'actual' => $issue->actual, 'expected' => $issue->expected] as $key => $value) {
+        foreach (['schema' => $issue->schemaPointer, 'origin' => self::origin($issue), 'actual' => $issue->actual, 'expected' => $issue->expected] as $key => $value) {
             if ($value !== null) {
                 $parts[] = $key . '=' . self::oneLine($value);
             }
         }
 
         return $parts;
+    }
+
+    /** `file#pointer`, or `#pointer` when the file is unknown. */
+    private static function origin(ValidationIssue $issue): ?string
+    {
+        $origin = $issue->schemaOrigin;
+
+        return $origin === null ? null : ($origin->file ?? '') . '#' . $origin->pointer;
     }
 
     /** Collapse line breaks and tabs so one issue stays on one line. */

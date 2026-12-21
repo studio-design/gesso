@@ -15,6 +15,7 @@ use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Tests\Helpers\FakeHttpClient;
 use Studio\Gesso\Tests\Helpers\RemovesDirectories;
+use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
 
 use function file_put_contents;
 use function ini_set;
@@ -26,6 +27,8 @@ use function uniqid;
 class OpenApiRefResolverHttpRefsTest extends TestCase
 {
     use RemovesDirectories;
+
+    use StripsSchemaOrigins;
     private HttpFactory $factory;
     private string $workDir;
 
@@ -67,14 +70,14 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['Pet' => ['$ref' => $url]]]];
 
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             sourceFile: null,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
 
         $this->assertSame(
             ['type' => 'object', 'required' => ['id']],
@@ -91,13 +94,13 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
         $spec = ['openapi' => '3.2.1', 'components' => [
             'schemas' => ['First' => $ref, 'Second' => $ref],
         ]];
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
         $this->assertSame(['not' => true], $resolved['components']['schemas']['First']);
         $this->assertSame($resolved['components']['schemas']['First'], $resolved['components']['schemas']['Second']);
         $this->assertSame([$url], $client->sentUrls());
@@ -106,13 +109,13 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
         $spec['components']['responses'] = ['Invalid' => $ref];
 
         try {
-            OpenApiRefResolver::resolve(
+            self::withoutOrigins(OpenApiRefResolver::resolve(
                 $spec,
                 httpClient: $client,
                 requestFactory: $this->factory,
                 allowRemoteRefs: true,
                 allowedRemoteRefHosts: ['example.com'],
-            );
+            ));
             $this->fail('The response reference must still require a mapping.');
         } catch (InvalidOpenApiSpecException $exception) {
             $this->assertSame(InvalidOpenApiSpecReason::NonMappingRoot, $exception->reason);
@@ -183,13 +186,13 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['Pet' => ['$ref' => $url . '#/Pet']]]];
 
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
 
         $this->assertSame(['type' => 'object'], $resolved['components']['schemas']['Pet']);
     }
@@ -208,13 +211,13 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['Leaf' => ['$ref' => $a]]]];
 
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
 
         $this->assertSame(['type' => 'string'], $resolved['components']['schemas']['Leaf']);
     }
@@ -264,14 +267,14 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['Final' => ['$ref' => './local-bridge.json']]]];
 
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             sourceFile: $rootPath,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
 
         $this->assertSame(['type' => 'integer'], $resolved['components']['schemas']['Final']);
     }
@@ -302,13 +305,13 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
             ],
         ];
 
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
 
         $this->assertSame(1, $callCount, 'duplicate URLs should hit the per-resolution cache');
         $this->assertSame(['type' => 'object'], $resolved['components']['schemas']['Pet']);
@@ -384,13 +387,13 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['Slash' => ['$ref' => $url . '#/a~1b']]]];
 
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
 
         $this->assertSame(['type' => 'object'], $resolved['components']['schemas']['Slash']);
     }
@@ -437,23 +440,23 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
         ]);
 
         $spec1 = ['components' => ['schemas' => ['Pet' => ['$ref' => $url]]]];
-        $first = OpenApiRefResolver::resolve(
+        $first = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec1,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
         $this->assertSame(['v' => 1], $first['components']['schemas']['Pet']);
 
         $spec2 = ['components' => ['schemas' => ['Pet' => ['$ref' => $url]]]];
-        $second = OpenApiRefResolver::resolve(
+        $second = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec2,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
         $this->assertSame(['v' => 2], $second['components']['schemas']['Pet']);
         $this->assertSame(2, $callCount);
     }
@@ -475,13 +478,13 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['Pet' => ['$ref' => $rootUrl]]]];
 
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
 
         $this->assertSame(
             ['type' => 'object', 'required' => ['id']],
@@ -501,13 +504,13 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['X' => ['$ref' => $rootUrl]]]];
 
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
 
         $this->assertSame(['type' => 'string'], $resolved['components']['schemas']['X']);
     }
@@ -524,13 +527,13 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
 
         $spec = ['components' => ['schemas' => ['X' => ['$ref' => $rootUrl]]]];
 
-        $resolved = OpenApiRefResolver::resolve(
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve(
             $spec,
             httpClient: $client,
             requestFactory: $this->factory,
             allowRemoteRefs: true,
             allowedRemoteRefHosts: ['example.com'],
-        );
+        ));
 
         $this->assertSame(['type' => 'integer'], $resolved['components']['schemas']['X']);
     }

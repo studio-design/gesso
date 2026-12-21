@@ -13,6 +13,7 @@ use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
 use function json_encode;
@@ -27,6 +28,7 @@ use function json_encode;
  */
 class RefSiblingKeywordsTest extends TestCase
 {
+    use StripsSchemaOrigins;
     private OpenApiResponseValidator $validator;
     private OpenApiRequestValidator $requestValidator;
 
@@ -80,7 +82,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function v31_applies_ref_sibling_keywords_to_the_resolved_target(): void
     {
-        $spec = OpenApiSpecLoader::load('ref-siblings-3.1');
+        $spec = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-3.1'));
         $properties = $spec['components']['schemas']['User']['properties'];
 
         $this->assertSame(
@@ -115,7 +117,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function v31_merges_ref_siblings_into_the_schema_objects_own_top_level(): void
     {
-        $properties = OpenApiSpecLoader::load('ref-siblings-3.1')['components']['schemas']['User']['properties'];
+        $properties = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-3.1'))['components']['schemas']['User']['properties'];
 
         $this->assertSame(
             [
@@ -151,7 +153,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function v31_leaves_annotation_only_siblings_and_reference_objects_alone(): void
     {
-        $spec = OpenApiSpecLoader::load('ref-siblings-3.1');
+        $spec = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-3.1'));
 
         $this->assertSame(
             ['type' => 'string'],
@@ -186,7 +188,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function v30_still_ignores_ref_siblings_per_the_reference_object_rules(): void
     {
-        $spec = OpenApiSpecLoader::load('ref-siblings-3.0');
+        $spec = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-3.0'));
         $this->assertSame(
             ['type' => 'string'],
             $spec['components']['schemas']['User']['properties']['name'],
@@ -201,7 +203,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[DataProvider('provideApplies_ref_sibling_keywords_in_every_supported_versionCases')]
     public function applies_ref_sibling_keywords_in_every_supported_version(string $specName): void
     {
-        $spec = OpenApiSpecLoader::load($specName);
+        $spec = self::withoutOrigins(OpenApiSpecLoader::load($specName));
 
         $this->assertSame(
             ['type' => 'string', 'minLength' => 4],
@@ -212,7 +214,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function v32_applies_ref_siblings_in_a_media_type_item_schema(): void
     {
-        $content = OpenApiSpecLoader::load('ref-siblings-3.2')['paths']['/users/{id}']['get']['responses']['200']['content'];
+        $content = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-3.2'))['paths']['/users/{id}']['get']['responses']['200']['content'];
 
         $this->assertSame(
             ['type' => 'string', 'minLength' => 9],
@@ -224,7 +226,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function v31_applies_ref_siblings_at_every_subschema_position(): void
     {
-        $positions = OpenApiSpecLoader::load('ref-siblings-3.1')['components']['schemas']['Positions'];
+        $positions = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-3.1'))['components']['schemas']['Positions'];
 
         $this->assertSame(['type' => 'string', 'minLength' => 5], $positions['additionalProperties']);
         $this->assertSame(['type' => 'string', 'maxLength' => 1], $positions['not']);
@@ -236,7 +238,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function v31_treats_vendor_extensions_as_annotation_only_siblings(): void
     {
-        $properties = OpenApiSpecLoader::load('ref-siblings-3.1')['components']['schemas']['User']['properties'];
+        $properties = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-3.1'))['components']['schemas']['User']['properties'];
 
         $this->assertSame(
             ['type' => 'string'],
@@ -417,7 +419,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function an_external_documents_own_dialect_governs_its_fragments(): void
     {
-        $schema = OpenApiSpecLoader::load('ref-siblings-downstream-3.1')['paths']['/external']['get']['responses']['200']['content']['application/json']['schema'];
+        $schema = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-downstream-3.1'))['paths']['/external']['get']['responses']['200']['content']['application/json']['schema'];
 
         $this->assertSame(
             ['type' => 'string'],
@@ -434,7 +436,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function an_identically_restated_keyword_collapses_to_one(): void
     {
-        $schema = OpenApiSpecLoader::load('ref-siblings-downstream-3.1')['paths']['/restated']['get']['responses']['200']['content']['application/json']['schema'];
+        $schema = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-downstream-3.1'))['paths']['/restated']['get']['responses']['200']['content']['application/json']['schema'];
 
         $this->assertSame(
             ['type' => 'object', 'properties' => ['foo' => ['type' => 'string']], 'unevaluatedProperties' => false],
@@ -593,7 +595,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function an_enclosing_schema_resource_governs_the_fragment_it_contains(): void
     {
-        $schema = OpenApiSpecLoader::load('ref-siblings-downstream-3.1')['paths']['/embedded']['get']['responses']['200']['content']['application/json']['schema'];
+        $schema = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-downstream-3.1'))['paths']['/embedded']['get']['responses']['200']['content']['application/json']['schema'];
 
         $this->assertSame(
             ['type' => 'string', '$schema' => 'https://json-schema.org/draft/2020-12/schema'],
@@ -601,7 +603,7 @@ class RefSiblingKeywordsTest extends TestCase
             'the enclosing Draft 07 resource ignores $ref siblings, whatever the document root says',
         );
 
-        $internal = OpenApiSpecLoader::load('ref-siblings-downstream-3.1')['paths']['/internal-embedded']['get']['responses']['200']['content']['application/json']['schema'];
+        $internal = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-downstream-3.1'))['paths']['/internal-embedded']['get']['responses']['200']['content']['application/json']['schema'];
         $this->assertSame(
             ['type' => 'string', '$schema' => 'https://spec.openapis.org/oas/3.1/dialect/base'],
             $internal['properties']['name'],
@@ -768,7 +770,7 @@ class RefSiblingKeywordsTest extends TestCase
     #[Test]
     public function a_malformed_side_of_a_collision_keeps_both_declarations(): void
     {
-        $paths = OpenApiSpecLoader::load('ref-siblings-malformed-3.1')['paths'];
+        $paths = self::withoutOrigins(OpenApiSpecLoader::load('ref-siblings-malformed-3.1'))['paths'];
 
         $bound = $paths['/bad-bound']['get']['responses']['200']['content']['application/json']['schema'];
         $this->assertSame('3', $bound['minLength'], 'the malformed bound is not tightened away');

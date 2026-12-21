@@ -440,6 +440,12 @@ Reproduce: curl -X POST 'https://api.example.test/v1/pets' -H 'Authorization: <r
 
 Each error line starts with its [failure code](failure-codes.md);
 `vendor/bin/gesso explain GSO112` says what it means and how to fix it.
+When the failing schema came from a `$ref` or a `components.schemas` entry,
+the line ends with where it was declared, the file relative to
+`spec.base_path` and the JSON Pointer inside it:
+`[GSO112] [/name] The data (integer) must match the type: string (schema: front.json#/components/schemas/Pet)`.
+See `schema_origin` in [validation-json-schema.md](validation-json-schema.md#issue)
+for when it is left out.
 The PSR-7 exchange assertion prefixes each error line with its `[request]` /
 `[response]` side label and ends with one `Reproduce:` line for the whole
 exchange. In the JSON failure output mode the same command is carried in the
@@ -488,13 +494,15 @@ The agent shape keeps one issue per line, with no ANSI and no pretty-printed
 JSON, so wrappers that keep the failure message verbatim (such as
 [laravel/pao](https://github.com/laravel/pao)) still carry it. Each line has
 the failure code, the side (`request` or `response`), method, path, status,
-content type, then `schema=` (the schema pointer), `actual=` and `expected=`
-when known, and the message. One `Reproduce:` line and one `Explain:` line
+content type, then `schema=` (the schema pointer), `origin=` (where that
+schema was declared, `front.json#/components/schemas/Pet`, or
+`#/components/schemas/Pet` when the file is unknown), `actual=` and
+`expected=` when known, and the message. One `Reproduce:` line and one `Explain:` line
 follow, and PHPUnit's "Failed asserting that false is true." suffix is dropped:
 
 ```text
 OpenAPI schema validation failed for GET /v1/pets (spec: front):
-[GSO212] response GET /v1/pets 200 application/json schema=/properties/data/items/properties/id/type actual="not-an-integer" expected="integer" [/data/0/id] The data (string) must match the type: integer
+[GSO212] response GET /v1/pets 200 application/json schema=/properties/data/items/properties/id/type origin=front.json#/components/schemas/Pet actual="not-an-integer" expected="integer" [/data/0/id] The data (string) must match the type: integer
 Reproduce: curl -X GET 'https://api.example.test/v1/pets'
 Explain: vendor/bin/gesso explain GSO212
 ```
