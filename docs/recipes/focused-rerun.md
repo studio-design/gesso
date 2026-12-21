@@ -88,8 +88,9 @@ nothing. `--filter` works on every supported PHPUnit.
 - `observations_without_test` above `0`: some validations ran outside a test
   method, in `setUpBeforeClass()` or `tearDownAfterClass()`, and are not
   attributed.
-- Tests that run in a separate process (`#[RunInSeparateProcess]`,
-  `processIsolation`, PHPT) are not in the index at all.
+- PHPT tests are not in the index, and before PHPUnit 13.4 neither are tests
+  that run in a separate process (`#[RunInSeparateProcess]`,
+  `processIsolation`).
 - The spec or the tests changed since `generated_at`: a rerun that selects 0
   tests usually means a listed test was renamed or removed. Run the full suite
   to refresh the index.

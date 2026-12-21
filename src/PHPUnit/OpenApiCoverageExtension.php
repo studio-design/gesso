@@ -207,7 +207,10 @@ final class OpenApiCoverageExtension implements ChildProcessHook
      *
      * `$facade` is `object`, a wider type than PHPUnit 13.4's
      * `ChildProcessFacade`, so the signature names no class that PHPUnit 12
-     * lacks. It is unused.
+     * lacks. It is used only for the test index (issue #1107): PHPUnit
+     * announces the running test before that test loads Gesso, so a tracker
+     * outside the run state notes it, and joins the run state when the
+     * settings apply.
      *
      * @internal
      */
@@ -219,10 +222,19 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         }
 
         $this->childSettings = null;
-        $apply = function () use ($raw): void {
+        $testIndexTracker = null;
+        // Before the hook below, which these classes would trigger.
+        if (method_exists($facade, 'registerSubscribers') && (json_decode($raw, true)['recording'][3] ?? false) === true) {
+            $testIndexTracker = new TestIndexTracker();
+            $facade->registerSubscribers(...TestIndexSubscribers::for($testIndexTracker));
+        }
+        $apply = function () use ($raw, $testIndexTracker): void {
             $settings = json_decode($raw, true);
             if (is_array($settings)) {
                 $this->childSettings = $settings;
+                if ($testIndexTracker !== null) {
+                    TestIndexTracker::setCurrent($testIndexTracker);
+                }
                 self::applyChildSettings($settings);
             }
         };
@@ -275,6 +287,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             'strictAdditionalProperties' => $slots->strictAdditionalProperties?->isRecording() === true ? $slots->strictAdditionalProperties->exportStateOn() : null,
             'sdkExercise' => $slots->sdkExercise?->exportStateOn(),
             'schemaBranches' => $slots->schemaBranches?->isRecording() === true ? $slots->schemaBranches->exportStateOn() : null,
+            'testIndex' => $slots->testIndex?->isRecording() === true ? $slots->testIndex->exportStateOn() : null,
             'violations' => $collected === null || $collected->count() === 0 ? null : ViolationBaselineFile::toDocument($collected),
             'hits' => $slots->baselineEnforcer?->hitKeys() ?: null,
             'diagnostics' => $slots->childDiagnostics ?: null,
@@ -724,6 +737,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             $strictRequiredTracker->isRecording(),
             $strictAdditionalPropertiesTracker->isRecording(),
             $schemaBranchTracker->isRecording(),
+            $testIndexTracker->isRecording(),
         ];
 
         // Issue #865: unique per run, so a nested or concurrent run never
@@ -835,11 +849,14 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         } elseif (isset($settings['baselineGenerate'])) {
             ViolationBaselineCollector::setCurrent(new ViolationBaselineCollector());
         }
-        [$strictRequired, $strictAdditionalProperties, $schemaBranches] = $settings['recording'];
+        [$strictRequired, $strictAdditionalProperties, $schemaBranches, $testIndex] = $settings['recording'];
         StrictRequiredTracker::current()->setRecording($strictRequired);
         StrictAdditionalPropertiesTracker::current()->setRecording($strictAdditionalProperties);
         if ($schemaBranches) {
             SchemaBranchTracker::current()->setRecording(true);
+        }
+        if ($testIndex) {
+            TestIndexTracker::current()->setRecording(true);
         }
         if (isset($settings['strictRequiredPerCall'])) {
             StrictRequiredPerCallChecker::configure(StrictRequiredPerCallMode::from($settings['strictRequiredPerCall']));
