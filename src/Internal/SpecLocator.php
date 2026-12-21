@@ -449,7 +449,8 @@ final class SpecLocator
             $this->countReference($node['$ref']);
         }
         // A mapping names schemas by reference or by component name.
-        foreach (self::map(self::map($node, 'discriminator'), 'mapping') as $target) {
+        $discriminator = self::map($node, 'discriminator');
+        foreach ([...self::map($discriminator, 'mapping'), $discriminator['defaultMapping'] ?? null] as $target) {
             if (is_string($target)) {
                 $this->countReference(str_contains($target, '/') || str_contains($target, '#') || str_contains($target, '.')
                     ? $target

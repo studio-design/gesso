@@ -53,6 +53,14 @@ final class SpecLocatorTest extends TestCase
         yield 'declared since' => ['/inline', '/name', 'name', SpecLocator::ALREADY_IN_SPEC];
     }
 
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function provideA_discriminator_target_counts_as_a_referenceCases(): iterable
+    {
+        yield 'mapping by name' => [['mapping' => ['pet' => 'Pet']]];
+        yield 'mapping by reference' => [['mapping' => ['pet' => '#/components/schemas/Pet']]];
+        yield 'defaultMapping' => [['defaultMapping' => 'Pet']];
+    }
+
     #[Test]
     #[DataProvider('provideRequired_belongs_where_the_property_is_declaredCases')]
     public function required_belongs_where_the_property_is_declared(string $path, string $pointer, string $key, string $expected, bool $shared): void
@@ -149,10 +157,12 @@ final class SpecLocatorTest extends TestCase
         $this->assertSame(SpecLocator::NOT_FOUND, $locator->parentOf('PURGEALL /y', '200', 'application/json', '/new', 'new'));
     }
 
+    /** @param array<string, mixed> $discriminator */
     #[Test]
-    public function a_discriminator_mapping_counts_as_a_reference(): void
+    #[DataProvider('provideA_discriminator_target_counts_as_a_referenceCases')]
+    public function a_discriminator_target_counts_as_a_reference(array $discriminator): void
     {
-        $locator = self::withSchema(['$ref' => '#/components/schemas/Pet'], extra: ['Any' => ['discriminator' => ['propertyName' => 'kind', 'mapping' => ['pet' => 'Pet']]]]);
+        $locator = self::withSchema(['$ref' => '#/components/schemas/Pet'], '3.2.0', ['Any' => ['discriminator' => ['propertyName' => 'kind', ...$discriminator]]]);
         $place = $locator->declaring('GET /x', '200', 'application/json', '/', 'id');
 
         $this->assertIsArray($place);
