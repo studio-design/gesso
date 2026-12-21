@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Studio\Gesso\Baseline\RuleBaselineFile;
 use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
@@ -54,7 +55,7 @@ final class GessoRulesCommandIntegrationTest extends TestCase
 
     protected function tearDown(): void
     {
-        putenv('GESSO_BASELINE_GENERATE');
+        LegacyIdentity::resetEnvForTesting('GESSO_BASELINE_GENERATE');
         Diagnostics::overrideStderrForTesting(null);
         if ($this->baseline !== '') {
             @unlink($this->baseline);
@@ -324,7 +325,7 @@ final class GessoRulesCommandIntegrationTest extends TestCase
         try {
             return $this->rulesJson(0);
         } finally {
-            putenv('GESSO_BASELINE_GENERATE');
+            LegacyIdentity::resetEnvForTesting('GESSO_BASELINE_GENERATE');
         }
     }
 
