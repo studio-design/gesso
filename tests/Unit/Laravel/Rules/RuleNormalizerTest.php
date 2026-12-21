@@ -45,6 +45,7 @@ final class RuleNormalizerTest extends TestCase
         ] as $rules) {
             yield $rules => [$rules];
         }
+        yield 'empty string among the values' => [[Rule::in(['', 'a'])]];
         yield 'enum object' => [[Rule::enum(RuleNormalizerStatus::class)]];
         yield 'nullable enum object' => [['nullable', Rule::enum(RuleNormalizerStatus::class)]];
     }
@@ -127,6 +128,16 @@ final class RuleNormalizerTest extends TestCase
         $this->assertSame('unknown', self::constraints([self::customRule(true)])->presence);
         // Runs even for null, so `nullable` alone no longer settles it.
         $this->assertNull(self::constraints('nullable|required_if:a,b')->nullable);
+    }
+
+    /** `Rule::when()` may add `nullable` or `sometimes`, and is not evaluated. */
+    #[Test]
+    public function conditional_rules_leave_presence_and_null_unknown(): void
+    {
+        $this->assertTrue(self::laravelAccepts(['f' => null], ['string', Rule::when(true, 'nullable')]));
+        $this->assertNull(self::constraints(['string', Rule::when(true, 'nullable')])->nullable);
+        $this->assertTrue(self::laravelAccepts([], ['required', Rule::when(true, 'sometimes')]));
+        $this->assertSame('unknown', self::constraints(['required', Rule::when(true, 'sometimes')])->presence);
     }
 
     #[Test]

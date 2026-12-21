@@ -94,7 +94,7 @@ final class RuleNormalizer
         $skipped = [];
         $complete = true;
         $implicit = false;
-        $excluded = false;
+        $undecided = false;
         $strict = null;
         $enum = null;
         $min = null;
@@ -152,7 +152,8 @@ final class RuleNormalizer
             $complete = false;
             $conditional = $name === 'ConditionalRules' || preg_match(self::CONDITIONAL, $name) === 1;
             $implicit = $implicit || $conditional || in_array($name, self::IMPLICIT, true);
-            $excluded = $excluded || str_starts_with($name, 'Exclude');
+            // Excluding drops the other rules; Rule::when() may add `nullable` or `sometimes`.
+            $undecided = $undecided || $name === 'ConditionalRules' || str_starts_with($name, 'Exclude');
             if (!method_exists(Validator::class, 'validate' . $name) && $name !== 'ImageFile') {
                 // A string registered with Validator::extend() may be implicit.
                 $implicit = $implicit || !str_starts_with($name, '@');
@@ -170,18 +171,19 @@ final class RuleNormalizer
         }
 
         $has = static fn(string ...$any): bool => array_filter($any, static fn(string $name): bool => isset($names[$name])) !== [];
-        $rejectsNull = $has('String', 'Array', 'List', 'In', 'Enum', ...self::COERCING);
+        // Laravel compares null as '' with the values of `in`.
+        $rejectsNull = $has('String', 'Array', 'List', 'Enum', ...self::COERCING) || ($has('In') && !in_array('', $enum ?? [], true));
 
         return ['constraints' => new FieldConstraints(
             path: $field,
             presence: match (true) {
-                $excluded => 'unknown',
+                $undecided => 'unknown',
                 $has('Sometimes') => 'optional',
                 $has('Required', 'Present') => 'required',
                 default => $implicit ? 'unknown' : 'optional',
             },
             nullable: match (true) {
-                $excluded => null,
+                $undecided => null,
                 $has('Required') => false,
                 $has('Nullable') => $implicit ? null : true,
                 default => $rejectsNull ? false : null,
