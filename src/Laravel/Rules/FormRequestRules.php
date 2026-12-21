@@ -145,18 +145,15 @@ final class FormRequestRules
                 }
                 $called = $concrete->hasMethod($name) ? $concrete->getMethod($name) : null;
                 if ($called === null || self::isFrameworkMethod($called)) {
-                    return [match (strtolower($name)) {
-                        'route' => 'rules_read_route',
-                        'user' => 'rules_read_user',
-                        default => 'rules_depend_on_request',
-                    }, '$this->' . $name . '()'];
+                    return [self::frameworkRead($name), '$this->' . $name . '()'];
                 }
             } elseif ($next !== null && $member !== null && $calls && $next->is(T_DOUBLE_COLON) && $member->is(T_STRING)) {
                 $scope = strtolower($token->text);
                 if ($token->is(T_STATIC) || $scope === 'self' || $scope === 'parent') {
                     $owner = $scope === 'parent' ? $method->getDeclaringClass()->getParentClass() : $concrete;
-                    if ($owner !== false && $owner->hasMethod($member->text) && !self::isFrameworkMethod($owner->getMethod($member->text))) {
-                        $called = $owner->getMethod($member->text);
+                    $called = $owner !== false && $owner->hasMethod($member->text) ? $owner->getMethod($member->text) : null;
+                    if ($called === null || self::isFrameworkMethod($called)) {
+                        return [self::frameworkRead($member->text), $token->text . '::' . $member->text . '()'];
                     }
                 } else {
                     $reason = match (self::shortName($token)) {
@@ -181,6 +178,15 @@ final class FormRequestRules
         }
 
         return null;
+    }
+
+    private static function frameworkRead(string $method): string
+    {
+        return match (strtolower($method)) {
+            'route' => 'rules_read_route',
+            'user' => 'rules_read_user',
+            default => 'rules_depend_on_request',
+        };
     }
 
     /** Declared by FormRequest or something it extends or uses, not by the application. */

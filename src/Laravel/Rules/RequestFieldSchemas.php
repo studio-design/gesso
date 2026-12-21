@@ -95,6 +95,11 @@ final readonly class RequestFieldSchemas
             // Absent from the body, the field may be in the query nobody can read.
             return $body !== null && $body['lookup']['stop'] !== null ? $body : null;
         }
+        // The body wins over the query, so one that may hold the field settles it. A
+        // free-form body does not name the field; a query parameter that does is meant.
+        if ($body !== null && !in_array($body['lookup']['stop'], [null, 'not_compared'], true)) {
+            return $body;
+        }
         $documentedInQuery = $query['lookup']['schema'] !== null || $query['lookup']['stop'] !== null;
 
         return $documentedInQuery ? $query : $body;

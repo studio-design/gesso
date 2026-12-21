@@ -66,6 +66,9 @@ final class RuleNormalizer
     /** Accept a string as well as the JSON type, so no schema `type` equals them. */
     private const COERCING = ['Integer', 'Numeric', 'Boolean', 'Decimal'];
 
+    /** The JSON type the `:strict` form of a coercing rule accepts. */
+    private const STRICT = ['Integer' => 'integer', 'Numeric' => 'number', 'Boolean' => 'boolean'];
+
     private const DATABASE = ['Exists', 'Unique'];
     private const FILE = ['File', 'ImageFile', 'Image', 'Mimes', 'Mimetypes', 'Extensions', 'Dimensions'];
 
@@ -92,6 +95,7 @@ final class RuleNormalizer
         $complete = true;
         $implicit = false;
         $excluded = false;
+        $strict = null;
         $enum = null;
         $min = null;
         $max = null;
@@ -111,6 +115,11 @@ final class RuleNormalizer
                 if ($parameters !== []) {
                     $skip($rule, 'not_compared');
                 }
+
+                continue;
+            }
+            if (isset(self::STRICT[$name]) && $parameters === ['strict']) {
+                $strict ??= self::STRICT[$name];
 
                 continue;
             }
@@ -178,6 +187,7 @@ final class RuleNormalizer
                 default => $rejectsNull ? false : null,
             },
             type: match (true) {
+                $strict !== null => $strict,
                 $has(...self::COERCING) => 'scalar',
                 $has('List') => 'list',
                 $has('Array') => 'array',

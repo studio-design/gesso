@@ -56,7 +56,7 @@ the form one when the operation documents no JSON body.
 | `field` | the field has rules | the spec declares the field |
 | `presence` | `required`, `present`; optional without them or with `sometimes` | `required` |
 | `nullable` | `nullable`; without it, `required`, `string`, `array`, `list`, `integer`, `numeric`, `boolean`, `decimal`, `in` and enum rules reject `null` | `nullable` (3.0), `type: [..., "null"]`, a null union branch, `null` in `enum`. Body only |
-| `type` | `string`, `array`, `list` | `type`. Body only |
+| `type` | `string`, `array`, `list`, `integer:strict`, `numeric:strict`, `boolean:strict` | `type`. Body only |
 | `enum` | `in`, `Rule::in()`, `Rule::enum()` with `only()` / `except()` | `enum`, `const`; compared as strings |
 | `min`, `max` | `min`, `max`, `size`, `between` | see below |
 
@@ -80,7 +80,7 @@ Everything the command could not compare is listed with a reason. For one field:
 
 | Reason | Meaning |
 |---|---|
-| `coercing_type` | `integer`, `numeric`, `boolean` and `decimal` also accept strings such as `"1"`, so the type is not compared. The other keywords of the field are |
+| `coercing_type` | `integer`, `numeric`, `boolean` and `decimal` also accept strings such as `"1"`, so the type is not compared without `:strict`. The other keywords of the field are |
 | `conditional` | `required_if`, `exclude_unless`, `Rule::when()`, … |
 | `database` | `exists`, `unique` |
 | `custom` | A closure, your own rule object, or a rule added with `Validator::extend()` |

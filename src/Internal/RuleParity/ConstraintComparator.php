@@ -51,6 +51,9 @@ final class ConstraintComparator
         // Laravel's `array` accepts PHP arrays, which carry both JSON shapes.
         'array' => ['array', 'object'],
         'list' => ['array'],
+        'integer' => ['integer'],
+        'number' => ['integer', 'number'],
+        'boolean' => ['boolean'],
     ];
 
     private function __construct() {}
@@ -128,7 +131,8 @@ final class ConstraintComparator
      */
     private static function compareType(FieldConstraints $rule, array $schema, array $types, callable $emit): void
     {
-        if ($rule->type === 'scalar') {
+        // A value set on the rule side already fixes the type of what passes.
+        if ($rule->type === 'scalar' || ($rule->type === null && $rule->enum !== null)) {
             return;
         }
         $schemaSide = $types === [] ? null : 'type: ' . implode('|', $types);

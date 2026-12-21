@@ -130,6 +130,15 @@ final class RuleNormalizerTest extends TestCase
     }
 
     #[Test]
+    public function a_strict_type_rule_is_compared(): void
+    {
+        foreach (['integer:strict' => 'integer', 'numeric:strict' => 'number', 'boolean:strict' => 'boolean', 'integer' => 'scalar'] as $rule => $type) {
+            $this->assertSame($type, self::constraints($rule)->type);
+        }
+        $this->assertSame([], RuleNormalizer::normalize('f', 'integer:strict')['skipped']);
+    }
+
+    #[Test]
     public function a_conditional_rule_object_is_not_evaluated(): void
     {
         $rule = Rule::requiredIf(static fn(): bool => throw new RuntimeException('evaluated'));

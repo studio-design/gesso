@@ -50,6 +50,8 @@ final class GessoRulesCommandIntegrationTest extends TestCase
         yield 'request helper' => [ReadsHelperRequest::class, 'rules_depend_on_request', 'request()'];
         yield 'injected request' => [InjectedRequest::class, 'rules_depend_on_request', 'rules($request)'];
         yield 'through a method' => [ReadsThroughMethodRequest::class, 'rules_read_route', '$this->route()'];
+        yield 'framework method through the parent' => [ReadsParentInputRequest::class, 'rules_depend_on_request', 'parent::input()'];
+        yield 'framework method through self' => [ReadsSelfRouteRequest::class, 'rules_read_route', 'self::route()'];
         yield 'through the parent' => [ReadsThroughParentRequest::class, 'rules_depend_on_request', '$this->input()'];
         yield 'user' => [ReadsUserRequest::class, 'rules_read_user', '$this->user()'];
         yield 'auth helper' => [ReadsAuthRequest::class, 'rules_read_user', 'auth()'];
@@ -351,6 +353,24 @@ final class ReadsThroughParentRequest extends ReadsInputRequest
     public function rules(): array
     {
         return parent::rules();
+    }
+}
+
+final class ReadsParentInputRequest extends FormRequest
+{
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return ['name' => parent::input('kind') === 'a' ? 'required' : 'string'];
+    }
+}
+
+final class ReadsSelfRouteRequest extends FormRequest
+{
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return ['name' => self::route('article') === null ? 'required' : 'string'];
     }
 }
 
