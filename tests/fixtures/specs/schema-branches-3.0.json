@@ -62,6 +62,70 @@
                     }
                 }
             }
+        },
+        "/enum-null": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "v"
+                                    ],
+                                    "properties": {
+                                        "v": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "enum": [
+                                                null,
+                                                "x"
+                                            ]
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/enum-converter-null": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "v"
+                                    ],
+                                    "properties": {
+                                        "v": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "enum": [
+                                                "x",
+                                                "y"
+                                            ]
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {

@@ -203,7 +203,7 @@ a new envelope version.
 | `deprecations` | deprecation state `version: 1` |
 | `baseline` | violation-baseline document `baseline_version: 1` (generation runs only) |
 | `baselineHits` | violation-baseline hit state `version: 1` (enforcing workers only) |
-| `schemaBranches` | schema-branch state `version: 1` (only when `coverage.schema_branches` is on) |
+| `schemaBranches` | schema-branch state `version: 2`; `version: 1` is still read (only when `coverage.schema_branches` is on) |
 | `specDigests` | spec-digest state `version: 1`, `{ "version": 1, "digests": { "<spec>": "<digest>" } }` (only when `coverage.spec_digest` is on) |
 | `testIndex` | test-index state `version: 1` (only when `coverage.test_index` is on) |
 
@@ -231,22 +231,34 @@ document reader ignores unknown top-level keys, so the key is additive and
 write the union when any sidecar's value is a string, or when the key is absent
 (a worker too old to report it), and rejects a value of any other type.
 
-Schema-branch state `version: 1` maps spec name, then `"METHOD /path"`, then
-`"statusKey:contentTypeKey"`, then schema pointer to
-`{"kind": string, "outcomes": [{"token": string, "seen": bool}, …]}`. Outcomes
-are a list rather than a token-keyed object so a numeric-looking token cannot
-turn into a JSON array. A row lists only the outcomes proven possible at that
-location, so a row with one outcome is valid (reached, not judged). Version 1
-writers record the `nullable`, `array` and `property` kinds.
+Schema-branch state `version: 2` is
+`{"version": 2, "kinds": [string, …], "observations": …}`. `kinds` (required,
+a list of non-empty strings, sorted by the writer) names the kinds the worker
+records: `["array", "enum", "nullable", "property"]` (#867). `observations`
+maps spec name, then `"METHOD /path"`, then `"statusKey:contentTypeKey"`, then
+schema pointer to
+`{"kind": string, "outcomes": [{"token": string, "seen": bool}, …], "incomplete": true}`.
+Outcomes are a list rather than a token-keyed object so a numeric-looking
+token cannot turn into a JSON array. A row lists only the outcomes proven
+possible at that location, so a row with one outcome is valid (reached, not
+judged). `incomplete` is written only when `true`: the worker did not evaluate
+the row in full (the proof budget ran out, or a proof threw); when present it
+must be a boolean. Only an incomplete row may have an empty outcome list. An
+`enum` token is the JSON text of the declared value (`"x"`, `1`, `null`,
+`-0.0`).
+
+Version 1 is the same without `kinds` and `incomplete`; the reader reads it as
+recording `["array", "nullable", "property"]`.
 
 Two properties are kept apart. The wire shape stays readable: the reader
-validates the shape, not a closed list of kinds or tokens, and a shape change
-bumps the inner version. And "never" is sound across workers only when every
-worker records the same kinds, tokens and pointers: an older worker that saw an
-outcome it could not record leaves only a newer worker's "never". So adding a
-kind or a token, or widening the pointers a kind records, also bumps the inner
-version, and the merge must then read the older version explicitly and say
-which kinds its workers did not record.
+validates the shape, not a closed list of kinds or tokens. And "never" is
+sound across workers only when every worker records the same kinds, tokens and
+pointers: an older worker that saw an outcome it could not record leaves only
+a newer worker's "never". So the merge compares the `kinds` lists: a row whose
+kind some sidecar does not list is reported as incomplete, and the merge
+prints which kinds those sidecars did not record. Adding a kind adds it to
+`kinds` without a version bump; changing what an existing kind's tokens or
+pointers mean, or the shape of a row, bumps the inner version.
 
 Coverage state `version: 1` carries an optional `attributeSkips` key (#741):
 per spec, `operations` maps `"METHOD /path"` to a list of

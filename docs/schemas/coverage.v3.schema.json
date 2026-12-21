@@ -215,6 +215,7 @@
         "locations_observed": { "type": "integer" },
         "locations_one_sided": { "type": "integer" },
         "locations_unproven": { "type": "integer" },
+        "locations_incomplete": { "type": "integer", "description": "Locations not evaluated in full; not counted in the other figures." },
         "workers_missing": { "type": "integer" },
         "one_sided": {
           "type": "array",
@@ -230,6 +231,21 @@
               "unseen": { "type": "array", "items": { "type": "string" } }
             },
             "required": ["endpoint", "status_key", "content_type_key", "schema_pointer", "kind", "seen", "unseen"]
+          }
+        },
+        "incomplete": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "endpoint": { "type": "string" },
+              "status_key": { "type": "string" },
+              "content_type_key": { "type": "string" },
+              "schema_pointer": { "type": "string" },
+              "kind": { "type": "string" },
+              "seen": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["endpoint", "status_key", "content_type_key", "schema_pointer", "kind", "seen"]
           }
         }
       },

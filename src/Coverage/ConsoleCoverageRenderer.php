@@ -43,6 +43,9 @@ final class ConsoleCoverageRenderer
     /** Rows the schema-branch block prints before pointing at the JSON report. */
     private const SCHEMA_BRANCH_ROWS = 20;
 
+    /** Unseen outcomes one schema-branch row names before `(+N more)`. */
+    private const SCHEMA_BRANCH_TOKENS = 5;
+
     /** @see CoverageTotals::marker() */
     private const MARKERS = [
         'allCovered' => '✓',
@@ -181,7 +184,8 @@ final class ConsoleCoverageRenderer
     /**
      * Issue #742: the locations with an outcome no validated response showed,
      * grouped by response, then how many reached locations were not judged
-     * (issue #857). Rows arrive sorted; the cap applies after sorting.
+     * (issue #857) and how many were not evaluated in full (issue #867).
+     * Rows arrive sorted; the cap applies after sorting.
      *
      * @param SchemaBranchReport $report
      */
@@ -192,8 +196,14 @@ final class ConsoleCoverageRenderer
         $unjudged = $unproven === 0
             ? ''
             : sprintf("  %d reached location(s) not judged: no response or counterfactual showed their other outcome\n", $unproven);
+        if ($report['locationsIncomplete'] > 0) {
+            $unjudged .= sprintf(
+                "  %d location(s) incomplete: the proof budget ran out, a probe failed, or a worker does not record the kind\n",
+                $report['locationsIncomplete'],
+            );
+        }
         if ($observed === 0) {
-            return $unproven === 0
+            return $unjudged === ''
                 ? "Schema branches: no schema location observed\n"
                 : "Schema branches: no observed location could be judged\n" . $unjudged;
         }
@@ -213,11 +223,15 @@ final class ConsoleCoverageRenderer
                 $output .= $heading;
                 $group = $heading;
             }
+            // enum tokens are declared values, shown as written
+            $unseen = $row['kind'] === SchemaBranchObserver::KIND_ENUM ? $row['unseen'] : str_replace('_', '-', $row['unseen']);
+            $more = count($unseen) - self::SCHEMA_BRANCH_TOKENS;
             $output .= sprintf(
-                "    %s  %s: never %s\n",
+                "    %s  %s: never %s%s\n",
                 self::visible($row['schemaPointer']),
                 self::visible($row['kind']),
-                self::visible(implode(', ', str_replace('_', '-', $row['unseen']))),
+                self::visible(implode(', ', array_slice($unseen, 0, self::SCHEMA_BRANCH_TOKENS))),
+                $more > 0 ? sprintf(' (+%d more)', $more) : '',
             );
         }
         $hidden = count($report['oneSided']) - self::SCHEMA_BRANCH_ROWS;

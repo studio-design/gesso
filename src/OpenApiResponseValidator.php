@@ -56,7 +56,7 @@ final class OpenApiResponseValidator
     private readonly StatusCodePatternSet $skipPatterns;
     private readonly StrictAdditionalPropertiesTracker $strictAdditionalPropertiesTracker;
     private readonly StrictRequiredTracker $strictRequiredTracker;
-    private readonly SchemaBranchTracker $schemaBranchTracker;
+    private readonly ?SchemaBranchTracker $schemaBranchTracker;
     private readonly ?TrafficRecorder $traffic;
     private readonly ?TestIndexTracker $testIndexTracker;
 
@@ -96,9 +96,9 @@ final class OpenApiResponseValidator
         // One slot lookup serves all three: the test index, empty unless the
         // extension turned it on, adds no call to the default path.
         $slots = RunState::slots();
-        $this->schemaBranchTracker = $slots->schemaBranches ??= new SchemaBranchTracker();
-        // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
-        // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+        // Issues #779, #867: the slots as they are, not created here, so a run that records
+        // nothing never loads these classes (they showed in the peak-memory benchmark).
+        $this->schemaBranchTracker = $slots->schemaBranches;
         $this->traffic = $slots->traffic;
         $this->testIndexTracker = $slots->testIndex;
     }
@@ -683,7 +683,7 @@ final class OpenApiResponseValidator
         ResponseBodyValidationResult $bodyResult,
         OpenApiVersion $version,
     ): void {
-        if (!$this->schemaBranchTracker->isRecording() || $resolution->schema === null || $bodyResult->matchedContentType === null) {
+        if ($this->schemaBranchTracker?->isRecording() !== true || $resolution->schema === null || $bodyResult->matchedContentType === null) {
             return;
         }
 
@@ -796,7 +796,7 @@ final class OpenApiResponseValidator
                 // The resolution came from the loader's cached spec, so its
                 // schema can be remembered by where it sits (issue #724).
                 serialize([$specName, $method, $matchedPath]),
-                $this->schemaBranchTracker->isRecording(),
+                $this->schemaBranchTracker?->isRecording() === true,
             );
         } catch (RuntimeException $e) {
             return new ResponseBodyValidationResult(

@@ -767,6 +767,320 @@
                     }
                 }
             }
+        },
+        "/enum-typed": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "v"
+                                    ],
+                                    "properties": {
+                                        "v": {
+                                            "type": "integer",
+                                            "enum": [
+                                                1,
+                                                "1",
+                                                2
+                                            ]
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/enum-zero": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "v"
+                                    ],
+                                    "properties": {
+                                        "v": {
+                                            "enum": [
+                                                -0.0,
+                                                0,
+                                                2
+                                            ]
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/enum-sibling": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "v"
+                                    ],
+                                    "properties": {
+                                        "v": {
+                                            "type": "string",
+                                            "enum": [
+                                                "a",
+                                                "bb"
+                                            ],
+                                            "maxLength": 1
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/enum-wide": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "v": {
+                                            "type": "string",
+                                            "enum": [
+                                                "m00",
+                                                "m01",
+                                                "m02",
+                                                "m03",
+                                                "m04",
+                                                "m05",
+                                                "m06",
+                                                "m07",
+                                                "m08",
+                                                "m09",
+                                                "m10",
+                                                "m11",
+                                                "m12",
+                                                "m13",
+                                                "m14",
+                                                "m15",
+                                                "m16",
+                                                "m17",
+                                                "m18",
+                                                "m19",
+                                                "m20",
+                                                "m21",
+                                                "m22",
+                                                "m23",
+                                                "m24",
+                                                "m25",
+                                                "m26",
+                                                "m27",
+                                                "m28",
+                                                "m29",
+                                                "m30",
+                                                "m31",
+                                                "m32",
+                                                "m33",
+                                                "m34",
+                                                "m35",
+                                                "m36",
+                                                "m37",
+                                                "m38",
+                                                "m39"
+                                            ]
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/enum-items": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "required": [
+                                            "status"
+                                        ],
+                                        "properties": {
+                                            "status": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "a",
+                                                    "b",
+                                                    "c"
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/enum-console": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "status",
+                                        "level",
+                                        "note"
+                                    ],
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "archived",
+                                                "done",
+                                                "draft",
+                                                "in_progress"
+                                            ]
+                                        },
+                                        "level": {
+                                            "type": "string",
+                                            "enum": [
+                                                "l1",
+                                                "l2",
+                                                "l3",
+                                                "l4",
+                                                "l5",
+                                                "l6",
+                                                "l7"
+                                            ]
+                                        },
+                                        "note": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/enum-throws": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "v"
+                                    ],
+                                    "properties": {
+                                        "v": {
+                                            "enum": [
+                                                1,
+                                                {
+                                                    "x": "b"
+                                                }
+                                            ],
+                                            "properties": {
+                                                "x": {
+                                                    "type": "string",
+                                                    "pattern": "("
+                                                }
+                                            }
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/enum-numbers": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "v"
+                                    ],
+                                    "properties": {
+                                        "v": {
+                                            "enum": [
+                                                1,
+                                                1.0,
+                                                2.5,
+                                                true,
+                                                null
+                                            ]
+                                        },
+                                        "c": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
