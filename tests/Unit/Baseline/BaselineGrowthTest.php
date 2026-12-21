@@ -11,6 +11,7 @@ use Studio\Gesso\Baseline\CoverageBaseline;
 use Studio\Gesso\Baseline\CoverageBaselineEntry;
 use Studio\Gesso\Baseline\CoverageBaselineFile;
 use Studio\Gesso\Baseline\EnumBindingBaselineFile;
+use Studio\Gesso\Baseline\RuleBaselineFile;
 use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Baseline\ViolationFingerprint;
@@ -256,6 +257,28 @@ class BaselineGrowthTest extends TestCase
             ': the previous file could not be read, so the comparison is unavailable; 1 binding written.',
             (string) BaselineGrowth::agentEnumWarning($this->path, ['App\\A' => '#/components/schemas/A']),
         );
+    }
+
+    #[Test]
+    public function the_rule_variant_names_the_added_mismatches(): void
+    {
+        $entry = static fn(string $field): array => ['spec' => 's', 'method' => 'POST', 'openapi_path' => '/a', 'location' => 'body', 'field' => $field, 'keyword' => 'max'];
+        $this->assertStringContainsString(
+            ': 1 entry added (no previous file, 0 -> 1 entries).',
+            (string) BaselineGrowth::agentRuleWarning($this->path, RuleBaselineFile::index([$entry('a')])),
+        );
+
+        RuleBaselineFile::write($this->path, [$entry('a'), $entry('old')]);
+        $this->assertSame(
+            "[Gesso] WARNING: a coding agent regenerated the rule baseline {$this->path}: 1 entry added (2 -> 2 entries, 1 removed).\n"
+            . "  Each added entry accepts a rule and a schema that disagree:\n"
+            . "  + [s] POST /a body b keyword=max\n"
+            . "  Fix the cause instead of regenerating the baseline, unless a maintainer approved this change.\n",
+            BaselineGrowth::agentRuleWarning($this->path, RuleBaselineFile::index([$entry('a'), $entry('b')])),
+        );
+
+        file_put_contents($this->path, 'not json');
+        $this->assertStringContainsString('could not be read', (string) BaselineGrowth::agentRuleWarning($this->path, []));
     }
 
     private static function violations(string ...$paths): ViolationBaseline

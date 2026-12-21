@@ -28,9 +28,9 @@ php artisan gesso:rules --spec=front --prefix=api/v2 --format=json
 
 | Exit code | Meaning |
 |---|---|
-| `0` | No mismatch. Fields that were not analysed do not change the exit code |
-| `1` | At least one mismatch, or the specs or configuration could not be loaded |
-| `2` | Invalid `--format` |
+| `0` | No mismatch outside the [baseline](#baseline). Fields that were not analysed do not change the exit code |
+| `1` | A new mismatch, a stale baseline entry under `baseline_stale.rules` `fail`, or the specs, configuration or baseline could not be loaded |
+| `2` | Invalid `--format`, or `GESSO_BASELINE_GENERATE` with `--spec` or a route filter |
 
 > [!IMPORTANT]
 > The command **calls `rules()`** once per FormRequest class, on a request with
@@ -103,6 +103,35 @@ For a whole operation:
 | `malformed_parameter` | A parameter of the operation is invalid, so the query is not compared; `detail` has the error, as in [`gesso doctor`](doctor.md) |
 | `ambiguous_route` | The route matches several operations of one spec |
 
+## Baseline
+
+To adopt the check on an application that already has mismatches, commit the
+known ones and fail only on new ones:
+
+```php
+return [
+    'baseline' => ['rules' => 'gesso-rule-baseline.json'],
+];
+```
+
+```bash
+GESSO_BASELINE_GENERATE=1 php artisan gesso:rules
+```
+
+An entry names the `spec`, `method`, `openapi_path`, `location`, `field` and
+`keyword`, not the two values: a rule changed from `max:255` to `max:300`
+against `maxLength: 100` stays accepted.
+
+- Accepted mismatches are counted in the text output and listed in the JSON
+  with `baselined: true`.
+- An entry that is no longer reported is stale. `baseline_stale.rules` decides:
+  `note` (default) lists it, `fail` also exits `1`, `off` says nothing. Stale
+  entries are looked for only without `--spec` and the route filters.
+- Generation needs the whole comparison, so it refuses `--spec` and the route
+  filters. A PHPUnit run with `GESSO_BASELINE_GENERATE` does not write this file.
+- Under a [coding agent](baseline.md#regenerating-under-a-coding-agent), a
+  regeneration also prints what the new file accepts.
+
 ## Limits
 
 - A property the spec declares and no rule mentions is not reported.
@@ -113,8 +142,8 @@ For a whole operation:
 ## JSON output
 
 `--format=json` writes `schema_version` `1`: the selected `specs`, a `summary`,
-and the arrays `mismatches`, `unanalysed` and `stale_baseline`. The command has
-no baseline yet, so `baselined` is `false` and `stale_baseline` is empty.
+and the arrays `mismatches`, `unanalysed` and `stale_baseline`. `summary.new`
+counts the mismatches that fail the command.
 
 The JSON Schema is
 [`schemas/laravel-rules.v1.schema.json`](schemas/laravel-rules.v1.schema.json);

@@ -292,6 +292,11 @@ under `coverage` for the same reason as `coverage.schema_branches`: it reports
 and never gates. `coverage:merge` takes no flag for it; a sidecar carries the
 half only when its worker recorded.
 
+Amendment, 2026-12-21: `baseline.rules` and `baseline_stale.rules` (#737) are
+new leaves with no v2 spelling, next to the other baselines rather than under
+`laravel`, because the file and its stale mode work the same way. Only the
+Laravel `gesso:rules` command reads them; the PHPUnit extension does not.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

@@ -12,18 +12,35 @@ use Orchestra\Testbench\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
+use Studio\Gesso\Baseline\RuleBaselineFile;
+use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_map;
+use function array_slice;
+use function array_values;
 use function auth;
+use function bin2hex;
 use function dirname;
+use function fopen;
+use function putenv;
+use function random_bytes;
 use function request;
+use function rewind;
+use function stream_get_contents;
+use function sys_get_temp_dir;
+use function unlink;
 
 final class GessoRulesCommandIntegrationTest extends TestCase
 {
     use AssertsJsonDocumentSchema;
+    private string $baseline = '';
+
+    /** @var null|resource */
+    private $stderr;
 
     protected function setUp(): void
     {
@@ -38,6 +55,11 @@ final class GessoRulesCommandIntegrationTest extends TestCase
 
     protected function tearDown(): void
     {
+        LegacyIdentity::resetEnvForTesting('GESSO_BASELINE_GENERATE');
+        Diagnostics::overrideStderrForTesting(null);
+        if ($this->baseline !== '') {
+            @unlink($this->baseline);
+        }
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -199,6 +221,60 @@ final class GessoRulesCommandIntegrationTest extends TestCase
         $this->assertSame(1, Artisan::call('gesso:rules', ['--spec' => ['absent']]));
     }
 
+    #[Test]
+    public function a_generated_baseline_accepts_known_mismatches_and_fails_on_new_ones(): void
+    {
+        Route::post('/api/articles', [ArticleController::class, 'store']);
+        $path = $this->configureBaseline();
+
+        $generated = $this->generate();
+        $this->assertSame(7, $generated['summary']['baselined']);
+        $this->assertSame("[Gesso] Rule baseline written: 7 mismatch(es) → {$path}\n", $this->stderrText());
+        $this->assertSame(['mismatches' => 7, 'new' => 0, 'baselined' => 7], self::counts($this->rulesJson(0)));
+        Artisan::call('gesso:rules');
+        $this->assertStringNotContainsString('maxLength: 100', Artisan::output());
+
+        // One entry less is one new mismatch.
+        $entries = array_values(RuleBaselineFile::read($path));
+        RuleBaselineFile::write($path, array_slice($entries, 1));
+        $this->assertSame(['mismatches' => 7, 'new' => 1, 'baselined' => 6], self::counts($this->rulesJson(1)));
+    }
+
+    #[Test]
+    public function a_stale_entry_follows_the_mode_and_needs_a_full_run(): void
+    {
+        Route::post('/api/match', static fn(MatchingRequest $request): string => 'ok');
+        $entry = ['spec' => 'rule-parity', 'method' => 'POST', 'openapi_path' => '/match', 'location' => 'body', 'field' => 'name', 'keyword' => 'max'];
+        RuleBaselineFile::write($this->configureBaseline(), [$entry]);
+
+        $this->assertSame([$entry], $this->rulesJson(0)['stale_baseline']);
+        config()->set('gesso.baseline_stale.rules', 'fail');
+        $this->assertSame([$entry], $this->rulesJson(1)['stale_baseline']);
+        $this->assertSame([], $this->rulesJson(0, ['--prefix' => 'api'])['stale_baseline']);
+        $this->assertSame([], $this->rulesJson(0, ['--spec' => ['rule-parity']])['stale_baseline']);
+        config()->set('gesso.baseline_stale.rules', 'off');
+        $this->assertSame([], $this->rulesJson(0)['stale_baseline']);
+    }
+
+    #[Test]
+    public function a_baseline_that_cannot_be_used_fails_loudly(): void
+    {
+        $path = $this->configureBaseline();
+        $this->assertSame(1, Artisan::call('gesso:rules'));
+        $this->assertStringContainsString('baseline.rules could not be loaded', Artisan::output());
+
+        putenv('GESSO_BASELINE_GENERATE=1');
+        $this->assertSame(2, Artisan::call('gesso:rules', ['--prefix' => 'api']));
+        config()->set('gesso.baseline.violations', $path);
+        $this->assertSame(1, Artisan::call('gesso:rules'));
+        $this->assertStringContainsString('both point at', Artisan::output());
+        config()->set('gesso.baseline.violations', null);
+        config()->set('gesso.baseline.rules', null);
+        $this->assertSame(1, Artisan::call('gesso:rules'));
+        $this->assertStringContainsString('requires baseline.rules', Artisan::output());
+        $this->assertFileDoesNotExist($path);
+    }
+
     protected function getPackageProviders($app): array
     {
         return [GessoServiceProvider::class];
@@ -215,6 +291,50 @@ final class GessoRulesCommandIntegrationTest extends TestCase
             static fn(array $m): array => [$m['location'], $m['field'], $m['keyword'], $m['rule'], $m['schema'], $m['direction']],
             $document['mismatches'],
         );
+    }
+
+    /**
+     * @param array<string, mixed> $document
+     *
+     * @return array<string, int>
+     */
+    private static function counts(array $document): array
+    {
+        $summary = $document['summary'];
+
+        return ['mismatches' => $summary['mismatches'], 'new' => $summary['new'], 'baselined' => $summary['baselined']];
+    }
+
+    private function configureBaseline(): string
+    {
+        $this->baseline = sys_get_temp_dir() . '/gesso-rules-' . bin2hex(random_bytes(6)) . '.json';
+        config()->set('gesso.baseline.rules', $this->baseline);
+
+        return $this->baseline;
+    }
+
+    /** @return array<string, mixed> */
+    private function generate(): array
+    {
+        $stderr = fopen('php://memory', 'w+');
+        $this->assertNotFalse($stderr);
+        $this->stderr = $stderr;
+        Diagnostics::overrideStderrForTesting($stderr);
+        putenv('GESSO_BASELINE_GENERATE=1');
+
+        try {
+            return $this->rulesJson(0);
+        } finally {
+            LegacyIdentity::resetEnvForTesting('GESSO_BASELINE_GENERATE');
+        }
+    }
+
+    private function stderrText(): string
+    {
+        $this->assertNotNull($this->stderr);
+        rewind($this->stderr);
+
+        return (string) stream_get_contents($this->stderr);
     }
 
     /**

@@ -158,8 +158,8 @@ require both Bearer and an API key.
 | `coverage.spec_digest` | Record in the JSON report which spec the run validated against, for [`coverage:gate --require-spec-digest`](coverage-gate.md#reports-collected-against-another-spec) (default `false`) |
 | `coverage.traffic_dir` | [Recorded traffic](#recorded-traffic) directory (default `null`, nothing is recorded) |
 | `coverage.test_index` | [Test index](coverage.md#test-index): record which test methods validated each response in the JSON report (default `false`) |
-| `baseline.violations` / `baseline.coverage` / `baseline.enum_bindings` | [Baseline](baseline.md) files ([enum bindings](enum-drift.md#binding-baseline)) |
-| `baseline_stale.violations` / `baseline_stale.coverage` / `baseline_stale.enum_bindings` | Stale-entry handling |
+| `baseline.violations` / `baseline.coverage` / `baseline.enum_bindings` / `baseline.rules` | [Baseline](baseline.md) files ([enum bindings](enum-drift.md#binding-baseline), [Laravel rules](laravel-rule-parity.md#baseline)) |
+| `baseline_stale.violations` / `baseline_stale.coverage` / `baseline_stale.enum_bindings` / `baseline_stale.rules` | Stale-entry handling |
 | `enum_drift.enabled` / `.scan_namespaces` / `.fail_on_drift` | [Enum drift](enum-drift.md) |
 | `fuzz.cache_memory_mb` | [Memory the explorers keep parsed schemas in](fuzzing.md#memory-for-large-schemas), in megabytes (default `16`) |
 | `phpunit.default_testsuite_as_full` | [Partial-run opt-in](ci.md#default_testsuite_as_full-opt-in) |

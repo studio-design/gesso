@@ -12,7 +12,9 @@ Its counterpart for *untested* responses is the
 [enum binding baseline](enum-drift.md#binding-baseline) records which enum binds
 to which component. `GESSO_BASELINE_GENERATE` regenerates whichever of the
 three is configured: the enum binding baseline at bootstrap, the other two at
-the end of the run (or by `gesso coverage:merge`).
+the end of the run (or by `gesso coverage:merge`). The
+[Laravel rule baseline](laravel-rule-parity.md#baseline) is separate: only
+`GESSO_BASELINE_GENERATE=1 php artisan gesso:rules` writes it.
 
 ## Quick start
 
@@ -366,6 +368,8 @@ replaced and names what the new file accepts that the old one did not:
 - For the enum binding baseline it lists removed and re-pointed bindings
   (which [GSO408](failure-codes.md#gso408) would have failed on) and added ones
   ([GSO409](failure-codes.md#gso409)).
+- `php artisan gesso:rules` prints the same warning for the
+  [Laravel rule baseline](laravel-rule-parity.md#baseline).
 - A refused or failed write prints no warning. Under parallel runners, the
   `gesso coverage:merge` step that writes the violation or coverage baseline
   prints its warning. The enum binding baseline is written, and warned about,
