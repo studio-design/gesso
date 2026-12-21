@@ -469,8 +469,10 @@ the index names the tests to rerun first; see the
   attributed.
 - A test that runs in its own process (`#[RunInSeparateProcess]`,
   `processIsolation`) is indexed on PHPUnit 13.4 and later. Before that its
-  process cannot report back, and the index leaves it out without a notice. A
-  PHPT test has no class and method, so it is never indexed.
+  process cannot report back, and the index leaves it out without a notice.
+  PHPUnit runs the class hooks for such a test alone, inside it, so what they
+  validate is attributed to it. A PHPT test has no class and method, so it is
+  never indexed.
 - Only the automatic recording of the validators and framework adapters is
   indexed; a manual `recordResponseOn()` call is not.
 - Parallel workers export the index in their sidecar and
