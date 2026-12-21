@@ -10,6 +10,7 @@ use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 
 use function array_key_last;
+use function array_values;
 use function in_array;
 use function is_array;
 use function preg_match_all;
@@ -32,13 +33,15 @@ final readonly class RequestFieldSchemas
 
     /**
      * @param ?array<string, mixed> $body null when the method carries no body or its schema cannot be read
-     * @param ?array<string, mixed> $query null when a 3.2 `in: querystring` parameter describes it
+     * @param ?array<string, mixed> $query null when a 3.2 `in: querystring` parameter describes it, or a parameter is malformed
+     * @param list<string> $defects the malformed parameters
      */
     private function __construct(
         public bool $documentsInput,
         private bool $readsBody,
         private ?array $body,
         private ?array $query,
+        public array $defects,
     ) {}
 
     /**
@@ -49,7 +52,8 @@ final readonly class RequestFieldSchemas
     {
         $query = self::closedObject();
         $documentsQuery = false;
-        foreach (ParameterCollector::collect($method, $path, $pathItem, $operation, $version)->parameters as $parameter) {
+        $collected = ParameterCollector::collect($method, $path, $pathItem, $operation, $version);
+        foreach ($collected->parameters as $parameter) {
             if ($parameter['in'] === 'querystring') {
                 $query = null;
                 $documentsQuery = true;
@@ -67,7 +71,8 @@ final readonly class RequestFieldSchemas
             $documentsQuery || ($readsBody && isset($operation['requestBody'])),
             $readsBody,
             $readsBody ? self::bodySchema($operation['requestBody'] ?? null) : null,
-            $query,
+            $collected->specErrors === [] ? $query : null,
+            array_values($collected->specErrors),
         );
     }
 
@@ -86,7 +91,11 @@ final readonly class RequestFieldSchemas
         if ($body !== null && $body['lookup']['schema'] !== null) {
             return $body;
         }
-        $documentedInQuery = $query !== null && ($query['lookup']['schema'] !== null || $query['lookup']['stop'] !== null);
+        if ($query === null) {
+            // Absent from the body, the field may be in the query nobody can read.
+            return $body !== null && $body['lookup']['stop'] !== null ? $body : null;
+        }
+        $documentedInQuery = $query['lookup']['schema'] !== null || $query['lookup']['stop'] !== null;
 
         return $documentedInQuery ? $query : $body;
     }

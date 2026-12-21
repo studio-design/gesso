@@ -88,7 +88,7 @@ Everything the command could not compare is listed with a reason. For one field:
 | `in_on_array` | `in` on an `array` field checks its elements |
 | `size_without_type`, `size_without_numeric_rule` | A size rule whose unit is unclear. Without a numeric rule, Laravel measures the length of a number |
 | `schema_disjunction` | The schema is a `oneOf` or `anyOf` other than a nullable union |
-| `no_comparable_request_schema` | The operation documents a body with no JSON or form schema, or an `in: querystring` parameter |
+| `no_comparable_request_schema` | The operation documents a body with no JSON or form schema, an `in: querystring` parameter, or a malformed parameter |
 
 For a whole operation:
 
@@ -100,6 +100,7 @@ For a whole operation:
 | `has_validation_hook` | It overrides `prepareForValidation()`, `validationData()`, `withValidator()`, `after()` or another method that changes what is validated |
 | `rules_depend_on_request`, `rules_read_route`, `rules_read_user` | `rules()`, or a method of the class it calls, reads the request, the route or the user |
 | `rules_threw`, `form_request_not_instantiable`, `action_not_reflectable` | The rules could not be read; `detail` has the error |
+| `malformed_parameter` | A parameter of the operation is invalid, so the query is not compared; `detail` has the error, as in [`gesso doctor`](doctor.md) |
 | `ambiguous_route` | The route matches several operations of one spec |
 
 ## Limits

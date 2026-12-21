@@ -146,6 +146,36 @@ final class GessoRulesCommandIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function input_the_spec_does_not_describe_readably_is_not_called_undeclared(): void
+    {
+        config()->set('gesso.spec.default', 'rule-parity-unreadable');
+        Route::post('/api/querystring', static fn(MatchingRequest $request): string => 'ok');
+        Route::get('/api/malformed', static fn(MatchingRequest $request): string => 'ok');
+        Route::post('/api/union', static fn(MatchingRequest $request): string => 'ok');
+
+        $document = $this->rulesJson(0);
+
+        $this->assertSame([
+            ['/querystring', 'name', 'no_comparable_request_schema'],
+            ['/malformed', null, 'malformed_parameter'],
+            ['/malformed', 'name', 'no_comparable_request_schema'],
+            ['/union', 'name', 'schema_disjunction'],
+        ], array_map(static fn(array $u): array => [$u['openapi_path'], $u['field'] ?? null, $u['reason']], $document['unanalysed']));
+        $this->assertStringContainsString('query.name', $document['unanalysed'][1]['detail']);
+        $this->assertSame(0, $document['summary']['compared']);
+    }
+
+    #[Test]
+    public function console_markup_in_a_rule_survives_both_formats(): void
+    {
+        Route::post('/api/match', static fn(MarkupRequest $request): string => 'ok');
+
+        $this->assertSame('regex:/<info>a<\\/info>/', $this->rulesJson(0)['unanalysed'][0]['rule']);
+        Artisan::call('gesso:rules');
+        $this->assertStringContainsString('regex:/<info>a<\\/info>/', Artisan::output());
+    }
+
+    #[Test]
     public function text_output_and_filters(): void
     {
         Route::post('/api/articles', [ArticleController::class, 'store'])->name('articles.store');
@@ -219,6 +249,15 @@ final class MatchingRequest extends FormRequest
     private function limit(): int
     {
         return 10;
+    }
+}
+
+final class MarkupRequest extends FormRequest
+{
+    /** @return array<string, mixed> */
+    public function rules(): array
+    {
+        return ['name' => ['required', 'string', 'max:10', 'regex:/<info>a<\\/info>/']];
     }
 }
 

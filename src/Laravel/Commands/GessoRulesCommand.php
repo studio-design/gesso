@@ -14,6 +14,8 @@ use Illuminate\Routing\Router;
 use Studio\Gesso\Internal\RuleParity\RuleParityResult;
 use Studio\Gesso\Laravel\Rules\LaravelRuleParityAnalyzer;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
 use function array_map;
@@ -77,7 +79,7 @@ final class GessoRulesCommand extends Command
             return self::FAILURE;
         }
 
-        $json !== null ? $this->line($json) : $this->renderText($result);
+        $json !== null ? $this->output->writeln($json, OutputInterface::OUTPUT_RAW) : $this->renderText($result);
 
         return $result->mismatches === [] ? self::SUCCESS : self::FAILURE;
     }
@@ -100,8 +102,8 @@ final class GessoRulesCommand extends Command
                 $m['method'] . ' ' . $m['openapi_path'],
                 $m['location'] . ' ' . $m['field'],
                 $m['keyword'],
-                $m['rule'] ?? '-',
-                $m['schema'] ?? '-',
+                OutputFormatter::escape($m['rule'] ?? '-'),
+                OutputFormatter::escape($m['schema'] ?? '-'),
                 $m['direction'],
             ], $result->mismatches));
         }
@@ -110,9 +112,9 @@ final class GessoRulesCommand extends Command
             $this->table(['Operation', 'Field', 'Rule', 'Reason', 'Detail'], array_map(static fn(array $u): array => [
                 $u['method'] . ' ' . $u['openapi_path'],
                 $u['field'] ?? '-',
-                $u['rule'] ?? '-',
+                OutputFormatter::escape($u['rule'] ?? '-'),
                 $u['reason'],
-                $u['detail'] ?? '',
+                OutputFormatter::escape($u['detail'] ?? ''),
             ], $result->unanalysed));
         }
     }

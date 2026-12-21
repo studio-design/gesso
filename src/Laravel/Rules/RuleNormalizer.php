@@ -75,8 +75,8 @@ final class RuleNormalizer
     private function __construct() {}
 
     /**
-     * `constraints` is null when the rules forbid sending the field: it is then
-     * right for the spec not to declare it.
+     * `constraints` is null when the rules forbid sending the field, or drop it
+     * unread (`exclude`): it is then right for the spec not to declare it.
      *
      * @return array{constraints: ?FieldConstraints, skipped: list<SkippedRule>}
      */
@@ -156,7 +156,7 @@ final class RuleNormalizer
             });
         }
 
-        if (isset($names['Prohibited']) || isset($names['Missing'])) {
+        if (isset($names['Prohibited']) || isset($names['Missing']) || isset($names['Exclude'])) {
             return ['constraints' => null, 'skipped' => $skipped];
         }
 

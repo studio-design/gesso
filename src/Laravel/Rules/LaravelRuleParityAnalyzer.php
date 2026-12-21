@@ -66,6 +66,9 @@ final readonly class LaravelRuleParityAnalyzer
             );
             $reading = $this->formRequests->forRoute($routes[$id]);
             $where += ['route_uri' => $match['route_uri']];
+            foreach ($schemas->defects as $defect) {
+                $unanalysed[] = self::entry($where, ['reason' => 'malformed_parameter', 'detail' => $defect]);
+            }
             if ($reading['rules'] === null) {
                 // Neither side describes input: there is nothing to compare.
                 if ($reading['reason'] !== 'no_form_request' || $schemas->documentsInput) {
@@ -95,7 +98,9 @@ final readonly class LaravelRuleParityAnalyzer
 
                     continue;
                 }
-                $compared[$key] = true;
+                if ($found['lookup']['stop'] === null) {
+                    $compared[$key] = true;
+                }
                 $result = ConstraintComparator::compare($normalized['constraints'], $found['lookup'], $found['location'], $version);
                 foreach ($result['mismatches'] as $mismatch) {
                     $mismatches[] = [

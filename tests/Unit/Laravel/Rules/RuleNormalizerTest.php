@@ -138,10 +138,13 @@ final class RuleNormalizerTest extends TestCase
     }
 
     #[Test]
-    public function a_field_the_rules_forbid_has_no_constraints(): void
+    public function a_field_the_rules_forbid_or_drop_has_no_constraints(): void
     {
         $this->assertNull(RuleNormalizer::normalize('f', 'prohibited')['constraints']);
         $this->assertNull(RuleNormalizer::normalize('f', 'missing')['constraints']);
+        // Laravel drops the field before the rules after `exclude` run.
+        $this->assertTrue(self::laravelAccepts(['f' => 123], 'exclude|string|max:2'));
+        $this->assertNull(RuleNormalizer::normalize('f', 'exclude|string|max:2')['constraints']);
     }
 
     private static function constraints(mixed $rules): FieldConstraints
