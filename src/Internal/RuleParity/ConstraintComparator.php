@@ -116,7 +116,12 @@ final class ConstraintComparator
                     $unanalysed[] = ['field' => $field, 'reason' => $family];
                 }
             } else {
-                self::compareBound('min', $rule->min, $family[0], $schema, $emit);
+                // `required` rejects '' and [], as a minimum length or count of 1 does.
+                $coveredByRequired = $rule->rejectsEmpty && $rule->min === null && $family[0] !== 'minimum' &&
+                    (float) ($schema['bounds'][$family[0]][0] ?? 0) <= 1.0;
+                if (!$coveredByRequired) {
+                    self::compareBound('min', $rule->min, $family[0], $schema, $emit);
+                }
                 self::compareBound('max', $rule->max, $family[1], $schema, $emit);
             }
         }

@@ -21,6 +21,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Str;
 use PhpToken;
 use ReflectionClass;
 use ReflectionMethod;
@@ -79,8 +80,10 @@ final class FormRequestRules
             return self::refuse(null, 'action_not_reflectable', $e->getMessage());
         }
         // For a method that does not exist Laravel answers "no parameters".
+        // getActionMethod() answers the class name for an invokable controller.
         $controller = $route->getControllerClass();
-        if ($controller !== null && !method_exists($controller, $route->getActionMethod())) {
+        $method = $controller === null ? '' : Str::afterLast((string) $route->getAction('uses'), '@');
+        if ($controller !== null && !method_exists($controller, $method)) {
             return self::refuse(null, 'action_not_reflectable', $route->getActionName() . ' does not exist');
         }
         $classes = [];

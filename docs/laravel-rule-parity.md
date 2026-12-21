@@ -58,7 +58,7 @@ the form one when the operation documents no JSON body.
 | `nullable` | `nullable`; without it, `required`, `string`, `array`, `list`, `integer`, `numeric`, `boolean`, `decimal`, `in` and enum rules reject `null` | `nullable` (3.0), `type: [..., "null"]`, a null union branch, `null` in `enum`. Body only |
 | `type` | `string`, `array`, `list`, `integer:strict`, `numeric:strict`, `boolean:strict` | `type`. Body only |
 | `enum` | `in`, `Rule::in()`, `Rule::enum()` with `only()` / `except()` | `enum`, `const`; compared as strings |
-| `min`, `max` | `min`, `max`, `size`, `between` | see below |
+| `min`, `max` | `min`, `max`, `size`, `between`; `required` counts as a minimum length or count of 1 | see below |
 
 A size rule measures what Laravel measures:
 

@@ -208,6 +208,7 @@ final class RuleNormalizer
             min: $min,
             max: $max,
             complete: $complete,
+            rejectsEmpty: $has('Required'),
         ), 'skipped' => $skipped];
     }
 

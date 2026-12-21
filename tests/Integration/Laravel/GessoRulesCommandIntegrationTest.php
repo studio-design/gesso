@@ -122,6 +122,16 @@ final class GessoRulesCommandIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function an_invokable_controller_is_compared(): void
+    {
+        Route::post('/api/match', InvokableMatchController::class);
+
+        $document = $this->rulesJson(0);
+
+        $this->assertSame([1, 0], [$document['summary']['compared'], $document['summary']['unanalysed']]);
+    }
+
+    #[Test]
     public function a_get_request_is_compared_with_its_query_parameters(): void
     {
         Route::get('/api/articles', static fn(ListArticlesRequest $request): string => 'ok');
@@ -349,6 +359,14 @@ final class GessoRulesCommandIntegrationTest extends TestCase
         $this->assertSame($exit, $actual, $output);
 
         return self::assertMatchesPublishedSchema('laravel-rules', $output);
+    }
+}
+
+final class InvokableMatchController
+{
+    public function __invoke(MatchingRequest $request): string
+    {
+        return 'ok';
     }
 }
 

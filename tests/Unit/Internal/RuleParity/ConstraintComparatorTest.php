@@ -45,6 +45,29 @@ final class ConstraintComparatorTest extends TestCase
         );
     }
 
+    /** Laravel's `required` rejects '' and [], which is what a minimum of 1 rejects. */
+    #[Test]
+    public function a_rule_that_rejects_empty_values_matches_a_minimum_of_one(): void
+    {
+        $schema = static fn(array $value): array => ['required' => ['f'], 'properties' => ['f' => $value]];
+        $rule = static fn(string $type, null|float|int $min = null, bool $rejectsEmpty = true): FieldConstraints => new FieldConstraints('f', 'required', type: $type, sizeOf: $type, min: $min, complete: true, rejectsEmpty: $rejectsEmpty);
+
+        $this->assertSame([], self::compare($rule('string'), $schema(['type' => 'string', 'minLength' => 1]))['mismatches']);
+        $this->assertSame([], self::compare($rule('string'), $schema(['type' => 'string']))['mismatches']);
+        $this->assertSame([], self::compare($rule('array'), $schema(['type' => 'array', 'minItems' => 1]))['mismatches']);
+        $this->assertSame([], self::compare($rule('array'), $schema(['type' => 'object', 'minProperties' => 1]))['mismatches']);
+
+        $minOnly = [['keyword' => 'min', 'direction' => 'spec_stricter']];
+        $this->assertSame($minOnly, self::keywords(self::compare($rule('string'), $schema(['type' => 'string', 'minLength' => 2]))));
+        $this->assertSame($minOnly, self::keywords(self::compare($rule('string', rejectsEmpty: false), $schema(['type' => 'string', 'minLength' => 1]))));
+        $this->assertSame([['keyword' => 'min', 'direction' => 'different']], self::keywords(self::compare($rule('string', 3), $schema(['type' => 'string', 'minLength' => 1]))));
+        // `required` accepts 0, so it says nothing about a number's minimum.
+        $this->assertSame($minOnly, self::keywords(self::compare(
+            new FieldConstraints('f', 'required', type: 'integer', sizeOf: 'numeric', complete: true, rejectsEmpty: true),
+            $schema(['type' => 'integer', 'minimum' => 1]),
+        )));
+    }
+
     #[Test]
     public function schema_only_enum_needs_a_complete_rule(): void
     {
