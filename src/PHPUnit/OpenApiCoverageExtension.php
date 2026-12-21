@@ -11,7 +11,6 @@ use const SORT_STRING;
 
 use InvalidArgumentException;
 use PHPUnit\Event\EventFacadeIsSealedException;
-use PHPUnit\Runner\Extension\ChildProcessFacade;
 use PHPUnit\Runner\Extension\Facade;
 use PHPUnit\Runner\Extension\ParameterCollection;
 use PHPUnit\TextUI\Configuration\Configuration;
@@ -229,7 +228,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 self::applyChildSettings($settings);
             }
         };
-        if ($facade instanceof ChildProcessFacade && (json_decode($raw, true)['recording'][3] ?? false) === true) {
+        if (method_exists($facade, 'registerSubscribers') && (json_decode($raw, true)['recording'][3] ?? false) === true) {
             $apply();
             $facade->registerSubscribers(...TestIndexSubscribers::for(TestIndexTracker::current()));
 
