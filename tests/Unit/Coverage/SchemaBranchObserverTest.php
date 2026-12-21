@@ -16,6 +16,10 @@ use Studio\Gesso\Validation\Support\ObjectConverter;
 use TypeError;
 
 use function array_filter;
+use function array_keys;
+use function in_array;
+use function is_int;
+use function is_string;
 use function json_encode;
 
 final class SchemaBranchObserverTest extends TestCase
@@ -268,6 +272,34 @@ final class SchemaBranchObserverTest extends TestCase
             $this->assertSame(['absent' => true, 'present' => false], $outcomes($child));
         }
         $this->assertSame(4, $calls);
+    }
+
+    #[Test]
+    public function every_union_candidate_is_charged_to_the_proof_budget(): void
+    {
+        // each integer branch has two candidates: its `example`, which the body rejects, then `0`
+        $properties = [];
+        $body = new stdClass();
+        for ($i = 0; $i < 32; $i++) {
+            $properties["p{$i}"] = ['oneOf' => [['type' => 'string'], ['type' => 'integer', 'example' => 5]]];
+            $body->{"p{$i}"} = 'a';
+        }
+        $validations = 0;
+        $rows = SchemaBranchObserver::observe(
+            $body,
+            ['type' => 'object', 'required' => array_keys($properties), 'properties' => $properties],
+            OpenApiVersion::V3_1,
+            static function (mixed $copy) use (&$validations): bool {
+                $validations++;
+
+                return !in_array(5, (array) $copy, true);
+            },
+            acceptsBranch: static fn(string $key, array $branch, mixed $value): bool => $branch['type'] === 'string' ? is_string($value) : is_int($value),
+        );
+
+        $this->assertSame(SchemaBranchObserver::PROOF_BUDGET, $validations);
+        $this->assertSame(['0' => true, '1' => false], $rows['/properties/p15/oneOf']['outcomes']);
+        $this->assertSame(['kind' => 'oneOf', 'outcomes' => ['0' => true], 'incomplete' => true], $rows['/properties/p16/oneOf']);
     }
 
     /**

@@ -234,7 +234,7 @@ write the union when any sidecar's value is a string, or when the key is absent
 Schema-branch state `version: 2` is
 `{"version": 2, "kinds": [string, …], "observations": …}`. `kinds` (required,
 a list of non-empty strings, sorted by the writer) names the kinds the worker
-records: `["array", "enum", "nullable", "property"]` (#867). `observations`
+records: `["anyOf", "array", "enum", "nullable", "oneOf", "property"]` (#867). `observations`
 maps spec name, then `"METHOD /path"`, then `"statusKey:contentTypeKey"`, then
 schema pointer to
 `{"kind": string, "outcomes": [{"token": string, "seen": bool}, …], "incomplete": true}`.
@@ -242,10 +242,10 @@ Outcomes are a list rather than a token-keyed object so a numeric-looking
 token cannot turn into a JSON array. A row lists only the outcomes proven
 possible at that location, so a row with one outcome is valid (reached, not
 judged). `incomplete` is written only when `true`: the worker did not evaluate
-the row in full (the proof budget ran out, or a proof threw); when present it
+the row in full (a proof or probe budget ran out, or a proof or probe threw); when present it
 must be a boolean. Only an incomplete row may have an empty outcome list. An
 `enum` token is the JSON text of the declared value (`"x"`, `1`, `null`,
-`-0.0`).
+`-0.0`); a `oneOf` / `anyOf` token is the index of the branch (`"0"`, `"1"`).
 
 Version 1 is the same without `kinds` and `incomplete`; the reader reads it as
 recording `["array", "nullable", "property"]`.

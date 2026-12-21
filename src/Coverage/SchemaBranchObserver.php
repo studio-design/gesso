@@ -23,6 +23,7 @@ use function array_is_list;
 use function array_key_exists;
 use function array_key_first;
 use function count;
+use function explode;
 use function get_object_vars;
 use function in_array;
 use function is_array;
@@ -33,7 +34,9 @@ use function is_string;
 use function json_encode;
 use function property_exists;
 use function sprintf;
+use function str_replace;
 use function str_starts_with;
+use function substr;
 
 /**
  * Walks one validated response body against its media-type schema and
@@ -61,6 +64,17 @@ use function str_starts_with;
  * per body; a row the budget or a throwing proof cut short is marked
  * `incomplete`.
  *
+ * A `oneOf` or `anyOf` row (issue #867) lists the branches that alone
+ * matched an instance, by raw index. Which branch matched is found by
+ * validating the instance against each branch, so only a union where that
+ * gives the answer the whole-body validation gave is recorded: no sibling
+ * keyword in {@see self::UNION_STOP_KEYWORDS}, and no branch that refers
+ * outside itself ({@see self::BRANCH_STOP_KEYWORDS}). Those checks share
+ * {@see self::PROBE_BUDGET} per body. A branch no instance matched alone is
+ * listed only once a copy of the body, its first instance replaced by a
+ * value that matches that branch alone, passed the whole-body validation;
+ * these proofs share {@see self::PROOF_BUDGET} with `enum`.
+ *
  * @internal Owned by {@see SchemaBranchTracker}'s recording path.
  *
  * @phpstan-import-type SchemaBranchRow from SchemaBranchTracker
@@ -77,6 +91,8 @@ final class SchemaBranchObserver
     public const PRESENT = 'present';
     public const ABSENT = 'absent';
     public const KIND_ENUM = 'enum';
+    public const KIND_ONE_OF = 'oneOf';
+    public const KIND_ANY_OF = 'anyOf';
 
     /**
      * Whole-body validations an `enum` row may spend per body. Charged per
@@ -85,6 +101,12 @@ final class SchemaBranchObserver
      * saw which body.
      */
     public const PROOF_BUDGET = 32;
+
+    /**
+     * Branch validations of `oneOf` / `anyOf` instances per body, charged in
+     * visit order whatever earlier bodies showed, for the same reason.
+     */
+    public const PROBE_BUDGET = 512;
 
     private const OTHER = [
         self::EMPTY => self::NON_EMPTY, self::NON_EMPTY => self::EMPTY,
@@ -102,6 +124,28 @@ final class SchemaBranchObserver
         'dependentSchemas' => true, 'dependencies' => true, 'patternProperties' => true,
         'contains' => true, 'minContains' => true, 'maxContains' => true,
         'const' => true, 'discriminator' => true, '$ref' => true, '$dynamicRef' => true, '$recursiveRef' => true,
+    ];
+
+    /**
+     * {@see self::STOP_KEYWORDS} that still stop the walk at a `oneOf` /
+     * `anyOf` node: the ones that select or exclude a branch by more than
+     * its own match.
+     */
+    private const UNION_STOP_KEYWORDS = [
+        'allOf' => true, 'not' => true, 'if' => true, 'then' => true, 'else' => true,
+        'dependentSchemas' => true, 'dependencies' => true, 'patternProperties' => true,
+        'contains' => true, 'minContains' => true, 'maxContains' => true,
+        'const' => true, 'discriminator' => true, '$ref' => true, '$dynamicRef' => true, '$recursiveRef' => true,
+    ];
+
+    /**
+     * Keywords anywhere in a branch that make its own validation differ from
+     * its evaluation inside the whole schema: references and the resources
+     * they resolve against, discriminator narrowing, and `$data`.
+     */
+    private const BRANCH_STOP_KEYWORDS = [
+        '$ref' => true, '$dynamicRef' => true, '$recursiveRef' => true, '$id' => true, '$anchor' => true,
+        '$dynamicAnchor' => true, '$recursiveAnchor' => true, 'discriminator' => true, '$data' => true,
     ];
 
     /**
@@ -128,6 +172,24 @@ final class SchemaBranchObserver
      */
     private static array $enums = [];
 
+    /**
+     * The `oneOf` / `anyOf` nodes of the body being observed, as
+     * {@see self::$enums}: pointer => the branches, the nearest declared
+     * `$schema` (3.1+), whether an OpenAPI 3.0 `nullable` null is skipped,
+     * the path of its first recorded instance, and the probes one instance
+     * costs; null without a row.
+     *
+     * @var array<string, null|array{list<mixed>, null|string, bool, null|list<int|string>, int}>
+     */
+    private static array $unions = [];
+
+    /** @var array<array-key, mixed> the media-type schema being walked */
+    private static array $root = [];
+
+    /** @var null|Closure(string, array<array-key, mixed>, mixed): bool */
+    private static ?Closure $acceptsBranch = null;
+    private static int $probes = 0;
+
     private function __construct() {}
 
     /**
@@ -137,17 +199,28 @@ final class SchemaBranchObserver
      * @param null|Closure(mixed): bool $accepts whole-body validation of a changed copy; null proves nothing
      * @param array<string, SchemaBranchRow> $known rows already held for this response: an outcome
      *                                              they hold is not proven again
+     * @param null|Closure(string, array<array-key, mixed>, mixed): bool $acceptsBranch whether a value
+     *                                                                                  passes one union branch, given a key unique to it in this schema; null decides no union
      *
      * @return array<string, SchemaBranchRow> schema pointer => row
      */
-    public static function observe(mixed $body, array $schema, OpenApiVersion $version, ?Closure $accepts = null, array $known = []): array
+    public static function observe(mixed $body, array $schema, OpenApiVersion $version, ?Closure $accepts = null, array $known = [], ?Closure $acceptsBranch = null): array
     {
         $rows = [];
         $firsts = [];
+        $isOas30 = $version === OpenApiVersion::V3_0;
         self::$enums = [];
-        self::visit($schema, '', $body, [], $version === OpenApiVersion::V3_0, $rows, $firsts);
+        self::$unions = [];
+        self::$root = $isOas30 ? [] : $schema;
+        self::$acceptsBranch = $acceptsBranch;
+        self::$probes = self::PROBE_BUDGET;
+
+        self::visit($schema, '', $body, [], $isOas30, $rows, $firsts);
         $enums = self::$enums;
+        $unions = self::$unions;
         self::$enums = [];
+        self::$unions = [];
+        self::$root = [];
 
         if ($accepts !== null) {
             foreach ($firsts as $pointer => [$path, $name, $child]) {
@@ -193,6 +266,56 @@ final class SchemaBranchObserver
             }
         }
 
+        foreach ($unions as $pointer => $union) {
+            if ($union === null || $union[3] === null) {
+                continue;
+            }
+            foreach ($union[0] as $index => $branch) {
+                if (isset($rows[$pointer]['outcomes'][$index])) {
+                    continue;
+                }
+                $candidates = [];
+                foreach (self::candidates($branch) as $candidate) {
+                    if ($candidate !== null || !$union[2]) {
+                        $candidates[] = $candidate;
+                    }
+                }
+                if ($candidates === []) {
+                    continue;
+                }
+                // every candidate is charged, whole and probes, before looking at
+                // what earlier bodies proved, so the budget left does not depend on them
+                if ($accepts === null || $budget < count($candidates) || !self::charge(count($candidates) * $union[4])) {
+                    $rows[$pointer]['incomplete'] = true;
+
+                    break;
+                }
+                $budget -= count($candidates);
+                if (isset($known[$pointer]['outcomes'][$index])) {
+                    continue;
+                }
+                foreach ($candidates as $candidate) {
+                    $match = self::matched($union, $pointer, $candidate, charged: true);
+
+                    try {
+                        if ($match === $index && $accepts(self::changed($body, $union[3], null, null, $candidate))) {
+                            $rows[$pointer]['outcomes'][(string) $index] = false;
+
+                            break;
+                        }
+                    } catch (Throwable) {
+                        $match = false;
+                    }
+                    if ($match === false) {
+                        $rows[$pointer]['incomplete'] = true;
+
+                        break;
+                    }
+                }
+            }
+        }
+        self::$acceptsBranch = null;
+
         return $rows;
     }
 
@@ -206,6 +329,10 @@ final class SchemaBranchObserver
     private static function visit(array $node, string $pointer, mixed $value, array $path, bool $isOas30, array &$rows, array &$firsts): void
     {
         if (array_intersect_key($node, self::STOP_KEYWORDS) !== []) {
+            if (isset($node['oneOf']) || isset($node['anyOf'])) {
+                self::noteUnion($node, $pointer, $value, $path, $isOas30, $rows);
+            }
+
             return;
         }
 
@@ -304,6 +431,160 @@ final class SchemaBranchObserver
             $rows[$pointer]['outcomes'][$token] = true;
             self::$enums[$pointer][1] ??= $path;
         }
+    }
+
+    /**
+     * Record which branch of each `oneOf` / `anyOf` of `$node` matched
+     * `$value` alone. An instance two branches match, or none, records
+     * nothing; one the budget or a throwing probe left undecided marks the
+     * row incomplete.
+     *
+     * @param array<array-key, mixed> $node
+     * @param list<int|string> $path
+     * @param array<string, SchemaBranchRow> $rows
+     */
+    private static function noteUnion(array $node, string $pointer, mixed $value, array $path, bool $isOas30, array &$rows): void
+    {
+        if (array_intersect_key($node, self::UNION_STOP_KEYWORDS) !== []) {
+            return;
+        }
+        // OpenAPI 3.0 `nullable` next to no `type` lets null through as one more branch, not a declared one
+        $skipsNull = $isOas30 && ($node['nullable'] ?? null) === true && !is_string($node['type'] ?? null);
+        if ($skipsNull && $value === null) {
+            return;
+        }
+        foreach ([self::KIND_ONE_OF, self::KIND_ANY_OF] as $kind) {
+            $at = $pointer . '/' . $kind;
+            if (!array_key_exists($at, self::$unions)) {
+                self::$unions[$at] = self::union($node[$kind] ?? null, $pointer, $skipsNull);
+            }
+            $union = self::$unions[$at];
+            if ($union === null) {
+                continue;
+            }
+            $match = self::matched($union, $at, $value);
+            if ($match === null) {
+                continue;
+            }
+            $rows[$at] ??= ['kind' => $kind, 'outcomes' => []];
+            if ($match === false) {
+                $rows[$at]['incomplete'] = true;
+
+                continue;
+            }
+            $rows[$at]['outcomes'][(string) $match] = true;
+            self::$unions[$at][3] ??= $path;
+        }
+    }
+
+    /**
+     * The branches of a union whose each branch validates alone as it does in
+     * the whole schema, with the `$schema` in effect at `$pointer`; null when
+     * there is nothing to record.
+     *
+     * @return null|array{list<mixed>, null|string, bool, null, int}
+     */
+    private static function union(mixed $branches, string $pointer, bool $skipsNull): ?array
+    {
+        if (!is_array($branches) || count($branches) < 2 || !array_is_list($branches)) {
+            return null;
+        }
+        $probes = 0;
+        foreach ($branches as $branch) {
+            if (!is_bool($branch) && (!is_array($branch) || self::refersOutside($branch))) {
+                return null;
+            }
+            $probes += is_array($branch) ? 1 : 0;
+        }
+
+        // a branch converted alone would otherwise fall back to the default dialect
+        $node = self::$root;
+        $dialect = is_string($node['$schema'] ?? null) ? $node['$schema'] : null;
+        foreach ($pointer === '' || $node === [] ? [] : explode('/', substr($pointer, 1)) as $segment) {
+            $node = is_array($node) ? $node[str_replace(['~1', '~0'], ['/', '~'], $segment)] ?? null : null;
+            if (is_array($node) && is_string($node['$schema'] ?? null)) {
+                $dialect = $node['$schema'];
+            }
+        }
+
+        return [$branches, $dialect, $skipsNull, null, $probes];
+    }
+
+    /**
+     * @param array<array-key, mixed> $schema
+     */
+    private static function refersOutside(array $schema): bool
+    {
+        if (array_intersect_key($schema, self::BRANCH_STOP_KEYWORDS) !== []) {
+            return true;
+        }
+        foreach ($schema as $child) {
+            if (is_array($child) && self::refersOutside($child)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The index of the one branch `$value` matches; null when it matches none
+     * or several, false when the probe budget ran out or a probe threw. One
+     * probe per schema branch is charged up front, even when a second match
+     * ends the search early.
+     *
+     * @param array{list<mixed>, null|string, bool, null|list<int|string>, int} $union
+     * @param bool $charged whether the caller already charged the probes
+     */
+    private static function matched(array $union, string $pointer, mixed $value, bool $charged = false): null|false|int
+    {
+        if (!$charged && !self::charge($union[4])) {
+            return false;
+        }
+        [$branches, $dialect] = $union;
+        $match = null;
+        foreach ($branches as $index => $branch) {
+            if (is_array($branch)) {
+                if ($dialect !== null && !isset($branch['$schema'])) {
+                    $branch['$schema'] = $dialect;
+                }
+
+                if (self::$acceptsBranch === null) {
+                    return false;
+                }
+
+                try {
+                    $branch = (self::$acceptsBranch)($pointer . '/' . $index, $branch, $value);
+                } catch (Throwable) {
+                    return false;
+                }
+            }
+            if ($branch === true) {
+                if ($match !== null) {
+                    return null;
+                }
+                $match = $index;
+            }
+        }
+
+        return $match;
+    }
+
+    /**
+     * Take `$probes` from {@see self::PROBE_BUDGET}; false, taking nothing,
+     * when fewer are left or there is no branch validation to spend them on.
+     */
+    private static function charge(int $probes): bool
+    {
+        if ($probes === 0) {
+            return true;
+        }
+        if (self::$acceptsBranch === null || self::$probes < $probes) {
+            return false;
+        }
+        self::$probes -= $probes;
+
+        return true;
     }
 
     /**
