@@ -147,6 +147,9 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   - v3.x: adds `traffic:check` (its flags, exit codes, and `schema_version` JSON);
     the recorded traffic files it reads are internal and may change between
     releases
+  - v3.x: adds `suggest` (its flags, exit codes, and the `x-gesso` objects of the
+    Overlay it writes, versioned by `x-gesso.schema_version`). Which findings
+    become actions may grow in a minor release
 - The Laravel `gesso:routes`, `gesso:stubs`, and `gesso:config-migrate` command surfaces (flags, exit codes, and versioned JSON output)
 - The Symfony `gesso:routes` console command surface (flags, exit codes, and versioned JSON output) and the `GessoBundle` that registers it
 - The [JSON Schemas](cli.md#json-schemas) of those versioned JSON documents

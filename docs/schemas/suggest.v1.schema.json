@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studio-design.github.io/gesso/3.x/schemas/suggest.v1.schema.json",
+  "title": "Gesso suggest Overlay, x-gesso schema_version 1",
+  "description": "OpenAPI Overlay 1.0.0 written by gesso suggest, including its x-gesso extensions. The Overlay itself is defined by https://spec.openapis.org/overlay/v1.0.0.html. Field reference: https://studio-design.github.io/gesso/3.x/suggest. Objects are open: consumers ignore fields they do not recognise.",
+  "type": "object",
+  "properties": {
+    "overlay": { "const": "1.0.0" },
+    "info": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "version": { "type": "string", "description": "generated_at of the coverage file, or \"unknown\"." }
+      },
+      "required": ["title", "version"]
+    },
+    "extends": { "type": "string", "description": "The --extends value; absent without it." },
+    "x-gesso": {
+      "type": "object",
+      "properties": {
+        "schema_version": { "const": 1 },
+        "tool": {
+          "type": "object",
+          "properties": {
+            "name": { "const": "studio-design/gesso" },
+            "version": { "type": "string", "description": "Installed version, or \"unknown\"." }
+          },
+          "required": ["name", "version"]
+        },
+        "spec": { "type": "string", "description": "The --spec value as typed." },
+        "spec_name": { "type": "string" },
+        "unplaced": { "type": "array", "items": { "$ref": "#/$defs/unplaced" } }
+      },
+      "required": ["schema_version", "tool", "spec", "spec_name", "unplaced"]
+    },
+    "actions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/action" } }
+  },
+  "required": ["overlay", "info", "x-gesso", "actions"],
+  "$defs": {
+    "action": {
+      "type": "object",
+      "properties": {
+        "target": { "type": "string", "description": "JSONPath Normalized Path (RFC 9535) of one node of the --spec file." },
+        "description": { "type": "string" },
+        "update": { "type": ["string", "object"], "description": "A property name to append to a required array, or an object to merge." },
+        "x-gesso": {
+          "type": "object",
+          "properties": {
+            "kind": { "type": "string", "description": "strict-required or strict-additional-properties. Later releases may add values." },
+            "applicability": { "enum": ["MachineApplicable", "MaybeIncorrect", "HasPlaceholders", "Unspecified"] },
+            "applicability_reasons": { "type": "array", "items": { "type": "string" }, "description": "shared-target, external-refs, tests-truncated, workers-missing. Later releases may add values." },
+            "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evidence" } }
+          },
+          "required": ["kind", "applicability", "applicability_reasons", "evidence"]
+        }
+      },
+      "required": ["target", "description", "update", "x-gesso"]
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Failure code of the finding, GSO501 or GSO502." },
+        "endpoint": { "type": "string" },
+        "status_key": { "type": "string" },
+        "content_type_key": { "type": "string" },
+        "pointer": { "type": "string", "description": "Body location, in the strict checks' pointer notation." },
+        "keys": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "hits": { "type": "integer", "description": "Responses the finding rests on." },
+        "tests": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "class": { "type": "string" },
+              "method": { "type": "string" },
+              "data_provider": { "type": "boolean" }
+            },
+            "required": ["class", "method", "data_provider"]
+          }
+        },
+        "tests_truncated": { "type": "boolean", "description": "Whether more tests validated the response than are listed." }
+      },
+      "required": ["code", "endpoint", "status_key", "content_type_key", "pointer", "keys", "hits", "tests", "tests_truncated"]
+    },
+    "unplaced": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "endpoint": { "type": "string" },
+        "status_key": { "type": "string" },
+        "content_type_key": { "type": "string" },
+        "pointer": { "type": "string" },
+        "keys": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "reason": { "type": "string", "description": "external-ref, webhook-or-callback, property-not-declared, not-found, already-in-spec or no-test-evidence. Later releases may add values." }
+      },
+      "required": ["code", "endpoint", "status_key", "content_type_key", "pointer", "keys", "reason"]
+    }
+  }
+}

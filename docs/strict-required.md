@@ -130,7 +130,7 @@ The fix is to update the spec:
 
 After re-running the suite the diagnostic disappears and downstream SDK consumers receive concrete (non-optional) types for the three fields.
 
-The [JSON coverage report](coverage-json-schema.md#strict-findings) lists the same findings under `specs.<name>.strict_required`.
+The [JSON coverage report](coverage-json-schema.md#strict-findings) lists the same findings under `specs.<name>.strict_required`. [`gesso suggest`](suggest.md) writes them as an OpenAPI Overlay.
 
 ## Per-call mode
 

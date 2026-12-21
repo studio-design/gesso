@@ -136,6 +136,19 @@ final class CliDocuments
      */
     public static function loadCoverageSpec(string $path, string $inputPath, string $specName): array
     {
+        return self::coverageSpec(self::loadCoverage($path, $inputPath), $specName);
+    }
+
+    /**
+     * Read a coverage document whose `schema_version` this Gesso writes.
+     *
+     * @param string $path absolute path
+     * @param string $inputPath the path as the user typed it, for messages
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function loadCoverage(string $path, string $inputPath): array
+    {
         $raw = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
         if ($raw === false) {
             throw new RuntimeException("Coverage file is not a readable file: {$inputPath}");
@@ -159,6 +172,16 @@ final class CliDocuments
             ));
         }
 
+        return $document;
+    }
+
+    /**
+     * @param array<array-key, mixed> $document
+     *
+     * @return array<string, mixed>
+     */
+    public static function coverageSpec(array $document, string $specName): array
+    {
         $specs = is_array($document['specs'] ?? null) ? $document['specs'] : [];
         $spec = $specs[$specName] ?? null;
         if (!is_array($spec)) {

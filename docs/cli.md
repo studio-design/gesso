@@ -13,6 +13,7 @@ subcommands share. Each command's own page has its full option list.
 | `gesso baseline:diff` | Fail when a baseline file gained entries against the base branch. | [Violation baseline](baseline.md#stopping-the-baseline-from-growing), [coverage baseline](coverage-baseline.md#stopping-the-baseline-from-growing) |
 | `gesso traffic:check` | Fail when an exchange the suite recorded and the base spec accepted no longer holds. | [Recorded traffic check](traffic-check.md) |
 | `gesso stubs` | Write test stubs for the responses that no test covers. | [Stubs](stubs.md) |
+| `gesso suggest` | Write the spec fixes a test run found evidence for as an OpenAPI Overlay. | [Suggested spec fixes](suggest.md) |
 | `gesso config:migrate` | Move a v2 or competitor validator setup to `gesso.php`. | [below](#migrate-a-configuration-configmigrate) |
 | `gesso explain` | Explain a failure code such as `GSO212`. | [Failure codes](failure-codes.md) |
 | `gesso fuzz:export` | Export generated request and response cases as JSON for non-PHP clients. | [SDK round trips](sdk-roundtrip.md#non-php-clients-export-the-cases) |
@@ -49,12 +50,13 @@ It also takes `--output-file` to write that report to a file instead of stdout.
 | `baseline:diff` | `text`, `json` | `text` | the diff report |
 | `traffic:check` | `text`, `json` | `text` | the check report |
 | `stubs` | `text`, `json` | `text` | the run summary (written, skipped, and not-stubbed files) |
+| `suggest` | `json` | `json` | the OpenAPI Overlay |
 | `explain` | `text`, `json` | `text` | the explanation, or the list of codes |
 | `fuzz:export` | `json` | `json` | the exported cases |
 | `phpstan:aliases` | `neon` | `neon` | the alias file |
 | `coverage:merge` | `text`, `markdown`, `json`, `junit`, `html` | `text`; `markdown` when `--output-file` is given | the primary report |
 
-These rules apply to all eight. `config:migrate` takes `--format=text|json`
+These rules apply to all of them. `config:migrate` takes `--format=text|json`
 but no `--output-file`: its file output is `gesso.php` itself, written by
 `--write`.
 
@@ -65,9 +67,9 @@ but no `--output-file`: its file output is `gesso.php` itself, written by
 - The parent directory of `--output-file` must already exist. Gesso does not
   create it, and the other report sinks work the same way.
 - An `--output-file` that cannot be written exits `2`. On `doctor`,
-  `coverage:gate`, `baseline:diff`, `traffic:check`, `stubs` and `phpstan:aliases`
-  the message is `Cannot write --output-file: <path>`, then the usage text. On
-  `coverage:merge` the failure is reported as
+  `coverage:gate`, `baseline:diff`, `traffic:check`, `stubs`, `suggest` and
+  `phpstan:aliases` the message is `Cannot write --output-file: <path>`, then the
+  usage text. On `coverage:merge` the failure is reported as
   `[OpenAPI Coverage] FATAL: Failed to write … report to …`, the same as its
   other report files.
 - `text` is the command's normal stdout rendering. On `coverage:merge` that
@@ -246,6 +248,7 @@ schema's `$id`. The file name carries the `schema_version` it describes.
 | Baseline diff | [`baseline-diff.v1.schema.json`](schemas/baseline-diff.v1.schema.json) | `baseline:diff --format=json` |
 | Traffic check | [`traffic-check.v1.schema.json`](schemas/traffic-check.v1.schema.json) | `traffic:check --format=json` |
 | Stubs | [`stubs.v2.schema.json`](schemas/stubs.v2.schema.json) | `stubs --format=json` |
+| Suggested spec fixes | [`suggest.v1.schema.json`](schemas/suggest.v1.schema.json) | `suggest`; `schema_version` is in the Overlay's `x-gesso` |
 | Explain | [`explain.v1.schema.json`](schemas/explain.v1.schema.json) | `explain [<code>] --format=json` |
 | Config migration | [`config-migrate.v1.schema.json`](schemas/config-migrate.v1.schema.json) | `config:migrate --format=json`, `php artisan gesso:config-migrate --format=json` |
 | Fuzz export | [`fuzz-export.v1.schema.json`](schemas/fuzz-export.v1.schema.json) | `fuzz:export` |
@@ -432,6 +435,7 @@ usage error. What counts as `1` differs by command:
 | `baseline:diff` | The head baseline has no entry the base lacks, or `--allow-growth` was given. | The head baseline gained entries; each is listed. | Invalid usage, a baseline file that cannot be read or is not a valid baseline, two files of different kinds, or an unwritable `--output-file`. |
 | `traffic:check` | No finding fails. | A recorded exchange the base spec accepted is rejected by this spec, a recorded response carries a property this spec no longer declares, or a recorded response the base spec rejects is accepted. | Invalid usage, an unreadable spec, a missing or empty traffic directory, no exchange recorded for the spec, an unreadable or other-version line, or an unwritable `--output-file`. |
 | `stubs` | Stubs were written, or there was nothing left to stub. | Reserved; not returned. | Invalid usage, an unreadable input, or an output file that cannot be written. |
+| `suggest` | The Overlay was written, or there was nothing to suggest. | Reserved; not returned. | Invalid usage, a spec or coverage file that cannot be read, a coverage file without the test index or the strict findings, or an unwritable `--output-file`. |
 | `config:migrate` | Done. With `--check`, nothing is left to migrate. | With `--check`: a legacy setting, flag, test runner, or competitor package remains. | Invalid usage, a non-empty `gesso.php` without `--force`, a proposal that does not validate, or a `gesso.php` that cannot be written. |
 | `explain` | The code was explained, or every code was listed. | Reserved; not returned. | An unknown code, invalid usage, or an unwritable `--output-file`. |
 | `fuzz:export` | The cases were written. Skips are listed in the document. | Case generation failed, or the spec yields no case. | Invalid usage, an unreadable spec, an `--operation-id` matching no exported operation, or an unwritable `--output-file` or temporary directory. |

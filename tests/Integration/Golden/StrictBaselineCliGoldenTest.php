@@ -200,6 +200,21 @@ final class StrictBaselineCliGoldenTest extends GoldenOutputTestCase
         $this->assertGolden('cli/fuzz-export-json');
     }
 
+    /** From a real run: the strict findings and the test index of the suite become the Overlay's evidence. */
+    #[Test]
+    public function suggest(): void
+    {
+        $this->configure([
+            'strict' => ['additional_properties' => ['run' => 'warn']],
+            'coverage' => ['test_index' => true],
+        ]);
+        $this->enforceBaseline('violations', 'violations-baseline.json');
+        $this->addFixtureSuite('UndocumentedFieldTest.php');
+        $this->phpunit();
+        $this->gesso(['suggest', '--spec=' . self::spec(), '--coverage=build/coverage.json', '--output-file=build/overlay.json']);
+        $this->assertGolden('cli/suggest-json');
+    }
+
     #[Test]
     public function phpstan_aliases(): void
     {

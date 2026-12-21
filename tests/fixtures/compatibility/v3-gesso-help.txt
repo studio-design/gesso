@@ -10,6 +10,7 @@ Commands:
   baseline:diff    Fail when a baseline file gained entries against a base.
   traffic:check    Fail when recorded traffic the base spec accepted breaks.
   stubs            Write test stubs for the responses no test covers.
+  suggest          Write spec fixes a test run backs as an OpenAPI Overlay.
   config:migrate   Move v2 or competitor validator settings to gesso.php.
   explain          Explain a failure code such as GSO212.
   fuzz:export      Export generated cases as JSON for non-PHP clients.

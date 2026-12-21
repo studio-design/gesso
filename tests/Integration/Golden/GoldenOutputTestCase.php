@@ -255,7 +255,8 @@ abstract class GoldenOutputTestCase extends TestCase
      *  - PHPUnit's version line and the PHP runtime line differ across the
      *    CI matrix (PHP 8.3-8.5, PHPUnit 12-13, lowest dependencies);
      *  - PHPUnit's wall time and peak memory differ per run;
-     *  - the JSON report's `generated_at` is the wall clock;
+     *  - the JSON report's `generated_at` is the wall clock, and `suggest`
+     *    copies it to the Overlay's `info.version`;
      *  - the JSON report's `tool.version` is Composer's version of the
      *    checkout (`dev-<branch>` locally, something else on a CI merge
      *    ref or a tag).
@@ -282,6 +283,7 @@ abstract class GoldenOutputTestCase extends TestCase
                 '/^Runtime: .+$/m',
                 '/^Time: .+, Memory: .+$/m',
                 '/"generated_at": "[^"]+"/',
+                '/("title": "Gesso suggestions for [^"]*",\s+"version": )"[^"]+"/',
                 '/("name": "studio-design\/gesso",\s+"version": )"[^"]*"/',
                 '/^<repo>\/src\/\S+:\d+\n/m',
                 '/^(\d+\) )<repo>\/src\/\S+:\d+$/m',
@@ -292,6 +294,7 @@ abstract class GoldenOutputTestCase extends TestCase
                 'Runtime: <runtime>',
                 'Time: <time>, Memory: <memory>',
                 '"generated_at": "<timestamp>"',
+                '$1"<timestamp>"',
                 '$1"<version>"',
                 '',
                 '$1<src>',

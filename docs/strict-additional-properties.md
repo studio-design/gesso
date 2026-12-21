@@ -43,7 +43,7 @@ type that returned it, and the number of observations. Arrays use the same
   - /items[*]/internal_score (internal_score) — spec 'front', GET /catalog, 200, application/json; observed in 3 response(s)
 ```
 
-The [JSON coverage report](coverage-json-schema.md#strict-findings) lists the same findings under `specs.<name>.strict_additional_properties`.
+The [JSON coverage report](coverage-json-schema.md#strict-findings) lists the same findings under `specs.<name>.strict_additional_properties`. [`gesso suggest`](suggest.md) writes them as an OpenAPI Overlay.
 
 ## Declaration rules
 
