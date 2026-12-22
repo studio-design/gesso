@@ -105,6 +105,17 @@ final class RuleNormalizerTest extends TestCase
     }
 
     #[Test]
+    public function required_rejects_empty_values_like_the_laravel_validator(): void
+    {
+        foreach (['required|string', 'sometimes|required|string', 'present|string', 'string'] as $rules) {
+            $this->assertSame(!self::laravelAccepts(['f' => ''], $rules), self::constraints($rules)->rejectsEmpty, $rules);
+        }
+        foreach (['required|array', 'present|array', 'array'] as $rules) {
+            $this->assertSame(!self::laravelAccepts(['f' => []], $rules), self::constraints($rules)->rejectsEmpty, $rules);
+        }
+    }
+
+    #[Test]
     public function value_sets_are_read_from_every_spelling(): void
     {
         $this->assertSame(['a', 'b,c'], self::constraints([Rule::in(['a', 'b,c'])])->enum);

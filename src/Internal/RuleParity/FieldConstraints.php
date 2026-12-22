@@ -25,6 +25,7 @@ final readonly class FieldConstraints
      * @param bool $complete Every rule on the field was understood, so a type, enum or bound
      *                       only the schema has is a real difference. Presence and nullability
      *                       carry their own "cannot tell".
+     * @param bool $rejectsEmpty Whether the rules reject '' and [], as `required` does.
      */
     public function __construct(
         public string $path,
@@ -36,5 +37,6 @@ final readonly class FieldConstraints
         public null|float|int $min = null,
         public null|float|int $max = null,
         public bool $complete = false,
+        public bool $rejectsEmpty = false,
     ) {}
 }
