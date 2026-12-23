@@ -58,7 +58,7 @@
         "seed": { "type": ["integer", "null"] },
         "case": { "type": ["integer", "null"] }
       },
-      "required": ["kind", "method", "path", "operation_id", "uri", "path_params", "query", "headers", "wire_headers", "cookies", "content_type", "body", "seed", "case"]
+      "required": ["kind", "method", "path", "operation_id", "uri", "path_params", "query", "headers", "cookies", "content_type", "body", "seed", "case"]
     },
     "skip": {
       "type": "object",

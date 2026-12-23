@@ -332,8 +332,8 @@ final class FuzzExportCommandTest extends TestCase
         $this->assertSame(['valid' => true, 'invalid' => true], $kinds);
         $this->assertSame([['X-Obj' => ['k' => 'abc']], ['X-Obj' => 'k,abc']], $valid['/flat']);
         $this->assertSame([['X-Obj' => ['k' => 'abc']], ['X-Obj' => 'k=abc']], $valid['/exploded']);
-        // An empty map has no spelling and the cookie is not a header.
-        $this->assertSame(['X-List' => '1,2', 'X-Flag' => 'true'], $valid['/values'][1]);
+        // The optional empty map has nothing to send, so neither map names it; the cookie is not a header.
+        $this->assertSame([['X-List' => [1, 2], 'X-Flag' => true], ['X-List' => '1,2', 'X-Flag' => 'true']], $valid['/values']);
         $this->assertSame([[], []], $valid['/none']);
         $this->assertStringContainsString('"wire_headers": {}', $this->stdout);
         $this->assertArrayNotHasKey('/content', $valid);
