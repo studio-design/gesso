@@ -16,7 +16,8 @@ use function strtoupper;
 
 /**
  * The one catalogue of stable `GSO` failure codes: validator issues, doctor
- * diagnostics, and coverage / strict gate verdicts (v3 vision item A1).
+ * diagnostics, coverage / strict gate verdicts, and configuration errors
+ * (v3 vision item A1).
  *
  * The codes, and what each one means, are a compatibility surface (see
  * docs/versioning.md). Every code is listed here by hand and looked up, never
@@ -44,6 +45,8 @@ final class FailureCatalogue
         3 => 'Doctor diagnostics (GSO3xx)',
         4 => 'Coverage and baseline gates, merge (GSO4xx)',
         5 => 'Strict contract gates (GSO5xx)',
+        6 => 'Static parity between code and spec (GSO6xx)',
+        9 => 'Configuration (GSO9xx)',
     ];
 
     /**
@@ -127,6 +130,7 @@ final class FailureCatalogue
         'GSO413' => '`gesso coverage:gate --require-spec-digest`',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
+        'GSO901' => 'the PHPUnit extension (at bootstrap) and `gesso coverage:merge`',
     ];
 
     private const NO_SKIP = 'Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`, or regenerate the violation baseline to make this pass.';
@@ -592,6 +596,21 @@ final class FailureCatalogue
             'fix' => ['Spec wrong: document the property.', 'Implementation wrong: stop returning it.'],
             'do_not' => 'Do not switch `strict.additional_properties.run` to `off` to silence the report.',
         ],
+        'GSO901' => [
+            'title' => 'Setting is missing, invalid, or contradicts another',
+            'summary' => 'A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.',
+            'causes' => [
+                'A key Gesso does not know, or a value of the wrong type or outside the accepted ones.',
+                'A setting that needs another one, such as `baseline_stale.violations` without `baseline.violations`.',
+                'A v2 PHPUnit parameter that moved to `gesso.php`.',
+                'A required flag of `coverage:merge` is missing, such as `--spec-base-path`.',
+            ],
+            'fix' => [
+                'Correct the setting the message names; `docs/configuration.md` lists every key.',
+                'If v2 settings are left, run `vendor/bin/gesso config:migrate`.',
+            ],
+            'do_not' => 'Do not delete the setting only to make the run start: a gate it configured would be off without a word.',
+        ],
     ];
 
     private function __construct() {}
@@ -667,8 +686,8 @@ final class FailureCatalogue
             '',
             '<!-- Generated from src/Internal/FailureCatalogue.php by `php scripts/generate-failure-codes-doc.php`. Do not edit by hand. -->',
             '',
-            'Validator issues, `gesso doctor` diagnostics, and the coverage and strict gate verdicts',
-            'carry a stable failure code. Text output shows it as `[GSO212]`;',
+            'Validator issues, `gesso doctor` diagnostics, the coverage and strict gate verdicts, and',
+            'configuration errors carry a stable failure code. Text output shows it as `[GSO212]`;',
             'JSON output has `code` and `docs_url` fields. `vendor/bin/gesso explain GSO212` prints',
             'the entry below in the terminal, and `--format=json` prints it for tools and agents.',
             '',
@@ -676,9 +695,11 @@ final class FailureCatalogue
             'meaning for the whole major line and is never reused; new codes may appear in minor',
             'releases. Ranges group the codes: `GSO0xx` general, `GSO1xx` request validation,',
             '`GSO2xx` response validation, `GSO3xx` doctor, `GSO4xx` coverage and baseline gates and merge,',
-            '`GSO5xx` strict contract gates. `GSO6xx`-`GSO9xx` are reserved.',
+            '`GSO5xx` strict contract gates, `GSO6xx` static parity between code and spec,',
+            '`GSO9xx` configuration. `GSO7xx` and `GSO8xx` are reserved.',
             '',
-            'Usage errors (exit code `2`) have no code: the message and the usage text say what to fix.',
+            'A mistake in how a command was typed (an unknown option, a missing or bad value) has no code:',
+            'the message and the usage text printed with it say what to fix.',
         ];
 
         $byRange = [];

@@ -2119,7 +2119,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO901]', $stderr);
         $this->assertStringContainsString('min_endpoint_coverage', $stderr);
     }
 
@@ -2191,7 +2191,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO901]', $stderr);
     }
 
     #[Test]
@@ -2471,7 +2471,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('[OpenAPI Strict Required] FATAL', $stderr);
+        $this->assertStringContainsString('[OpenAPI Strict Required] FATAL: [GSO901]', $stderr);
     }
 
     #[Test]
@@ -3360,7 +3360,7 @@ class CoverageMergeCommandTest extends TestCase
         );
 
         $this->assertSame(2, $command->run(['config' => $this->configPath()]));
-        $this->assertStringContainsString('[Gesso] FATAL:', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO901]', $stderr);
         $this->assertStringContainsString($this->configPath(), $stderr);
 
         $stderr = '';
@@ -3596,7 +3596,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath(), ...CoverageMergeCommand::parseArgv(['--baseline-stale=violations=fail'])], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString('[Gesso] FATAL: baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO901] baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured', $stderr);
     }
 
     #[Test]
@@ -3609,7 +3609,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath(), ...CoverageMergeCommand::parseArgv(['--baseline-stale=violations=sometimes'])], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString("[Gesso] FATAL: Unknown baseline_stale value 'sometimes'", $stderr);
+        $this->assertStringContainsString("[Gesso] FATAL: [GSO901] Unknown baseline_stale value 'sometimes'", $stderr);
     }
 
     #[Test]
@@ -3623,7 +3623,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString('[Gesso] FATAL: baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO901] baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured', $stderr);
     }
 
     #[Test]

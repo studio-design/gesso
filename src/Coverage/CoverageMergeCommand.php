@@ -707,7 +707,7 @@ final class CoverageMergeCommand
             }
             $shared = ConfigurationBridge::phpunit(GessoConfig::load($options['config'] ?? null));
         } catch (InvalidGessoConfigurationException $e) {
-            $this->writeStderr("[Gesso] FATAL: {$e->getMessage()}\n");
+            $this->writeStderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$e->getMessage()}\n");
 
             return self::EXIT_USAGE;
         }
@@ -756,7 +756,7 @@ final class CoverageMergeCommand
         } catch (InvalidArgumentException $e) {
             // Same severity as a malformed threshold (exit 2). A typo here
             // silently disables the gate the user opted into via CI flag.
-            $this->writeStderr(sprintf("[OpenAPI Strict Required] FATAL: %s\n", $e->getMessage()));
+            $this->writeStderr(sprintf('[OpenAPI Strict Required] FATAL: ' . FailureCatalogue::tag('GSO901') . " %s\n", $e->getMessage()));
 
             return self::EXIT_USAGE;
         }
@@ -766,7 +766,7 @@ final class CoverageMergeCommand
                 $options['strict_additional_properties'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
-            $this->writeStderr(sprintf("[OpenAPI Strict Additional Properties] FATAL: %s\n", $e->getMessage()));
+            $this->writeStderr(sprintf('[OpenAPI Strict Additional Properties] FATAL: ' . FailureCatalogue::tag('GSO901') . " %s\n", $e->getMessage()));
 
             return self::EXIT_USAGE;
         }
@@ -785,14 +785,14 @@ final class CoverageMergeCommand
         } catch (InvalidArgumentException $e) {
             // Same severity as a malformed threshold (exit 2): a typo here
             // silently changes the gate the user opted into.
-            $this->writeStderr(sprintf("[Gesso] FATAL: %s\n", $e->getMessage()));
+            $this->writeStderr(sprintf('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " %s\n", $e->getMessage()));
 
             return self::EXIT_USAGE;
         }
 
         if ($coverageBaselineFile === null && isset($options['coverage_baseline_stale'])) {
             $this->writeStderr(
-                "[Gesso] FATAL: --baseline-stale=\"coverage=…\" is set but --baseline=\"coverage=…\" was not given; there is no baseline to evaluate staleness against.\n",
+                '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " --baseline-stale=\"coverage=…\" is set but --baseline=\"coverage=…\" was not given; there is no baseline to evaluate staleness against.\n",
             );
 
             return self::EXIT_USAGE;
@@ -805,7 +805,7 @@ final class CoverageMergeCommand
         // configuration error, whether it came from gesso.php or the flag.
         if ($violationBaselineFile === null && isset($options['violation_baseline_stale'])) {
             $this->writeStderr(
-                "[Gesso] FATAL: baseline_stale.violations (or --baseline-stale=\"violations=…\") is set but no `baseline.violations` is configured. Stale evaluation needs a baseline to compare against; set `baseline.violations` or remove the stale mode.\n",
+                '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " baseline_stale.violations (or --baseline-stale=\"violations=…\") is set but no `baseline.violations` is configured. Stale evaluation needs a baseline to compare against; set `baseline.violations` or remove the stale mode.\n",
             );
 
             return self::EXIT_USAGE;
@@ -814,13 +814,13 @@ final class CoverageMergeCommand
         try {
             $violationBaselineStaleMode = BaselineStaleMode::fromConfigValue($options['violation_baseline_stale'] ?? null);
         } catch (InvalidArgumentException $e) {
-            $this->writeStderr(sprintf("[Gesso] FATAL: %s\n", $e->getMessage()));
+            $this->writeStderr(sprintf('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " %s\n", $e->getMessage()));
 
             return self::EXIT_USAGE;
         }
 
         if ($specBasePath === null) {
-            $this->writeStderr("[OpenAPI Coverage] FATAL: --spec-base-path is required\n");
+            $this->writeStderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . " --spec-base-path is required\n");
 
             return self::EXIT_USAGE;
         }
@@ -834,7 +834,7 @@ final class CoverageMergeCommand
             $rawExpectSidecars = $options['expect_sidecars'];
             if (!is_int($rawExpectSidecars) || $rawExpectSidecars < 1) {
                 $this->writeStderr(sprintf(
-                    "[Gesso] FATAL: --expect-sidecars=%s is not a positive integer.\n",
+                    '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " --expect-sidecars=%s is not a positive integer.\n",
                     (string) $rawExpectSidecars,
                 ));
 
@@ -873,7 +873,7 @@ final class CoverageMergeCommand
                 $allFailureMarkers,
             );
         } catch (RuntimeException $e) {
-            $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: %s\n", $e->getMessage()));
+            $this->writeStderr(sprintf('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . " %s\n", $e->getMessage()));
 
             return self::EXIT_FAILURE;
         }
@@ -2011,7 +2011,7 @@ final class CoverageMergeCommand
 
         $parsed = CoverageThresholdEvaluator::parseThreshold($name, (string) $value);
         if (is_string($parsed)) {
-            $this->writeCoverageDiagnostic($strict ? 'FATAL' : 'WARNING', $parsed . '; skipping threshold gate.');
+            $this->writeCoverageDiagnostic($strict ? 'FATAL' : 'WARNING', FailureCatalogue::tag('GSO901') . ' ' . $parsed . '; skipping threshold gate.');
 
             return ['value' => null, 'fatal' => $strict];
         }

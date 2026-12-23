@@ -481,7 +481,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             // (all failures demoted) and then drop every recorded violation
             // on the floor — abort bootstrap instead.
             Diagnostics::stderr(
-                "[Gesso] FATAL: GESSO_BASELINE_GENERATE is set but none of `baseline.violations`, `baseline.coverage` and `baseline.enum_bindings` is configured.\n"
+                '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " GESSO_BASELINE_GENERATE is set but none of `baseline.violations`, `baseline.coverage` and `baseline.enum_bindings` is configured.\n"
                 . "  Action: set `'baseline' => ['violations' => 'gesso-baseline.json']` (violations),\n"
                 . "          `'baseline' => ['coverage' => 'gesso-coverage-baseline.json']` (coverage) and/or\n"
                 . "          `'baseline' => ['enum_bindings' => 'gesso-enum-binding-baseline.json']` (enum bindings) in gesso.php.\n",
@@ -1017,7 +1017,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         }
 
         if ($reason !== null) {
-            Diagnostics::stderr("[Gesso] FATAL: {$reason}\n");
+            Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$reason}\n");
 
             throw new InvalidBaselineConfigurationException($reason);
         }
@@ -1073,7 +1073,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 $kind,
                 $kind,
             );
-            Diagnostics::stderr("[Gesso] FATAL: {$reason}\n");
+            Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$reason}\n");
 
             throw new InvalidBaselineConfigurationException($reason);
         }
@@ -1083,7 +1083,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         try {
             return BaselineStaleMode::fromConfigValue($raw);
         } catch (InvalidArgumentException $e) {
-            Diagnostics::stderr("[Gesso] FATAL: {$e->getMessage()}\n");
+            Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$e->getMessage()}\n");
 
             throw new InvalidBaselineConfigurationException($e->getMessage(), previous: $e);
         }
@@ -1297,7 +1297,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 '%s is set but empty. Either provide an output file path or remove the parameter.',
                 $name,
             );
-            Diagnostics::stderr("[OpenAPI Coverage] FATAL: {$reason}\n");
+            Diagnostics::stderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$reason}\n");
             Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $name, $reason);
 
             throw new InvalidCoverageOutputPathException($name, $reason);
@@ -1386,7 +1386,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
     {
         $severity = $strict ? 'FATAL' : 'WARNING';
         $message = sprintf('%s; skipping threshold gate.', $detail);
-        Diagnostics::stderr(sprintf("[OpenAPI Coverage] %s: %s\n", $severity, $message));
+        Diagnostics::stderr(sprintf("[OpenAPI Coverage] %s: %s %s\n", $severity, FailureCatalogue::tag('GSO901'), $message));
 
         if ($strict) {
             throw new InvalidThresholdConfigurationException($name, $message);
@@ -1430,7 +1430,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
 
         if (!ctype_digit($raw)) {
             $reason = "Invalid max_errors parameter '{$raw}'. Expected a non-negative integer (0 = unlimited).";
-            Diagnostics::stderr("[Gesso] FATAL: {$reason}\n");
+            Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$reason}\n");
 
             throw new InvalidValidationPolicyConfigurationException($reason);
         }
@@ -1468,7 +1468,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         try {
             new StatusCodePatternSet($patterns, $name);
         } catch (InvalidArgumentException $e) {
-            Diagnostics::stderr("[Gesso] FATAL: {$e->getMessage()}\n");
+            Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$e->getMessage()}\n");
 
             throw new InvalidValidationPolicyConfigurationException($e->getMessage(), $e);
         }
@@ -1518,7 +1518,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 trim($raw) === '' ? '<empty>' : $raw,
                 $accepted,
             );
-            Diagnostics::stderr("{$prefix} FATAL: {$reason}\n");
+            Diagnostics::stderr("{$prefix} FATAL: " . FailureCatalogue::tag('GSO901') . " {$reason}\n");
             $summaryBlock($githubSummaryPath, $reason, true);
 
             throw new InvalidStrictRequiredConfigurationException($reason, $e);
@@ -1595,7 +1595,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         if ($namespaces === []) {
             $reason = 'enum_drift.enabled is true but enum_drift.scan_namespaces is empty.';
             Diagnostics::stderr(
-                "[OpenAPI Enum Drift] FATAL: {$reason}\n"
+                '[OpenAPI Enum Drift] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$reason}\n"
                 . '  Action: provide one or more PSR-4 namespace prefixes '
                 // Doubled backslashes: the example is pasted into a single-quoted PHP string.
                 . "(e.g. `'enum_drift' => ['scan_namespaces' => ['App\\\\Enums\\\\']]` in gesso.php).\n",

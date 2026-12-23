@@ -40,8 +40,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   releases. `message` remains explicitly outside the contract (see below).
 - The `GSO` failure codes listed in [failure-codes.md](failure-codes.md):
   each code's meaning, which validator issue category and keyword, doctor
-  category, or gate verdict it identifies, the `ValidationIssue::code()`
-  method, the `code` / `docs_url` fields of the validation, doctor, and gate
+  category, gate verdict, or configuration error it identifies, the
+  `ValidationIssue::code()` method, the `code` / `docs_url` fields of the validation, doctor, and gate
   JSON documents, and the `gesso explain` command (arguments, `--format`,
   exit codes, JSON shape). A code is never reused or renumbered. Adding a
   code is minor — including a more specific code for a `category` /

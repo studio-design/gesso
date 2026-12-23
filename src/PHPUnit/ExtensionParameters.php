@@ -10,6 +10,7 @@ use Studio\Gesso\Config\ConfigurationBridge;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\FailureCatalogue;
 
 use function array_key_exists;
 use function getcwd;
@@ -57,7 +58,7 @@ final readonly class ExtensionParameters
             }
             $config = $explicit || is_file($path) ? GessoConfig::load($path) : GessoConfig::defaults();
         } catch (InvalidGessoConfigurationException $e) {
-            Diagnostics::stderr('[Gesso] FATAL: ' . $e->getMessage() . "\n");
+            Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . ' ' . $e->getMessage() . "\n");
 
             throw $e;
         }

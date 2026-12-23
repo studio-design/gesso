@@ -413,7 +413,7 @@ class OpenApiCoverageExtensionEnumBindingBaselineTest extends TestCase
             'enum_binding_baseline_file' => $this->baselineFile([]),
         ]));
 
-        $this->assertStringContainsString('[Gesso] FATAL: baseline.enum_bindings is set but enum_drift.enabled is false.', $this->capturedStderr());
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO901] baseline.enum_bindings is set but enum_drift.enabled is false.', $this->capturedStderr());
     }
 
     #[Test]

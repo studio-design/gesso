@@ -1,0 +1,1 @@
+[OpenAPI Coverage] FATAL: [GSO901] --spec-base-path is required

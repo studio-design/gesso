@@ -326,7 +326,7 @@ final class SharedConfigurationTest extends TestCase
         file_put_contents($this->directory . '/gesso.php', $source);
         $process = $this->runPhpunit($this->directory);
         $this->assertSame(self::configurationErrorExit(), $process->getExitCode(), $process->getOutput() . $process->getErrorOutput());
-        $this->assertStringContainsString('FATAL', $process->getErrorOutput());
+        $this->assertStringContainsString('FATAL: [GSO901]', $process->getErrorOutput());
         $this->assertStringContainsString($diagnostic, $process->getErrorOutput());
     }
 

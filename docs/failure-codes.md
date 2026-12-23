@@ -2,8 +2,8 @@
 
 <!-- Generated from src/Internal/FailureCatalogue.php by `php scripts/generate-failure-codes-doc.php`. Do not edit by hand. -->
 
-Validator issues, `gesso doctor` diagnostics, and the coverage and strict gate verdicts
-carry a stable failure code. Text output shows it as `[GSO212]`;
+Validator issues, `gesso doctor` diagnostics, the coverage and strict gate verdicts, and
+configuration errors carry a stable failure code. Text output shows it as `[GSO212]`;
 JSON output has `code` and `docs_url` fields. `vendor/bin/gesso explain GSO212` prints
 the entry below in the terminal, and `--format=json` prints it for tools and agents.
 
@@ -11,9 +11,11 @@ Codes are a compatibility surface ([versioning](versioning.md)). A code keeps it
 meaning for the whole major line and is never reused; new codes may appear in minor
 releases. Ranges group the codes: `GSO0xx` general, `GSO1xx` request validation,
 `GSO2xx` response validation, `GSO3xx` doctor, `GSO4xx` coverage and baseline gates and merge,
-`GSO5xx` strict contract gates. `GSO6xx`-`GSO9xx` are reserved.
+`GSO5xx` strict contract gates, `GSO6xx` static parity between code and spec,
+`GSO9xx` configuration. `GSO7xx` and `GSO8xx` are reserved.
 
-Usage errors (exit code `2`) have no code: the message and the usage text say what to fix.
+A mistake in how a command was typed (an unknown option, a missing or bad value) has no code:
+the message and the usage text printed with it say what to fix.
 
 ## General (GSO0xx)
 
@@ -1096,3 +1098,25 @@ How to fix:
 - Implementation wrong: stop returning it.
 
 Do not switch `strict.additional_properties.run` to `off` to silence the report.
+
+## Configuration (GSO9xx)
+
+### GSO901
+
+**Setting is missing, invalid, or contradicts another.** A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.
+
+Emitted by the PHPUnit extension (at bootstrap) and `gesso coverage:merge`.
+
+Common causes:
+
+- A key Gesso does not know, or a value of the wrong type or outside the accepted ones.
+- A setting that needs another one, such as `baseline_stale.violations` without `baseline.violations`.
+- A v2 PHPUnit parameter that moved to `gesso.php`.
+- A required flag of `coverage:merge` is missing, such as `--spec-base-path`.
+
+How to fix:
+
+- Correct the setting the message names; `docs/configuration.md` lists every key.
+- If v2 settings are left, run `vendor/bin/gesso config:migrate`.
+
+Do not delete the setting only to make the run start: a gate it configured would be off without a word.
