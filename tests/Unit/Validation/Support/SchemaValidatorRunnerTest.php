@@ -19,6 +19,7 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClassConstant;
 use ReflectionProperty;
 use stdClass;
+use Studio\Gesso\IssueProperties;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
@@ -32,6 +33,7 @@ use WeakReference;
 
 use function array_column;
 use function array_fill;
+use function array_fill_keys;
 use function array_filter;
 use function array_map;
 use function array_pop;
@@ -42,8 +44,10 @@ use function gc_collect_cycles;
 use function get_object_vars;
 use function implode;
 use function intdiv;
+use function json_decode;
 use function json_encode;
 use function memory_get_usage;
+use function range;
 use function sprintf;
 use function str_contains;
 use function str_repeat;
@@ -63,6 +67,38 @@ class SchemaValidatorRunnerTest extends TestCase
         SchemaValidatorRunner::configureSharedBudget(null);
         SchemaValidatorRunner::clearShared();
         parent::tearDown();
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: list<?array{string, list<string>, bool}>, 3?: int}> */
+    public static function provideValidate_structured_names_missing_and_unexpected_membersCases(): iterable
+    {
+        $closed = '{"type":"object","properties":{"id":{"type":"integer"}},"additionalProperties":false}';
+        $required = '{"type":"object","required":["id","name","sku","a/b~c","7"]}';
+        $many = json_encode((object) array_fill_keys(array_map(static fn(int $i): string => "p{$i}", range(1, 21)), 1), JSON_THROW_ON_ERROR);
+
+        yield 'missing, in required order' => [$required, '{"sku":2,"id":1}', [['missing', ['name', 'a/b~c', '7'], false]]];
+        yield 'a present null is not missing' => [$required, '{"id":1,"name":null,"sku":2,"7":1}', [['missing', ['a/b~c'], false]]];
+        yield 'missing, cut at max_errors' => [$required, '{}', [['missing', ['id', 'name'], true]], 2];
+        yield 'unexpected, exact names' => [$closed, '{"extra, a":1,"id":1,"extra/b~":null,"123":1,"":1}', [['unexpected', ['extra, a', 'extra/b~', '123', ''], false]]];
+        yield 'unexpected, 21 names' => [$closed, $many, [['unexpected', array_map(static fn(int $i): string => "p{$i}", range(1, 20)), true]]];
+        yield 'an overlong name is left out' => [$closed, '{"' . str_repeat('é', 81) . '":1,"' . str_repeat('é', 80) . '":1}', [['unexpected', [str_repeat('é', 80)], true]]];
+        yield 'withheld under a credential-like name' => [
+            '{"type":"object","properties":{"token":' . $closed . '}}', '{"token":{"abc":1}}', [['unexpected', [], true]],
+        ];
+        yield 'missing names come from the spec, so they stay' => [
+            '{"type":"object","properties":{"token":{"type":"object","required":["value"]}}}', '{"token":{}}', [['missing', ['value'], false]],
+        ];
+        yield 'unevaluatedProperties' => [
+            '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","allOf":[{"properties":{"id":true}}],"unevaluatedProperties":false}',
+            '{"id":1,"x":1}', [['unexpected', ['x'], false]],
+        ];
+        yield 'several issues' => [
+            '{"type":"object","properties":{"n":{"type":"object","required":["a"]},"m":{"type":"string"},"o":{"type":"object","additionalProperties":false}}}',
+            '{"n":{},"m":1,"o":{"x":1}}',
+            [['missing', ['a'], false], null, ['unexpected', ['x'], false]],
+        ];
+        yield 'other keywords' => ['{"type":"object","minProperties":1}', '{}', [null]];
+        yield 'a schema for additional members reports each value' => ['{"type":"object","additionalProperties":{"type":"string"}}', '{"x":1}', [null]];
     }
 
     /**
@@ -2013,6 +2049,50 @@ class SchemaValidatorRunnerTest extends TestCase
         $this->assertNotNull($rewritten);
         $this->assertSame('additionalProperties', $rewritten->keyword);
         $this->assertSame('Additional object properties are not allowed: extra', $rewritten->message);
+        $this->assertSame(['unexpected', ['extra'], false], self::members($rewritten->properties));
+    }
+
+    /** @param list<?array{string, list<string>, bool}> $expected */
+    #[Test]
+    #[DataProvider('provideValidate_structured_names_missing_and_unexpected_membersCases')]
+    public function validate_structured_names_missing_and_unexpected_members(string $schema, string $data, array $expected, int $maxErrors = 0): void
+    {
+        $violations = (new SchemaValidatorRunner($maxErrors))->validateStructured(
+            json_decode($schema, flags: JSON_THROW_ON_ERROR),
+            json_decode($data, flags: JSON_THROW_ON_ERROR),
+        );
+
+        $this->assertSame($expected, array_map(static fn(SchemaViolation $violation): ?array => self::members($violation->properties), $violations));
+    }
+
+    #[Test]
+    public function validate_named_withholds_unexpected_members_of_a_sensitive_parameter(): void
+    {
+        $validate = static fn(string $name): ?array => self::members((new SchemaValidatorRunner(0))->validateNamed(
+            $name,
+            'header.' . $name,
+            ['type' => 'object', 'additionalProperties' => false],
+            ['s3cr3t' => 'x'],
+            OpenApiVersion::V3_1,
+            SchemaContext::Request,
+        )[0]->violation?->properties);
+
+        $this->assertSame(['unexpected', ['s3cr3t'], false], $validate('X-Meta'));
+        $this->assertSame(['unexpected', [], true], $validate('X-Api-Key'));
+    }
+
+    #[Test]
+    public function violation_copies_keep_the_members(): void
+    {
+        $violation = new SchemaViolation('', 'required', 'm', properties: new IssueProperties('missing', ['id']));
+
+        $this->assertSame($violation->properties, $violation->redacted()->withInstancePath('/a')->asTruncated()->properties);
+    }
+
+    /** @return null|array{string, list<string>, bool} */
+    private static function members(?IssueProperties $properties): ?array
+    {
+        return $properties === null ? null : [$properties->kind, $properties->names, $properties->truncated];
     }
 
     /**

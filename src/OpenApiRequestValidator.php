@@ -317,6 +317,7 @@ final class OpenApiRequestValidator
                     actual: $violation?->actual,
                     expected: $violation?->expected,
                     schemaOrigin: $violation?->origin,
+                    properties: $violation?->properties,
                 );
             }
         }

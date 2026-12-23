@@ -115,7 +115,9 @@ and `actual` / `expected`, short JSON excerpts of the failing value and of
 that keyword's value. `schemaOrigin` (a `Studio\Gesso\SchemaOrigin` with
 `file` and `pointer`) names where the failing schema node was declared before
 `$ref` inlining (`front.json`, `/components/schemas/Pet`); it is `null`
-when that cannot be established. See
+when that cannot be established. `properties` (a
+`Studio\Gesso\IssueProperties` with `kind`, `names` and `truncated`) names the
+members a `required` list misses or `additionalProperties: false` rejects. See
 [validation-json-schema.md](validation-json-schema.md#issue) for when each
 is `null` and how `actual` is redacted.
 
