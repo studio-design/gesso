@@ -46,9 +46,10 @@
             "application/x-www-form-urlencoded": {
               "schema": {
                 "type": "object",
-                "required": ["é", "名前"],
+                "required": ["é", "名前", "a~b"],
                 "properties": {
                   "é": { "type": "string", "minLength": 3 },
+                  "a~b": { "type": "string", "minLength": 3 },
                   "名前": { "allOf": [{ "type": "string", "pattern": "^a" }, { "minLength": 3 }] }
                 }
               }

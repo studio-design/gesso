@@ -60,7 +60,7 @@ class OpenApiEndpointExplorerTest extends TestCase
     {
         yield 'array and enum' => ['fuzz-export', '/tokens'];
         yield 'compositions and nested objects' => ['fuzz-form-targets', '/forms'];
-        yield 'names outside ascii' => ['fuzz-form-targets', '/names'];
+        yield 'names the pointer encodes' => ['fuzz-form-targets', '/names'];
         yield 'one required field' => ['contract-checks', '/oauth/revoke'];
         yield 'empty values' => ['contract-checks', '/oauth/form-shapes'];
     }
@@ -568,7 +568,7 @@ class OpenApiEndpointExplorerTest extends TestCase
     }
 
     #[Test]
-    public function keeps_the_form_targets_of_names_outside_ascii(): void
+    public function keeps_the_form_targets_of_names_the_pointer_encodes(): void
     {
         $targets = [];
         foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-form-targets', 'POST', '/names', [4], 20, seed: 1) as $case) {
@@ -576,6 +576,7 @@ class OpenApiEndpointExplorerTest extends TestCase
         }
 
         $this->assertArrayHasKey('body/é minLength', $targets);
+        $this->assertArrayHasKey('body/a~0b minLength', $targets);
         $this->assertArrayHasKey('body/名前 allOf', $targets);
     }
 
