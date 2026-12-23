@@ -50,7 +50,7 @@
         "exchanges": { "type": "integer" },
         "pointer": { "type": ["string", "null"], "description": "For undeclared_in_head, the JSON pointer of the property in the body." },
         "messages": { "type": "array", "items": { "type": "string" }, "description": "Up to three validation errors from the rejecting spec." },
-        "code": { "type": ["string", "null"], "description": "Failure code; null until one is assigned." },
+        "code": { "type": ["string", "null"], "description": "Failure code of a finding that fails the command; null otherwise, and in every report from 3.0.0-beta.6." },
         "docs_url": { "type": ["string", "null"] }
       },
       "required": ["endpoint", "kind", "status", "content_type", "change", "fails", "exchanges", "pointer", "messages", "code", "docs_url"]

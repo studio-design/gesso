@@ -134,6 +134,8 @@ final class FailureCatalogue
         'GSO415' => 'the violation baseline (`gesso coverage:merge`)',
         'GSO416' => 'baseline generation (PHPUnit extension and `gesso coverage:merge`)',
         'GSO417' => '`gesso coverage:merge`',
+        'GSO418' => '`gesso traffic:check`',
+        'GSO419' => '`gesso traffic:check`',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO601' => 'the enum drift check (PHPUnit extension, at bootstrap, `EnumDriftAsserter::assertNoDrift()` and `AssertsNoEnumDrift`)',
@@ -661,6 +663,32 @@ final class FailureCatalogue
                 'Check that `coverage.sidecar_dir` and `--sidecar-dir` name the same directory.',
             ],
             'do_not' => 'Do not turn the gate off in the merge to make this pass.',
+        ],
+        'GSO418' => [
+            'title' => 'Recorded exchange no longer satisfies the spec',
+            'summary' => '`traffic:check` found a recorded request or response that the base spec accepts and this spec does not: this spec rejects it, or no longer declares a property the response carries. A client that works today can break.',
+            'causes' => [
+                'An operation, a status, or a response property was removed from the spec.',
+                'A request or response schema became stricter, such as a new required field or a shorter `enum`.',
+            ],
+            'fix' => [
+                'If the change is not intended, restore what the finding names in the spec.',
+                'If it is intended, ship it as a breaking change: update the implementation and the tests, delete the traffic directory, and record again.',
+            ],
+            'do_not' => 'Do not point `--base-spec` at the changed spec or delete lines from the recorded traffic to make this pass.',
+        ],
+        'GSO419' => [
+            'title' => 'Spec accepts a response the base spec rejects',
+            'summary' => '`traffic:check` found a recorded response that the base spec rejects and this spec accepts. A client written to the base spec may not handle it.',
+            'causes' => [
+                'A value was added to a response `enum`, or a response property became nullable, optional, or another type.',
+                'The implementation returned the response before the spec allowed it, and the spec was corrected.',
+            ],
+            'fix' => [
+                'If the response is not intended, restore the response schema and correct the implementation.',
+                'If it is intended, check that existing clients can handle it, and ship it as a breaking change.',
+            ],
+            'do_not' => 'Do not point `--base-spec` at the changed spec or delete lines from the recorded traffic to make this pass.',
         ],
         'GSO501' => [
             'title' => 'Always-present response field is not required',

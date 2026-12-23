@@ -1181,6 +1181,42 @@ How to fix:
 
 Do not turn the gate off in the merge to make this pass.
 
+### GSO418
+
+**Recorded exchange no longer satisfies the spec.** `traffic:check` found a recorded request or response that the base spec accepts and this spec does not: this spec rejects it, or no longer declares a property the response carries. A client that works today can break.
+
+Emitted by `gesso traffic:check`.
+
+Common causes:
+
+- An operation, a status, or a response property was removed from the spec.
+- A request or response schema became stricter, such as a new required field or a shorter `enum`.
+
+How to fix:
+
+- If the change is not intended, restore what the finding names in the spec.
+- If it is intended, ship it as a breaking change: update the implementation and the tests, delete the traffic directory, and record again.
+
+Do not point `--base-spec` at the changed spec or delete lines from the recorded traffic to make this pass.
+
+### GSO419
+
+**Spec accepts a response the base spec rejects.** `traffic:check` found a recorded response that the base spec rejects and this spec accepts. A client written to the base spec may not handle it.
+
+Emitted by `gesso traffic:check`.
+
+Common causes:
+
+- A value was added to a response `enum`, or a response property became nullable, optional, or another type.
+- The implementation returned the response before the spec allowed it, and the spec was corrected.
+
+How to fix:
+
+- If the response is not intended, restore the response schema and correct the implementation.
+- If it is intended, check that existing clients can handle it, and ship it as a breaking change.
+
+Do not point `--base-spec` at the changed spec or delete lines from the recorded traffic to make this pass.
+
 ## Strict contract gates (GSO5xx)
 
 ### GSO501

@@ -170,7 +170,7 @@ including when `allow_growth` is `true`.
         "not_checked": { "body_not_recorded": 0, "added_in_head": 0 }
     },
     "findings": [
-        { "endpoint": "GET /pets/{id}", "kind": "response", "status": "200", "content_type": "application/json", "change": "undeclared_in_head", "fails": true, "exchanges": 1, "pointer": "/name", "messages": [], "code": null, "docs_url": null }
+        { "endpoint": "GET /pets/{id}", "kind": "response", "status": "200", "content_type": "application/json", "change": "undeclared_in_head", "fails": true, "exchanges": 1, "pointer": "/name", "messages": [], "code": "GSO418", "docs_url": "https://studio-design.github.io/gesso/3.x/failure-codes#gso418" }
     ]
 }
 ```
@@ -179,7 +179,8 @@ including when `allow_growth` is `true`.
 `fails` says whether the finding fails the command. `status` of a request
 finding is the status the request was answered with. `pointer` is set on
 `undeclared_in_head`, and `messages` holds up to three validation errors from
-the spec that rejected the exchange. `code` and `docs_url` are `null`.
+the spec that rejected the exchange. `code` and `docs_url` are set when `fails`
+is `true`, and are `null` otherwise.
 `summary.skipped_redacted` counts exchanges with a failure at a redacted value,
 which is ignored; `not_checked` counts exchanges not compared. See
 [Recorded traffic check](traffic-check.md#what-is-not-checked).

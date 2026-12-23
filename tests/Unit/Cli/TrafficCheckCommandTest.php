@@ -133,7 +133,7 @@ final class TrafficCheckCommandTest extends TestCase
         $exit = $this->check();
 
         $this->assertSame(TrafficCheckCommand::EXIT_FAILURE, $exit, $this->stderr);
-        $this->assertStringContainsString('FAIL  GET /pets/{id}  response 200 application/json: /name is no longer declared (1 exchange)', $this->stdout);
+        $this->assertStringContainsString('FAIL [GSO418]  GET /pets/{id}  response 200 application/json: /name is no longer declared (1 exchange)', $this->stdout);
     }
 
     #[Test]
@@ -166,8 +166,8 @@ final class TrafficCheckCommandTest extends TestCase
             'exchanges' => 2,
             'pointer' => '/name',
             'messages' => [],
-            'code' => null,
-            'docs_url' => null,
+            'code' => 'GSO418',
+            'docs_url' => 'https://studio-design.github.io/gesso/3.x/failure-codes#gso418',
         ]], $report['findings']);
     }
 
@@ -225,6 +225,7 @@ final class TrafficCheckCommandTest extends TestCase
 
         $this->assertSame(TrafficCheckCommand::EXIT_FAILURE, $exit);
         $this->assertSame(['rejected_by_head'], array_column($report['findings'], 'change'));
+        $this->assertSame('GSO418', $report['findings'][0]['code']);
         $this->assertSame('GET /pets/{id}', $report['findings'][0]['endpoint']);
         $this->assertNotSame([], $report['findings'][0]['messages']);
     }
@@ -242,7 +243,7 @@ final class TrafficCheckCommandTest extends TestCase
         $exit = $this->check();
 
         $this->assertSame(TrafficCheckCommand::EXIT_FAILURE, $exit);
-        $this->assertStringContainsString('FAIL  POST /pets  request 201 application/json: the base spec accepts it, this spec rejects it (1 exchange)', $this->stdout);
+        $this->assertStringContainsString('FAIL [GSO418]  POST /pets  request 201 application/json: the base spec accepts it, this spec rejects it (1 exchange)', $this->stdout);
         $this->assertStringContainsString('tag', $this->stdout);
     }
 
@@ -280,6 +281,7 @@ final class TrafficCheckCommandTest extends TestCase
         $this->assertSame(TrafficCheckCommand::EXIT_OK, $exit);
         $this->assertSame([['rejected_by_base', false]], array_map(null, array_column($report['findings'], 'change'), array_column($report['findings'], 'fails')));
         $this->assertSame(0, $report['summary']['failing']);
+        $this->assertSame([null, null], [$report['findings'][0]['code'], $report['findings'][0]['docs_url']]);
     }
 
     #[Test]
@@ -311,6 +313,7 @@ final class TrafficCheckCommandTest extends TestCase
 
         $this->assertSame(TrafficCheckCommand::EXIT_FAILURE, $exit);
         $this->assertSame([['rejected_by_base', true]], array_map(null, array_column($report['findings'], 'change'), array_column($report['findings'], 'fails')));
+        $this->assertSame('GSO419', $report['findings'][0]['code']);
     }
 
     #[Test]
