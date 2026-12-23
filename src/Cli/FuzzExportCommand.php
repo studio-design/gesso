@@ -308,7 +308,13 @@ final class FuzzExportCommand
         $constraint = $cause instanceof FuzzGenerationException || $cause instanceof UnsupportedPatternException
             ? $cause->failedConstraint()
             : null;
-        $line = str_replace(["\r", "\n"], ' ', ($constraint === null ? '' : "{$constraint}: ") . $cause->getMessage());
+        $message = $cause->getMessage();
+        if ($cause instanceof FuzzGenerationException) {
+            // A request failure has its own `Case:` line, and on a response the
+            // number is a place in the plan, not an index into the cases.
+            $message = str_replace("valid case {$cause->caseIndex} ", 'a valid case ', $message);
+        }
+        $line = str_replace(["\r", "\n"], ' ', ($constraint === null ? '' : "{$constraint}: ") . $message);
 
         return 'Cause: ' . (preg_replace('/^(.{' . self::MAX_CAUSE . '}).+$/su', '$1…', $line) ?? substr($line, 0, self::MAX_CAUSE)) . "\n";
     }

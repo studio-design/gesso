@@ -341,7 +341,7 @@ final class FuzzExportCommandTest extends TestCase
         }
 
         $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
-        $this->assertStringNotContainsString('Case: ', $this->stderr);
+        $this->assertDoesNotMatchRegularExpression('/\bcase:? \d/i', $this->stderr);
         $this->assertStringNotContainsString('->cases[', $this->stderr);
         $this->assertMatchesRegularExpression('/^Replay: OpenApiResponseExplorer::explore\\(.+\\)$/m', $this->stderr);
     }
