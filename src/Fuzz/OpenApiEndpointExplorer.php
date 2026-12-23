@@ -40,7 +40,6 @@ use function is_array;
 use function is_string;
 use function preg_match;
 use function preg_replace;
-use function rawurldecode;
 use function sprintf;
 use function str_ends_with;
 use function strtok;
@@ -430,8 +429,7 @@ final class OpenApiEndpointExplorer
      * The keyword and instance pointer of each violation, as
      * {@see ParameterWireCheck::reported()} takes them. The validator reports
      * a failed composition through its branches only, so the outermost one a
-     * violation sits in is listed too. The validator percent-encodes names in
-     * its pointers (#1120) and the generator does not, so they are decoded.
+     * violation sits in is listed too.
      *
      * @return list<array{string, string}>
      */
@@ -439,9 +437,9 @@ final class OpenApiEndpointExplorer
     {
         $violated = [];
         foreach ($result->violations ?? [] as $violation) {
-            $violated[] = [(string) $violation->keyword, rawurldecode($violation->instancePath)];
+            $violated[] = [(string) $violation->keyword, $violation->instancePath];
             if (preg_match('#^((?:/properties/[^/]*)*)/(allOf|anyOf|oneOf)/#', (string) $violation->schemaPointer, $match) === 1) {
-                $violated[] = [$match[2], rawurldecode((string) preg_replace('#/properties(/[^/]*)#', '$1', $match[1]))];
+                $violated[] = [$match[2], (string) preg_replace('#/properties(/[^/]*)#', '$1', $match[1])];
             }
         }
 

@@ -31,6 +31,7 @@ use Studio\Gesso\ValidationIssue;
 use function file_get_contents;
 use function ob_get_clean;
 use function ob_start;
+use function str_replace;
 use function sys_get_temp_dir;
 use function tempnam;
 use function unlink;
@@ -313,7 +314,8 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
             [new ValidationIssue(
                 $fingerprint->category,
                 'violation',
-                instancePath: $fingerprint->instancePath,
+                // A real issue carries the list index, not the baseline's wildcard.
+                instancePath: $fingerprint->instancePath === null ? null : str_replace('*', '0', $fingerprint->instancePath),
                 keyword: $fingerprint->keyword,
                 method: $fingerprint->method,
                 path: $fingerprint->path,

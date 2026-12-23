@@ -434,7 +434,7 @@ class QueryParameterValidatorTest extends TestCase
         $errors = $this->validator->validate('GET', '/c', $parameters, ['R' => '1', 'x-on' => 'maybe'], OpenApiVersion::V3_1);
         $this->assertCount(1, $errors);
         $this->assertStringStartsWith('[query.color/x-on]', $errors[0]->message);
-        $this->assertSame('/patternProperties/%5Ex-/type', $errors[0]->violation?->schemaPointer);
+        $this->assertSame('/patternProperties/^x-/type', $errors[0]->violation?->schemaPointer);
     }
 
     #[Test]

@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Baseline\ViolationBaseline;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Baseline\ViolationFingerprint;
+use Studio\Gesso\ValidationIssue;
 
 use function json_decode;
 use function json_encode;
@@ -112,6 +113,18 @@ class ViolationBaselineFileTest extends TestCase
         $this->assertTrue($parsed->contains(
             new ViolationFingerprint('front', 'GET', '/v1/pets', '200', 'application/json', 'response.body', '/data/*/id', 'type'),
         ));
+    }
+
+    #[Test]
+    public function parse_keeps_an_encoded_instance_path(): void
+    {
+        $issue = new ValidationIssue('response.body', 'violation', instancePath: '/名前/0/*/a%20b', keyword: 'type');
+        $baseline = new ViolationBaseline();
+        $baseline->add(ViolationFingerprint::fromIssue('front', $issue, 'GET', '/v1/pets'));
+        $rendered = ViolationBaselineFile::render($baseline);
+
+        $this->assertStringContainsString('"/%E5%90%8D%E5%89%8D/*/%2A/a%2520b"', $rendered);
+        $this->assertSame($rendered, ViolationBaselineFile::render(ViolationBaselineFile::parse($rendered)));
     }
 
     #[Test]
