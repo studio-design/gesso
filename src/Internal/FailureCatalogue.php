@@ -136,6 +136,7 @@ final class FailureCatalogue
         'GSO417' => '`gesso coverage:merge`',
         'GSO418' => '`gesso traffic:check`',
         'GSO419' => '`gesso traffic:check`',
+        'GSO420' => 'the rule baseline (`php artisan gesso:rules`)',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO601' => 'the enum drift check (PHPUnit extension, at bootstrap, `EnumDriftAsserter::assertNoDrift()` and `AssertsNoEnumDrift`)',
@@ -143,6 +144,7 @@ final class FailureCatalogue
         'GSO611' => '`gesso:routes` (Laravel and Symfony)',
         'GSO612' => '`gesso:routes` (Laravel and Symfony)',
         'GSO613' => '`gesso:routes` (Laravel and Symfony)',
+        'GSO621' => '`php artisan gesso:rules`',
         'GSO901' => 'the PHPUnit extension (at bootstrap) and the `gesso` commands that read `gesso.php`',
     ];
 
@@ -693,6 +695,17 @@ final class FailureCatalogue
             ],
             'do_not' => 'Do not point `--base-spec` at the changed spec or delete lines from the recorded traffic to make this pass.',
         ],
+        'GSO420' => [
+            'title' => 'Rule baseline entry is no longer reported',
+            'summary' => '`gesso:rules` no longer finds a mismatch that the rule baseline lists, so the entry is stale. Reported per `baseline_stale.rules`: a note by default, a failure with `fail`.',
+            'causes' => [
+                'The rule or the schema was corrected.',
+                'The route, the operation, or the field was removed or renamed.',
+                'The rules of the FormRequest can no longer be read, so the field is not compared; the report lists it under "Not analysed".',
+            ],
+            'fix' => ['Remove the listed entries from the baseline file, or regenerate it with `GESSO_BASELINE_GENERATE=1 php artisan gesso:rules`.'],
+            'do_not' => 'Do not set `baseline_stale.rules` to `off` to hide stale entries.',
+        ],
         'GSO501' => [
             'title' => 'Always-present response field is not required',
             'summary' => 'Strict-required detection saw a field in every observed response, but the schema does not list it in `required`.',
@@ -780,6 +793,19 @@ final class FailureCatalogue
                 'If the fallback route is intended, list its name in `excluded_route_names` of `laravel.route_parity` or `symfony.route_parity`.',
             ],
             'do_not' => 'Do not drop `--fail-on-ambiguous` to make this pass: the route is not compared with any operation.',
+        ],
+        'GSO621' => [
+            'title' => 'FormRequest rule and request schema disagree',
+            'summary' => '`gesso:rules` found a field that the `rules()` of a FormRequest and the request schema in the spec restrict differently, and the rule baseline does not list it. `rule_stricter` means that the server rejects a value the spec allows, `spec_stricter` that the server accepts a value the spec forbids.',
+            'causes' => [
+                'A rule was changed without the spec, or the other way around.',
+                'A field was added on one side only.',
+            ],
+            'fix' => [
+                'Spec wrong: change the request schema to what the rule enforces.',
+                'Implementation wrong: change the rule to what the schema says.',
+            ],
+            'do_not' => 'Do not regenerate the rule baseline (`GESSO_BASELINE_GENERATE=1`) only to accept a new mismatch.',
         ],
         'GSO901' => [
             'title' => 'Setting is missing, invalid, or contradicts another',

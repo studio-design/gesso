@@ -17,6 +17,7 @@ use Studio\Gesso\Baseline\BaselineGrowth;
 use Studio\Gesso\Baseline\BaselineStaleMode;
 use Studio\Gesso\Baseline\RuleBaselineFile;
 use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\RuleParity\RuleParityResult;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Laravel\LaravelConfig;
@@ -184,7 +185,7 @@ final class GessoRulesCommand extends Command
         // As with the other baselines, what is accepted is counted, not listed.
         $new = array_values(array_filter($result->mismatches, static fn(array $m): bool => !$m['baselined']));
         if ($new !== []) {
-            $this->components->warn('Mismatches');
+            $this->components->warn('Mismatches ' . FailureCatalogue::tag('GSO621'));
             $this->table(['Operation', 'Field', 'Keyword', 'Rule', 'Schema', 'Direction'], array_map(static fn(array $m): array => [
                 $m['method'] . ' ' . $m['openapi_path'],
                 $m['location'] . ' ' . $m['field'],
@@ -195,7 +196,7 @@ final class GessoRulesCommand extends Command
             ], $new));
         }
         if ($result->staleBaseline !== []) {
-            $this->components->warn('Stale baseline entries: no longer reported, remove them');
+            $this->components->warn('Stale baseline entries ' . FailureCatalogue::tag('GSO420') . ': no longer reported, remove them');
             $this->table(['Spec', 'Operation', 'Field', 'Keyword'], array_map(static fn(array $s): array => [
                 $s['spec'],
                 $s['method'] . ' ' . $s['openapi_path'],

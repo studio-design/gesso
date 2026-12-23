@@ -6,8 +6,10 @@ namespace Studio\Gesso\Internal\RuleParity;
 
 use JsonSerializable;
 use Studio\Gesso\Baseline\RuleBaselineFile;
+use Studio\Gesso\Internal\FailureCatalogue;
 
 use function array_filter;
+use function array_map;
 use function array_values;
 use function count;
 
@@ -82,9 +84,19 @@ final readonly class RuleParityResult implements JsonSerializable
                 'stale_baseline' => count($this->staleBaseline),
                 'unanalysed' => count($this->unanalysed),
             ],
-            'mismatches' => $this->mismatches,
+            'mismatches' => array_map(static fn(array $m): array => self::coded($m, $m['baselined'] ? null : 'GSO621'), $this->mismatches),
             'unanalysed' => $this->unanalysed,
-            'stale_baseline' => $this->staleBaseline,
+            'stale_baseline' => array_map(static fn(array $s): array => self::coded($s, 'GSO420'), $this->staleBaseline),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private static function coded(array $row, ?string $code): array
+    {
+        return [...$row, 'code' => $code, 'docs_url' => $code === null ? null : FailureCatalogue::docsUrl($code)];
     }
 }
