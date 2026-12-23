@@ -333,10 +333,8 @@ for (const c of responses) {
 keys. `JSON.parse` also rounds integers above 2^53; read the file with a
 parser that keeps them if your schemas allow such values. On the request
 side, compare what your SDK serializes for each `valid` case with that
-case's `body` and `uri`. `query`, `path_params`, and `headers` are the
-generated values, not their wire form: compare the headers your SDK sends with
-the spec's `simple` spelling of `headers` (`{"X-Ids": [1, 2]}` goes out as
-`X-Ids: 1,2`).
+case's `body`, `uri`, and `wire_headers`. `query`, `path_params`, and
+`headers` are the generated values, not their wire form.
 
 ### Document format
 
@@ -362,7 +360,7 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
     "requests": [
         {
             "kind": "valid", "method": "POST", "path": "/tokens", "operation_id": "createToken",
-            "uri": "/tokens", "path_params": {}, "query": {}, "headers": {}, "cookies": {},
+            "uri": "/tokens", "path_params": {}, "query": {}, "headers": {}, "wire_headers": {}, "cookies": {},
             "content_type": "application/x-www-form-urlencoded",
             "body": "grant_type=client_credentials&scopes%5B0%5D=read&scopes%5B1%5D=write",
             "seed": 1550864268, "case": 0
@@ -397,6 +395,13 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
   to replay a case into one, regenerate it from `seed` and `case` with
   `querySyntax: QuerySyntax::Php` instead of sending `uri`. An operation whose
   values cannot be written in their declared style is listed in `skips`.
+- `requests[].wire_headers` maps each header parameter to the string to send,
+  in its declared `simple` style: `{"k": "abc"}` is `k,abc`, or `k=abc` with
+  `explode: true`. A name in `headers` that is missing here has nothing to send
+  (`null`, or an empty array or object). Compare only these names: the map
+  leaves out `Content-Type`, cookies, credentials, and headers your HTTP client
+  adds. OpenAPI does not fix how a number or boolean is written; Gesso writes
+  `1` for `1.0` and `true` or `false`.
 - `requests[].kind` is `valid` or `invalid`, the generator's classification.
   An invalid case breaks one constraint. One that removes a required path
   parameter leaves its `{placeholder}` in `uri`, so it cannot be sent as is.

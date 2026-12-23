@@ -51,13 +51,14 @@
         "path_params": { "type": "object" },
         "query": { "type": "object" },
         "headers": { "type": "object" },
+        "wire_headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The parameter headers to send, each written in its declared style." },
         "cookies": { "type": "object" },
         "content_type": { "type": ["string", "null"], "description": "null means: send no body." },
         "body": { "description": "Generated body: any JSON value, or the encoded string of a form body." },
         "seed": { "type": ["integer", "null"] },
         "case": { "type": ["integer", "null"] }
       },
-      "required": ["kind", "method", "path", "operation_id", "uri", "path_params", "query", "headers", "cookies", "content_type", "body", "seed", "case"]
+      "required": ["kind", "method", "path", "operation_id", "uri", "path_params", "query", "headers", "wire_headers", "cookies", "content_type", "body", "seed", "case"]
     },
     "skip": {
       "type": "object",
