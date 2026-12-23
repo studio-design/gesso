@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Symfony;
 
+use const JSON_THROW_ON_ERROR;
 use const UPLOAD_ERR_INI_SIZE;
 use const UPLOAD_ERR_OK;
 
@@ -17,6 +18,8 @@ use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Symfony\OpenApiAssertions;
 use Studio\Gesso\Tests\Helpers\BodyBoundaryCases;
+use Studio\Gesso\ValidationOutput;
+use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,11 +29,13 @@ use Symfony\Component\HttpKernel\HttpKernelBrowser;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 use function base64_encode;
+use function explode;
 use function fclose;
 use function fopen;
 use function fseek;
 use function ftell;
 use function fwrite;
+use function json_decode;
 use function str_repeat;
 
 #[OpenApiSpec('petstore-3.0')]
@@ -523,9 +528,35 @@ final class OpenApiAssertionsTest extends TestCase
         $response = new Response('{"data": [', 200, ['Content-Type' => 'application/json']);
 
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('Response body could not be parsed as JSON');
+        $this->expectExceptionMessage("OpenAPI schema validation failed for GET /v1/pets (spec: petstore-3.0):\n[GSO216] Response body could not be parsed as JSON: Syntax error\nReproduce: curl -X GET");
 
         $this->assertOpenApiResponse($response, $request);
+    }
+
+    #[Test]
+    public function malformed_json_response_body_is_a_document_in_json_mode(): void
+    {
+        ValidationOutput::use(ValidationOutputFormat::Json);
+
+        try {
+            $this->assertOpenApiResponse(new Response('{"data": [', 200, ['Content-Type' => 'application/json']), Request::create('/v1/pets', 'GET'));
+        } catch (AssertionFailedError $e) {
+            /** @var array{spec: string, issues: list<array<string, mixed>>} $document */
+            $document = json_decode(explode("\n", $e->getMessage(), 2)[1], true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame('petstore-3.0', $document['spec']);
+            $this->assertCount(1, $document['issues']);
+            $this->assertSame(['GSO216', 'response.body', 'parse', 'GET'], [
+                $document['issues'][0]['code'],
+                $document['issues'][0]['category'],
+                $document['issues'][0]['keyword'],
+                $document['issues'][0]['method'],
+            ]);
+
+            return;
+        } finally {
+            ValidationOutput::reset();
+        }
+        $this->fail('Expected the malformed response body to fail.');
     }
 
     #[Test]
@@ -537,7 +568,7 @@ final class OpenApiAssertionsTest extends TestCase
         $request->headers->remove('Content-Type');
 
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('no Content-Type header was present on the request');
+        $this->expectExceptionMessage("OpenAPI request validation failed for POST /v1/pets (spec: petstore-3.0):\n[GSO116] Request body could not be parsed as JSON: Syntax error (no Content-Type header was present on the request)\nReproduce: curl -X POST");
 
         $this->assertOpenApiRequest($request);
     }

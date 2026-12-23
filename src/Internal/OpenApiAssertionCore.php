@@ -13,6 +13,7 @@ use Studio\Gesso\DecodedBody;
 use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\Symfony\HttpFoundationBody;
+use Studio\Gesso\ValidationIssue;
 use Studio\Gesso\ValidationOutput;
 use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpFoundation\Request;
@@ -138,6 +139,38 @@ trait OpenApiAssertionCore
             }
 
             throw $e;
+        }
+    }
+
+    /**
+     * Run an adapter's extract helper and raise its decode failure in the
+     * shape of any other invalid result, so it carries the `parse` code of
+     * its category in every output format (issue #910).
+     *
+     * @param Closure(): DecodedBody $extract
+     * @param 'request.body'|'response.body' $category
+     * @param Closure(): string $reproduceCommand see {@see assertOpenApiResult()}
+     *
+     * @internal Not one of the adapters' frozen private names.
+     */
+    private function decodeOpenApiBody(
+        Closure $extract,
+        string $specName,
+        string $method,
+        string $category,
+        string $header,
+        Closure $reproduceCommand,
+    ): DecodedBody {
+        try {
+            return $extract();
+        } catch (AssertionFailedError $e) {
+            $message = $e->getMessage();
+            CleanTraceAssert::fail(FailureOutput::compose($header, OpenApiValidationResult::failure(
+                [$message],
+                issues: [new ValidationIssue($category, $message, keyword: ViolationFingerprint::KEYWORD_PARSE, method: $method)],
+                specName: $specName,
+                matchedMethod: $method,
+            ), $reproduceCommand));
         }
     }
 
