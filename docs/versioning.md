@@ -42,7 +42,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   each code's meaning, which validator issue category and keyword, doctor
   category, gate verdict, parity finding, or configuration, file or spec error it
   identifies, the `ValidationIssue::code()` method, the `code` / `docs_url`
-  fields of the validation, doctor, and gate JSON documents, and the `gesso explain` command (arguments, `--format`,
+  fields of the validation, doctor, gate, traffic check, and route and rule parity
+  JSON documents, and the `gesso explain` command (arguments, `--format`,
   exit codes, JSON shape). A code is never reused or renumbered. Adding a
   code is minor — including a more specific code for a `category` /
   `keyword` pair that used to fall back to its category's code; changing a

@@ -1,5 +1,5 @@
 {
-    "_comment": "Frozen v3 failure-code inventory. Codes are never removed or renumbered and the pairs below never change code; FailureCatalogueTest checks containment, so new codes need no edit here.",
+    "_comment": "Frozen v3 failure-code inventory. Codes are never removed or renumbered and the pairs below never change code; FailureCatalogueTest compares the whole list, so add a new code here to freeze it.",
     "codes": [
         "GSO001",
         "GSO002",
@@ -55,6 +55,12 @@
         "GSO405",
         "GSO406",
         "GSO407",
+        "GSO408",
+        "GSO409",
+        "GSO410",
+        "GSO411",
+        "GSO412",
+        "GSO413",
         "GSO414",
         "GSO415",
         "GSO416",
