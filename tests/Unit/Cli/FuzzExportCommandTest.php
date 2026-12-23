@@ -18,6 +18,7 @@ use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
+use Studio\Gesso\Tests\Helpers\ReportsFormTargets;
 
 use function array_column;
 use function array_filter;
@@ -37,6 +38,7 @@ use function json_decode;
 use function json_encode;
 use function str_repeat;
 use function strlen;
+use function strtolower;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -44,6 +46,7 @@ use function unlink;
 final class FuzzExportCommandTest extends TestCase
 {
     use AssertsJsonDocumentSchema;
+    use ReportsFormTargets;
 
     private const FIXTURE = __DIR__ . '/../../fixtures/specs/fuzz-export.json';
     private const GENERATION_FAILURES = __DIR__ . '/../../fixtures/specs/fuzz-export-generation-failures.json';
@@ -134,6 +137,14 @@ final class FuzzExportCommandTest extends TestCase
     public static function provideEach_target_is_the_one_php_replaysCases(): iterable
     {
         foreach (['fuzz-export', 'fuzz-export-targets', 'fuzz-escaped-names', 'fuzz-parameter-styles', 'fuzz-cookie-parameters', 'fuzz-wire-headers'] as $fixture) {
+            yield $fixture => [$fixture];
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function provideThe_validator_reports_the_target_of_each_invalid_form_rowCases(): iterable
+    {
+        foreach (['fuzz-export', 'fuzz-form-targets', 'fuzz-regression', 'contract-checks', 'consumer-fake', 'non-json-content-schema'] as $fixture) {
             yield $fixture => [$fixture];
         }
     }
@@ -549,6 +560,30 @@ final class FuzzExportCommandTest extends TestCase
             );
             $this->assertSame($target['location'] === 'body', $target['parameter'] === null);
         }
+    }
+
+    #[Test]
+    #[DataProvider('provideThe_validator_reports_the_target_of_each_invalid_form_rowCases')]
+    public function the_validator_reports_the_target_of_each_invalid_form_row(string $fixture): void
+    {
+        $spec = __DIR__ . "/../../fixtures/specs/{$fixture}.json";
+        $this->export(['--spec=' . $spec, '--side=requests', '--cases=30', '--seed=3']);
+
+        OpenApiSpecLoader::configure(dirname($spec));
+        $paths = OpenApiSpecLoader::load($fixture)['paths'];
+        $rows = 0;
+        foreach ($this->document()['requests'] as $row) {
+            $content = $paths[$row['path']][strtolower($row['method'])]['requestBody']['content'] ?? [];
+            if ($row['target'] === null || $row['target']['location'] !== 'body' || array_keys($content) !== ['application/x-www-form-urlencoded']) {
+                continue;
+            }
+            $rows++;
+            $this->assertTrue(
+                self::reportsFormTarget($fixture, $row['path'], $row['body'], $row['target']['pointer'], $row['target']['keyword']),
+                "{$row['path']} case {$row['case']}: {$row['target']['pointer']} {$row['target']['keyword']}",
+            );
+        }
+        $this->assertGreaterThan(0, $rows);
     }
 
     #[Test]
