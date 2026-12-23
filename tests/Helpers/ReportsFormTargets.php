@@ -13,6 +13,7 @@ use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 use function in_array;
+use function rawurldecode;
 use function str_replace;
 use function str_starts_with;
 use function strrpos;
@@ -46,10 +47,11 @@ trait ReportsFormTargets
         }
 
         $at = in_array($keyword, ['required', 'additionalProperties'], true) ? substr($pointer, 0, (int) strrpos($pointer, '/')) : $pointer;
-        // A failed composition is reported through its branches.
+        // A failed composition is reported through its branches, and names are
+        // percent-encoded (#1120).
         $branch = str_replace('/', '/properties/', $pointer) . "/{$keyword}/";
         foreach ($result->violations as $violation) {
-            if ([$violation->keyword, $violation->instancePath] === [$keyword, $at] || str_starts_with((string) $violation->schemaPointer, $branch)) {
+            if ([$violation->keyword, rawurldecode($violation->instancePath)] === [$keyword, $at] || str_starts_with(rawurldecode((string) $violation->schemaPointer), $branch)) {
                 return true;
             }
         }
