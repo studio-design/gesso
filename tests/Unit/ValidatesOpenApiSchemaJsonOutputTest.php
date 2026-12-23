@@ -118,9 +118,10 @@ class ValidatesOpenApiSchemaJsonOutputTest extends TestCase
         } catch (AssertionFailedError $e) {
             $lines = explode("\n", $e->getMessage());
 
-            $this->assertSame('OpenAPI schema validation failed for GET /v1/pets (spec: petstore-3.0):', $lines[0]);
-            $this->assertStringStartsWith('[GSO212] response GET /v1/pets 200 application/json schema=', $lines[1]);
-            $this->assertStringContainsString(' actual="not-an-integer" ', $lines[1]);
+            $this->assertStringStartsWith('[GSO212] [/data/0/id] ', $lines[0]);
+            $this->assertStringContainsString(' | response GET /v1/pets 200 application/json schema=', $lines[0]);
+            $this->assertStringContainsString(' actual="not-an-integer" ', $lines[0]);
+            $this->assertSame('Context: OpenAPI schema validation failed for GET /v1/pets (spec: petstore-3.0)', $lines[1]);
             $this->assertStringStartsWith('Reproduce: curl -X GET', $lines[2]);
             $this->assertSame('Explain: vendor/bin/gesso explain GSO212', $lines[3]);
             $this->assertCount(4, $lines);

@@ -270,8 +270,8 @@ abstract class GoldenOutputTestCase extends TestCase
      *    file and line become `<src>`;
      *  - the validator message after the pointer (`[/name] The data ...`)
      *    is opis/json-schema's prose, not gesso's, so a compatible opis
-     *    update must not fail the harness. The code, pointer and agent
-     *    fields before it stay compared.
+     *    update must not fail the harness. The code and pointer before
+     *    it and the agent fields after ` | ` stay compared.
      */
     private function normalise(string $text): string
     {
@@ -287,7 +287,7 @@ abstract class GoldenOutputTestCase extends TestCase
                 '/("name": "studio-design\/gesso",\s+"version": )"[^"]*"/',
                 '/^<repo>\/src\/\S+:\d+\n/m',
                 '/^(\d+\) )<repo>\/src\/\S+:\d+$/m',
-                '/^(\[GSO\d+\] .*?\[\/[^\]]*\]) .+$/m',
+                '/^(\[GSO\d+\] .*?\[\/[^\]]*\]) .+?(?= \| (?:request|response) |$)/m',
             ],
             [
                 'PHPUnit <version> by Sebastian Bergmann and contributors.',

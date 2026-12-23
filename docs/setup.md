@@ -493,26 +493,33 @@ uses: `AI_AGENT`, `CLAUDECODE`, `CLAUDE_CODE`, `CURSOR_AGENT`,
 The agent shape keeps one issue per line, with no ANSI and no pretty-printed
 JSON, so wrappers that keep the failure message verbatim (such as
 [laravel/pao](https://github.com/laravel/pao)) still carry it. Each line has
-the failure code, the side (`request` or `response`), method, path, status,
-content type, then `schema=` (the schema pointer), `origin=` (where that
-schema was declared, `front.json#/components/schemas/Pet`, or
+the failure code and the message, which starts with the failing location when
+there is one. After ` | ` come the side (`request` or `response`), method,
+path, status, content type, then `schema=` (the schema pointer), `origin=`
+(where that schema was declared, `front.json#/components/schemas/Pet`, or
 `#/components/schemas/Pet` when the file is unknown), `actual=` and
-`expected=` when known, and the message. One `Reproduce:` line and one `Explain:` line
+`expected=` when known. The code, location and reason come first so that they
+survive a runner that shortens messages, such as PHPUnit 13.5's
+`--details-limit`. One `Context:`, one `Reproduce:` and one `Explain:` line
 follow, and PHPUnit's "Failed asserting that false is true." suffix is dropped:
 
 ```text
-OpenAPI schema validation failed for GET /v1/pets (spec: front):
-[GSO212] response GET /v1/pets 200 application/json schema=/properties/data/items/properties/id/type origin=front.json#/components/schemas/Pet actual="not-an-integer" expected="integer" [/data/0/id] The data (string) must match the type: integer
+[GSO212] [/data/0/id] The data (string) must match the type: integer | response GET /v1/pets 200 application/json schema=/properties/data/items/properties/id/type origin=front.json#/components/schemas/Pet actual="not-an-integer" expected="integer"
+Context: OpenAPI schema validation failed for GET /v1/pets (spec: front)
 Reproduce: curl -X GET 'https://api.example.test/v1/pets'
 Explain: vendor/bin/gesso explain GSO212
 ```
 
-The PSR-7 exchange assertion prefixes each line with `[request]` or
-`[response]`, as in text mode. When an assertion reports more issues than
+`Explain:` names the first failure code. When there are others, an
+`Other codes: GSO211, GSO213` line follows it.
+
+When an assertion reports more issues than
 `validation.max_errors`, the list stops at that many and ends with
 `... N more`, or with
 `... N more, possibly others (raise validation.max_errors to see all)` when
-the validator may also have stopped collecting at the cap. The
+the validator may also have stopped collecting at the cap. The PSR-7 exchange
+assertion prefixes only that last line with `[request]` or `[response]`,
+because each issue line already names its side after ` | `. The
 agent line layout may gain fields in minor releases; parse the `json` format
 when you need a stable contract.
 
