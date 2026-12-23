@@ -15,8 +15,9 @@ releases. Ranges group the codes: `GSO0xx` general, `GSO1xx` request validation,
 `GSO9xx` configuration. `GSO7xx` and `GSO8xx` are reserved.
 
 A mistake in how a command was typed (an unknown option, a missing or bad value) has no code:
-the message and the usage text printed with it say what to fix. A file or spec that cannot be
-read or written has one, `GSO010` or `GSO011`, also when the usage text follows.
+the message and the usage text printed with it say what to fix. The `FATAL` lines of
+`coverage:merge` are the exception and carry `GSO901`. A file or spec that cannot be read or
+written has a code, `GSO010` or `GSO011`, also when the usage text follows.
 
 ## General (GSO0xx)
 
