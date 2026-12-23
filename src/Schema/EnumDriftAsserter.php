@@ -13,6 +13,7 @@ use Studio\Gesso\Attribute\BoundToOpenApiEnum;
 use Studio\Gesso\Exception\EnumBindingException;
 use Studio\Gesso\Exception\EnumBindingReason;
 use Studio\Gesso\Exception\EnumDriftException;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Throwable;
@@ -159,8 +160,9 @@ final class EnumDriftAsserter
         $severity = $failOnDrift ? 'FATAL' : 'WARNING';
         $count = count($reports);
         $header = sprintf(
-            "[OpenAPI Enum Drift] %s: %d enum binding(s) drift from spec.\n",
+            "[OpenAPI Enum Drift] %s: %s %d enum binding(s) drift from spec.\n",
             $severity,
+            FailureCatalogue::tag('GSO601'),
             $count,
         );
 

@@ -2,8 +2,9 @@
 
 <!-- Generated from src/Internal/FailureCatalogue.php by `php scripts/generate-failure-codes-doc.php`. Do not edit by hand. -->
 
-Validator issues, `gesso doctor` diagnostics, the coverage and strict gate verdicts, and
-configuration, file, and spec errors carry a stable failure code. Text output shows it as `[GSO212]`;
+Validator issues, `gesso doctor` diagnostics, the coverage and strict gate verdicts, parity
+findings between code and spec, and configuration, file, and spec errors carry a stable
+failure code. Text output shows it as `[GSO212]`;
 JSON output has `code` and `docs_url` fields. `vendor/bin/gesso explain GSO212` prints
 the entry below in the terminal, and `--format=json` prints it for tools and agents.
 
@@ -1215,6 +1216,47 @@ How to fix:
 - Implementation wrong: stop returning it.
 
 Do not switch `strict.additional_properties.run` to `off` to silence the report.
+
+## Static parity between code and spec (GSO6xx)
+
+### GSO601
+
+**PHP enum and spec enum differ.** A backed PHP enum and the `components.schemas` enum it binds to do not list the same values. The message lists the values only one side has. A failure by default, a warning with `enum_drift.fail_on_drift` set to `false`.
+
+Emitted by the enum drift check (PHPUnit extension, at bootstrap, `EnumDriftAsserter::assertNoDrift()` and `AssertsNoEnumDrift`).
+
+Common causes:
+
+- A case was added to or removed from the PHP enum without the spec, or the other way around.
+- The enum has the name of a component it was never meant to match.
+
+How to fix:
+
+- Spec wrong: update the `enum` array of the component.
+- Implementation wrong: add or remove the case in the PHP enum.
+- If the two only share a name, rename one of them.
+
+Do not set `enum_drift.fail_on_drift` to `false` or remove the namespace from `enum_drift.scan_namespaces` to make this pass.
+
+### GSO602
+
+**Enum binding cannot be resolved.** A PHP enum could not be compared with the spec, because its binding does not lead to a list of values. It fails the run whatever `enum_drift.fail_on_drift` says.
+
+Emitted by the enum drift check (PHPUnit extension, at bootstrap).
+
+Common causes:
+
+- `#[BoundToOpenApiEnum]` names a component that no configured spec defines with an `enum` array, or has no valid argument.
+- The `enum` of the component is not an array, or holds a value other than a string or an integer.
+- Two specs define the component with different values.
+- No Composer class loader is registered, so the enums cannot be found.
+
+How to fix:
+
+- Correct the component name in `#[BoundToOpenApiEnum(component: ...)]`, or the `enum` array in the spec.
+- If two specs disagree, give the component the same values in both.
+
+Do not remove the attribute to make this pass: the enum would no longer be checked.
 
 ## Configuration (GSO9xx)
 

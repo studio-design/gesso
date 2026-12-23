@@ -1611,7 +1611,9 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         try {
             $fqcns = EnumScanner::scan($namespaces);
         } catch (EnumBindingException $e) {
-            Diagnostics::stderr("[OpenAPI Enum Drift] FATAL: {$e->getMessage()}\n");
+            // A prefix Composer does not know is a wrong setting, like an empty list above.
+            $code = $e->reason === EnumBindingReason::ScanNamespaceUnresolvable ? 'GSO901' : 'GSO602';
+            Diagnostics::stderr('[OpenAPI Enum Drift] FATAL: ' . FailureCatalogue::tag($code) . " {$e->getMessage()}\n");
             Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, $e->getMessage(), isFatal: true);
 
             throw $e;
@@ -1624,7 +1626,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         } catch (EnumBindingException $e) {
             // Misconfigured bindings are setup errors, not drift signals,
             // and they fail loud regardless of $failOnDrift.
-            Diagnostics::stderr("[OpenAPI Enum Drift] FATAL: {$e->getMessage()}\n");
+            Diagnostics::stderr('[OpenAPI Enum Drift] FATAL: ' . FailureCatalogue::tag('GSO602') . " {$e->getMessage()}\n");
             Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, $e->getMessage(), isFatal: true);
 
             throw $e;
