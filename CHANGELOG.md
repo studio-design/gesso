@@ -10,6 +10,49 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [3.0.0-beta.6](https://github.com/studio-design/gesso/compare/v3.0.0-beta.5...v3.0.0-beta.6) (2026-12-22)
+
+
+### Features
+
+* **baseline:** apply the violation baseline and coverage inside process-isolated tests on phpunit 13.4+ ([#1097](https://github.com/studio-design/gesso/issues/1097)) ([bdbd8e0](https://github.com/studio-design/gesso/commit/bdbd8e06790d682e7ad93bf592d0ed40aa9f88ce))
+* **cli:** add gesso suggest to write spec fixes as an openapi overlay ([#1108](https://github.com/studio-design/gesso/issues/1108)) ([57c036f](https://github.com/studio-design/gesso/commit/57c036f2b903d14859408bbd135ad5f79127ddfd))
+* **cli:** add phpstan:aliases to write phpstan type aliases from schemas ([#1092](https://github.com/studio-design/gesso/issues/1092)) ([3c17f22](https://github.com/studio-design/gesso/commit/3c17f2227e270da14636200c8082f5f91c198232))
+* **cli:** add traffic:check against the base-branch spec ([#1096](https://github.com/studio-design/gesso/issues/1096)) ([c4a4625](https://github.com/studio-design/gesso/commit/c4a46254e578e2e0da97bafa0e2cbe2770b19083))
+* **cli:** export a subset of fuzz cases by operation id ([#1073](https://github.com/studio-design/gesso/issues/1073)) ([2846197](https://github.com/studio-design/gesso/commit/2846197af9c46d0a2fa8175c95f12a81eac32c8c))
+* **cli:** fall back to schema examples for gesso stubs request data ([#1072](https://github.com/studio-design/gesso/issues/1072)) ([2787441](https://github.com/studio-design/gesso/commit/278744169a5f9a21673e7434bc6fe61076b2fae2))
+* **cli:** merge open-object allof branches and union anyof in phpstan aliases ([#1094](https://github.com/studio-design/gesso/issues/1094)) ([f47dd1c](https://github.com/studio-design/gesso/commit/f47dd1c6dc37630b08f089a68f6055e24d8e56ae))
+* **cli:** say why coverage:gate puts a response in scope ([#1070](https://github.com/studio-design/gesso/issues/1070)) ([b25fce0](https://github.com/studio-design/gesso/commit/b25fce0b7cfe5ac62fc198808809914cde32ce1a))
+* **contract:** add an object-level authorization check ([#1088](https://github.com/studio-design/gesso/issues/1088)) ([b47a0c0](https://github.com/studio-design/gesso/commit/b47a0c015fa7d3783736cd48eff0e0bfbf3e1e5a))
+* **coverage:** budget array and property proofs and try format samples ([#1102](https://github.com/studio-design/gesso/issues/1102)) ([24a5986](https://github.com/studio-design/gesso/commit/24a5986737f9647efa1c60daf16ca72348f4dc2e))
+* **coverage:** detect reports collected against a different spec in coverage:gate ([#1085](https://github.com/studio-design/gesso/issues/1085)) ([da0642d](https://github.com/studio-design/gesso/commit/da0642d8ca3100cd2756d2839ba0ee66dfea3dad))
+* **coverage:** gate on unconstrained responses ([#1075](https://github.com/studio-design/gesso/issues/1075)) ([9e5d1b6](https://github.com/studio-design/gesso/commit/9e5d1b6e0ccf14f833b1df695db8b70a522b9f40))
+* **coverage:** let coverage:gate require direct validation of changed responses ([#1083](https://github.com/studio-design/gesso/issues/1083)) ([4de8f30](https://github.com/studio-design/gesso/commit/4de8f3062c4718a152e3c552c0d5bcb13b627857))
+* **coverage:** list strict findings in the coverage json report ([#1091](https://github.com/studio-design/gesso/issues/1091)) ([416b16a](https://github.com/studio-design/gesso/commit/416b16adb3c7a0e611d3ffaca9517a2ead0668e1))
+* **coverage:** record enum values as a schema-branch kind ([#1099](https://github.com/studio-design/gesso/issues/1099)) ([17b99b7](https://github.com/studio-design/gesso/commit/17b99b7d385db499ef2f46e754947074bcf6f072))
+* **coverage:** record oneof and anyof branches as schema-branch kinds ([#1101](https://github.com/studio-design/gesso/issues/1101)) ([0a55f8a](https://github.com/studio-design/gesso/commit/0a55f8aafc136cb495d2c6642282d7eea112b723))
+* **coverage:** record validated exchanges to a traffic directory ([#1093](https://github.com/studio-design/gesso/issues/1093)) ([9b19813](https://github.com/studio-design/gesso/commit/9b19813b85faa4227d54f7d347f2f1d0a2ee3810))
+* **coverage:** retry a property proof on a later object with other keys ([#1103](https://github.com/studio-design/gesso/issues/1103)) ([b55d1fc](https://github.com/studio-design/gesso/commit/b55d1fc623ed61f47b0a2fed8e17299ee7fb5469))
+* **fuzz:** generate anchored sequences of fixed-width character classes ([#1076](https://github.com/studio-design/gesso/issues/1076)) ([a8fa826](https://github.com/studio-design/gesso/commit/a8fa8269ea1e11d8b33f1cca55589aeb4a1ec812))
+* **fuzz:** write a reduced failing case out as a regression test ([#1090](https://github.com/studio-design/gesso/issues/1090)) ([653606a](https://github.com/studio-design/gesso/commit/653606a57b035f5b14e073601e1e42758d64f384))
+* **laravel:** add --fail-on-ambiguous to gesso:routes ([#1069](https://github.com/studio-design/gesso/issues/1069)) ([57e6adf](https://github.com/studio-design/gesso/commit/57e6adf709b18c38ca4f1701a42183cf2c561a3e))
+* **laravel:** add gesso:rules to compare formrequest rules with request schemas ([#1109](https://github.com/studio-design/gesso/issues/1109)) ([11c0f7c](https://github.com/studio-design/gesso/commit/11c0f7c54c5f85a7514aadd5fec53009caa0ebf2))
+* **laravel:** add the core comparison for formrequest rule parity ([#1084](https://github.com/studio-design/gesso/issues/1084)) ([0890650](https://github.com/studio-design/gesso/commit/089065033920cd1a37b95707f7c6ff1d902d0e1e))
+* **laravel:** baseline known gesso:rules mismatches ([#1110](https://github.com/studio-design/gesso/issues/1110)) ([fe0c729](https://github.com/studio-design/gesso/commit/fe0c72995237b47dfce5249f3c2ac73797415b90))
+* **laravel:** flag spec-valid requests that a structural validation rule rejects ([#1087](https://github.com/studio-design/gesso/issues/1087)) ([0cd8375](https://github.com/studio-design/gesso/commit/0cd837553f3f6e6bbfd776022dbf3c1135d29296))
+* **phpunit:** map validated response tuples to focused test reruns ([#1098](https://github.com/studio-design/gesso/issues/1098)) ([4e22396](https://github.com/studio-design/gesso/commit/4e22396f94a553cfec3cec98016498b2002b05e5))
+* **symfony:** compare registered routes with spec operations ([#1086](https://github.com/studio-design/gesso/issues/1086)) ([65d9210](https://github.com/studio-design/gesso/commit/65d9210531c62635e9ccabb4e2db5c0a610e3a2e))
+* **symfony:** validate every kernel exchange automatically ([#1095](https://github.com/studio-design/gesso/issues/1095)) ([9fdc04c](https://github.com/studio-design/gesso/commit/9fdc04cca8243c20d662057f23ca865df2d9aca5))
+* **validation:** add spec, matched method and schema_origin to the validation json ([#1089](https://github.com/studio-design/gesso/issues/1089)) ([d76ba21](https://github.com/studio-design/gesso/commit/d76ba217a27a5c49e4cde4139862a12ae0c3874e))
+* **validation:** make the shared parsed-schema cache budget configurable ([#1082](https://github.com/studio-design/gesso/issues/1082)) ([de3905b](https://github.com/studio-design/gesso/commit/de3905b8dcf9ec229b7583c4db33995001964144))
+* **validation:** report where a failing schema was declared ([#1100](https://github.com/studio-design/gesso/issues/1100)) ([3ca546b](https://github.com/studio-design/gesso/commit/3ca546bba0a3da9996634e803dda29bf3e879d37))
+
+
+### Bug Fixes
+
+* **laravel:** compare invokable controllers and required fields in gesso:rules ([#1112](https://github.com/studio-design/gesso/issues/1112)) ([df9dd20](https://github.com/studio-design/gesso/commit/df9dd205620297ae9ca97495b0b80c21c1aa5321))
+* **phpunit:** list process-isolated tests in the test index ([#1111](https://github.com/studio-design/gesso/issues/1111)) ([4553a9c](https://github.com/studio-design/gesso/commit/4553a9c39e9f9d193a2f52309a453e4c0e04923c))
+
 ## [3.0.0-beta.5](https://github.com/studio-design/gesso/compare/v3.0.0-beta.4...v3.0.0-beta.5) (2026-12-17)
 
 
