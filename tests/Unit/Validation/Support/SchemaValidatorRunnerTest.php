@@ -225,6 +225,17 @@ class SchemaValidatorRunnerTest extends TestCase
         }
     }
 
+    #[Test]
+    public function the_display_path_keeps_control_characters_out_of_the_message(): void
+    {
+        $schema = (object) ['type' => 'object', 'additionalProperties' => (object) ['type' => 'string']];
+
+        $violation = (new SchemaValidatorRunner(20))->validateStructured($schema, (object) ["é\n\e[31m" => 1])[0];
+
+        $this->assertSame("/é\n\e[31m", $violation->instancePath);
+        $this->assertSame('/é\n\033[31m', $violation->displayPath());
+    }
+
     /**
      * @param array<string, mixed> $schema
      */
