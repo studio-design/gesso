@@ -935,7 +935,7 @@ final class CoverageMergeCommand
             // failure, so returning 0 without a file would hide all of them.
             if ($baselineFile !== null) {
                 $this->writeStderr(sprintf(
-                    "[Gesso] FATAL: --baseline=\"violations=…\" requested but no sidecars were found in %s; no baseline was written. Run the parallel suite with GESSO_BASELINE_GENERATE=1 first.\n",
+                    '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO416') . " --baseline=\"violations=…\" requested but no sidecars were found in %s; no baseline was written. Run the parallel suite with GESSO_BASELINE_GENERATE=1 first.\n",
                     $sidecarDir,
                 ));
 
@@ -944,7 +944,7 @@ final class CoverageMergeCommand
 
             if ($coverageBaselineFile !== null) {
                 $this->writeStderr(sprintf(
-                    "[Gesso] FATAL: --baseline=\"coverage=…\" was given but no sidecars were found in %s; the coverage baseline cannot be %s.\n",
+                    '[Gesso] FATAL: ' . FailureCatalogue::tag($coverageBaselineGenerate ? 'GSO416' : 'GSO406') . " --baseline=\"coverage=…\" was given but no sidecars were found in %s; the coverage baseline cannot be %s.\n",
                     $sidecarDir,
                     $coverageBaselineGenerate ? 'generated' : 'evaluated',
                 ));
@@ -954,7 +954,7 @@ final class CoverageMergeCommand
 
             if ($strictAdditionalPropertiesMode === StrictAdditionalPropertiesMode::Fail) {
                 $this->writeStderr(sprintf(
-                    "[OpenAPI Strict Additional Properties] FATAL: no sidecars were found in %s; strict additional-properties evaluation cannot be completed.\n",
+                    '[OpenAPI Strict Additional Properties] FATAL: ' . FailureCatalogue::tag('GSO417') . " no sidecars were found in %s; strict additional-properties evaluation cannot be completed.\n",
                     $sidecarDir,
                 ));
 
@@ -1138,7 +1138,7 @@ final class CoverageMergeCommand
             $this->writeCoverageDiagnostic(
                 $minStrict ? 'FATAL' : 'WARNING',
                 sprintf(
-                    '%d worker sidecar(s) have no SDK exercise state; '
+                    FailureCatalogue::tag('GSO417') . ' %d worker sidecar(s) have no SDK exercise state; '
                     . 'the merged SDK exercise gate may be incomplete. Run every worker on the same Gesso version as the merge step.',
                     $sidecarsWithoutSdkExercise,
                 ),
@@ -1481,7 +1481,7 @@ final class CoverageMergeCommand
             }
 
             $this->writeStderr(sprintf(
-                "[Gesso] FATAL: %d of %d sidecar(s) carry violation-baseline data from an GESSO_BASELINE_GENERATE run, but --baseline=\"violations=…\" was not given; discarding it would silently hide the demoted violations. Re-run the merge with --baseline=\"violations=<path>\".\n",
+                '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO416') . " %d of %d sidecar(s) carry violation-baseline data from an GESSO_BASELINE_GENERATE run, but --baseline=\"violations=…\" was not given; discarding it would silently hide the demoted violations. Re-run the merge with --baseline=\"violations=<path>\".\n",
                 $sidecarsWithBaseline,
                 $sidecarCount,
             ));
@@ -1491,7 +1491,7 @@ final class CoverageMergeCommand
 
         if ($sidecarsWithoutBaseline > 0) {
             $this->writeStderr(sprintf(
-                "[Gesso] FATAL: --baseline=\"violations=…\" requested but %d of %d sidecar(s) carry no baseline data; the union would be an incomplete baseline. Ensure every worker ran with GESSO_BASELINE_GENERATE=1 on a library version that stages baseline sidecars. No baseline was written.\n",
+                '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO416') . " --baseline=\"violations=…\" requested but %d of %d sidecar(s) carry no baseline data; the union would be an incomplete baseline. Ensure every worker ran with GESSO_BASELINE_GENERATE=1 on a library version that stages baseline sidecars. No baseline was written.\n",
                 $sidecarsWithoutBaseline,
                 $sidecarCount,
             ));
@@ -1501,7 +1501,7 @@ final class CoverageMergeCommand
 
         if ($separateProcessReasons !== []) {
             $this->writeStderr(sprintf(
-                "[Gesso] FATAL: baseline generation refused because %d of %d worker sidecar(s) ran process-isolated tests (%s) — the baseline would lose the violations those tests meet. No baseline was written.\n",
+                '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO416') . " baseline generation refused because %d of %d worker sidecar(s) ran process-isolated tests (%s) — the baseline would lose the violations those tests meet. No baseline was written.\n",
                 count($separateProcessReasons),
                 $sidecarCount,
                 implode('; ', array_unique($separateProcessReasons)),
@@ -1512,7 +1512,7 @@ final class CoverageMergeCommand
 
         if ($sidecarsWithoutSeparateProcess > 0) {
             $this->writeStderr(sprintf(
-                "[Gesso] FATAL: baseline generation refused because %d of %d worker sidecar(s) do not say whether process-isolated tests ran (written by an older Gesso version) — the baseline could lose the violations those tests meet. Run every worker on the same Gesso version as the merge step. No baseline was written.\n",
+                '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO416') . " baseline generation refused because %d of %d worker sidecar(s) do not say whether process-isolated tests ran (written by an older Gesso version) — the baseline could lose the violations those tests meet. Run every worker on the same Gesso version as the merge step. No baseline was written.\n",
                 $sidecarsWithoutSeparateProcess,
                 $sidecarCount,
             ));
@@ -1608,7 +1608,7 @@ final class CoverageMergeCommand
         ));
         if ($stillOccurring !== [] && $staleMode !== BaselineStaleMode::Off) {
             $this->writeStderr(sprintf(
-                "[Gesso] %s: %d baseline %s removed from %s still occurred in this run and would no longer be suppressed:\n%s\n",
+                '[Gesso] %s: ' . FailureCatalogue::tag('GSO415') . " %d baseline %s removed from %s still occurred in this run and would no longer be suppressed:\n%s\n",
                 $isFatal ? 'FATAL' : 'NOTE',
                 count($stillOccurring),
                 count($stillOccurring) === 1 ? 'entry' : 'entries',
@@ -1874,7 +1874,7 @@ final class CoverageMergeCommand
         // the threshold gate's no-coverage FATAL in `run()`.
         if ($mode === StrictRequiredMode::Fail && $strictRequiredTracker->recordedSpecsOn() === []) {
             $this->writeStderr(
-                '[OpenAPI Strict Required] FATAL: --strict-required="run=fail" requested but '
+                '[OpenAPI Strict Required] FATAL: ' . FailureCatalogue::tag('GSO417') . ' --strict-required="run=fail" requested but '
                 . 'no worker recorded any strict_required observations; the gate cannot '
                 . "be evaluated. Run every worker on the same Gesso version as the merge step.\n",
             );
@@ -1923,7 +1923,7 @@ final class CoverageMergeCommand
         }
 
         $this->writeStderr(sprintf(
-            '%s %s: %d of %d worker sidecar(s) carry no observations for this gate, so %s. '
+            '%s %s: ' . FailureCatalogue::tag('GSO417') . ' %d of %d worker sidecar(s) carry no observations for this gate, so %s. '
             . "A worker records them only when its own `%s` setting is not `off`: set `%s['run']` in the gesso.php "
             . "the workers load, and run every worker on the same Gesso version as the merge step.\n",
             $prefix,
@@ -1965,7 +1965,7 @@ final class CoverageMergeCommand
         }
         if ($mode === StrictAdditionalPropertiesMode::Fail && $tracker->evaluationsOn() === 0) {
             $this->writeStderr(
-                '[OpenAPI Strict Additional Properties] FATAL: --strict-additional-properties=fail requested but '
+                '[OpenAPI Strict Additional Properties] FATAL: ' . FailureCatalogue::tag('GSO417') . ' --strict-additional-properties=fail requested but '
                 . "no worker exported strict additional-properties evaluations. Run every worker on the same Gesso version as the merge step.\n",
             );
 

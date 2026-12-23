@@ -862,7 +862,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             };
             if ($lostGeneration !== null) {
                 $this->writeStderr(sprintf(
-                    "[Gesso] FATAL: baseline generation could not stage %s in the sidecar; failing the worker so the parallel run does not produce an incomplete baseline.\n",
+                    '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO416') . " baseline generation could not stage %s in the sidecar; failing the worker so the parallel run does not produce an incomplete baseline.\n",
                     $lostGeneration,
                 ));
                 $this->exitNonZero();
@@ -894,7 +894,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
         if ($this->partialRun !== null) {
             $this->writeStderr(sprintf(
-                "[Gesso] WARNING: baseline generation refused on a partial run (%s) — a subset run would write an incomplete baseline. No file was written.\n",
+                '[Gesso] WARNING: ' . FailureCatalogue::tag('GSO416') . " baseline generation refused on a partial run (%s) — a subset run would write an incomplete baseline. No file was written.\n",
                 $this->partialRun->reason,
             ));
             $this->exitNonZero();
@@ -907,7 +907,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         $separateProcess = $this->baselineCompletionTracer?->separateProcessReason();
         if ($separateProcess !== null) {
             $this->writeStderr(sprintf(
-                "[Gesso] WARNING: baseline generation refused because %s — the baseline would lose the violations those tests meet. No file was written.\n",
+                '[Gesso] WARNING: ' . FailureCatalogue::tag('GSO416') . " baseline generation refused because %s — the baseline would lose the violations those tests meet. No file was written.\n",
                 $separateProcess,
             ));
             $this->exitNonZero();
@@ -1141,7 +1141,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
         if ($this->partialRun !== null) {
             $this->writeStderr(sprintf(
-                "[Gesso] WARNING: coverage baseline generation refused on a partial run (%s) — a subset run would record responses the full suite covers. No file was written.\n",
+                '[Gesso] WARNING: ' . FailureCatalogue::tag('GSO416') . " coverage baseline generation refused on a partial run (%s) — a subset run would record responses the full suite covers. No file was written.\n",
                 $this->partialRun->reason,
             ));
             $this->exitNonZero();
@@ -1151,7 +1151,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
 
         if ($results === []) {
             $this->writeStderr(
-                "[Gesso] WARNING: coverage baseline generation refused because no contract test coverage was recorded; the file would list every declared response. No file was written.\n",
+                '[Gesso] WARNING: ' . FailureCatalogue::tag('GSO416') . " coverage baseline generation refused because no contract test coverage was recorded; the file would list every declared response. No file was written.\n",
             );
             $this->exitNonZero();
 

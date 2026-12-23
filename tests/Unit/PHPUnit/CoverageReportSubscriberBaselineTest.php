@@ -216,7 +216,7 @@ class CoverageReportSubscriberBaselineTest extends TestCase
         ob_get_clean();
 
         $this->assertFileDoesNotExist($baselinePath);
-        $this->assertStringContainsString('[Gesso] FATAL', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO416]', $stderr);
         $this->assertStringContainsString('incomplete baseline', $stderr);
         $this->assertSame(1, $exitCode, 'a generation worker that lost its sidecar must fail the run');
     }

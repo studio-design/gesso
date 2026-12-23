@@ -185,7 +185,7 @@ final class ViolationBaselineIsolationIntegrationTest extends TestCase
             return;
         }
         $this->assertSame(1, $exit, $output);
-        $this->assertStringContainsString('[Gesso] WARNING: baseline generation refused because 1 child process(es) ran', $output);
+        $this->assertStringContainsString('[Gesso] WARNING: [GSO416] baseline generation refused because 1 child process(es) ran', $output);
         $this->assertSame($committed, (string) file_get_contents($this->dir . '/baseline.json'));
     }
 
@@ -211,7 +211,7 @@ final class ViolationBaselineIsolationIntegrationTest extends TestCase
             return;
         }
         $this->assertSame(1, $exit, $stderr);
-        $this->assertStringContainsString('[Gesso] FATAL: baseline generation refused because 1 of 1 worker sidecar(s) ran process-isolated tests (1 child process(es) ran', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO416] baseline generation refused because 1 of 1 worker sidecar(s) ran process-isolated tests (1 child process(es) ran', $stderr);
         $this->assertSame($committed, (string) file_get_contents($this->dir . '/baseline.json'));
     }
 

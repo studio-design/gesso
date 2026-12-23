@@ -1103,6 +1103,82 @@ How to fix:
 
 Do not hand-edit `spec_digest` into the report: the digest is the evidence.
 
+### GSO414
+
+**Violation baseline entry no longer occurs.** A violation listed in the violation baseline did not occur in this run, so the entry is stale. Reported per `baseline_stale.violations`: a note by default, a failure with `fail`.
+
+Emitted by the violation baseline (PHPUnit extension and `gesso coverage:merge`).
+
+Common causes:
+
+- The violation was fixed.
+- The test that met it was removed, or no longer reaches the assertion.
+
+How to fix:
+
+- Remove the listed entries from the baseline file.
+- If a test was lost by mistake, restore it.
+
+Do not set `baseline_stale.violations` to `off` to hide stale entries.
+
+### GSO415
+
+**Removed violation baseline entry still occurs.** A parallel worker met a violation that its baseline listed, but the baseline file the merge reads no longer lists it. The next run fails on it. Reported per `baseline_stale.violations`: a note by default, a failure with `fail`.
+
+Emitted by the violation baseline (`gesso coverage:merge`).
+
+Common causes:
+
+- The entry was removed before the violation was fixed.
+- The workers and the merge read different baseline files.
+
+How to fix:
+
+- Fix the violation the entry describes.
+- If the entry was removed by mistake, put it back.
+- Point the workers and the merge at the same file.
+
+Do not regenerate the baseline only to bring the entry back.
+
+### GSO416
+
+**Baseline was not generated.** A run with `GESSO_BASELINE_GENERATE=1`, or the merge after it, did not write the baseline file, because the file would have been incomplete or had nowhere to go.
+
+Emitted by baseline generation (PHPUnit extension and `gesso coverage:merge`).
+
+Common causes:
+
+- Only part of the suite ran, or some tests ran in separate processes.
+- The run recorded no coverage, or the workers wrote no sidecars.
+- Some workers ran without `GESSO_BASELINE_GENERATE=1`, or on another Gesso version.
+- The merge was not given `--baseline="violations=<path>"`.
+
+How to fix:
+
+- Run the whole suite in every worker with `GESSO_BASELINE_GENERATE=1` and the same Gesso version, then merge with `--baseline`.
+- If tests in separate processes are the cause, use PHPUnit 13.4 or later, or run them in the main process.
+
+Do not write the baseline file by hand from a partial run: later runs fail on every entry it misses.
+
+### GSO417
+
+**Worker sidecars lack the data a gate needs.** `coverage:merge` was asked to evaluate a strict gate or the SDK exercise threshold, but some or all workers recorded nothing for it. A strict gate set to `warn`, or a threshold that is not strict, only gets a warning.
+
+Emitted by `gesso coverage:merge`.
+
+Common causes:
+
+- The workers loaded a `gesso.php` in which the setting is `off`.
+- A worker ran another Gesso version than the merge.
+- The workers wrote no sidecars, or the merge reads the wrong directory.
+
+How to fix:
+
+- Turn the setting on in the `gesso.php` the workers load, and run every worker on the Gesso version of the merge.
+- Check that `coverage.sidecar_dir` and `--sidecar-dir` name the same directory.
+
+Do not turn the gate off in the merge to make this pass.
+
 ## Strict contract gates (GSO5xx)
 
 ### GSO501
