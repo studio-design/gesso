@@ -157,7 +157,7 @@ final class PhpstanAliasesCommand
             }
             $this->writeStderr($summary);
             if ($current !== $neon) {
-                $this->writeStderr("[Gesso] {$outputFile} is out of date; re-run without --check.\n");
+                $this->writeStderr('[Gesso] ' . FailureCatalogue::tag('GSO631') . " {$outputFile} is out of date; re-run without --check.\n");
 
                 return self::EXIT_FAILURE;
             }

@@ -1390,6 +1390,24 @@ How to fix:
 
 Do not regenerate the rule baseline (`GESSO_BASELINE_GENERATE=1`) only to accept a new mismatch.
 
+### GSO631
+
+**Generated PHPStan aliases are out of date.** `phpstan:aliases --check` found that the alias file is missing, or differs from what the command would write for the spec now.
+
+Emitted by `gesso phpstan:aliases --check`.
+
+Common causes:
+
+- The spec changed and the file was not generated again.
+- The file was edited by hand, or not committed.
+- The file was written with another `--prefix` or by another Gesso version.
+
+How to fix:
+
+- Run the same command without `--check` and commit the file.
+
+Do not edit the alias file by hand: the next run overwrites it.
+
 ## Configuration (GSO9xx)
 
 ### GSO901

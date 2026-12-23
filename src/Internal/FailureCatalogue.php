@@ -145,6 +145,7 @@ final class FailureCatalogue
         'GSO612' => '`gesso:routes` (Laravel and Symfony)',
         'GSO613' => '`gesso:routes` (Laravel and Symfony)',
         'GSO621' => '`php artisan gesso:rules`',
+        'GSO631' => '`gesso phpstan:aliases --check`',
         'GSO901' => 'the PHPUnit extension (at bootstrap) and the `gesso` commands that read `gesso.php`',
     ];
 
@@ -806,6 +807,17 @@ final class FailureCatalogue
                 'Implementation wrong: change the rule to what the schema says.',
             ],
             'do_not' => 'Do not regenerate the rule baseline (`GESSO_BASELINE_GENERATE=1`) only to accept a new mismatch.',
+        ],
+        'GSO631' => [
+            'title' => 'Generated PHPStan aliases are out of date',
+            'summary' => '`phpstan:aliases --check` found that the alias file is missing, or differs from what the command would write for the spec now.',
+            'causes' => [
+                'The spec changed and the file was not generated again.',
+                'The file was edited by hand, or not committed.',
+                'The file was written with another `--prefix` or by another Gesso version.',
+            ],
+            'fix' => ['Run the same command without `--check` and commit the file.'],
+            'do_not' => 'Do not edit the alias file by hand: the next run overwrites it.',
         ],
         'GSO901' => [
             'title' => 'Setting is missing, invalid, or contradicts another',
