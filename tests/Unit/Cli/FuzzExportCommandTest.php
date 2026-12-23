@@ -130,6 +130,14 @@ final class FuzzExportCommandTest extends TestCase
         yield 'fuzz-parameter-styles, requests' => ['fuzz-parameter-styles', 'requests'];
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function provideEach_target_is_the_one_php_replaysCases(): iterable
+    {
+        foreach (['fuzz-export', 'fuzz-export-targets', 'fuzz-escaped-names', 'fuzz-parameter-styles', 'fuzz-cookie-parameters', 'fuzz-wire-headers'] as $fixture) {
+            yield $fixture => [$fixture];
+        }
+    }
+
     #[Test]
     public function the_same_spec_and_seed_give_identical_bytes(): void
     {
@@ -463,6 +471,84 @@ final class FuzzExportCommandTest extends TestCase
         $this->assertStringContainsString('"wire_headers": {}', $this->stdout);
         $this->assertArrayNotHasKey('/content', $valid);
         $this->assertContains('/content', array_column($document['skips'], 'path'));
+    }
+
+    #[Test]
+    public function invalid_rows_name_the_input_and_the_constraint_they_break(): void
+    {
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . self::FIXTURE, '--side=requests', '--cases=4', '--seed=1']), $this->stderr);
+        $rows = $this->document()['requests'];
+
+        foreach ($rows as $row) {
+            $this->assertSame($row['kind'] === 'valid', $row['target'] === null);
+        }
+        // The seed and the targets of issue #1017; the bodies are form-encoded.
+        $this->assertSame([
+            [1550864268, 0, null, ['location' => 'body', 'parameter' => null, 'pointer' => '', 'keyword' => 'required']],
+            [1550864268, 1, 'scopes%5B0%5D=write&scopes%5B1%5D=read', ['location' => 'body', 'parameter' => null, 'pointer' => '/grant_type', 'keyword' => 'required']],
+            [1550864268, 2, 'grant_type=client_credentials', ['location' => 'body', 'parameter' => null, 'pointer' => '/scopes', 'keyword' => 'required']],
+            [1550864268, 3, 'grant_type=x&scopes%5B0%5D=write&scopes%5B1%5D=read', ['location' => 'body', 'parameter' => null, 'pointer' => '/grant_type', 'keyword' => 'enum']],
+        ], array_map(
+            static fn(array $row): array => [$row['seed'], $row['case'], $row['body'], $row['target']],
+            array_values(array_filter($rows, static fn(array $row): bool => $row['kind'] === 'invalid' && $row['path'] === '/tokens')),
+        ));
+    }
+
+    #[Test]
+    public function targets_tell_parameters_and_nested_properties_apart(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/fuzz-export-targets.json';
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . $spec, '--side=requests', '--cases=14', '--seed=1']), $this->stderr);
+        $rows = [];
+        foreach ($this->document()['requests'] as $row) {
+            if ($row['kind'] === 'invalid') {
+                ['location' => $location, 'parameter' => $parameter, 'pointer' => $pointer, 'keyword' => $keyword] = $row['target'];
+                $rows["{$row['path']} {$location} " . ($parameter ?? '-') . " '{$pointer}' {$keyword}"][] = $row;
+            }
+        }
+
+        $this->assertSame('/prices?ratio=0&scale=0.5', $rows["/prices query ratio '' enum"][0]['uri']);
+        $this->assertSame('/prices?ratio=0.5&scale=0', $rows["/prices query scale '' enum"][0]['uri']);
+        $this->assertStringStartsWith('/items/not-a-number?', $rows["/items/{id} path id '' type"][0]['uri']);
+        $this->assertStringEndsWith('?123=not-a-number', $rows["/items/{id} query 123 '' type"][0]['uri']);
+        $this->assertSame([], $rows["/items/{id} header X-Level '' required"][0]['wire_headers']);
+        $this->assertSame(['X-Level' => '6'], $rows["/items/{id} header X-Level '' maximum"][0]['wire_headers']);
+        // An exploded cookie object goes out as one cookie per property, under its declared name here.
+        $this->assertSame('256', $rows["/items/{id} cookie color '/R' maximum"][0]['cookies']['R']);
+
+        $meta = static fn(string $target): array => $rows["/nested body - {$target}"][0]['body']['meta'];
+        $this->assertArrayNotHasKey('a/b~c', $meta("'/meta/a~1b~0c' required"));
+        $this->assertNotSame('x', $meta("'/meta/a~1b~0c' enum")['a/b~c']);
+        $this->assertSame(42, $meta("'/meta/007' type")['007']);
+        $this->assertSame([], $meta("'/meta/tags' minItems")['tags']);
+        $this->assertTrue($meta("'/meta/__unexpected__' additionalProperties")['__unexpected__']);
+
+        // Both bodies are null: one is not sent, the other is a JSON `null`.
+        $removed = $rows["/nullable body - '' required"][0];
+        $null = $rows["/nullable body - '' oneOf"][0];
+        $this->assertSame([null, null], [$removed['content_type'], $removed['body']]);
+        $this->assertSame(['application/json', null], [$null['content_type'], $null['body']]);
+    }
+
+    #[Test]
+    #[DataProvider('provideEach_target_is_the_one_php_replaysCases')]
+    public function each_target_is_the_one_php_replays(string $fixture): void
+    {
+        $spec = __DIR__ . "/../../fixtures/specs/{$fixture}.json";
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . $spec, '--side=requests', '--cases=14', '--seed=3']), $this->stderr);
+        $invalid = array_filter($this->document()['requests'], static fn(array $row): bool => $row['kind'] === 'invalid');
+        $this->assertNotSame([], $invalid);
+
+        OpenApiSpecLoader::configure(dirname($spec));
+        foreach ($invalid as $row) {
+            $case = OpenApiEndpointExplorer::exploreInvalid($fixture, $row['method'], $row['path'], [4], $row['case'] + 1, $row['seed'])->cases[$row['case']];
+            $target = $row['target'];
+            $this->assertSame(
+                [$case->targetPointer, $case->targetParameter, $case->targetKeyword],
+                [$target['location'] . $target['pointer'], $target['parameter'], $target['keyword']],
+            );
+            $this->assertSame($target['location'] === 'body', $target['parameter'] === null);
+        }
     }
 
     #[Test]

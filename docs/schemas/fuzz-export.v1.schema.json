@@ -44,6 +44,22 @@
       "type": "object",
       "properties": {
         "kind": { "type": "string", "description": "Currently \"valid\" or \"invalid\"." },
+        "target": {
+          "description": "The constraint an invalid case breaks; null for a valid case.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "properties": {
+                "location": { "type": "string", "description": "Currently \"body\", \"query\", \"header\", \"path\" or \"cookie\"." },
+                "parameter": { "type": ["string", "null"], "description": "Declared parameter name; null for the body." },
+                "pointer": { "type": "string", "description": "RFC 6901 JSON Pointer, inside the body or the parameter value, to the value that was changed, removed or added. \"\" is the whole value." },
+                "keyword": { "type": "string", "description": "The JSON Schema keyword broken. \"required\" also names a removed body or parameter." }
+              },
+              "required": ["location", "parameter", "pointer", "keyword"]
+            }
+          ]
+        },
         "method": { "type": "string" },
         "path": { "type": "string" },
         "operation_id": { "type": ["string", "null"] },

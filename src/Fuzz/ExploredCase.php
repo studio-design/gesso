@@ -92,6 +92,8 @@ final readonly class ExploredCase
         /** @var list<array<string, mixed>> the operation's Parameter Objects; set by the explorer */
         private array $parameters = [],
         private QuerySyntax $querySyntax = QuerySyntax::OpenApi,
+        /** The declared name of the parameter `targetPointer` leads into; null when it targets the body, and on a valid case. */
+        public ?string $targetParameter = null,
     ) {
         if ($matchedPath === '') {
             throw new InvalidArgumentException(
@@ -413,6 +415,7 @@ final readonly class ExploredCase
             $this->contentType,
             $this->parameters,
             $this->querySyntax,
+            $this->targetParameter,
         );
         if ($this->cookies !== []) {
             CookieWireCheck::carryGenerated($this, $copy);

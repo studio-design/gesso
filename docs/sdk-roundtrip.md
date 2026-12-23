@@ -321,9 +321,9 @@ the same seeds and case indices, because each operation's seed derives from
 the global seed, its method and its path, not from what else is selected.
 
 Selection happens before generation. On a 1,200-operation spec with
-`--side=requests`, the full export wrote 40 MB with an 87 MiB peak resident
-set; `--operation-id` for one operation wrote 32 KB with 49 MiB, most of which
-is PHP itself, in about 2% of the time.
+`--side=requests`, the full export wrote 47 MB with a 93 MiB peak resident
+set; `--operation-id` for one operation wrote 38 KB with 49 MiB, most of which
+is PHP itself, in under 2% of the time.
 
 Memory does not grow with the number of operations; one operation's `--cases`
 are held at a time. The document is collected in
@@ -364,6 +364,14 @@ for (const c of requests.filter((c) => c.kind === 'valid')) {
     if (c.content_type !== null) assert.deepStrictEqual(sent.body, c.body);
   });
 }
+
+// `target` says which input is missing, so a failure names it.
+for (const c of requests.filter((c) => c.target?.keyword === 'required')) {
+  const { location, parameter, pointer } = c.target;
+  test(`${c.method} ${c.path} case ${c.case} needs ${location} ${parameter ?? ''}${pointer}`, async () => {
+    await assert.rejects(captureRequest(c));
+  });
+}
 ```
 
 `deepStrictEqual` is stricter than the PHP check, which allows extra object
@@ -371,7 +379,8 @@ keys. `JSON.parse` also rounds integers above 2^53; read the file with a
 parser that keeps them if your schemas allow such values. On the request
 side, compare what your SDK serializes for each `valid` case with that
 case's `body`, `uri`, and `wire_headers`. `query`, `path_params`, and
-`headers` are the generated values, not their wire form.
+`headers` are the generated values, not their wire form. The last loop is for
+an SDK that refuses a call without a required input; drop it if yours does not.
 
 ### Document format
 
@@ -396,11 +405,21 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
     ],
     "requests": [
         {
-            "kind": "valid", "method": "POST", "path": "/tokens", "operation_id": "createToken",
+            "kind": "valid", "target": null,
+            "method": "POST", "path": "/tokens", "operation_id": "createToken",
             "uri": "/tokens", "path_params": {}, "query": {}, "headers": {}, "wire_headers": {}, "cookies": {},
             "content_type": "application/x-www-form-urlencoded",
             "body": "grant_type=client_credentials&scopes%5B0%5D=read&scopes%5B1%5D=write",
             "seed": 1550864268, "case": 0
+        },
+        {
+            "kind": "invalid",
+            "target": { "location": "body", "parameter": null, "pointer": "/grant_type", "keyword": "required" },
+            "method": "POST", "path": "/tokens", "operation_id": "createToken",
+            "uri": "/tokens", "path_params": {}, "query": {}, "headers": {}, "wire_headers": {}, "cookies": {},
+            "content_type": "application/x-www-form-urlencoded",
+            "body": "scopes%5B0%5D=write&scopes%5B1%5D=read",
+            "seed": 1550864268, "case": 1
         }
     ],
     "skips": [
@@ -440,8 +459,24 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
   adds. OpenAPI does not fix how a number or boolean is written; Gesso writes
   `1` for `1.0` and `true` or `false`.
 - `requests[].kind` is `valid` or `invalid`, the generator's classification.
-  An invalid case breaks one constraint. One that removes a required path
-  parameter leaves its `{placeholder}` in `uri`, so it cannot be sent as is.
+  An invalid case breaks one constraint. No case removes a path parameter,
+  because `uri` would keep its `{placeholder}`.
+- `requests[].target` is what an `invalid` case breaks, and `null` for a
+  `valid` one:
+  - `location` is `body`, `query`, `header`, `path`, or `cookie`, and
+    `parameter` is the parameter's name as declared in the spec, `null` only
+    for the body. A `cookie` object sent as one cookie per property still has
+    its declared name here.
+  - `pointer` is an [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901) JSON
+    Pointer to the value that was changed, removed, or added, inside the body
+    or the parameter value. `""` is the whole value, and a property `a/b` is
+    `/a~1b`. For a form body it points into the fields before encoding. A
+    broken array is targeted as a whole, never by item, so a segment such as
+    `007` is a property name.
+  - `keyword` is the JSON Schema keyword that no longer holds. With
+    `required`, `pointer` names what is missing: `""` is the whole body or
+    parameter. A removed body has a `null` `content_type`; a body changed to
+    JSON `null` keeps its content type.
 - `requests[].content_type` is `null` when the request carries no body: the
   operation declares none, or the case removed a required body. Otherwise
   send `body` with that content type. A JSON body is the JSON value, so a
