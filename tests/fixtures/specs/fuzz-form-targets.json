@@ -1,0 +1,56 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Form bodies whose negative cases change meaning once encoded", "version": "1.0.0" },
+  "paths": {
+    "/forms": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": ["scopes", "email", "code", "pet", "meta"],
+                "properties": {
+                  "scopes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string", "enum": ["read", "write"] }
+                  },
+                  "email": { "type": "string", "format": "email" },
+                  "code": { "allOf": [{ "type": "string", "pattern": "^a" }, { "minLength": 3 }] },
+                  "pet": {
+                    "type": "object",
+                    "oneOf": [{ "$ref": "#/components/schemas/Cat" }, { "$ref": "#/components/schemas/Dog" }],
+                    "discriminator": { "propertyName": "kind" }
+                  },
+                  "meta": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["level"],
+                    "properties": { "level": { "type": "integer", "maximum": 5 } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "204": { "description": "Accepted" } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Cat": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": { "kind": { "type": "string", "enum": ["Cat"] } }
+      },
+      "Dog": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": { "kind": { "type": "string", "enum": ["Dog"] } }
+      }
+    }
+  }
+}
