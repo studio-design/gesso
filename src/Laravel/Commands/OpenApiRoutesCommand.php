@@ -159,7 +159,7 @@ final class OpenApiRoutesCommand extends Command
                 continue;
             }
 
-            $this->components->{$level}($title);
+            $this->components->{$level}(RouteParityResult::heading($property, $title));
             $this->table($headers, array_map(
                 static fn(array $entry): array => array_map(
                     static fn(string $key): string => (string) ($entry[$key] ?? ''),

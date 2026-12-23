@@ -236,6 +236,10 @@ final class JsonDocumentSchemasTest extends TestCase
             self::publishedJsonDocumentSchema('validation', 1),
             (string) file_get_contents($fixtures . 'v2.3-validation-sample.json'),
         ));
+        $this->assertSame([], self::jsonDocumentSchemaErrors(
+            self::publishedJsonDocumentSchema('laravel-routes', 2),
+            (string) file_get_contents($fixtures . 'v2-laravel-route-parity.json'),
+        ));
     }
 
     #[Test]
@@ -247,7 +251,7 @@ final class JsonDocumentSchemasTest extends TestCase
         self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($root . '/tests/fixtures/compatibility/v3-coverage-report.json'));
         self::assertMatchesPublishedSchema('coverage', (string) file_get_contents($root . '/tests/fixtures/compatibility/v3-coverage-report-test-index.json'));
         self::assertMatchesPublishedSchema('validation', (string) file_get_contents($root . '/docs/samples/validation.json'));
-        self::assertMatchesPublishedSchema('laravel-routes', (string) file_get_contents($root . '/tests/fixtures/compatibility/v2-laravel-route-parity.json'));
+        self::assertMatchesPublishedSchema('laravel-routes', (string) file_get_contents($root . '/tests/fixtures/compatibility/v3-laravel-route-parity.json'));
     }
 
     /** New state values are additive within coverage v3 (docs/coverage-json-schema.md). */

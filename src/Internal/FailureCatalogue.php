@@ -140,6 +140,9 @@ final class FailureCatalogue
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO601' => 'the enum drift check (PHPUnit extension, at bootstrap, `EnumDriftAsserter::assertNoDrift()` and `AssertsNoEnumDrift`)',
         'GSO602' => 'the enum drift check (PHPUnit extension, at bootstrap)',
+        'GSO611' => '`gesso:routes` (Laravel and Symfony)',
+        'GSO612' => '`gesso:routes` (Laravel and Symfony)',
+        'GSO613' => '`gesso:routes` (Laravel and Symfony)',
         'GSO901' => 'the PHPUnit extension (at bootstrap) and the `gesso` commands that read `gesso.php`',
     ];
 
@@ -732,6 +735,51 @@ final class FailureCatalogue
                 'If two specs disagree, give the component the same values in both.',
             ],
             'do_not' => 'Do not remove the attribute to make this pass: the enum would no longer be checked.',
+        ],
+        'GSO611' => [
+            'title' => 'Registered route is not in the spec',
+            'summary' => '`gesso:routes` found a route that no operation in the selected specs describes, or a route with an HTTP method the specs do not declare. It fails the command with `--fail-on-undocumented`.',
+            'causes' => [
+                'The route was added without its operation.',
+                'The path differs from the spec, or `spec.strip_prefixes` does not remove the prefix the routes have.',
+                'The route is internal, or belongs to a spec that was not selected.',
+                'The route uses a custom HTTP method the spec does not list under `additionalOperations`.',
+            ],
+            'fix' => [
+                'Spec wrong: add the operation.',
+                'Implementation wrong: correct or remove the route.',
+                'If the route is not part of the API, narrow the comparison with `--prefix`, or list its name in `excluded_route_names` of `laravel.route_parity` or `symfony.route_parity`.',
+            ],
+            'do_not' => 'Do not exclude a public route to make this pass: tests against it have no contract to check.',
+        ],
+        'GSO612' => [
+            'title' => 'Spec operation has no route',
+            'summary' => '`gesso:routes` found an operation in the spec that no registered route implements. It fails the command with `--fail-on-unimplemented`.',
+            'causes' => [
+                'The operation is not implemented yet, or its route was removed.',
+                'The path or method differs from the route, or `spec.strip_prefixes` does not remove the prefix the routes have.',
+                'A route filter, such as `--prefix`, left the route out.',
+                'Another service implements the operation.',
+            ],
+            'fix' => [
+                'Implementation wrong: add or correct the route.',
+                'Spec wrong: remove or correct the operation.',
+                'If another service implements it, list it in `external_operation_ids` or `external_openapi_paths` of `laravel.route_parity` or `symfony.route_parity`.',
+            ],
+            'do_not' => 'Do not list an operation as external when this application should serve it.',
+        ],
+        'GSO613' => [
+            'title' => 'Route does not match exactly one operation',
+            'summary' => '`gesso:routes` cannot tell which operation a route implements: it matches several operations of one spec, or it is a Laravel fallback route. It fails the command with `--fail-on-ambiguous`.',
+            'causes' => [
+                'Two path templates in the spec match the same route.',
+                'The application registers a fallback route.',
+            ],
+            'fix' => [
+                'Make the paths in the spec or the routes distinct, so that each route has one operation.',
+                'If the fallback route is intended, list its name in `excluded_route_names` of `laravel.route_parity` or `symfony.route_parity`.',
+            ],
+            'do_not' => 'Do not drop `--fail-on-ambiguous` to make this pass: the route is not compared with any operation.',
         ],
         'GSO901' => [
             'title' => 'Setting is missing, invalid, or contradicts another',

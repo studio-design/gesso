@@ -48,9 +48,9 @@ final class GessoRoutesCommandIntegrationTest extends TestCase
         $this->assertSame(1, $tester->getStatusCode());
         $output = $tester->getDisplay();
         $this->assertStringContainsString('OpenAPI route parity', $output);
-        $this->assertStringContainsString('Documented but not registered', $output);
+        $this->assertStringContainsString('Documented but not registered [GSO612]', $output);
         $this->assertStringContainsString('deleteMissing', $output);
-        $this->assertStringContainsString('Registered but undocumented', $output);
+        $this->assertStringContainsString('Registered but undocumented [GSO611]', $output);
         $this->assertStringContainsString('/api/v1/undocumented', $output);
         $this->assertStringNotContainsString('/api/internal/health', $output);
     }
@@ -69,8 +69,9 @@ final class GessoRoutesCommandIntegrationTest extends TestCase
             array_column($document['matched'], 'operation_id'),
         );
         $this->assertSame(['deleteMissing'], array_column($document['documented_but_not_registered'], 'operation_id'));
+        $this->assertSame(['GSO612'], array_column($document['documented_but_not_registered'], 'code'));
         $this->assertSame(
-            [['method' => 'GET', 'route_uri' => '/api/v1/undocumented', 'route_name' => 'undocumented', 'domain' => null]],
+            [['method' => 'GET', 'route_uri' => '/api/v1/undocumented', 'route_name' => 'undocumented', 'domain' => null, 'code' => 'GSO611', 'docs_url' => 'https://studio-design.github.io/gesso/3.x/failure-codes#gso611']],
             $document['registered_but_undocumented'],
         );
         $this->assertSame([], $document['ambiguous']);
