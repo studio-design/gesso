@@ -165,12 +165,13 @@ trait OpenApiAssertionCore
             return $extract();
         } catch (AssertionFailedError $e) {
             $message = $e->getMessage();
-            CleanTraceAssert::fail(FailureOutput::compose($header, OpenApiValidationResult::failure(
+            // Not CleanTraceAssert::fail(): the extract helper's own failure is already counted as an assertion.
+            StackTraceFilter::rethrowWithCleanTrace(new AssertionFailedError(FailureOutput::compose($header, OpenApiValidationResult::failure(
                 [$message],
                 issues: [new ValidationIssue($category, $message, keyword: ViolationFingerprint::KEYWORD_PARSE, method: $method)],
                 specName: $specName,
                 matchedMethod: $method,
-            ), $reproduceCommand));
+            ), $reproduceCommand)));
         }
     }
 

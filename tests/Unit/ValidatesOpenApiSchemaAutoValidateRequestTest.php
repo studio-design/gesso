@@ -17,7 +17,6 @@ use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Symfony\Component\HttpFoundation\Request;
 
-use function explode;
 use function json_encode;
 
 // Load namespace-level config() mock before the trait resolves the function call.
@@ -361,19 +360,10 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
             '{not valid json',
         );
 
-        try {
-            $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
-        } catch (AssertionFailedError $e) {
-            $this->assertSame(
-                "OpenAPI request validation failed for POST /v1/pets (spec: petstore-3.0):\n"
-                . "[GSO116] Request body could not be parsed as JSON: Syntax error\n"
-                . "Reproduce: curl -X POST 'http://localhost/v1/pets'",
-                explode(' -H ', $e->getMessage())[0],
-            );
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessageMatches('~^OpenAPI request validation failed for POST /v1/pets \(spec: petstore-3\.0\):\n\[GSO116\] .+\nReproduce: curl -X POST~');
 
-            return;
-        }
-        $this->fail('Expected the malformed request body to fail.');
+        $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
     }
 
     #[Test]

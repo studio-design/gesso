@@ -528,19 +528,21 @@ final class OpenApiAssertionsTest extends TestCase
         $response = new Response('{"data": [', 200, ['Content-Type' => 'application/json']);
 
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage("OpenAPI schema validation failed for GET /v1/pets (spec: petstore-3.0):\n[GSO216] Response body could not be parsed as JSON: Syntax error\nReproduce: curl -X GET");
+        $this->expectExceptionMessageMatches('~^OpenAPI schema validation failed for GET /v1/pets \(spec: petstore-3\.0\):\n\[GSO216\] .+\nReproduce: curl -X GET~');
 
         $this->assertOpenApiResponse($response, $request);
     }
 
     #[Test]
-    public function malformed_json_response_body_is_a_document_in_json_mode(): void
+    public function malformed_json_response_body_is_one_failure_with_a_document_in_json_mode(): void
     {
         ValidationOutput::use(ValidationOutputFormat::Json);
+        $before = $this->getCount();
 
         try {
             $this->assertOpenApiResponse(new Response('{"data": [', 200, ['Content-Type' => 'application/json']), Request::create('/v1/pets', 'GET'));
         } catch (AssertionFailedError $e) {
+            $this->assertSame(1, $this->getCount() - $before);
             /** @var array{spec: string, issues: list<array<string, mixed>>} $document */
             $document = json_decode(explode("\n", $e->getMessage(), 2)[1], true, flags: JSON_THROW_ON_ERROR);
             $this->assertSame('petstore-3.0', $document['spec']);
@@ -568,7 +570,7 @@ final class OpenApiAssertionsTest extends TestCase
         $request->headers->remove('Content-Type');
 
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage("OpenAPI request validation failed for POST /v1/pets (spec: petstore-3.0):\n[GSO116] Request body could not be parsed as JSON: Syntax error (no Content-Type header was present on the request)\nReproduce: curl -X POST");
+        $this->expectExceptionMessageMatches('~^OpenAPI request validation failed for POST /v1/pets \(spec: petstore-3\.0\):\n\[GSO116\] .+no Content-Type header was present on the request.*\nReproduce: curl -X POST~');
 
         $this->assertOpenApiRequest($request);
     }

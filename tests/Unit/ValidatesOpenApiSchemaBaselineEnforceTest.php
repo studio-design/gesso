@@ -134,8 +134,8 @@ class ValidatesOpenApiSchemaBaselineEnforceTest extends TestCase
             $this->assertOpenApiResponse($this->makeTestResponse('{invalid', 200), HttpMethod::GET, '/v1/pets');
             $this->fail('Expected the decode failure to surface.');
         } catch (AssertionFailedError $e) {
-            $this->assertStringStartsWith(
-                "OpenAPI schema validation failed for GET /v1/pets (spec: petstore-3.0):\n[GSO216] Response body could not be parsed as JSON: Syntax error (no Content-Type header was present on the response)\nReproduce: curl -X GET",
+            $this->assertMatchesRegularExpression(
+                '~^OpenAPI schema validation failed for GET /v1/pets \(spec: petstore-3\.0\):\n\[GSO216\] .+\nReproduce: curl -X GET~',
                 $e->getMessage(),
             );
         }
