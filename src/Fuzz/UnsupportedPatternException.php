@@ -7,6 +7,7 @@ namespace Studio\Gesso\Fuzz;
 use InvalidArgumentException;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 
+use function count;
 use function is_array;
 use function sprintf;
 
@@ -27,28 +28,30 @@ final class UnsupportedPatternException extends InvalidArgumentException
     /**
      * Searched for rather than recorded: the generator throws from a node it
      * has merged from `allOf` and branches, whose own pointer need not exist
-     * in the schema.
+     * in the schema. Null when the pattern sits in more than one place, since
+     * nothing tells which one stopped generation.
      */
     public function failedConstraint(): ?string
     {
-        $pointer = $this->pointerIn($this->schema);
+        $pointers = $this->pointersIn($this->schema);
 
-        return $pointer === null ? null : "keyword 'pattern' at schema pointer '{$pointer}'";
+        return count($pointers) === 1 ? "keyword 'pattern' at schema pointer '{$pointers[0]}'" : null;
     }
 
-    /** @param array<array-key, mixed> $node */
-    private function pointerIn(array $node): ?string
+    /**
+     * @param array<array-key, mixed> $node
+     *
+     * @return list<string>
+     */
+    private function pointersIn(array $node, string $at = ''): array
     {
-        if (($node['pattern'] ?? null) === $this->pattern) {
-            return '/pattern';
-        }
+        $pointers = ($node['pattern'] ?? null) === $this->pattern ? [$at . '/pattern'] : [];
         foreach ($node as $key => $child) {
-            $pointer = is_array($child) ? $this->pointerIn($child) : null;
-            if ($pointer !== null) {
-                return '/' . OpenApiRefResolver::escapePointerSegment((string) $key) . $pointer;
+            if (is_array($child)) {
+                $pointers = [...$pointers, ...$this->pointersIn($child, $at . '/' . OpenApiRefResolver::escapePointerSegment((string) $key))];
             }
         }
 
-        return null;
+        return $pointers;
     }
 }

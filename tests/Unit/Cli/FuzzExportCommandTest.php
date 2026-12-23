@@ -304,6 +304,27 @@ final class FuzzExportCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_pattern_used_in_several_places_gets_no_schema_pointer(): void
+    {
+        $document = json_decode((string) file_get_contents(self::GENERATION_FAILURES), true, 512, JSON_THROW_ON_ERROR);
+        $pattern = ['type' => 'string', 'pattern' => '^(?=a)b$'];
+        $document['paths']['/unsupported-pattern']['post']['responses']['200']['content']['application/json']['schema']
+            = ['type' => 'object', '$defs' => ['unused' => $pattern], 'required' => ['real'], 'properties' => ['real' => $pattern]];
+        $spec = sys_get_temp_dir() . '/gesso-fuzz-pattern-' . uniqid('', true) . '.json';
+        file_put_contents($spec, json_encode($document, JSON_THROW_ON_ERROR));
+
+        try {
+            $exit = $this->export(['--spec=' . $spec, '--side=responses', '--operation-id=unsupportedPattern']);
+        } finally {
+            unlink($spec);
+        }
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
+        $this->assertMatchesRegularExpression('/^Cause: .*\^\(\?=a\)b\$/m', $this->stderr);
+        $this->assertStringNotContainsString('schema pointer', $this->stderr);
+    }
+
+    #[Test]
     public function an_unsupported_request_pattern_stays_a_skip(): void
     {
         $exit = $this->export(['--spec=' . self::GENERATION_FAILURES, '--side=requests', '--operation-id=unsupportedPattern']);
