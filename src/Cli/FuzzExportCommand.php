@@ -20,16 +20,19 @@ use Studio\Gesso\Fuzz\ExplorationCaseKind;
 use Studio\Gesso\Fuzz\ExplorationSkip;
 use Studio\Gesso\Fuzz\ExploredCase;
 use Studio\Gesso\Fuzz\ExploredOperation;
+use Studio\Gesso\Fuzz\FuzzGenerationException;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
 use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
 use Studio\Gesso\Fuzz\OpenApiSpecExplorer;
 use Studio\Gesso\Fuzz\QuerySyntax;
 use Studio\Gesso\Fuzz\ResponseSpecExplorationSkip;
 use Studio\Gesso\Fuzz\SpecPathsPreflight;
+use Studio\Gesso\Fuzz\UnsupportedPatternException;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\JsonReportSpool;
+use Studio\Gesso\Internal\TerminalText;
 use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -53,6 +56,7 @@ use function ini_get;
 use function ini_set;
 use function json_encode;
 use function pathinfo;
+use function preg_replace;
 use function restore_error_handler;
 use function set_error_handler;
 use function sprintf;
@@ -75,6 +79,7 @@ final class FuzzExportCommand
 
     public const JSON_SCHEMA_VERSION = 1;
     private const VALUE_OPTIONS = ['spec', 'seed', 'side', 'cases', 'format', 'output_file'];
+    private const MAX_CAUSE = 300;
     private const SIDES = ['both', 'responses', 'requests'];
     private const JSON_FLAGS = JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR;
 
@@ -252,7 +257,7 @@ final class FuzzExportCommand
                 return [$exported, $skips];
             }, clearYamlOverride: true);
         } catch (Throwable $e) {
-            $this->writeStderr("[Gesso] {$e->getMessage()}\n");
+            $this->writeStderr(TerminalText::safe("[Gesso] {$e->getMessage()}\n" . self::causeLine($e->getPrevious())));
 
             return self::EXIT_FAILURE;
         } finally {
@@ -288,6 +293,24 @@ final class FuzzExportCommand
         }
 
         return self::EXIT_OK;
+    }
+
+    /**
+     * What stopped generation, on one line: the failed keyword and its schema
+     * pointer when they are known, then the generator's message. The message
+     * may quote a pattern of any length, so it is cut; the pointer comes first.
+     */
+    private static function causeLine(?Throwable $cause): string
+    {
+        if ($cause === null) {
+            return '';
+        }
+        $constraint = $cause instanceof FuzzGenerationException || $cause instanceof UnsupportedPatternException
+            ? $cause->failedConstraint()
+            : null;
+        $line = str_replace(["\r", "\n"], ' ', ($constraint === null ? '' : "{$constraint}: ") . $cause->getMessage());
+
+        return 'Cause: ' . (preg_replace('/^(.{' . self::MAX_CAUSE . '}).+$/su', '$1…', $line) ?? substr($line, 0, self::MAX_CAUSE)) . "\n";
     }
 
     /** @return array<string, mixed> */

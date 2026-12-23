@@ -844,7 +844,14 @@ final class OpenApiEndpointExplorer
                 continue;
             }
             $converted[$index] ??= OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Request, null, $jsonSchemaDialect);
-            $values[$name] = SchemaDataGenerator::generateValid($converted[$index], $faker, $iteration);
+
+            try {
+                $values[$name] = SchemaDataGenerator::generateValid($converted[$index], $faker, $iteration);
+            } catch (FuzzGenerationException $e) {
+                $e->input = "{$location} parameter '{$name}'";
+
+                throw $e;
+            }
         }
 
         return $values;

@@ -6,6 +6,7 @@ namespace Studio\Gesso\Fuzz;
 
 use Generator;
 use InvalidArgumentException;
+use RuntimeException;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -221,16 +222,21 @@ final class OpenApiResponseSpecExploration
                 continue;
             }
 
-            [$operation, , $wireStatus, $contentType, , $declaredStatus] = $target;
-            $generated = OpenApiResponseExplorer::explore(
-                $this->specName,
-                $operation->method,
-                $operation->path,
-                $wireStatus,
-                $contentType,
-                $operation->seed,
-                $this->extraCases,
-            );
+            [$operation, , $wireStatus, $contentType, $resolution, $declaredStatus] = $target;
+
+            try {
+                $generated = OpenApiResponseExplorer::explore(
+                    $this->specName,
+                    $operation->method,
+                    $operation->path,
+                    $wireStatus,
+                    $contentType,
+                    $operation->seed,
+                    $this->extraCases,
+                );
+            } catch (Throwable $e) {
+                throw new RuntimeException($this->generationFailureMessage($operation, $wireStatus, $declaredStatus, $resolution, $e), 0, $e);
+            }
             // Iterated directly: each() would record SDK exercise coverage
             // for a decoder that never ran.
             foreach ($generated as $case) {
@@ -361,6 +367,36 @@ final class OpenApiResponseSpecExploration
             $failure->pinnedBranch ?? 'none',
             $failure->message,
             $failure->replay,
+        );
+    }
+
+    private function generationFailureMessage(
+        ExploredOperation $operation,
+        int $wireStatus,
+        string $declaredStatus,
+        ResponseSchemaResolution $resolution,
+        Throwable $failure,
+    ): string {
+        if ($failure instanceof UnsupportedPatternException) {
+            $failure->schema = $resolution->convertedSchema();
+        }
+        $caseIndex = $failure instanceof FuzzGenerationException ? $failure->caseIndex : null;
+        // Never generated; it only spells the replay expression.
+        $case = new GeneratedResponseCase(null, $wireStatus, $resolution->contentType, $operation->seed, $caseIndex ?? 0, null, $this->specName, $operation->method, $operation->path, [], $this->extraCases);
+
+        return sprintf(
+            "Whole-spec response generation failed.\nSide: responses\nSpec: %s\nOperation: %s\nMethod/path: %s %s\nStatus: %d%s\nContent type: %s\nGlobal seed: %d\nOperation seed: %d%s\nReplay: %s",
+            $operation->specName,
+            $operation->operationId ?? '(none)',
+            $operation->method,
+            $operation->path,
+            $wireStatus,
+            $declaredStatus === (string) $wireStatus ? '' : " (declared {$declaredStatus})",
+            $resolution->contentType,
+            $this->seed,
+            $operation->seed,
+            $caseIndex === null ? '' : "\nCase: {$caseIndex}",
+            $case->replaySnippet(),
         );
     }
 

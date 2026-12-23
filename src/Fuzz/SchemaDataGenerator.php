@@ -1892,10 +1892,7 @@ final class SchemaDataGenerator
                 return $patternValue;
             }
 
-            throw new InvalidArgumentException(sprintf(
-                "String pattern '%s' is outside the fuzz generator's supported synthesis subset.",
-                $schema['pattern'],
-            ));
+            throw new UnsupportedPatternException($schema['pattern']);
         }
 
         if ($faker !== null) {

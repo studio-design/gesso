@@ -157,7 +157,25 @@ final class SchemaValueValidator
         throw new FuzzGenerationException(sprintf(
             'Internal fuzz generator defect: valid case %d does not satisfy its converted JSON Schema.',
             $iteration,
-        ), $iteration);
+        ), $iteration, static fn(): ?string => self::failedConstraint($value, $schema));
+    }
+
+    /**
+     * The first keyword the value fails and where it sits in the schema. The
+     * instance pointer is left out: it can hold a generated property name.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private static function failedConstraint(mixed $value, array $schema): ?string
+    {
+        $violation = (new SchemaValidatorRunner(1))->validateStructured(
+            json_decode((string) json_encode(self::schemaObject($schema))),
+            json_decode((string) json_encode($value)),
+        )[0] ?? null;
+
+        return ($violation->keyword ?? '') === '' || $violation->schemaPointer === null
+            ? null
+            : "keyword '{$violation->keyword}' at schema pointer '{$violation->schemaPointer}'";
     }
 
     /**
