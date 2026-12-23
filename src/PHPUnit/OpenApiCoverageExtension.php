@@ -353,14 +353,14 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 OpenApiSpecLoader::load($spec);
             } catch (SpecFileNotFoundException $e) {
                 Diagnostics::stderr(
-                    "[OpenAPI Coverage] FATAL: spec '{$spec}' configured in `spec.names` is not loadable: {$e->getMessage()}\n"
+                    '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " spec '{$spec}' configured in `spec.names` is not loadable: {$e->getMessage()}\n"
                     . "  Action: regenerate the bundle (e.g. `cd openapi && npm run bundle`) or remove '{$spec}' from `spec.names` in gesso.php.\n",
                 );
                 Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $spec, $e->getMessage());
 
                 throw $e;
             } catch (InvalidOpenApiSpecException $e) {
-                Diagnostics::stderr("[OpenAPI Coverage] FATAL: Invalid OpenAPI spec '{$spec}': {$e->getMessage()}\n");
+                Diagnostics::stderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " Invalid OpenAPI spec '{$spec}': {$e->getMessage()}\n");
                 Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $spec, $e->getMessage());
 
                 throw $e;
@@ -526,7 +526,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 $baseline = ViolationBaselineFile::read($baselineFile);
             } catch (InvalidArgumentException $e) {
                 Diagnostics::stderr(
-                    "[Gesso] FATAL: baseline.violations could not be loaded: {$e->getMessage()}\n"
+                    '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO010') . " baseline.violations could not be loaded: {$e->getMessage()}\n"
                     . "  Action: generate it with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`, fix the path, or remove `baseline.violations` from gesso.php.\n",
                 );
 
@@ -1034,7 +1034,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             return CoverageBaselineFile::read($path);
         } catch (InvalidArgumentException $e) {
             Diagnostics::stderr(
-                "[Gesso] FATAL: baseline.coverage could not be loaded: {$e->getMessage()}\n"
+                '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO010') . " baseline.coverage could not be loaded: {$e->getMessage()}\n"
                 . "  Action: generate it with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`, fix the path, or remove `baseline.coverage` from gesso.php.\n",
             );
 
@@ -1332,7 +1332,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         }
 
         if ($reason !== null) {
-            Diagnostics::stderr("[OpenAPI Coverage] FATAL: {$reason}\n");
+            Diagnostics::stderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO010') . " {$reason}\n");
             Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $name, $reason);
 
             throw new InvalidCoverageOutputPathException($name, $reason);
@@ -1573,7 +1573,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 $bindingBaseline = EnumBindingBaselineFile::read($bindingBaselineFile);
             } catch (InvalidArgumentException $e) {
                 Diagnostics::stderr(
-                    "[Gesso] FATAL: baseline.enum_bindings could not be loaded: {$e->getMessage()}\n"
+                    '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO010') . " baseline.enum_bindings could not be loaded: {$e->getMessage()}\n"
                     . "  Action: generate it with `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`, fix the path, or remove `baseline.enum_bindings` from gesso.php.\n",
                 );
 
@@ -1723,7 +1723,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         try {
             EnumBindingBaselineFile::write($path, $current);
         } catch (RuntimeException $e) {
-            return ["[Gesso] FATAL: {$e->getMessage()}\n", true];
+            return ['[Gesso] FATAL: ' . FailureCatalogue::tag('GSO010') . " {$e->getMessage()}\n", true];
         }
 
         return [sprintf("[Gesso] Enum binding baseline written: %d binding(s) → %s\n", count($current), $path) . $agentWarning, false];

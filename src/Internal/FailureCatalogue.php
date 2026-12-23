@@ -16,8 +16,8 @@ use function strtoupper;
 
 /**
  * The one catalogue of stable `GSO` failure codes: validator issues, doctor
- * diagnostics, coverage / strict gate verdicts, and configuration errors
- * (v3 vision item A1).
+ * diagnostics, coverage / strict gate verdicts, and configuration, file and
+ * spec errors (v3 vision item A1).
  *
  * The codes, and what each one means, are a compatibility surface (see
  * docs/versioning.md). Every code is listed here by hand and looked up, never
@@ -115,6 +115,8 @@ final class FailureCatalogue
     /** Where a code that is not an issue or doctor category is emitted. */
     private const SOURCES = [
         'GSO002' => 'the Laravel `ValidatesOpenApiSchema` trait (`laravel.require_skip_reason`)',
+        'GSO010' => 'the PHPUnit extension and every `gesso` command that reads or writes a file',
+        'GSO011' => 'the PHPUnit extension and every `gesso` command that loads a spec, except `gesso doctor`, which reports a GSO3xx code',
         'GSO401' => '`gesso coverage:gate`',
         'GSO402' => 'the coverage threshold gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO403' => 'the coverage baseline (PHPUnit extension and `gesso coverage:merge`)',
@@ -130,7 +132,7 @@ final class FailureCatalogue
         'GSO413' => '`gesso coverage:gate --require-spec-digest`',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
-        'GSO901' => 'the PHPUnit extension (at bootstrap) and `gesso coverage:merge`',
+        'GSO901' => 'the PHPUnit extension (at bootstrap) and the `gesso` commands that read `gesso.php`',
     ];
 
     private const NO_SKIP = 'Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`, or regenerate the violation baseline to make this pass.';
@@ -156,6 +158,35 @@ final class FailureCatalogue
                 'Or remove the attribute and fix the spec, the code, or baseline the violation.',
             ],
             'do_not' => 'Do not set `laravel.require_skip_reason` to `off` to silence this.',
+        ],
+        'GSO010' => [
+            'title' => 'File cannot be read or written',
+            'summary' => 'A file or directory that is not a spec, such as `gesso.php`, a baseline, a coverage document, a worker sidecar, recorded traffic, or a report, is missing, cannot be read, is not in a form this version of Gesso reads, lacks the data the command needs, or cannot be written. The message names it.',
+            'causes' => [
+                'The path is wrong, or relative to another directory than the one the command runs in.',
+                'The run that should have written the file did not run, or had the setting for it off.',
+                'The file is damaged, or was written by another Gesso version.',
+                'The directory does not exist, is not writable, or the disk is full.',
+            ],
+            'fix' => [
+                'Correct the path or the permissions.',
+                'If the content is the problem, write the file again with this version of Gesso; the message says which run or setting produces it.',
+            ],
+            'do_not' => 'Do not create an empty file at the path or edit a generated one by hand to get past the check.',
+        ],
+        'GSO011' => [
+            'title' => 'Spec cannot be loaded',
+            'summary' => 'An OpenAPI spec named in `spec.names` or on the command line was not found, could not be parsed, or was rejected by the loader, so nothing can be checked against it.',
+            'causes' => [
+                'The path, `spec.base_path`, or the name in `spec.names` is wrong.',
+                'The bundle was not built before the command ran.',
+                'The document is not valid JSON or YAML, has a `$ref` that does not resolve, or declares an unsupported OpenAPI version or schema dialect.',
+            ],
+            'fix' => [
+                'Run `vendor/bin/gesso doctor --spec=<path>`; it names the exact place and cause.',
+                'Build the bundle again, or correct the path.',
+            ],
+            'do_not' => 'Do not remove the spec from `spec.names` to make the run start: its operations would no longer be checked.',
         ],
         'GSO101' => [
             'title' => 'Request path is not in the spec',
@@ -598,7 +629,7 @@ final class FailureCatalogue
         ],
         'GSO901' => [
             'title' => 'Setting is missing, invalid, or contradicts another',
-            'summary' => 'A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.',
+            'summary' => 'A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it; a `gesso.php` that cannot be read at all is `GSO010`. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.',
             'causes' => [
                 'A key Gesso does not know, or a value of the wrong type or outside the accepted ones.',
                 'A setting that needs another one, such as `baseline_stale.violations` without `baseline.violations`.',
@@ -687,7 +718,7 @@ final class FailureCatalogue
             '<!-- Generated from src/Internal/FailureCatalogue.php by `php scripts/generate-failure-codes-doc.php`. Do not edit by hand. -->',
             '',
             'Validator issues, `gesso doctor` diagnostics, the coverage and strict gate verdicts, and',
-            'configuration errors carry a stable failure code. Text output shows it as `[GSO212]`;',
+            'configuration, file, and spec errors carry a stable failure code. Text output shows it as `[GSO212]`;',
             'JSON output has `code` and `docs_url` fields. `vendor/bin/gesso explain GSO212` prints',
             'the entry below in the terminal, and `--format=json` prints it for tools and agents.',
             '',
@@ -699,7 +730,8 @@ final class FailureCatalogue
             '`GSO9xx` configuration. `GSO7xx` and `GSO8xx` are reserved.',
             '',
             'A mistake in how a command was typed (an unknown option, a missing or bad value) has no code:',
-            'the message and the usage text printed with it say what to fix.',
+            'the message and the usage text printed with it say what to fix. A file or spec that cannot be',
+            'read or written has one, `GSO010` or `GSO011`, also when the usage text follows.',
         ];
 
         $byRange = [];

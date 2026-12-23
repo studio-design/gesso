@@ -58,7 +58,7 @@ final readonly class ExtensionParameters
             }
             $config = $explicit || is_file($path) ? GessoConfig::load($path) : GessoConfig::defaults();
         } catch (InvalidGessoConfigurationException $e) {
-            Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . ' ' . $e->getMessage() . "\n");
+            Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage() . "\n");
 
             throw $e;
         }

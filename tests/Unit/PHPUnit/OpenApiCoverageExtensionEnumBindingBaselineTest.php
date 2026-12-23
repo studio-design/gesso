@@ -202,7 +202,7 @@ class OpenApiCoverageExtensionEnumBindingBaselineTest extends TestCase
 
         $this->assertThrows(InvalidBaselineConfigurationException::class, fn() => $this->setupExtension('Clean', $path));
 
-        $this->assertStringContainsString('[Gesso] FATAL: Could not write enum binding baseline file', $this->capturedStderr());
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO010] Could not write enum binding baseline file', $this->capturedStderr());
     }
 
     #[Test]
@@ -395,7 +395,7 @@ class OpenApiCoverageExtensionEnumBindingBaselineTest extends TestCase
     {
         $this->assertThrows(InvalidBaselineConfigurationException::class, fn() => $this->setupExtension('Clean', $this->tempFile('{"enum_binding_baseline_version": 2, "bindings": []}')));
 
-        $this->assertStringContainsString('[Gesso] FATAL: baseline.enum_bindings could not be loaded: Unsupported enum_binding_baseline_version', $this->capturedStderr());
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO010] baseline.enum_bindings could not be loaded: Unsupported enum_binding_baseline_version', $this->capturedStderr());
     }
 
     #[Test]

@@ -13,9 +13,11 @@ use const PATHINFO_FILENAME;
 
 use RuntimeException;
 use stdClass;
+use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\SpecDocumentDecoder;
 use Studio\Gesso\Internal\SpecLocator;
 use Studio\Gesso\Internal\TerminalText;
@@ -168,13 +170,15 @@ final class SuggestCommand
             $coverage = CliDocuments::coverageSpec($document, $specName);
             $index = $coverage['test_index'] ?? null;
             if (!is_array($index)) {
-                throw new RuntimeException("The coverage file has no test index for \"{$specName}\". Set coverage.test_index to true and run the whole suite again.");
+                throw new RuntimeException(FailureCatalogue::tag('GSO010') . " The coverage file has no test index for \"{$specName}\". Set coverage.test_index to true and run the whole suite again.");
             }
             if (!isset($coverage['strict_required']) && !isset($coverage['strict_additional_properties'])) {
-                throw new RuntimeException("The coverage file has no strict findings for \"{$specName}\". Set strict.required.run or strict.additional_properties.run to warn and run the whole suite again.");
+                throw new RuntimeException(FailureCatalogue::tag('GSO010') . " The coverage file has no strict findings for \"{$specName}\". Set strict.required.run or strict.additional_properties.run to warn and run the whole suite again.");
             }
             $findings = self::findings($coverage);
             [$suggestions, $unplaced] = self::place($findings, $locator, self::testsByResponse($index));
+        } catch (InvalidOpenApiSpecException $e) {
+            return $this->usageError(FailureCatalogue::tag('GSO011') . ' ' . $e->getMessage());
         } catch (Throwable $e) {
             return $this->usageError($e->getMessage());
         }
@@ -271,7 +275,7 @@ final class SuggestCommand
         $contentType = $row['content_type_key'] ?? null;
         $pointer = $row[$pointerField] ?? null;
         if (!is_string($endpoint) || !is_string($status) || !is_string($contentType) || !is_string($pointer) || !is_int($hits) || $strings === []) {
-            throw new RuntimeException('The coverage file has a strict finding this version cannot read.');
+            throw new RuntimeException(FailureCatalogue::tag('GSO010') . ' The coverage file has a strict finding this version cannot read.');
         }
 
         return [
@@ -305,7 +309,7 @@ final class SuggestCommand
             $tests = is_array($entry['tests'] ?? null) ? array_values($entry['tests']) : [];
             foreach ($tests as $test) {
                 if (!is_string($test['class'] ?? null) || !is_string($test['method'] ?? null) || !is_bool($test['data_provider'] ?? null)) {
-                    throw new RuntimeException('The coverage file has a test index entry this version cannot read.');
+                    throw new RuntimeException(FailureCatalogue::tag('GSO010') . ' The coverage file has a test index entry this version cannot read.');
                 }
             }
             if ($tests !== []) {
@@ -492,11 +496,11 @@ final class SuggestCommand
         $path = $this->absolutise($inputPath);
         $extension = pathinfo($path, PATHINFO_EXTENSION);
         if (!in_array($extension, ['json', 'yaml', 'yml'], true)) {
-            throw new RuntimeException("Unsupported spec extension: .{$extension} ({$inputPath})");
+            throw new RuntimeException(FailureCatalogue::tag('GSO011') . " Unsupported spec extension: .{$extension} ({$inputPath})");
         }
         $content = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
         if ($content === false) {
-            throw new RuntimeException("Spec is not a readable file: {$inputPath}");
+            throw new RuntimeException(FailureCatalogue::tag('GSO011') . " Spec is not a readable file: {$inputPath}");
         }
 
         return $extension === 'json'

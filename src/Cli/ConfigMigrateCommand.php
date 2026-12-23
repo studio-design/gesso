@@ -14,6 +14,7 @@ use Studio\Gesso\Config\ConfigMigrator;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliIo;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\ToolVersion;
 
 use function array_column;
@@ -135,7 +136,7 @@ final class ConfigMigrateCommand
                 return self::EXIT_USAGE;
             }
             if (@file_put_contents($target, $proposal) !== strlen($proposal)) {
-                $this->writeStderr("[Gesso] Cannot write {$target}.\n");
+                $this->writeStderr('[Gesso] ' . FailureCatalogue::tag('GSO010') . " Cannot write {$target}.\n");
 
                 return self::EXIT_USAGE;
             }

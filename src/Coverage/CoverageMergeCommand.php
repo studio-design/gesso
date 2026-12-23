@@ -707,7 +707,7 @@ final class CoverageMergeCommand
             }
             $shared = ConfigurationBridge::phpunit(GessoConfig::load($options['config'] ?? null));
         } catch (InvalidGessoConfigurationException $e) {
-            $this->writeStderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$e->getMessage()}\n");
+            $this->writeStderr('[Gesso] FATAL: ' . FailureCatalogue::tag($e->failureCode) . " {$e->getMessage()}\n");
 
             return self::EXIT_USAGE;
         }
@@ -859,7 +859,7 @@ final class CoverageMergeCommand
             $allSidecarPaths = CoverageSidecarReader::listPaths($sidecarDir);
             $allFailureMarkers = CoverageSidecarReader::listFailureMarkerPaths($sidecarDir);
         } catch (RuntimeException $e) {
-            $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: %s\n", $e->getMessage()));
+            $this->writeStderr(sprintf('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO010') . " %s\n", $e->getMessage()));
             $this->ioFailed = true;
 
             return self::EXIT_FAILURE;
@@ -1092,7 +1092,7 @@ final class CoverageMergeCommand
                     $hitUnion->add(ViolationBaselineEnforcer::parseState($parsed['baselineHits']));
                 }
             } catch (InvalidArgumentException $e) {
-                $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: invalid sidecar payload: %s\n", $e->getMessage()));
+                $this->writeStderr(sprintf('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO010') . " invalid sidecar payload: %s\n", $e->getMessage()));
 
                 return self::EXIT_FAILURE;
             }
@@ -1381,7 +1381,7 @@ final class CoverageMergeCommand
         try {
             return CoverageSidecarReader::read($path);
         } catch (RuntimeException $e) {
-            $this->writeStderr(sprintf("[OpenAPI Coverage] FATAL: %s\n", $e->getMessage()));
+            $this->writeStderr(sprintf('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO010') . " %s\n", $e->getMessage()));
             $this->ioFailed = true;
 
             return null;
@@ -1525,7 +1525,7 @@ final class CoverageMergeCommand
         try {
             ViolationBaselineFile::write($baselineFile, $merged);
         } catch (RuntimeException $e) {
-            $this->writeStderr("[Gesso] FATAL: {$e->getMessage()}\n");
+            $this->writeStderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO010') . " {$e->getMessage()}\n");
             $this->ioFailed = true;
 
             return false;
@@ -1594,7 +1594,7 @@ final class CoverageMergeCommand
         try {
             $baseline = ViolationBaselineFile::read($baselineFile);
         } catch (InvalidArgumentException $e) {
-            $this->writeStderr("[Gesso] FATAL: baseline.violations could not be loaded: {$e->getMessage()}\n");
+            $this->writeStderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO010') . " baseline.violations could not be loaded: {$e->getMessage()}\n");
             $this->ioFailed = true;
 
             return false;
@@ -1746,7 +1746,7 @@ final class CoverageMergeCommand
             try {
                 CoverageBaselineFile::write($baselineFile, $collected);
             } catch (RuntimeException $e) {
-                $this->writeStderr("[Gesso] FATAL: {$e->getMessage()}\n");
+                $this->writeStderr('[Gesso] FATAL: ' . FailureCatalogue::tag('GSO010') . " {$e->getMessage()}\n");
                 $this->ioFailed = true;
 
                 return false;
@@ -1765,7 +1765,7 @@ final class CoverageMergeCommand
             $baseline = CoverageBaselineFile::read($baselineFile);
         } catch (InvalidArgumentException $e) {
             $this->writeStderr(
-                "[Gesso] FATAL: --baseline=\"coverage=…\" could not be loaded: {$e->getMessage()}\n",
+                '[Gesso] FATAL: ' . FailureCatalogue::tag('GSO010') . " --baseline=\"coverage=…\" could not be loaded: {$e->getMessage()}\n",
             );
             $this->ioFailed = true;
 
@@ -2053,7 +2053,7 @@ final class CoverageMergeCommand
         } catch (RuntimeException $e) {
             $this->writeCoverageDiagnostic(
                 'FATAL',
-                sprintf('failed to inspect sidecars for cleanup: %s', $e->getMessage()),
+                FailureCatalogue::tag('GSO010') . ' failed to inspect sidecars for cleanup: ' . $e->getMessage(),
             );
             $this->ioFailed = true;
 

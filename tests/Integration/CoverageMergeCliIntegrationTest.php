@@ -234,7 +234,7 @@ class CoverageMergeCliIntegrationTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('failed to decode', $stderr);
     }
 

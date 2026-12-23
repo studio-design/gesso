@@ -29,6 +29,7 @@ use Studio\Gesso\Fuzz\SpecPathsPreflight;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\JsonReportSpool;
 use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -483,7 +484,7 @@ final class FuzzExportCommand
         }
         $file = @fopen($this->absolutise($outputFile), 'wb');
         if ($file === false || stream_copy_to_stream($stream, $file) !== $spool->bytes() || !fclose($file)) {
-            throw new RuntimeException("Cannot write --output-file: {$outputFile}");
+            throw new RuntimeException(FailureCatalogue::tag('GSO010') . " Cannot write --output-file: {$outputFile}");
         }
     }
 }

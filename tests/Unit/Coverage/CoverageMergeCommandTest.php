@@ -465,7 +465,7 @@ class CoverageMergeCommandTest extends TestCase
         }
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('failed to inspect sidecars for cleanup', $stderr);
         $this->assertCount(1, $this->sidecars());
     }
@@ -533,7 +533,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('failed to decode', $stderr);
     }
 
@@ -565,7 +565,7 @@ class CoverageMergeCommandTest extends TestCase
         }
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('must not be writable by group or other users', $stderr);
     }
 
@@ -849,7 +849,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('JUnit XML', $stderr);
     }
 
@@ -920,7 +920,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('JSON', $stderr);
     }
 
@@ -1038,7 +1038,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('HTML', $stderr);
     }
 
@@ -3229,7 +3229,7 @@ class CoverageMergeCommandTest extends TestCase
         @rmdir($baselinePath);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('[Gesso] FATAL', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('Could not write baseline file', $stderr);
         $this->assertCount(1, $this->sidecars(), 'failure must preserve sidecars for a corrected retry');
     }
@@ -3360,7 +3360,7 @@ class CoverageMergeCommandTest extends TestCase
         );
 
         $this->assertSame(2, $command->run(['config' => $this->configPath()]));
-        $this->assertStringContainsString('[Gesso] FATAL: [GSO901]', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString($this->configPath(), $stderr);
 
         $stderr = '';
@@ -3568,7 +3568,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['expect_sidecars' => 3], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: failed to decode sidecar', $stderr);
+        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: [GSO010] failed to decode sidecar', $stderr);
         $this->assertStringNotContainsString('expected 3 sidecar(s)', $stderr);
     }
 
@@ -3582,7 +3582,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString('[Gesso] FATAL: baseline.violations could not be loaded:', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO010] baseline.violations could not be loaded:', $stderr);
         $this->assertCount(1, $this->sidecars());
     }
 
@@ -3750,7 +3750,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
 
         $this->assertSame(1, $exit, $stderr);
-        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: invalid sidecar payload:', $stderr);
+        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: [GSO010] invalid sidecar payload:', $stderr);
     }
 
     #[Test]

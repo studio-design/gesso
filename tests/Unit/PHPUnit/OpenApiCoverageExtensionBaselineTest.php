@@ -203,7 +203,7 @@ class OpenApiCoverageExtensionBaselineTest extends TestCase
             $this->setupExtension(['baseline_file' => sys_get_temp_dir() . '/gesso-nonexistent-' . uniqid() . '.json']);
             $this->fail('Expected an InvalidBaselineConfigurationException.');
         } catch (InvalidBaselineConfigurationException) {
-            $this->assertStringContainsString('[Gesso] FATAL', $this->capturedStderr());
+            $this->assertStringContainsString('[Gesso] FATAL: [GSO010]', $this->capturedStderr());
             $this->assertStringContainsString('baseline.violations', $this->capturedStderr());
             $this->assertStringContainsString('GESSO_BASELINE_GENERATE', $this->capturedStderr());
             $this->assertNull(ViolationBaselineEnforcer::current());
@@ -221,7 +221,7 @@ class OpenApiCoverageExtensionBaselineTest extends TestCase
             $this->setupExtension(['baseline_file' => $path]);
             $this->fail('Expected an InvalidBaselineConfigurationException.');
         } catch (InvalidBaselineConfigurationException) {
-            $this->assertStringContainsString('[Gesso] FATAL', $this->capturedStderr());
+            $this->assertStringContainsString('[Gesso] FATAL: [GSO010]', $this->capturedStderr());
             $this->assertNull(ViolationBaselineEnforcer::current());
         }
     }

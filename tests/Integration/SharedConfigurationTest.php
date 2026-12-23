@@ -89,14 +89,14 @@ final class SharedConfigurationTest extends TestCase
         (new Filesystem())->deleteDirectory($this->directory);
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{0: string, 1: string, 2?: string}> */
     public static function provideMalformed_configuration_is_fatal_even_without_fail_on_warningCases(): iterable
     {
         yield 'unknown key' => ["<?php return ['validation' => ['max_error' => 2]];", 'validation.max_error'];
         yield 'invalid boolean' => ["<?php return ['validation' => ['enforce_discriminator' => 'nope']];", 'validation.enforce_discriminator'];
         yield 'wrong return' => ['<?php return false;', 'array'];
-        yield 'syntax error' => ['<?php return [;', 'could not be evaluated'];
-        yield 'exception' => ["<?php throw new RuntimeException('config failed');", 'config failed'];
+        yield 'syntax error' => ['<?php return [;', 'could not be evaluated', 'GSO010'];
+        yield 'exception' => ["<?php throw new RuntimeException('config failed');", 'config failed', 'GSO010'];
     }
 
     /** @return iterable<string, array{array<string, mixed>, null, list<string>, int}> */
@@ -321,12 +321,12 @@ final class SharedConfigurationTest extends TestCase
 
     #[Test]
     #[DataProvider('provideMalformed_configuration_is_fatal_even_without_fail_on_warningCases')]
-    public function malformed_configuration_is_fatal_even_without_fail_on_warning(string $source, string $diagnostic): void
+    public function malformed_configuration_is_fatal_even_without_fail_on_warning(string $source, string $diagnostic, string $code = 'GSO901'): void
     {
         file_put_contents($this->directory . '/gesso.php', $source);
         $process = $this->runPhpunit($this->directory);
         $this->assertSame(self::configurationErrorExit(), $process->getExitCode(), $process->getOutput() . $process->getErrorOutput());
-        $this->assertStringContainsString('FATAL: [GSO901]', $process->getErrorOutput());
+        $this->assertStringContainsString("FATAL: [{$code}]", $process->getErrorOutput());
         $this->assertStringContainsString($diagnostic, $process->getErrorOutput());
     }
 

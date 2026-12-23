@@ -280,7 +280,7 @@ class CoverageReportSubscriberBaselineTest extends TestCase
         ob_start();
         $subscriber->notify($this->fakeExecutionFinished());
         ob_get_clean();
-        $this->assertStringContainsString('[Gesso] WARNING: Could not write baseline file', $stderr);
+        $this->assertStringContainsString('[Gesso] WARNING: [GSO010] Could not write baseline file', $stderr);
         $this->assertStringNotContainsString('coding agent', $stderr);
     }
 

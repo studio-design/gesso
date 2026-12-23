@@ -3,7 +3,7 @@
 <!-- Generated from src/Internal/FailureCatalogue.php by `php scripts/generate-failure-codes-doc.php`. Do not edit by hand. -->
 
 Validator issues, `gesso doctor` diagnostics, the coverage and strict gate verdicts, and
-configuration errors carry a stable failure code. Text output shows it as `[GSO212]`;
+configuration, file, and spec errors carry a stable failure code. Text output shows it as `[GSO212]`;
 JSON output has `code` and `docs_url` fields. `vendor/bin/gesso explain GSO212` prints
 the entry below in the terminal, and `--format=json` prints it for tools and agents.
 
@@ -15,7 +15,8 @@ releases. Ranges group the codes: `GSO0xx` general, `GSO1xx` request validation,
 `GSO9xx` configuration. `GSO7xx` and `GSO8xx` are reserved.
 
 A mistake in how a command was typed (an unknown option, a missing or bad value) has no code:
-the message and the usage text printed with it say what to fix.
+the message and the usage text printed with it say what to fix. A file or spec that cannot be
+read or written has one, `GSO010` or `GSO011`, also when the usage text follows.
 
 ## General (GSO0xx)
 
@@ -53,6 +54,45 @@ How to fix:
 - Or remove the attribute and fix the spec, the code, or baseline the violation.
 
 Do not set `laravel.require_skip_reason` to `off` to silence this.
+
+### GSO010
+
+**File cannot be read or written.** A file or directory that is not a spec, such as `gesso.php`, a baseline, a coverage document, a worker sidecar, recorded traffic, or a report, is missing, cannot be read, is not in a form this version of Gesso reads, lacks the data the command needs, or cannot be written. The message names it.
+
+Emitted by the PHPUnit extension and every `gesso` command that reads or writes a file.
+
+Common causes:
+
+- The path is wrong, or relative to another directory than the one the command runs in.
+- The run that should have written the file did not run, or had the setting for it off.
+- The file is damaged, or was written by another Gesso version.
+- The directory does not exist, is not writable, or the disk is full.
+
+How to fix:
+
+- Correct the path or the permissions.
+- If the content is the problem, write the file again with this version of Gesso; the message says which run or setting produces it.
+
+Do not create an empty file at the path or edit a generated one by hand to get past the check.
+
+### GSO011
+
+**Spec cannot be loaded.** An OpenAPI spec named in `spec.names` or on the command line was not found, could not be parsed, or was rejected by the loader, so nothing can be checked against it.
+
+Emitted by the PHPUnit extension and every `gesso` command that loads a spec, except `gesso doctor`, which reports a GSO3xx code.
+
+Common causes:
+
+- The path, `spec.base_path`, or the name in `spec.names` is wrong.
+- The bundle was not built before the command ran.
+- The document is not valid JSON or YAML, has a `$ref` that does not resolve, or declares an unsupported OpenAPI version or schema dialect.
+
+How to fix:
+
+- Run `vendor/bin/gesso doctor --spec=<path>`; it names the exact place and cause.
+- Build the bundle again, or correct the path.
+
+Do not remove the spec from `spec.names` to make the run start: its operations would no longer be checked.
 
 ## Request validation (GSO1xx)
 
@@ -1103,9 +1143,9 @@ Do not switch `strict.additional_properties.run` to `off` to silence the report.
 
 ### GSO901
 
-**Setting is missing, invalid, or contradicts another.** A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.
+**Setting is missing, invalid, or contradicts another.** A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it; a `gesso.php` that cannot be read at all is `GSO010`. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.
 
-Emitted by the PHPUnit extension (at bootstrap) and `gesso coverage:merge`.
+Emitted by the PHPUnit extension (at bootstrap) and the `gesso` commands that read `gesso.php`.
 
 Common causes:
 

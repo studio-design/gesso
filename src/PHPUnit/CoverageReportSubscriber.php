@@ -920,7 +920,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         try {
             ViolationBaselineFile::write($this->baselineGeneratePath, $collector->baseline());
         } catch (RuntimeException $e) {
-            $this->writeStderr("[Gesso] WARNING: {$e->getMessage()}\n");
+            $this->writeStderr('[Gesso] WARNING: ' . FailureCatalogue::tag('GSO010') . " {$e->getMessage()}\n");
             $this->exitNonZero();
 
             return;
@@ -1164,7 +1164,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         try {
             CoverageBaselineFile::write($path, $baseline);
         } catch (RuntimeException $e) {
-            $this->writeStderr("[Gesso] WARNING: {$e->getMessage()}\n");
+            $this->writeStderr('[Gesso] WARNING: ' . FailureCatalogue::tag('GSO010') . " {$e->getMessage()}\n");
             $this->exitNonZero();
 
             return;

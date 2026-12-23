@@ -219,7 +219,7 @@ final class CoverageReportWriter
                 // partial report instead of discarding the observations.
                 ($this->stderr)(sprintf("[OpenAPI Coverage] WARNING: Skipping spec '%s': %s\n", $spec, $e->getMessage()));
             } catch (InvalidOpenApiSpecException $e) {
-                ($this->stderr)(sprintf("[OpenAPI Coverage] FATAL: Invalid OpenAPI spec '%s': %s\n", $spec, $e->getMessage()));
+                ($this->stderr)(sprintf('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " Invalid OpenAPI spec '%s': %s\n", $spec, $e->getMessage()));
 
                 throw $e;
             }
@@ -245,7 +245,7 @@ final class CoverageReportWriter
             } catch (SpecFileNotFoundException $e) {
                 ($this->stderr)(sprintf("[OpenAPI Coverage] WARNING: Skipping spec '%s': %s\n", $spec, $e->getMessage()));
             } catch (InvalidOpenApiSpecException $e) {
-                ($this->stderr)(sprintf("[OpenAPI Coverage] FATAL: Invalid OpenAPI spec '%s': %s\n", $spec, $e->getMessage()));
+                ($this->stderr)(sprintf('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " Invalid OpenAPI spec '%s': %s\n", $spec, $e->getMessage()));
 
                 throw $e;
             }
@@ -256,6 +256,6 @@ final class CoverageReportWriter
 
     private function diagnostic(string $detail): void
     {
-        ($this->stderr)(sprintf("[OpenAPI Coverage] %s: %s\n", $this->severity, $detail));
+        ($this->stderr)(sprintf("[OpenAPI Coverage] %s: %s %s\n", $this->severity, FailureCatalogue::tag('GSO010'), $detail));
     }
 }
