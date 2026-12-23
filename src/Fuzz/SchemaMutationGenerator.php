@@ -220,7 +220,7 @@ final class SchemaMutationGenerator
                 $result[] = new SchemaMutation(
                     $mutated === [] ? new stdClass() : $mutated,
                     'required',
-                    $pointer . '/' . $name,
+                    $pointer . '/' . OpenApiRefResolver::escapePointerSegment($name),
                 );
             }
             if (($schema['additionalProperties'] ?? null) === false) {
@@ -244,7 +244,7 @@ final class SchemaMutationGenerator
                 if (!is_string($name) || !is_array($propertySchema) || !array_key_exists($name, $valid)) {
                     continue;
                 }
-                foreach (self::candidates($propertySchema, $valid[$name], $pointer . '/' . $name, $textOnWire) as $nested) {
+                foreach (self::candidates($propertySchema, $valid[$name], $pointer . '/' . OpenApiRefResolver::escapePointerSegment($name), $textOnWire) as $nested) {
                     $mutated = $valid;
                     $mutated[$name] = $nested->value;
                     $result[] = new SchemaMutation($mutated, $nested->keyword, $nested->pointer);
