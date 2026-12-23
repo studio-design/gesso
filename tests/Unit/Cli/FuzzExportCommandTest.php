@@ -86,7 +86,6 @@ final class FuzzExportCommandTest extends TestCase
             'Method/path: GET /unsatisfiable',
             'Status: 400 (declared 4XX)',
             'Content type: application/problem+json',
-            'Case: 0',
             "OpenApiResponseExplorer::explore('fuzz-export-generation-failures', 'GET', '/unsatisfiable', 400, 'application/problem+json', seed: ",
             " at schema pointer '/properties/a~1b/m",
         ]];
@@ -322,6 +321,29 @@ final class FuzzExportCommandTest extends TestCase
         $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
         $this->assertMatchesRegularExpression('/^Cause: .*\^\(\?=a\)b\$/m', $this->stderr);
         $this->assertStringNotContainsString('schema pointer', $this->stderr);
+    }
+
+    #[Test]
+    public function a_response_failure_names_no_case_index(): void
+    {
+        // Both branches are dropped as unreachable, so the plan's index of the
+        // failing case is not an index into the returned cases.
+        $document = json_decode((string) file_get_contents(self::GENERATION_FAILURES), true, 512, JSON_THROW_ON_ERROR);
+        $document['paths']['/unsupported-pattern']['post']['responses']['200']['content']['application/json']['schema']
+            = ['type' => 'string', 'anyOf' => [['type' => 'integer'], ['type' => 'integer', 'minimum' => 1]]];
+        $spec = sys_get_temp_dir() . '/gesso-fuzz-index-' . uniqid('', true) . '.json';
+        file_put_contents($spec, json_encode($document, JSON_THROW_ON_ERROR));
+
+        try {
+            $exit = $this->export(['--spec=' . $spec, '--side=responses', '--operation-id=unsupportedPattern']);
+        } finally {
+            unlink($spec);
+        }
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
+        $this->assertStringNotContainsString('Case: ', $this->stderr);
+        $this->assertStringNotContainsString('->cases[', $this->stderr);
+        $this->assertMatchesRegularExpression('/^Replay: OpenApiResponseExplorer::explore\\(.+\\)$/m', $this->stderr);
     }
 
     #[Test]

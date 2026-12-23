@@ -289,13 +289,14 @@ Status: 200
 Content type: application/json
 Global seed: 1
 Operation seed: 1571229766
-Replay: OpenApiResponseExplorer::explore('openapi', 'GET', '/records', 200, 'application/json', seed: 1571229766)->cases[0]
+Replay: OpenApiResponseExplorer::explore('openapi', 'GET', '/records', 200, 'application/json', seed: 1571229766)
 Cause: keyword 'pattern' at schema pointer '/properties/value/pattern': String pattern '^(?=a)b$' is outside the fuzz generator's supported synthesis subset.
 ```
 
-`Case:` is added when the failure belongs to one case. The schema pointer is
-read from the root of the request body, parameter, or response schema, after
-`$ref`s are inlined. It is left out when Gesso cannot tell which keyword
+A request failure adds `Case:` when it belongs to one case. The schema pointer
+is read from the root of the request body, parameter, or response schema that
+Gesso validates against: `$ref`s are inlined, and an OpenAPI 3.0 schema is
+converted, so a `nullable` one can gain a `oneOf`. It is left out when Gesso cannot tell which keyword
 failed. The text never holds a generated value or a whole schema, and its
 wording is not part of the compatibility promise.
 

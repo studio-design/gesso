@@ -23,7 +23,9 @@ use function implode;
 use function is_array;
 use function preg_match;
 use function sprintf;
+use function strlen;
 use function strtoupper;
+use function substr;
 
 /**
  * Fluent whole-spec plan for generated SDK response round trips.
@@ -380,12 +382,13 @@ final class OpenApiResponseSpecExploration
         if ($failure instanceof UnsupportedPatternException) {
             $failure->schema = $resolution->convertedSchema();
         }
-        $caseIndex = $failure instanceof FuzzGenerationException ? $failure->caseIndex : null;
-        // Never generated; it only spells the replay expression.
-        $case = new GeneratedResponseCase(null, $wireStatus, $resolution->contentType, $operation->seed, $caseIndex ?? 0, null, $this->specName, $operation->method, $operation->path, [], $this->extraCases);
+        // Never generated; it only spells the replay expression. No case index:
+        // the failure carries its place in the plan, which counts branches
+        // that are dropped from the returned cases.
+        $case = new GeneratedResponseCase(null, $wireStatus, $resolution->contentType, $operation->seed, 0, null, $this->specName, $operation->method, $operation->path, [], $this->extraCases);
 
         return sprintf(
-            "Whole-spec response generation failed.\nSide: responses\nSpec: %s\nOperation: %s\nMethod/path: %s %s\nStatus: %d%s\nContent type: %s\nGlobal seed: %d\nOperation seed: %d%s\nReplay: %s",
+            "Whole-spec response generation failed.\nSide: responses\nSpec: %s\nOperation: %s\nMethod/path: %s %s\nStatus: %d%s\nContent type: %s\nGlobal seed: %d\nOperation seed: %d\nReplay: %s",
             $operation->specName,
             $operation->operationId ?? '(none)',
             $operation->method,
@@ -395,8 +398,7 @@ final class OpenApiResponseSpecExploration
             $resolution->contentType,
             $this->seed,
             $operation->seed,
-            $caseIndex === null ? '' : "\nCase: {$caseIndex}",
-            $case->replaySnippet(),
+            substr($case->replaySnippet(), 0, -strlen('->cases[0]')),
         );
     }
 
