@@ -780,6 +780,29 @@ class OpenApiEndpointExplorerTest extends TestCase
         $this->assertContains('type', $keywords);
     }
 
+    #[Test]
+    public function targets_property_names_that_need_pointer_escaping(): void
+    {
+        // Issue #1118: `a/b` read as two segments, so its mutations were dropped.
+        $bodies = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-escaped-names', 'POST', '/body', [4], 8, seed: 1) as $case) {
+            $bodies[$case->targetPointer . ' ' . $case->targetKeyword] = $case->body;
+        }
+        $this->assertSame(['c~d' => 'y'], $bodies['body/a~1b required'] ?? null);
+        $this->assertSame(['a/b' => 'x'], $bodies['body/c~0d required'] ?? null);
+        $this->assertNotSame('x', $bodies['body/a~1b enum']['a/b'] ?? 'x');
+        $this->assertNotSame('y', $bodies['body/c~0d enum']['c~d'] ?? 'y');
+
+        // A parameter keeps a mutation only when the validator reports that pointer.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-escaped-names', 'GET', '/filter', [4], 8, seed: 1) as $case) {
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+        }
+        foreach (['query/a~1b required', 'query/c~0d required', 'query/a~1b enum', 'query/c~0d enum'] as $target) {
+            $this->assertContains($target, $targets);
+        }
+    }
+
     /**
      * Rebuild the request as the server receives it in the case's query
      * syntax and assert it is invalid.
