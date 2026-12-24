@@ -34,6 +34,7 @@ use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
+use function array_key_first;
 use function array_keys;
 use function array_map;
 use function bin2hex;
@@ -44,6 +45,7 @@ use function is_string;
 use function json_decode;
 use function json_encode;
 use function mkdir;
+use function preg_replace;
 use function random_bytes;
 use function restore_error_handler;
 use function serialize;
@@ -89,22 +91,9 @@ final class RecursiveSchemaComparisonTest extends TestCase
     /** @return iterable<string, array{Closure(array<array-key, mixed>): array<array-key, mixed>}> */
     public static function provideThe_comparison_notices_a_damaged_schemaCases(): iterable
     {
-        yield 'keywords beside a definition reference dropped' => [self::damage(static fn(array $node): array => str_starts_with((string) ($node['$ref'] ?? ''), self::DEFINITION) ? ['$ref' => $node['$ref']] : $node)];
-        yield 'every property pointed at one definition' => [static function (array $schema): array {
-            // Properties only: a reference applied to the same value could then
-            // go round for ever.
-            $first = array_keys($schema['$defs'] ?? [])[0] ?? null;
-
-            return self::damage(static function (array $node) use ($first): array {
-                foreach (is_array($node['properties'] ?? null) ? $node['properties'] : [] as $name => $property) {
-                    if (str_starts_with((string) ($property['$ref'] ?? ''), self::DEFINITION)) {
-                        $node['properties'][$name]['$ref'] = self::DEFINITION . $first;
-                    }
-                }
-
-                return $node;
-            })($schema);
-        }];
+        // `A_2` is `A` with the keywords beside a reference to it.
+        yield 'keywords beside a reference lost' => [self::damageProperties(static fn(string $reference): string => (string) preg_replace('/_\d+$/', '', $reference))];
+        yield 'every property pointed at one definition' => [static fn(array $schema): array => self::damageProperties(static fn(): string => self::DEFINITION . array_key_first($schema['$defs'] ?? []))($schema)];
         yield 'required dropped from the definitions' => [static function (array $schema): array {
             foreach (array_keys($schema['$defs'] ?? []) as $name) {
                 $schema['$defs'][$name] = self::damage(static function (array $node): array {
@@ -144,6 +133,27 @@ final class RecursiveSchemaComparisonTest extends TestCase
     public function the_comparison_with_the_unfolding_notices_a_damaged_schema(Closure $damage): void
     {
         $this->assertGreaterThan(0, $this->compareWithUnfolding($damage));
+    }
+
+    /**
+     * Only what properties refer to: a reference applied to the same value
+     * could then go round for ever.
+     *
+     * @param Closure(string): string $damage
+     *
+     * @return Closure(array<array-key, mixed>): array<array-key, mixed>
+     */
+    private static function damageProperties(Closure $damage): Closure
+    {
+        return self::damage(static function (array $node) use ($damage): array {
+            foreach (is_array($node['properties'] ?? null) ? $node['properties'] : [] as $name => $property) {
+                if (str_starts_with((string) ($property['$ref'] ?? ''), self::DEFINITION)) {
+                    $node['properties'][$name]['$ref'] = $damage($property['$ref']);
+                }
+            }
+
+            return $node;
+        });
     }
 
     /**

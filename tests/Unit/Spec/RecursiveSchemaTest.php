@@ -139,6 +139,18 @@ final class RecursiveSchemaTest extends TestCase
         $plain = '"Node":{"type":"object","required":["name"],"properties":{"name":{"type":"string"},"parent":{"$ref":"#/components/schemas/Node"}}}';
         yield 'null where nothing is nullable' => ['3.0.3', $plain, 'response', '{"name":"a","parent":{"name":"b","parent":null}}', '/parent/parent type'];
 
+        // OpenAPI 3.1: what is written beside the `$ref` and what it names are one schema for `readOnly` and `writeOnly`
+        $requiresBeside = str_replace(['"required":["id","name"],', '"child":{'], ['', '"child":{"required":["id","secret"],'], $ro);
+        $marksBeside = '"Node":{"type":"object","properties":{"child":{"$ref":"#/components/schemas/Node","required":["id","secret"],"properties":{"id":{"readOnly":true},"secret":{"writeOnly":true}}}}}';
+        foreach (['required' => $requiresBeside, 'marker' => $marksBeside] as $what => $schemas) {
+            yield "{$what} beside the reference, request" => ['3.1.0', $schemas, 'request', '{"child":{"secret":"x","child":{"secret":"x"}}}', null];
+            yield "{$what} beside the reference, readOnly sent" => ['3.1.0', $schemas, 'request', '{"child":{"secret":"x","child":{"id":1,"secret":"x"}}}', '/child/child properties'];
+            yield "{$what} beside the reference, response" => ['3.1.0', $schemas, 'response', '{"child":{"id":1,"child":{"id":1}}}', null];
+            yield "{$what} beside the reference, missing in a response" => ['3.1.0', $schemas, 'response', '{"child":{"id":1,"child":{}}}', '/child/child required'];
+        }
+        $requiredByTarget = '"Node":{"type":"object","properties":{"child":{"$ref":"#/components/schemas/Other","properties":{"id":{"readOnly":true}}}}},"Other":{"type":"object","required":["id"],"properties":{"child":{"$ref":"#/components/schemas/Node"}}}';
+        yield 'marker beside a reference to a schema that requires the member' => ['3.1.0', $requiredByTarget, 'request', '{"child":{"child":{"child":{}}}}', null];
+
         // OpenAPI 3.1: keywords beside the `$ref` apply too
         $sibling = '"Node":{"type":"object","properties":{"name":{"type":"string"},"child":{"$ref":"#/components/schemas/Node","required":["name"]}}}';
         yield 'sibling valid' => ['3.1.0', $sibling, 'response', '{"child":{"name":"b","child":{"name":"c"}}}', null];

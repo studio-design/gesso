@@ -154,9 +154,7 @@ final class TypeCoercer
                 return $value;
             }
 
-            // Every one of them constrains the same elements, so hand the
-            // conjunction down and let the recursion intersect it.
-            $itemSchema = count($itemSchemas) === 1 ? $itemSchemas[0] : ['allOf' => $itemSchemas];
+            $itemSchema = self::conjunction($itemSchemas);
 
             return array_map(static fn(mixed $item): mixed => self::coerce($item, $itemSchema, $wrappedFor), $value);
         }
@@ -165,7 +163,7 @@ final class TypeCoercer
             foreach ($value as $name => $item) {
                 $propertySchemas = self::propertySchemas($schema, (string) $name);
                 if ($propertySchemas !== []) {
-                    $value[$name] = self::coerce($item, count($propertySchemas) === 1 ? $propertySchemas[0] : ['allOf' => $propertySchemas]);
+                    $value[$name] = self::coerce($item, self::conjunction($propertySchemas));
                 }
             }
 
@@ -417,15 +415,33 @@ final class TypeCoercer
         }
 
         foreach ($branches as $branch) {
-            foreach (is_array($branch) ? self::itemSchemas($branch) : [] as $items) {
-                // Once: an array of itself would double them on every level.
-                if (!in_array($items, $schemas, true)) {
-                    $schemas[] = $items;
-                }
+            if (is_array($branch)) {
+                $schemas = [...$schemas, ...self::itemSchemas($branch)];
             }
         }
 
         return $schemas;
+    }
+
+    /**
+     * Every one of them constrains the same value, so hand the conjunction
+     * down and let the recursion intersect it. Each is in it once: a schema
+     * that says itself twice would double on every level.
+     *
+     * @param non-empty-list<array<string, mixed>> $schemas
+     *
+     * @return array<string, mixed>
+     */
+    private static function conjunction(array $schemas): array
+    {
+        $distinct = [];
+        foreach ($schemas as $schema) {
+            if (!in_array($schema, $distinct, true)) {
+                $distinct[] = $schema;
+            }
+        }
+
+        return count($distinct) === 1 ? $distinct[0] : ['allOf' => $distinct];
     }
 
     /**

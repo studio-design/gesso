@@ -6,7 +6,10 @@ namespace Studio\Gesso\Tests\Unit\Validation\Support;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Validation\Support\TypeCoercer;
+
+use function hrtime;
 
 class TypeCoercerTest extends TestCase
 {
@@ -222,5 +225,24 @@ class TypeCoercerTest extends TestCase
             TypeCoercer::coerce(['active' => 'true', 'bad' => 'x'], ['type' => 'object', 'additionalProperties' => ['type' => 'boolean']]),
         );
         $this->assertSame('5', TypeCoercer::coerce('5', $schema));
+    }
+
+    #[Test]
+    public function a_recursive_member_that_two_keywords_describe_is_coerced_in_linear_time(): void
+    {
+        $names = [];
+        $node = RecursiveSchema::at('', '/components/schemas/Node', true, $names);
+        $schema = ['type' => 'object', 'properties' => ['n' => ['type' => 'integer'], 'next' => $node->reference()], 'patternProperties' => ['^next$' => $node->reference()]];
+        $node->resolveTo($schema);
+        $sent = ['n' => '1'];
+        $read = ['n' => 1];
+        for ($level = 0; $level < 20; $level++) {
+            $sent = ['n' => '1', 'next' => $sent];
+            $read = ['n' => 1, 'next' => $read];
+        }
+
+        $start = hrtime(true);
+        $this->assertSame($read, TypeCoercer::coerce($sent, $schema));
+        $this->assertLessThan(1.0, (hrtime(true) - $start) / 1e9);
     }
 }

@@ -17,6 +17,7 @@ use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 
+use function array_diff_key;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
@@ -111,6 +112,14 @@ final class OpenApiSchemaConverter
         'byte',
         'binary',
         'password',
+    ];
+
+    /** What a reference to a recursive schema holds without keywords beside it. */
+    private const REFERENCE = [
+        '$ref' => true,
+        OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION => true,
+        OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION => true,
+        OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION => true,
     ];
 
     /** `$id` of a converted schema with recursive definitions, when it declares none. */
@@ -271,10 +280,14 @@ final class OpenApiSchemaConverter
                 throw new RecursiveSchemaNotGenerated($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION]->ref);
             }
             $recursive = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION];
-            unset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION]);
             $definitionDialect = is_string($schema['$schema'] ?? null) ? $schema['$schema'] : $dialect;
             unset($schema['$schema']);
-            $schema['$ref'] = self::$definitionBase . self::definition($recursive->name, $recursive->schema(), $version, $context, $discriminator, $definitionDialect);
+            // Keywords beside the reference join the definition, as they join
+            // any other target: `readOnly` there lifts a `required` here.
+            $definition = array_diff_key($schema, self::REFERENCE) === []
+                ? $recursive->schema()
+                : [OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION => false] + RecursiveSchema::unfold($schema);
+            $schema = ['$ref' => self::$definitionBase . self::definition($recursive->name, $definition, $version, $context, $discriminator, $definitionDialect)];
         }
 
         // Check the value first so integer-only schemas need no count
