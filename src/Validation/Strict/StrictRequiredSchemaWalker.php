@@ -154,11 +154,11 @@ final class StrictRequiredSchemaWalker
     {
         $raw = self::collectRequiredByPointer($schema);
 
-        return new StrictRequiredSchemaAnalysis($raw['walked'], $raw['disjunctions'], $raw['maps']);
+        return new StrictRequiredSchemaAnalysis($raw['walked'], $raw['disjunctions'], $raw['maps'], $raw['recursive']);
     }
 
     /**
-     * Descend the response schema producing three parallel maps:
+     * Descend the response schema producing four parallel maps:
      *  - `walked`: `pointer => required-keys` for each object node reached.
      *    `allOf` branches are unioned at every level.
      *  - `disjunctions`: pointers where descent stopped because the node is
@@ -170,6 +170,10 @@ final class StrictRequiredSchemaWalker
      *    `true`) with no declared `properties` (issue #437). Observed keys
      *    at or beneath these pointers are data, not shape; callers skip
      *    them silently.
+     *  - `recursive`: the schemas at which descent stopped because they
+     *    refer to a recursive one, by pointer. A walk without a body would
+     *    not end there; {@see StrictRequiredSchemaAnalysis::lookup()} goes on
+     *    as far as an observed pointer leads.
      *
      * If the root schema itself is unwalkable, the disjunction list carries
      * an empty-pointer entry meaning "every observation is unwalkable."
@@ -182,14 +186,15 @@ final class StrictRequiredSchemaWalker
      *
      * @param array<string, mixed> $schema
      *
-     * @return array{walked: array<string, list<string>>, disjunctions: list<array{pointer: string, reason: string}>, maps: list<string>}
+     * @return array{walked: array<string, list<string>>, disjunctions: list<array{pointer: string, reason: string}>, maps: list<string>, recursive: array<string, array<string, mixed>>}
      */
     public static function collectRequiredByPointer(array $schema): array
     {
         $walked = [];
         $disjunctions = [];
         $maps = [];
-        $schema = self::unfoldBranches(self::foldNullableUnions($schema));
+        $recursive = [];
+        $schema = self::unfold($schema);
         $rootShape = self::inferShape($schema);
         if ($rootShape === null) {
             // Root schema is itself unwalkable (anyOf/oneOf/scalar/empty).
@@ -210,15 +215,15 @@ final class StrictRequiredSchemaWalker
                 'reason' => self::disjunctionReason($schema) ?? 'unwalkable',
             ];
 
-            return ['walked' => $walked, 'disjunctions' => $disjunctions, 'maps' => $maps];
+            return ['walked' => $walked, 'disjunctions' => $disjunctions, 'maps' => $maps, 'recursive' => $recursive];
         }
         // Root-array schemas use bare `[*]` for their element pointer
         // (matching the walker's root-list convention); object roots start
         // at `/`.
         $rootPointer = $rootShape === 'array' ? '' : '/';
-        self::descendSchema($schema, $rootPointer, $walked, $disjunctions, $maps);
+        self::descendSchema($schema, $rootPointer, $walked, $disjunctions, $maps, $recursive);
 
-        return ['walked' => $walked, 'disjunctions' => $disjunctions, 'maps' => $maps];
+        return ['walked' => $walked, 'disjunctions' => $disjunctions, 'maps' => $maps, 'recursive' => $recursive];
     }
 
     /**
@@ -325,17 +330,16 @@ final class StrictRequiredSchemaWalker
      * @param array<string, list<string>> $walked
      * @param list<array{pointer: string, reason: string}> $disjunctions
      * @param list<string> $maps
+     * @param array<string, array<string, mixed>> $recursive
      */
-    private static function descendSchema(array $schema, string $pointer, array &$walked, array &$disjunctions, array &$maps): void
+    private static function descendSchema(array $schema, string $pointer, array &$walked, array &$disjunctions, array &$maps, array &$recursive): void
     {
-        if (isset($schema[RecursiveSchema::KEY])) {
-            // The walk has no body to end it, so it stops where a schema
-            // refers back to itself: what is below is known not to be modelled here.
-            $disjunctions[] = ['pointer' => $pointer, 'reason' => 'a recursive $ref'];
+        $schema = self::foldNullableUnions($schema);
+        if (self::isRecursive($schema)) {
+            $recursive[$pointer] = $schema;
 
             return;
         }
-        $schema = self::unfoldBranches(self::foldNullableUnions($schema));
         $type = self::inferShape($schema);
         if ($type === 'object') {
             if (self::isMapShaped($schema)) {
@@ -352,7 +356,7 @@ final class StrictRequiredSchemaWalker
             $walked[$pointer] = self::collectRequiredFromSchema($schema);
             foreach (self::collectPropertyBranches($schema) as $propName => $propSchema) {
                 $childPointer = self::appendProperty($pointer, $propName);
-                self::descendSchema($propSchema, $childPointer, $walked, $disjunctions, $maps);
+                self::descendSchema($propSchema, $childPointer, $walked, $disjunctions, $maps, $recursive);
             }
 
             return;
@@ -360,7 +364,7 @@ final class StrictRequiredSchemaWalker
         if ($type === 'array') {
             $items = self::collectItemsSchema($schema);
             if ($items !== null) {
-                self::descendSchema($items, $pointer . '[*]', $walked, $disjunctions, $maps);
+                self::descendSchema($items, $pointer . '[*]', $walked, $disjunctions, $maps, $recursive);
             }
 
             return;
@@ -378,18 +382,39 @@ final class StrictRequiredSchemaWalker
     }
 
     /**
-     * `allOf` branches apply to this same object, so one that is a recursive
-     * reference is read like any other.
+     * Whether the node is a recursive reference, or has one among its `allOf`
+     * branches, which apply to the same object.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private static function isRecursive(array $schema): bool
+    {
+        if (isset($schema[RecursiveSchema::KEY])) {
+            return true;
+        }
+        foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $branch) {
+            if (is_array($branch) && self::isRecursive($branch)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The node with one level of every recursive reference that applies to
+     * this same object. The resolver refuses a cycle among those.
      *
      * @param array<string, mixed> $schema
      *
      * @return array<string, mixed>
      */
-    private static function unfoldBranches(array $schema): array
+    private static function unfold(array $schema): array
     {
+        $schema = self::foldNullableUnions(RecursiveSchema::unfold($schema));
         foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $index => $branch) {
-            if (is_array($branch) && isset($branch[RecursiveSchema::KEY])) {
-                $schema['allOf'][$index] = self::unfoldBranches(RecursiveSchema::unfold($branch));
+            if (is_array($branch) && self::isRecursive($branch)) {
+                $schema['allOf'][$index] = self::unfold($branch);
             }
         }
 

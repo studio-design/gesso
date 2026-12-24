@@ -158,6 +158,39 @@ class CoverageGateCommandTest extends TestCase
     }
 
     #[Test]
+    public function moving_a_schema_that_leads_to_a_recursive_one_is_no_change(): void
+    {
+        $node = ['$ref' => '#/components/schemas/Node'];
+        $page = ['type' => 'object', 'properties' => ['data' => ['type' => 'array', 'items' => $node], 'first' => ['oneOf' => [$node, ['type' => 'string']]]]];
+        $schemas = ['Node' => ['type' => 'object', 'properties' => ['owner' => ['$ref' => '#/components/schemas/Owner']]], 'Owner' => ['type' => 'object', 'properties' => ['nodes' => ['type' => 'array', 'items' => $node]]]];
+        $inline = self::recursiveSpec($schemas, 'Node');
+        $inline['paths']['/tree']['get']['responses']['200']['content']['application/json']['schema'] = $page;
+        $this->writeSpec('base.json', $inline);
+        $this->writeSpec('openapi.json', self::recursiveSpec($schemas + ['Page' => $page], 'Page'));
+        $this->writeCoverage([]);
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate(), $this->stdout);
+
+        $schemas['Owner']['properties']['nodes']['maxItems'] = 9;
+        $this->writeSpec('openapi.json', self::recursiveSpec($schemas + ['Page' => $page], 'Page'));
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+    }
+
+    #[Test]
+    public function splitting_a_recursive_schema_into_files_is_no_change(): void
+    {
+        $tree = static fn(string $ref, string $type): array => ['type' => 'object', 'properties' => ['name' => ['type' => $type], 'children' => ['type' => 'array', 'items' => ['$ref' => $ref]]]];
+        $this->writeSpec('base.json', self::recursiveSpec(['Tree' => $tree('#/components/schemas/Tree', 'string')], 'Tree'));
+        // The component is only a name for the file now, and the file refers back to the component.
+        $this->writeSpec('openapi.json', self::recursiveSpec(['Tree' => ['$ref' => 'tree.json']], 'Tree'));
+        $this->writeSpec('tree.json', $tree('openapi.json#/components/schemas/Tree', 'string'));
+        $this->writeCoverage([]);
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate(), $this->stdout);
+
+        $this->writeSpec('tree.json', $tree('openapi.json#/components/schemas/Tree', 'integer'));
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+    }
+
+    #[Test]
     public function a_change_behind_many_recursive_schemas_is_reported(): void
     {
         $spec = static function (string $type): array {

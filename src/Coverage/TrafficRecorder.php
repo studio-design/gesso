@@ -336,7 +336,7 @@ final class TrafficRecorder
         }
         foreach (['allOf', 'anyOf', 'oneOf'] as $keyword) {
             foreach (is_array($schema[$keyword] ?? null) ? $schema[$keyword] : [] as $member) {
-                if (is_array($member) && ($member['format'] ?? null) === 'password') {
+                if (is_array($member) && (RecursiveSchema::unfold($member)['format'] ?? null) === 'password') {
                     return true;
                 }
             }

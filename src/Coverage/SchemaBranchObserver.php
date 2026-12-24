@@ -15,6 +15,7 @@ use stdClass;
 use Studio\Gesso\Internal\SchemaCount;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiRefResolver;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Throwable;
 
@@ -24,6 +25,7 @@ use function array_is_list;
 use function array_key_exists;
 use function array_key_first;
 use function array_keys;
+use function array_pop;
 use function array_search;
 use function count;
 use function explode;
@@ -54,7 +56,9 @@ use function substr;
  * at any node that carries a keyword which can make one side impossible
  * (combiners, `const`, `discriminator`, …): there, "never null" could be a
  * property of the schema rather than a gap in the tests. An `enum` node gets
- * its own row and is not walked further.
+ * its own row and is not walked further. In a recursive schema it stops at the
+ * first reference back to a schema it is already inside, so the rows do not
+ * grow with the depth of a body.
  *
  * An `array` or `property` row lists only outcomes proven possible: the one
  * the body showed, and the other one only when a copy of the body changed to
@@ -241,6 +245,15 @@ final class SchemaBranchObserver
     /** @var array<array-key, mixed> the media-type schema being walked */
     private static array $root = [];
 
+    /**
+     * The recursive references of the body being observed, as
+     * {@see self::$enums}: pointer => the schema to walk there; null where the
+     * walk is already inside that schema.
+     *
+     * @var array<string, null|array<array-key, mixed>>
+     */
+    private static array $references = [];
+
     /** @var null|Closure(string, array<array-key, mixed>, mixed): bool */
     private static ?Closure $acceptsBranch = null;
     private static int $probes = 0;
@@ -267,7 +280,8 @@ final class SchemaBranchObserver
         self::$enums = [];
         self::$unions = [];
         self::$objects = [];
-        self::$root = $isOas30 ? [] : $schema;
+        self::$references = [];
+        self::$root = $schema;
         self::$acceptsBranch = $acceptsBranch;
         self::$probes = self::PROBE_BUDGET;
 
@@ -278,6 +292,7 @@ final class SchemaBranchObserver
         self::$enums = [];
         self::$unions = [];
         self::$objects = [];
+        self::$references = [];
         self::$root = [];
 
         if ($accepts !== null) {
@@ -422,7 +437,16 @@ final class SchemaBranchObserver
     private static function visit(array $node, string $pointer, mixed $value, array $path, bool $isOas30, array &$rows, array &$firsts): void
     {
         if (array_intersect_key($node, self::STOP_KEYWORDS) !== []) {
-            if (isset($node['oneOf']) || isset($node['anyOf'])) {
+            if (isset($node[RecursiveSchema::KEY])) {
+                if (!array_key_exists($pointer, self::$references)) {
+                    $way = self::way($pointer);
+                    $target = array_pop($way);
+                    self::$references[$pointer] = in_array($target, $way, true) ? null : $target;
+                }
+                if (self::$references[$pointer] !== null) {
+                    self::visit(self::$references[$pointer], $pointer, $value, $path, $isOas30, $rows, $firsts);
+                }
+            } elseif (isset($node['oneOf']) || isset($node['anyOf'])) {
                 self::noteUnion($node, $pointer, $value, $path, $isOas30, $rows);
             }
 
@@ -554,7 +578,7 @@ final class SchemaBranchObserver
         foreach ([self::KIND_ONE_OF, self::KIND_ANY_OF] as $kind) {
             $at = $pointer . '/' . $kind;
             if (!array_key_exists($at, self::$unions)) {
-                self::$unions[$at] = self::union($node[$kind] ?? null, $pointer, $skipsNull);
+                self::$unions[$at] = self::union($node[$kind] ?? null, $isOas30 ? null : $pointer, $skipsNull);
             }
             $union = self::$unions[$at];
             if ($union === null) {
@@ -577,12 +601,12 @@ final class SchemaBranchObserver
 
     /**
      * The branches of a union whose each branch validates alone as it does in
-     * the whole schema, with the `$schema` in effect at `$pointer`; null when
-     * there is nothing to record.
+     * the whole schema, with the `$schema` in effect at `$pointer` (null in
+     * OpenAPI 3.0, which has none); null when there is nothing to record.
      *
      * @return null|array{list<mixed>, null|string, bool, null, int}
      */
-    private static function union(mixed $branches, string $pointer, bool $skipsNull): ?array
+    private static function union(mixed $branches, ?string $pointer, bool $skipsNull): ?array
     {
         if (!is_array($branches) || count($branches) < 2 || !array_is_list($branches)) {
             return null;
@@ -596,16 +620,32 @@ final class SchemaBranchObserver
         }
 
         // a branch converted alone would otherwise fall back to the default dialect
-        $node = self::$root;
-        $dialect = is_string($node['$schema'] ?? null) ? $node['$schema'] : null;
-        foreach ($pointer === '' || $node === [] ? [] : explode('/', substr($pointer, 1)) as $segment) {
-            $node = is_array($node) ? $node[str_replace(['~1', '~0'], ['/', '~'], $segment)] ?? null : null;
-            if (is_array($node) && is_string($node['$schema'] ?? null)) {
+        $dialect = null;
+        foreach ($pointer === null ? [] : self::way($pointer) as $node) {
+            if (is_string($node['$schema'] ?? null)) {
                 $dialect = $node['$schema'];
             }
         }
 
         return [$branches, $dialect, $skipsNull, null, $probes];
+    }
+
+    /**
+     * The nodes from the root to `$pointer`, that one included, each recursive
+     * reference replaced by what it stands for.
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    private static function way(string $pointer): array
+    {
+        $way = [RecursiveSchema::unfold(self::$root)];
+        foreach ($pointer === '' ? [] : explode('/', substr($pointer, 1)) as $i => $segment) {
+            /** @var array<array-key, mixed> $node the walk came this way */
+            $node = $way[$i][str_replace(['~1', '~0'], ['/', '~'], $segment)];
+            $way[] = RecursiveSchema::unfold($node);
+        }
+
+        return $way;
     }
 
     /**
@@ -901,6 +941,9 @@ final class SchemaBranchObserver
     {
         if (!is_array($schema)) {
             return $schema === false ? [] : [null];
+        }
+        if (isset($schema[RecursiveSchema::KEY])) {
+            $schema = RecursiveSchema::unfold($schema);
         }
         $candidates = [];
         foreach (['const', 'enum', 'default', 'example'] as $keyword) {

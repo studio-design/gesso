@@ -32,7 +32,9 @@ final class RecursiveSchema implements JsonSerializable
 
     /**
      * The schema a node stands for: the node itself, or one level of the
-     * definition when it is a recursive reference.
+     * definition when it is a recursive reference, merged with the keywords
+     * beside it as the resolver merges those of any other `$ref`. A definition
+     * may only name another one; the resolver refuses a circle of those.
      *
      * @param array<array-key, mixed> $schema
      *
@@ -47,9 +49,9 @@ final class RecursiveSchema implements JsonSerializable
 
         unset($schema[self::KEY], $schema['$ref'], $schema[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION], $schema[OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION]);
 
-        return $schema === []
-            ? $recursive->schema
-            : ['allOf' => [$recursive->schema, ...($schema['allOf'] ?? [])]] + $schema;
+        $definition = self::unfold($recursive->schema);
+
+        return $schema === [] ? $definition : OpenApiRefResolver::mergeRefSiblings($definition, $schema, null);
     }
 
     /**

@@ -37,11 +37,15 @@ use Throwable;
 use WeakMap;
 
 use function array_column;
+use function array_diff_key;
 use function array_filter;
+use function array_intersect_key;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
+use function array_pop;
 use function array_unique;
+use function array_walk_recursive;
 use function count;
 use function hash;
 use function implode;
@@ -100,8 +104,14 @@ final class CoverageGateCommand
     private const CODE_SPEC_MISMATCH = 'GSO412';
     private const CODE_SPEC_UNKNOWN = 'GSO413';
 
+    /** What the resolver writes for a recursive reference with nothing beside it. */
+    private const REFERENCE = ['$ref' => true, RecursiveSchema::KEY => true, OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION => true];
+
     /** @var WeakMap<RecursiveSchema, array{string, list<RecursiveSchema>}> what {@see self::shape()} says of each */
     private readonly WeakMap $recursiveShapes;
+
+    /** @var array<string, RecursiveSchema> the recursive schemas met so far in the document being indexed, by `$ref` */
+    private array $recursive = [];
 
     /** @param null|callable(string): void $stdoutWriter */
     public function __construct(
@@ -391,6 +401,7 @@ final class CoverageGateCommand
      */
     private function index(array $spec, string $specPath): array
     {
+        $this->recursive = [];
         // Webhook and callback operations are indexed under their address,
         // the path the coverage report gives them. A malformed node is left
         // out like a malformed `paths` entry, but announced: its operations
@@ -810,7 +821,8 @@ final class CoverageGateCommand
             foreach ($schemas as $schema) {
                 if (!isset($numbers[$schema->name])) {
                     $numbers[$schema->name] = count($shapes);
-                    $shapes[] = $this->recursiveShapes[$schema] ??= $this->shape($schema->schema());
+                    // Without its origin, or it would count as a reference to itself.
+                    $shapes[] = $this->recursiveShapes[$schema] ??= $this->shape(array_diff_key($schema->schema(), [OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION => true]));
                 }
                 $graph[] = $numbers[$schema->name];
             }
@@ -848,6 +860,12 @@ final class CoverageGateCommand
     private function canonicalize(mixed $node, array &$recursive): mixed
     {
         if ($node instanceof RecursiveSchema) {
+            $this->meet($node);
+            // A schema that only names another one is that schema.
+            while (($named = $node->schema()[RecursiveSchema::KEY] ?? null) instanceof RecursiveSchema && array_diff_key($node->schema(), self::REFERENCE) === []) {
+                $node = $named;
+            }
+
             // Neither its name nor the file it is in changes what it accepts.
             return ($recursive[$node->name] ??= [count($recursive), $node])[0];
         }
@@ -855,6 +873,8 @@ final class CoverageGateCommand
             return $node;
         }
 
+        $source = $node;
+        $before = $recursive;
         // Where a schema was declared does not change what it accepts.
         unset($node[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION]);
         if (array_key_exists(RecursiveSchema::KEY, $node)) {
@@ -867,7 +887,38 @@ final class CoverageGateCommand
             $node[$key] = $this->canonicalize($child, $recursive);
         }
 
+        // Outside every `$ref` target the resolver writes a recursive schema
+        // out once, which means the same as the reference it leaves elsewhere.
+        if ($this->recursive !== [] && is_array($origin = $source[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION] ?? null)) {
+            $written = $this->recursive[implode('#', $origin)] ?? null;
+            $implicitName = [OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION => true];
+            if ($written !== null && array_diff_key($source, $implicitName) === $written->schema()) {
+                $recursive = $before;
+
+                return $this->canonicalize([RecursiveSchema::KEY => $written] + array_intersect_key($source, $implicitName), $recursive);
+            }
+        }
+
         return $node;
+    }
+
+    /** Remember a recursive schema and all it leads to. */
+    private function meet(RecursiveSchema $schema): void
+    {
+        $queue = [$schema];
+        while ($queue !== []) {
+            $next = array_pop($queue);
+            if (isset($this->recursive[$next->ref])) {
+                continue;
+            }
+            $this->recursive[$next->ref] = $next;
+            $definition = $next->schema();
+            array_walk_recursive($definition, static function (mixed $value) use (&$queue): void {
+                if ($value instanceof RecursiveSchema) {
+                    $queue[] = $value;
+                }
+            });
+        }
     }
 
     /**

@@ -8,6 +8,7 @@ use ArrayObject;
 use Opis\JsonSchema\Errors\ValidationError;
 use Opis\JsonSchema\Schema;
 use Opis\JsonSchema\ValidationContext;
+use Opis\JsonSchema\Variables;
 
 use function count;
 use function min;
@@ -25,6 +26,25 @@ final class AnnotationContext extends ValidationContext
     public function atLocation(): bool
     {
         return $this->pathIndex === 0;
+    }
+
+    /**
+     * The context for the target of a `$ref`: opis makes one of its own class,
+     * which loses the scope.
+     *
+     * @param null|array<array-key, mixed> $slots
+     */
+    public function create(
+        Schema $sender,
+        ?Variables $mapper = null,
+        ?Variables $globals = null,
+        ?array $slots = null,
+        ?int $maxErrors = null,
+        ?bool $stop_at_first_error = null,
+    ): self {
+        $context = parent::create($sender, $mapper, $globals, $slots, $maxErrors, $stop_at_first_error);
+
+        return new self($context->rootData(), $this->loader, $this, $sender, $context->globals(), $context->slots(), $context->maxErrors(), $context->stopAtFirstError());
     }
 
     public function markCountAsEvaluatedItems(int $count): bool

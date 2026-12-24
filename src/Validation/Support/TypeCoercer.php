@@ -130,13 +130,23 @@ final class TypeCoercer
      * entry, or `additionalProperties` for an undeclared name.
      *
      * @param array<string, mixed> $schema
+     * @param list<array<string, mixed>> $wrappedFor the array schemas a scalar became a list for on the way here
      */
-    public static function coerce(mixed $value, array $schema): mixed
+    public static function coerce(mixed $value, array $schema, array $wrappedFor = []): mixed
     {
         $type = self::effectiveType($schema);
 
         if ($type === 'array') {
-            $value = is_array($value) ? array_values($value) : [$value];
+            if (is_array($value)) {
+                $value = array_values($value);
+                $wrappedFor = [];
+            } elseif (in_array($schema, $wrappedFor, true)) {
+                // An array of itself: no list around the value would be the last one.
+                return $value;
+            } else {
+                $value = [$value];
+                $wrappedFor[] = $schema;
+            }
 
             $itemSchemas = self::itemSchemas($schema);
             if ($itemSchemas === []) {
@@ -147,7 +157,7 @@ final class TypeCoercer
             // conjunction down and let the recursion intersect it.
             $itemSchema = count($itemSchemas) === 1 ? $itemSchemas[0] : ['allOf' => $itemSchemas];
 
-            return array_map(static fn(mixed $item): mixed => self::coerce($item, $itemSchema), $value);
+            return array_map(static fn(mixed $item): mixed => self::coerce($item, $itemSchema, $wrappedFor), $value);
         }
 
         if ($type === 'object' && is_array($value)) {
@@ -255,7 +265,13 @@ final class TypeCoercer
         $field = is_array($own) ? $own : null;
         $scoped = isset($schema['unevaluatedProperties']) || isset($schema['unevaluatedItems']);
         foreach ($branches as $branch) {
-            if (!is_array($branch) || (!$scoped && !isset($branch['unevaluatedProperties']) && !isset($branch['unevaluatedItems']))) {
+            if (!is_array($branch)) {
+                continue;
+            }
+            if (isset($branch[RecursiveSchema::KEY])) {
+                $branch = RecursiveSchema::unfold($branch);
+            }
+            if (!$scoped && !isset($branch['unevaluatedProperties']) && !isset($branch['unevaluatedItems'])) {
                 continue;
             }
             $fields = $branch['properties'] ?? null;
@@ -400,8 +416,11 @@ final class TypeCoercer
         }
 
         foreach ($branches as $branch) {
-            if (is_array($branch)) {
-                $schemas = [...$schemas, ...self::itemSchemas($branch)];
+            foreach (is_array($branch) ? self::itemSchemas($branch) : [] as $items) {
+                // Once: an array of itself would double them on every level.
+                if (!in_array($items, $schemas, true)) {
+                    $schemas[] = $items;
+                }
             }
         }
 

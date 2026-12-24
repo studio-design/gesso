@@ -210,7 +210,7 @@ final class OpenApiSchemaConverter
             unset($schema['$anchor']);
             self::$definitionDepth = 1;
             self::convertInPlace($schema, $version, $context, $discriminator ?? DiscriminatorContext::disabled(), $dialect);
-            $schema['$defs'] = ($schema['$defs'] ?? []) + self::$definitions;
+            $schema['$defs'] = (is_array($schema['$defs'] ?? null) ? $schema['$defs'] : []) + self::$definitions;
             $schema['$id'] = $id;
         } finally {
             self::$definitions = self::$definitionNames = [];
@@ -340,7 +340,11 @@ final class OpenApiSchemaConverter
             unset($schema['nullable'], $schema['readOnly'], $schema['writeOnly']);
         }
 
-        $below = $discriminator->activeSignatures === [] ? $discriminator : $discriminator->below();
+        // A value below this one is routed by its own discriminator. Only
+        // shared definitions end that; copies of one another would not.
+        $below = self::$definitionDepth === 0 || $discriminator->activeSignatures === []
+            ? $discriminator
+            : new DiscriminatorContext($discriminator->root, $discriminator->enforce);
         if (isset($schema['properties']) && is_array($schema['properties'])) {
             foreach ($schema['properties'] as &$property) {
                 self::convertSubschemaInPlace($property, $version, $context, $below, $dialect);
@@ -478,9 +482,8 @@ final class OpenApiSchemaConverter
 
     /**
      * Convert a definition once per way it can be read here, and return its
-     * `$defs` name. A reference that applies to the value a discriminator
-     * branch is judging keeps the branch's guard; one below that value starts
-     * afresh, so nested values are routed by their own discriminator.
+     * `$defs` name. One that applies to the value a discriminator branch is
+     * judging keeps the branch's guard.
      *
      * @param array<array-key, mixed> $schema
      */
@@ -492,9 +495,6 @@ final class OpenApiSchemaConverter
         DiscriminatorContext $discriminator,
         string $dialect,
     ): string {
-        if ($discriminator->below) {
-            $discriminator = new DiscriminatorContext($discriminator->root, $discriminator->enforce);
-        }
         $signatures = array_keys($discriminator->activeSignatures);
         sort($signatures);
         $key = $name . "\0" . $dialect . "\0" . implode("\0", $signatures);
@@ -986,27 +986,18 @@ final class OpenApiSchemaConverter
             $value = $route['value'];
             $pointer = $route['pointer'];
 
-            // Through convertSubschemaInPlace(), not convertInPlace(): a
-            // mapping may point at an empty Schema Object, and `then: []`
-            // is not a schema opis accepts (#478).
-            $subschema = self::resolveMappingTarget($value, $pointer, $discriminator->root);
-            self::convertSubschemaInPlace($subschema, $version, $context, $childContext, $dialect);
-            self::detachOrigin($subschema);
-
             $branches[] = [
                 'if' => [
                     'properties' => [$propertyName => ['enum' => [$value]]],
                     'required' => [$propertyName],
                 ],
-                'then' => $subschema,
+                'then' => self::convertMappingTarget($value, $pointer, $version, $context, $childContext, $dialect),
             ];
         }
 
         $defaultSubschema = null;
         if (is_string($defaultMapping)) {
-            $defaultSubschema = self::resolveMappingTarget('default', $defaultMapping, $discriminator->root, 'defaultMapping');
-            self::convertSubschemaInPlace($defaultSubschema, $version, $context, $childContext, $dialect);
-            self::detachOrigin($defaultSubschema);
+            $defaultSubschema = self::convertMappingTarget('default', $defaultMapping, $version, $context, $childContext, $dialect, 'defaultMapping');
         }
 
         $allOf = (isset($schema['allOf']) && is_array($schema['allOf'])) ? $schema['allOf'] : [];
@@ -1051,6 +1042,33 @@ final class OpenApiSchemaConverter
         $schema['allOf'] = $allOf;
 
         unset($schema['discriminator']);
+    }
+
+    /**
+     * The subtype a mapping names. Through convertSubschemaInPlace(), not
+     * convertInPlace(): a mapping may point at an empty Schema Object, and
+     * `then: []` is not a schema opis accepts (#478).
+     */
+    private static function convertMappingTarget(
+        string $value,
+        string $pointer,
+        OpenApiVersion $version,
+        ?SchemaContext $context,
+        DiscriminatorContext $discriminator,
+        string $dialect,
+        string $field = 'mapping',
+    ): mixed {
+        $subschema = self::resolveMappingTarget($value, $pointer, $discriminator->root, $field);
+        if (self::$definitionDepth > 0 && $subschema !== [] && !isset($subschema[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION])) {
+            // No `$ref` target and no component, so not shared yet: it may lead back here.
+            self::detachOrigin($subschema);
+            $subschema = ['$ref' => self::$definitionBase . self::definition(RecursiveSchema::definitionName($pointer), $subschema, $version, $context, $discriminator, $dialect)];
+        } else {
+            self::convertSubschemaInPlace($subschema, $version, $context, $discriminator, $dialect);
+        }
+        self::detachOrigin($subschema);
+
+        return $subschema;
     }
 
     /**

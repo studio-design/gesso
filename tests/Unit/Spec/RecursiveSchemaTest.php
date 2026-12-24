@@ -8,6 +8,7 @@ use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
 use const PHP_BINARY;
 
+use GuzzleHttp\Psr7\HttpFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -23,6 +24,7 @@ use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Spec\RecursiveSchema;
+use Studio\Gesso\Tests\Helpers\FakeHttpClient;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolver;
 
 use function array_column;
@@ -41,6 +43,8 @@ use function proc_close;
 use function proc_open;
 use function random_bytes;
 use function rmdir;
+use function sprintf;
+use function str_replace;
 use function str_starts_with;
 use function stream_get_contents;
 use function sys_get_temp_dir;
@@ -80,6 +84,12 @@ final class RecursiveSchemaTest extends TestCase
         $baseCycle = '"Node":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string"},"children":{"type":"array","items":{"oneOf":[{"$ref":"#/components/schemas/Cat"},{"$ref":"#/components/schemas/Dog"}]}}},"discriminator":{"propertyName":"kind","mapping":{"cat":"#/components/schemas/Cat","dog":"#/components/schemas/Dog"}}},'
             . '"Cat":{"allOf":[{"$ref":"#/components/schemas/Node"},{"type":"object","required":["lives"],"properties":{"lives":{"type":"integer"}}}]},'
             . '"Dog":{"allOf":[{"$ref":"#/components/schemas/Node"},{"type":"object","required":["bark"],"properties":{"bark":{"type":"boolean"}}}]}';
+        // the discriminated union is written out at each place instead of being a component
+        $union = '{"anyOf":[{"$ref":"#/components/schemas/Text"},{"$ref":"#/components/schemas/Group"}],"discriminator":{"propertyName":"kind","mapping":{"text":"#/components/schemas/Text","group":"#/components/schemas/Group"}}}';
+        $inlineUnion = '"Node":' . $union . ',"Text":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string"},"text":{"type":"string"}}},'
+            . '"Group":{"type":"object","required":["kind","children"],"properties":{"kind":{"type":"string"},"children":{"type":"array","items":' . $union . '}}}';
+        // a subtype the mapping finds somewhere else than among the components
+        $elsewhere = str_replace(['schemas/Group', '"Group":{'], ['schemas/Box/properties/group', '"Box":{"properties":{"group":{'], $inlineUnion) . '}}';
         $mutual = '"Node":{"type":"object","required":["a"],"properties":{"a":{"type":"integer"},"b":{"$ref":"#/components/schemas/B"}}},"B":{"type":"object","required":["b"],"properties":{"b":{"type":"string"},"a":{"$ref":"#/components/schemas/Node"}}}';
         $allOf = '"Item":{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}},"Node":{"allOf":[{"$ref":"#/components/schemas/Item"},{"type":"object","properties":{"entries":{"type":"array","items":{"$ref":"#/components/schemas/Node"}}}}]}';
         $json = '"Node":{"oneOf":[{"type":"string"},{"type":"boolean"},{"type":"array","items":{"$ref":"#/components/schemas/Node"}},{"type":"object","additionalProperties":{"$ref":"#/components/schemas/Node"}}]}';
@@ -107,6 +117,11 @@ final class RecursiveSchemaTest extends TestCase
             yield "{$v} discriminator base in the cycle, valid" => [$v, $baseCycle, 'response', '{"kind":"cat","lives":9,"children":[{"kind":"dog","bark":true,"children":[{"kind":"cat","lives":1}]}]}', null];
             yield "{$v} discriminator base in the cycle, invalid" => [$v, $baseCycle, 'response', '{"kind":"cat","lives":9,"children":[{"kind":"dog","bark":true,"children":[{"kind":"cat","bark":true}]}]}', '* '];
 
+            yield "{$v} inline discriminated union valid" => [$v, $inlineUnion, 'response', '{"kind":"group","children":[{"kind":"group","children":[{"kind":"text"}]}]}', null];
+            yield "{$v} inline discriminated union, unknown value below" => [$v, $inlineUnion, 'response', '{"kind":"group","children":[{"kind":"nope"}]}', '/children/0'];
+            yield "{$v} inline discriminated union, wrong subtype below" => [$v, $inlineUnion, 'response', '{"kind":"group","children":[{"kind":"group","children":[{"kind":"group"}]}]}', '/children/0/children/0'];
+            yield "{$v} discriminated union with a subtype elsewhere valid" => [$v, $elsewhere, 'response', '{"kind":"group","children":[{"kind":"group","children":[{"kind":"text"}]}]}', null];
+            yield "{$v} discriminated union with a subtype elsewhere invalid" => [$v, $elsewhere, 'response', '{"kind":"group","children":[{"kind":"group","children":[{"kind":"group"}]}]}', '/children/0/children/0'];
             yield "{$v} mutual valid" => [$v, $mutual, 'response', '{"a":1,"b":{"b":"x","a":{"a":2,"b":{"b":"y"}}}}', null];
             yield "{$v} mutual invalid" => [$v, $mutual, 'response', '{"a":1,"b":{"b":"x","a":{"a":2,"b":{"b":3}}}}', '/b/a/b/b type'];
             yield "{$v} allOf valid" => [$v, $allOf, 'response', '{"name":"a","entries":[{"name":"b","entries":[{"name":"c"}]}]}', null];
@@ -132,9 +147,26 @@ final class RecursiveSchemaTest extends TestCase
         $uneval = '"Tree":{"type":"object","required":["data"],"properties":{"data":true,"branches":{"type":"array","items":{"$ref":"#/components/schemas/Tree"}}}},"Node":{"allOf":[{"$ref":"#/components/schemas/Tree"}],"properties":{"extra":true,"next":{"$ref":"#/components/schemas/Node"}},"unevaluatedProperties":false}';
         yield 'unevaluated valid' => ['3.1.0', $uneval, 'response', '{"data":1,"extra":1,"next":{"data":1,"branches":[{"data":2,"more":1}]}}', null];
         yield 'unevaluated invalid' => ['3.1.0', $uneval, 'response', '{"data":1,"next":{"data":1,"more":1}}', '/next unevaluatedProperties'];
+        // What a referenced schema evaluates counts for the schema that refers to it; what an object nested in it evaluates does not.
+        $closed = '"Audited":{"type":"object","properties":{"author":{"type":"object","properties":{"name":{"type":"string"}}}}},'
+            . '"Node":{"type":"object","allOf":[{"$ref":"#/components/schemas/Audited"}],"required":["text"],"properties":{"text":{"type":"string"},"replies":{"type":"array","items":{"$ref":"#/components/schemas/Node"}}},"unevaluatedProperties":false}';
+        yield 'closed over a referenced schema valid' => ['3.1.0', $closed, 'response', '{"text":"a","author":{"name":"x"},"replies":[{"text":"b","author":{"name":"y"}}]}', null];
+        yield 'closed over a referenced schema, a name of a nested object' => ['3.1.0', $closed, 'response', '{"text":"a","author":{"name":"x"},"name":"undeclared"}', ' unevaluatedProperties'];
+        yield 'closed over a referenced schema, below' => ['3.1.0', $closed, 'response', '{"text":"a","replies":[{"text":"b","author":{"name":"x"},"name":"undeclared"}]}', '/replies/0 unevaluatedProperties'];
+        $closedTwice = '"Person":{"type":"object","properties":{"name":{"type":"string"}},"unevaluatedProperties":false},"Lead":{"allOf":[{"$ref":"#/components/schemas/Person"}],"unevaluatedProperties":false},'
+            . '"Node":{"type":"object","properties":{"lead":{"$ref":"#/components/schemas/Lead"},"parent":{"$ref":"#/components/schemas/Node"}}}';
+        yield 'closed twice valid' => ['3.1.0', $closedTwice, 'response', '{"lead":{"name":"x"}}', null];
+        yield 'closed twice invalid' => ['3.1.0', $closedTwice, 'response', '{"lead":{"name":"x","more":1}}', '/lead unevaluatedProperties'];
+        $pair = '"Pair":{"type":"array","prefixItems":[true,true]},"Texts":{"type":"array","contains":{"type":"string"},"minContains":0},'
+            . '"Node":{"type":"object","properties":{"pair":{"allOf":[{"$ref":"#/components/schemas/Pair"}],"unevaluatedItems":false},"texts":{"allOf":[{"$ref":"#/components/schemas/Texts"}],"unevaluatedItems":false},"parent":{"$ref":"#/components/schemas/Node"}}}';
+        yield 'closed arrays valid' => ['3.1.0', $pair, 'response', '{"pair":["a",1],"texts":["a","b"]}', null];
+        yield 'closed arrays, one item more' => ['3.1.0', $pair, 'response', '{"pair":["a",1,2]}', '/pair unevaluatedItems'];
+        yield 'closed arrays, an item of another type' => ['3.1.0', $pair, 'response', '{"texts":["a",1]}', '/texts unevaluatedItems'];
         $ownDefs = '"Node":{"type":"object","$defs":{"Node":{"type":"string"}},"properties":{"child":{"$ref":"#/components/schemas/Node"},"name":{"$ref":"#/components/schemas/Node/$defs/Node"}}}';
         yield 'an own $defs entry of the same name' => ['3.1.0', $ownDefs, 'response', '{"child":{"child":{"name":"x"}}}', null];
         yield 'an own $defs entry of the same name, invalid' => ['3.1.0', $ownDefs, 'response', '{"child":{"child":{"name":1}}}', '/child/child/name type'];
+        // Nothing can refer into it, so it says nothing, as without recursion.
+        yield 'a $defs that is no object' => ['3.1.0', '"Node":{"type":"object","$defs":"none","properties":{"next":{"$ref":"#/components/schemas/Node"}}}', 'response', '{"next":{"next":1}}', '/next/next type'];
         // the recursive schema itself is only an alias, with and without keywords beside it
         $alias = '"Node":{"$ref":"#/components/schemas/Tree"},"Tree":{"type":"object","properties":{"name":{"type":"string"},"next":{"$ref":"#/components/schemas/Node"}}}';
         yield 'alias root valid' => ['3.0.3', $alias, 'response', '{"next":{"next":{"name":"x"}}}', null];
@@ -232,6 +264,48 @@ final class RecursiveSchemaTest extends TestCase
 
         $this->assertTrue($this->validate('3.0.3', '', '{"$ref":"node.json"}', 'response', '{"name":"a","next":{"name":"b","other":{"back":{"name":"c"}}}}')->isValid());
         $this->assertFalse($this->validate('3.0.3', '', '{"$ref":"node.json"}', 'response', '{"name":"a","next":{"name":"b","other":{"back":{}}}}')->isValid());
+    }
+
+    #[Test]
+    public function a_schema_file_may_call_itself_by_its_root_pointer(): void
+    {
+        file_put_contents($this->dir . '/node.json', '{"type":"object","required":["name"],"properties":{"name":{"type":"string"},"next":{"$ref":"#"}}}');
+        file_put_contents($this->dir . '/page.json', '{"properties":{"node":{"$ref":"node.json"},"other":{"$ref":"node.json"}}}');
+
+        foreach (['3.0.3', '3.1.0'] as $version) {
+            foreach (['{"$ref":"node.json"}' => '%s', '{"$ref":"page.json"}' => '{"node":%1$s,"other":%1$s}'] as $schema => $body) {
+                $this->assertTrue($this->validate($version, '', $schema, 'response', sprintf($body, '{"name":"a","next":{"name":"b","next":{"name":"c"}}}'))->isValid());
+                $this->assertFalse($this->validate($version, '', $schema, 'response', sprintf($body, '{"name":"a","next":{"name":"b","next":{}}}'))->isValid());
+            }
+        }
+
+        // From OpenAPI 3.1 it is the root of the schema resource, wherever that is written.
+        $schemas = '"Node":{"$id":"https://example.test/node","type":"object","required":["name"],"properties":{"name":{"type":"string"},"next":{"$ref":"#"}}}';
+        $this->assertTrue($this->validate('3.1.0', $schemas, '{"$ref":"#/components/schemas/Node"}', 'response', '{"name":"a","next":{"name":"b"}}')->isValid());
+        $this->assertFalse($this->validate('3.1.0', $schemas, '{"$ref":"#/components/schemas/Node"}', 'response', '{"name":"a","next":{}}')->isValid());
+    }
+
+    #[Test]
+    public function the_root_pointer_of_an_openapi_document_is_no_schema(): void
+    {
+        $this->expectException(InvalidOpenApiSpecException::class);
+        $this->expectExceptionMessage('root pointer');
+
+        $this->validate('3.1.0', '"Node":{"properties":{"next":{"$ref":"#"}}}', '{"$ref":"#/components/schemas/Node"}', 'response', '{}');
+    }
+
+    #[Test]
+    public function a_failure_does_not_show_the_credential_of_a_schema_url(): void
+    {
+        $url = 'https://schemas.example.test/node.json?token=SECRET123';
+        $this->writeSpec(['openapi' => '3.0.3', 'paths' => ['/t' => ['get' => ['responses' => ['200' => ['description' => 'ok', 'content' => ['application/json' => ['schema' => ['$ref' => $url]]]]]]]]]);
+        $client = new FakeHttpClient([$url => FakeHttpClient::jsonResponse(json_encode(['type' => 'object', 'properties' => ['v' => ['type' => 'integer'], 'next' => ['$ref' => $url]]], JSON_THROW_ON_ERROR))]);
+        OpenApiSpecLoader::configure($this->dir, httpClient: $client, requestFactory: new HttpFactory(), allowRemoteRefs: true, allowedRemoteRefHosts: ['schemas.example.test']);
+
+        $result = (new OpenApiResponseValidator())->validate('api', 'GET', '/t', 200, DecodedBody::fromJsonValue(json_decode('{"next":{"v":"x"}}')), 'application/json');
+
+        $this->assertStringStartsWith('/$defs/node.json/', (string) $result->issues()[0]->schemaPointer);
+        $this->assertStringNotContainsString('SECRET123', json_encode($result->issues(), JSON_THROW_ON_ERROR) . $result->errorMessage());
     }
 
     #[Test]
