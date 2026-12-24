@@ -12,10 +12,12 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
 use InvalidArgumentException;
+use RuntimeException;
 use Studio\Gesso\Baseline\BaselineFileFormat;
 use Studio\Gesso\Baseline\BaselineGrowth;
 use Studio\Gesso\Baseline\BaselineStaleMode;
 use Studio\Gesso\Baseline\RuleBaselineFile;
+use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\RuleParity\RuleParityResult;
@@ -78,7 +80,7 @@ final class GessoRulesCommand extends Command
         try {
             $baselinePath = $this->baselinePath($application);
             if ($generate && $baselinePath === null) {
-                throw new InvalidArgumentException("GESSO_BASELINE_GENERATE requires baseline.rules. Set 'baseline' => ['rules' => 'gesso-rule-baseline.json'] in gesso.php.");
+                throw new InvalidGessoConfigurationException("GESSO_BASELINE_GENERATE requires baseline.rules. Set 'baseline' => ['rules' => 'gesso-rule-baseline.json'] in gesso.php.");
             }
             $staleMode = $this->staleMode();
             // Read first: a broken file is reported before rules() runs.
@@ -104,7 +106,12 @@ final class GessoRulesCommand extends Command
             if ($generate && $baselinePath !== null) {
                 $baseline = RuleBaselineFile::index($result->mismatches);
                 $agentWarning = BaselineGrowth::agentRuleWarning($baselinePath, $baseline);
-                RuleBaselineFile::write($baselinePath, array_values($baseline));
+
+                try {
+                    RuleBaselineFile::write($baselinePath, array_values($baseline));
+                } catch (RuntimeException $e) {
+                    throw new InvalidGessoConfigurationException($e->getMessage(), 'GSO010', $e);
+                }
                 Diagnostics::stderr(sprintf("[Gesso] Rule baseline written: %d mismatch(es) → %s\n", count($baseline), $baselinePath) . $agentWarning);
             }
             $result = $result->withBaseline($baseline, !$partial && $staleMode !== BaselineStaleMode::Off);
@@ -112,7 +119,7 @@ final class GessoRulesCommand extends Command
                 ? json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
                 : null;
         } catch (Throwable $e) {
-            $this->components->error($e->getMessage());
+            $this->components->error(FailureCatalogue::describe($e));
 
             return self::FAILURE;
         }
@@ -127,7 +134,7 @@ final class GessoRulesCommand extends Command
         $path = $this->configuredPath($application, 'rules');
         foreach ($path === null ? [] : ['violations', 'coverage', 'enum_bindings'] as $other) {
             if ($this->configuredPath($application, $other) === $path) {
-                throw new InvalidArgumentException("baseline.rules and baseline.{$other} both point at {$path}. Each baseline needs its own file; change one of them in gesso.php.");
+                throw new InvalidGessoConfigurationException("baseline.rules and baseline.{$other} both point at {$path}. Each baseline needs its own file; change one of them in gesso.php.");
             }
         }
 
@@ -141,7 +148,7 @@ final class GessoRulesCommand extends Command
             return null;
         }
         if (!is_string($path) || trim($path) === '') {
-            throw new InvalidArgumentException("gesso.baseline.{$baseline} must be a non-empty file path or null.");
+            throw new InvalidGessoConfigurationException("gesso.baseline.{$baseline} must be a non-empty file path or null.");
         }
 
         return SpecPath::isAbsolute($path) ? $path : $application->basePath($path);
@@ -152,7 +159,7 @@ final class GessoRulesCommand extends Command
         $mode = LaravelConfig::get('baseline_stale.rules', 'note');
 
         return (is_string($mode) ? BaselineStaleMode::tryFrom($mode) : null)
-            ?? throw new InvalidArgumentException('gesso.baseline_stale.rules must be off, note or fail.');
+            ?? throw new InvalidGessoConfigurationException('gesso.baseline_stale.rules must be off, note or fail.');
     }
 
     /** @return array<string, RuleBaselineEntry> */
@@ -161,9 +168,10 @@ final class GessoRulesCommand extends Command
         try {
             return RuleBaselineFile::read($path);
         } catch (InvalidArgumentException $e) {
-            throw new InvalidArgumentException(
+            throw new InvalidGessoConfigurationException(
                 "baseline.rules could not be loaded: {$e->getMessage()} Generate it with `GESSO_BASELINE_GENERATE=1 php artisan gesso:rules`, fix the path, or remove baseline.rules from gesso.php.",
-                previous: $e,
+                'GSO010',
+                $e,
             );
         }
     }

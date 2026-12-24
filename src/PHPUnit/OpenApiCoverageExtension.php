@@ -1519,7 +1519,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 $accepted,
             );
             Diagnostics::stderr("{$prefix} FATAL: " . FailureCatalogue::tag('GSO901') . " {$reason}\n");
-            $summaryBlock($githubSummaryPath, $reason, true);
+            $summaryBlock($githubSummaryPath, FailureCatalogue::tag('GSO901') . ' ' . $reason, true);
 
             throw new InvalidStrictRequiredConfigurationException($reason, $e);
         }

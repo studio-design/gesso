@@ -12,6 +12,7 @@ use InvalidArgumentException;
 use RuntimeException;
 use Studio\Gesso\Cli\StubsCommand;
 use Studio\Gesso\Internal\ArgvParser;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Stubs\StubRenderer;
 
@@ -70,7 +71,7 @@ final class OpenApiStubsCommand extends Command
         try {
             [$specPath, $specName] = $this->resolveSpec($application);
         } catch (InvalidArgumentException | RuntimeException $e) {
-            $this->components->error($e->getMessage());
+            $this->components->error(FailureCatalogue::describe($e));
 
             return self::INVALID;
         }
@@ -138,7 +139,7 @@ final class OpenApiStubsCommand extends Command
         }
 
         throw new RuntimeException(
-            "No spec found for '{$spec}': looked for {$spec}.json / .yaml / .yml under {$basePath}, "
+            FailureCatalogue::tag('GSO011') . " No spec found for '{$spec}': looked for {$spec}.json / .yaml / .yml under {$basePath}, "
             . 'and for a readable file at that path.',
         );
     }

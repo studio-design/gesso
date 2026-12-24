@@ -6,6 +6,7 @@ namespace Studio\Gesso\Laravel\Commands;
 
 use Illuminate\Contracts\Foundation\Application;
 use InvalidArgumentException;
+use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Laravel\LaravelConfig;
 
@@ -39,7 +40,7 @@ trait ReadsSpecConfiguration
     {
         $basePath = LaravelConfig::get('spec.base_path') ?? 'openapi';
         if (!is_string($basePath) || trim($basePath) === '') {
-            throw new InvalidArgumentException('gesso.spec.base_path must be a non-empty directory path.');
+            throw new InvalidGessoConfigurationException('gesso.spec.base_path must be a non-empty directory path.');
         }
         $basePath = trim($basePath);
 
@@ -64,13 +65,13 @@ trait ReadsSpecConfiguration
 
         $stripPrefixes = LaravelConfig::get('spec.strip_prefixes', []);
         if (!is_array($stripPrefixes)) {
-            throw new InvalidArgumentException('gesso.spec.strip_prefixes must be an array of strings.');
+            throw new InvalidGessoConfigurationException('gesso.spec.strip_prefixes must be an array of strings.');
         }
 
         $normalizedPrefixes = [];
         foreach ($stripPrefixes as $prefix) {
             if (!is_string($prefix) || trim($prefix) === '') {
-                throw new InvalidArgumentException(
+                throw new InvalidGessoConfigurationException(
                     'gesso.spec.strip_prefixes must contain only non-empty strings.',
                 );
             }
@@ -118,13 +119,13 @@ trait ReadsSpecConfiguration
     {
         $configured = LaravelConfig::get($configKey, []);
         if (!is_array($configured)) {
-            throw new InvalidArgumentException("gesso.{$configKey} must be an array of strings.");
+            throw new InvalidGessoConfigurationException("gesso.{$configKey} must be an array of strings.");
         }
 
         $normalized = [];
         foreach ($configured as $entry) {
             if (!is_string($entry) || trim($entry) === '') {
-                throw new InvalidArgumentException("gesso.{$configKey} must contain only non-empty strings.");
+                throw new InvalidGessoConfigurationException("gesso.{$configKey} must contain only non-empty strings.");
             }
             $normalized[] = trim($entry);
         }

@@ -10,6 +10,7 @@ use const JSON_UNESCAPED_SLASHES;
 
 use InvalidArgumentException;
 use Studio\Gesso\Config\GessoConfig;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\RouteParity\RouteParityAnalyzer;
 use Studio\Gesso\Internal\RouteParity\RouteParityResult;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -117,7 +118,7 @@ final class GessoRoutesCommand extends Command
                 $this->renderText($io, $result);
             }
         } catch (Throwable $e) {
-            $io->error($e->getMessage());
+            $io->error(FailureCatalogue::describe($e));
 
             return self::FAILURE;
         }

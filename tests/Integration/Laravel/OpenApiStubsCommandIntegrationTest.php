@@ -285,7 +285,9 @@ final class OpenApiStubsCommandIntegrationTest extends TestCase
         $exitCode = Artisan::call('gesso:stubs', ['--output-dir' => $this->outputDir]);
 
         $this->assertSame(2, $exitCode);
-        $this->assertStringContainsString('does-not-exist.json', Artisan::output());
+        $output = Artisan::output();
+        $this->assertStringContainsString('[GSO011] No spec found for', $output);
+        $this->assertStringContainsString('does-not-exist.json', $output);
     }
 
     /**
