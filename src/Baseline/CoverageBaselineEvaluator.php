@@ -27,8 +27,8 @@ use function sprintf;
  * reporting a number.
  *
  * A response counts as covered only when it is
- * {@see ResponseCoverageState::Validated}; `Skipped` rows are baselined like
- * uncovered ones, matching the numerator the percentage gate uses, so
+ * {@see ResponseCoverageState::Validated}; `Violated` and `Skipped` rows are
+ * baselined like uncovered ones, matching the numerator the percentage gate uses, so
  * switching to the baseline never silently weakens the gate.
  *
  * Decoupled from I/O so the PHPUnit subscriber (in-process) and the merge

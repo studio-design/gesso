@@ -109,8 +109,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   `--baseline="coverage=…"` / `--baseline-stale="coverage=…"` merge flags, and
   the shared `GESSO_BASELINE_GENERATE` generation switch are covered too.
   The enforcement semantics are part of the contract: responses that were not
-  validated — including responses skipped by `validation.skip_response_codes` — are
-  baselined, an uncovered response absent from the file fails the run, and
+  validated, or violated — including responses skipped by
+  `validation.skip_response_codes` — are baselined, an uncovered response absent from the file fails the run, and
   entries that are covered now are reported per the stale mode. Unknown
   `coverage_baseline_version` values are rejected.
 - The enum binding baseline file (`enum_binding_baseline_version` 1): the
