@@ -23,7 +23,9 @@ use Studio\Gesso\Fuzz\QuerySyntax;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\ReportsFormTargets;
 
+use function array_keys;
 use function array_unique;
 use function count;
 use function json_decode;
@@ -31,9 +33,13 @@ use function json_encode;
 use function parse_str;
 use function parse_url;
 use function str_split;
+use function strlen;
+use function substr;
 
 class OpenApiEndpointExplorerTest extends TestCase
 {
+    use ReportsFormTargets;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -45,6 +51,18 @@ class OpenApiEndpointExplorerTest extends TestCase
     {
         OpenApiSpecLoader::reset();
         parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideEvery_invalid_form_case_breaks_its_target_on_the_wireCases(): iterable
+    {
+        yield 'array and enum' => ['fuzz-export', '/tokens'];
+        yield 'compositions and nested objects' => ['fuzz-form-targets', '/forms'];
+        yield 'names the pointer encodes' => ['fuzz-form-targets', '/names'];
+        yield 'one required field' => ['contract-checks', '/oauth/revoke'];
+        yield 'empty values' => ['contract-checks', '/oauth/form-shapes'];
     }
 
     /**
@@ -507,6 +525,62 @@ class OpenApiEndpointExplorerTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('provideEvery_invalid_form_case_breaks_its_target_on_the_wireCases')]
+    public function every_invalid_form_case_breaks_its_target_on_the_wire(string $spec, string $path): void
+    {
+        // Issue #1122: `scopes=not-an-array` reads as a one-item list, so it
+        // breaks the item's `enum`, not `type`.
+        foreach (OpenApiEndpointExplorer::exploreInvalid($spec, 'POST', $path, [4], 60, seed: 1) as $case) {
+            $wire = $case->bodyAsString();
+            $this->assertTrue(
+                self::reportsFormTarget($spec, $path, $wire, substr((string) $case->targetPointer, strlen('body')), (string) $case->targetKeyword),
+                "{$case->targetPointer} {$case->targetKeyword}: {$wire}",
+            );
+        }
+    }
+
+    #[Test]
+    public function keeps_the_form_targets_that_survive_encoding(): void
+    {
+        // Not `type` of `scopes` and `email`, nor `minItems`: as a form,
+        // `not-an-array` is a list, `42` is a string, and `[]` is absent.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-form-targets', 'POST', '/forms', [4], 60, seed: 1) as $case) {
+            $targets[$case->targetPointer . ' ' . $case->targetKeyword] = true;
+        }
+
+        $this->assertSame([
+            'body required',
+            'body/scopes required',
+            'body/email required',
+            'body/code required',
+            'body/pet required',
+            'body/meta required',
+            'body/email format',
+            'body/code allOf',
+            'body/pet oneOf',
+            'body/meta type',
+            'body/meta/level required',
+            'body/meta/__unexpected__ additionalProperties',
+            'body/meta/level type',
+            'body/meta/level maximum',
+        ], array_keys($targets));
+    }
+
+    #[Test]
+    public function keeps_the_form_targets_of_names_the_pointer_encodes(): void
+    {
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-form-targets', 'POST', '/names', [4], 20, seed: 1) as $case) {
+            $targets[$case->targetPointer . ' ' . $case->targetKeyword] = true;
+        }
+
+        $this->assertArrayHasKey('body/é minLength', $targets);
+        $this->assertArrayHasKey('body/a~0b minLength', $targets);
+        $this->assertArrayHasKey('body/名前 allOf', $targets);
+    }
+
+    #[Test]
     public function drops_an_oas_32_cookie_parameter_the_validator_rejects_as_a_spec_error(): void
     {
         // #889: the explorer reads parameters through the same collector as
@@ -778,6 +852,29 @@ class OpenApiEndpointExplorerTest extends TestCase
 
         $this->assertCount(20, $keywords);
         $this->assertContains('type', $keywords);
+    }
+
+    #[Test]
+    public function targets_property_names_that_need_pointer_escaping(): void
+    {
+        // Issue #1118: `a/b` read as two segments, so its mutations were dropped.
+        $bodies = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-escaped-names', 'POST', '/body', [4], 8, seed: 1) as $case) {
+            $bodies[$case->targetPointer . ' ' . $case->targetKeyword] = $case->body;
+        }
+        $this->assertSame(['c~d' => 'y'], $bodies['body/a~1b required'] ?? null);
+        $this->assertSame(['a/b' => 'x'], $bodies['body/c~0d required'] ?? null);
+        $this->assertNotSame('x', $bodies['body/a~1b enum']['a/b'] ?? 'x');
+        $this->assertNotSame('y', $bodies['body/c~0d enum']['c~d'] ?? 'y');
+
+        // A parameter keeps a mutation only when the validator reports that pointer.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-escaped-names', 'GET', '/filter', [4], 8, seed: 1) as $case) {
+            $targets[] = $case->targetPointer . ' ' . $case->targetKeyword;
+        }
+        foreach (['query/a~1b required', 'query/c~0d required', 'query/a~1b enum', 'query/c~0d enum'] as $target) {
+            $this->assertContains($target, $targets);
+        }
     }
 
     /**

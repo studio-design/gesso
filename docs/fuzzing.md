@@ -88,9 +88,9 @@ read back. `encoding.<part>.style` / `explode` are not applied by the generator.
 Every form case is checked the way the request validator will read it: a valid
 case that no longer satisfies the schema once form-encoded (a required list that
 must stay empty, a part `encoding` the generator does not apply) makes the
-operation fail loudly, and a negative-case mutation that becomes valid on the
-wire (a `type` mismatch such as `"42"` for a string, an empty list that drops
-out) is not used.
+operation fail loudly, and a negative-case mutation is used only if the encoded
+form still breaks its target. `42` for a string is the string `"42"`, a lone
+value for a list is a one-item list, and an empty list drops out.
 
 ### How parameters are written
 

@@ -313,6 +313,7 @@ final class FuzzExportCommand
             'path_params' => (object) $case->pathParams,
             'query' => (object) $case->query,
             'headers' => (object) $case->headers,
+            'wire_headers' => (object) $case->wireHeaders(),
             'cookies' => (object) $case->cookies,
             'content_type' => $hasBody ? $case->contentType : null,
             // A form goes out as Gesso encodes it; the field object alone
