@@ -29,6 +29,7 @@ use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
@@ -38,7 +39,7 @@ use function array_filter;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
-use function array_map;
+use function array_slice;
 use function array_unique;
 use function count;
 use function hash;
@@ -790,8 +791,17 @@ final class CoverageGateCommand
     private function fingerprint(mixed $node): string
     {
         try {
+            $definitions = [];
+            $canonical = $this->canonicalize($node, $definitions);
+            // A recursive reference encodes as its name, so what it names is appended once.
+            for ($done = 0; $done < count($definitions);) {
+                foreach (array_slice($definitions, $done) as $name => $schema) {
+                    $done++;
+                    $canonical = [$canonical, $name, $this->canonicalize($schema, $definitions)];
+                }
+            }
             $encoded = json_encode(
-                $this->canonicalize($node),
+                $canonical,
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
             );
         } catch (JsonException) {
@@ -804,15 +814,23 @@ final class CoverageGateCommand
         return hash('xxh128', $encoded);
     }
 
-    private function canonicalize(mixed $node): mixed
+    /** @param array<string, array<array-key, mixed>> $definitions recursive schemas met on the way */
+    private function canonicalize(mixed $node, array &$definitions): mixed
     {
         if (!is_array($node)) {
+            if ($node instanceof RecursiveSchema) {
+                $definitions[$node->ref] ??= $node->schema();
+            }
+
             return $node;
         }
 
         // Where a schema was declared does not change what it accepts.
         unset($node[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION]);
-        $canonical = array_map(fn(mixed $child): mixed => $this->canonicalize($child), $node);
+        $canonical = [];
+        foreach ($node as $key => $child) {
+            $canonical[$key] = $this->canonicalize($child, $definitions);
+        }
         if (!array_is_list($canonical)) {
             ksort($canonical);
         }

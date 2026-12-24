@@ -13,12 +13,12 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\DecodedBody;
-use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Fuzz\GeneratedResponseCase;
 use Studio\Gesso\Fuzz\GeneratedResponseCases;
 use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\RecursiveSchemaNotGenerated;
 
 use function array_filter;
 use function array_keys;
@@ -295,8 +295,8 @@ class OpenApiResponseExplorerTest extends TestCase
     #[Test]
     public function rejects_recursive_component_schemas_loudly(): void
     {
-        $this->expectException(InvalidOpenApiSpecException::class);
-        $this->expectExceptionMessage('Circular $ref');
+        $this->expectException(RecursiveSchemaNotGenerated::class);
+        $this->expectExceptionMessage('RecursiveSchema: cases for refs-circular.json#/components/schemas/');
 
         OpenApiResponseExplorer::exploreComponent('refs-circular', 'Node');
     }

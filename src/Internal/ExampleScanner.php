@@ -10,6 +10,7 @@ use Opis\JsonSchema\Exceptions\SchemaException;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
@@ -57,6 +58,9 @@ final class ExampleScanner
 
     /** @var array<string, true> */
     private array $seen = [];
+
+    /** @var array<string, true> recursive schemas already walked, by name */
+    private array $followed = [];
 
     /** @var list<array{pointer: string, violation: SchemaViolation}> */
     private array $drift = [];
@@ -133,29 +137,6 @@ final class ExampleScanner
                 }
             }
         }
-    }
-
-    /**
-     * `$schema` without `readOnly` / `writeOnly` on it or any subschema, so
-     * the converter forbids no property in either context.
-     *
-     * @param array<mixed> $schema
-     *
-     * @return array<string, mixed>
-     */
-    private static function withoutAccessMarkers(array $schema): array
-    {
-        unset($schema['readOnly'], $schema['writeOnly']);
-        foreach (self::subschemas($schema) as [$keyword, $name, $child]) {
-            if ($name === null) {
-                $schema[$keyword] = self::withoutAccessMarkers($child);
-            } else {
-                $schema[$keyword][$name] = self::withoutAccessMarkers($child);
-            }
-        }
-
-        /** @var array<string, mixed> $schema */
-        return $schema;
     }
 
     /**
@@ -286,6 +267,14 @@ final class ExampleScanner
         if ($raw !== null && self::isInternalRef($raw)) {
             return;
         }
+        // Where the raw document is unknown (below an external-file `$ref`),
+        // a definition behind a recursive reference has no other walk: the
+        // components map does not list it.
+        $recursive = $schema[RecursiveSchema::KEY] ?? null;
+        if ($raw === null && $recursive instanceof RecursiveSchema && !isset($this->followed[$recursive->name])) {
+            $this->followed[$recursive->name] = true;
+            $this->walkSchema($recursive->schema(), $pointer, null);
+        }
         foreach (self::subschemas($schema) as [$keyword, $name, $child]) {
             $rawContainer = $name === null ? $raw : self::rawChild($raw, $keyword);
             $rawChild = is_array($rawContainer) ? self::rawChild($rawContainer, $name === null ? $keyword : (string) $name, true) : null;
@@ -317,9 +306,9 @@ final class ExampleScanner
         }
 
         $converted = OpenApiSchemaConverter::convert(
-            $context === null ? self::withoutAccessMarkers($schema) : $schema,
+            $schema,
             $this->version,
-            $context ?? SchemaContext::Response,
+            $context,
             $this->discriminator,
             $this->dialect,
         );

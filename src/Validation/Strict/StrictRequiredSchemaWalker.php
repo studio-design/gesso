@@ -6,6 +6,7 @@ namespace Studio\Gesso\Validation\Strict;
 
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Validation\Support\TypeCoercer;
 
 use function array_filter;
@@ -188,7 +189,7 @@ final class StrictRequiredSchemaWalker
         $walked = [];
         $disjunctions = [];
         $maps = [];
-        $schema = self::foldNullableUnions($schema);
+        $schema = self::unfoldBranches(self::foldNullableUnions($schema));
         $rootShape = self::inferShape($schema);
         if ($rootShape === null) {
             // Root schema is itself unwalkable (anyOf/oneOf/scalar/empty).
@@ -327,7 +328,14 @@ final class StrictRequiredSchemaWalker
      */
     private static function descendSchema(array $schema, string $pointer, array &$walked, array &$disjunctions, array &$maps): void
     {
-        $schema = self::foldNullableUnions($schema);
+        if (isset($schema[RecursiveSchema::KEY])) {
+            // The walk has no body to end it, so it stops where a schema
+            // refers back to itself: what is below is known not to be modelled here.
+            $disjunctions[] = ['pointer' => $pointer, 'reason' => 'a recursive $ref'];
+
+            return;
+        }
+        $schema = self::unfoldBranches(self::foldNullableUnions($schema));
         $type = self::inferShape($schema);
         if ($type === 'object') {
             if (self::isMapShaped($schema)) {
@@ -367,6 +375,25 @@ final class StrictRequiredSchemaWalker
         if ($reason !== null) {
             $disjunctions[] = ['pointer' => $pointer, 'reason' => $reason];
         }
+    }
+
+    /**
+     * `allOf` branches apply to this same object, so one that is a recursive
+     * reference is read like any other.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, mixed>
+     */
+    private static function unfoldBranches(array $schema): array
+    {
+        foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $index => $branch) {
+            if (is_array($branch) && isset($branch[RecursiveSchema::KEY])) {
+                $schema['allOf'][$index] = self::unfoldBranches(RecursiveSchema::unfold($branch));
+            }
+        }
+
+        return $schema;
     }
 
     private static function matchesOnlyNull(mixed $branch): bool

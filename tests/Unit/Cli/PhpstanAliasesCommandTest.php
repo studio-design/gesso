@@ -346,14 +346,14 @@ final class PhpstanAliasesCommandTest extends TestCase
     }
 
     #[Test]
-    public function a_circular_ref_is_a_usage_error(): void
+    public function a_recursive_schema_is_listed_as_not_generated(): void
     {
         $spec = self::spec([], ['A' => ['type' => 'object', 'properties' => ['b' => ['$ref' => '#/components/schemas/B']]], 'B' => ['type' => 'object', 'properties' => ['a' => ['$ref' => '#/components/schemas/A']]]]);
 
         [$exit, $stdout, $stderr] = $this->runCommand($spec);
 
-        $this->assertSame([2, ''], [$exit, $stdout]);
-        $this->assertStringContainsString('Circular $ref', $stderr);
+        $this->assertSame([0, "[Gesso] 0 aliases, 2 not generated.\n"], [$exit, $stderr]);
+        $this->assertStringContainsString('components.schemas.A: recursive schema at spec.json#/components/schemas/A', $stdout);
     }
 
     /** @param list<string> $argv */

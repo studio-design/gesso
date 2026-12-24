@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Validation\Support;
 
 use Opis\JsonSchema\Helper;
+use Studio\Gesso\Spec\RecursiveSchema;
 
 use function array_chunk;
 use function array_filter;
@@ -368,6 +369,7 @@ final class ParameterStyleDeserializer
      */
     private static function admitsProperty(array $schema, string $key): bool
     {
+        $schema = RecursiveSchema::unfold($schema);
         $properties = $schema['properties'] ?? null;
         $admitted = is_array($properties) && array_key_exists($key, $properties);
 

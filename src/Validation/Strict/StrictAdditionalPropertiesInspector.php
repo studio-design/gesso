@@ -6,10 +6,12 @@ namespace Studio\Gesso\Validation\Strict;
 
 use stdClass;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
+use Studio\Gesso\Spec\RecursiveSchema;
 
 use function array_filter;
 use function array_is_list;
 use function array_key_exists;
+use function array_map;
 use function array_push;
 use function array_values;
 use function count;
@@ -329,6 +331,10 @@ final class StrictAdditionalPropertiesInspector
         string $inheritedDialect,
         bool $honorSchemaDialectOverride,
     ): array {
+        if (isset($schema[RecursiveSchema::KEY])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
+
         return [
             'schema' => $schema,
             'dialect' => self::effectiveDialect(
@@ -466,7 +472,7 @@ final class StrictAdditionalPropertiesInspector
     {
         $branches = $schema['allOf'] ?? null;
 
-        return is_array($branches) ? array_values(array_filter($branches, is_array(...))) : [];
+        return is_array($branches) ? array_map(RecursiveSchema::unfold(...), array_values(array_filter($branches, is_array(...)))) : [];
     }
 
     private static function patternMatches(string $pattern, string $propertyName): bool

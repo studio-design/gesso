@@ -7,6 +7,7 @@ namespace Studio\Gesso\Validation\Support;
 use const FILTER_VALIDATE_INT;
 
 use Opis\JsonSchema\Helper;
+use Studio\Gesso\Spec\RecursiveSchema;
 
 use function array_filter;
 use function array_key_exists;
@@ -202,6 +203,9 @@ final class TypeCoercer
      */
     public static function typeCandidates(array $schema): ?array
     {
+        if (isset($schema[RecursiveSchema::KEY])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
         $candidates = array_key_exists('type', $schema) ? self::typeNames($schema['type']) : null;
 
         $branches = $schema['allOf'] ?? null;
@@ -238,6 +242,9 @@ final class TypeCoercer
      */
     public static function declaredProperty(array $schema, string $name): ?array
     {
+        if (isset($schema[RecursiveSchema::KEY])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
         $properties = $schema['properties'] ?? null;
         $own = is_array($properties) ? $properties[$name] ?? null : null;
         $branches = $schema['allOf'] ?? null;
@@ -376,6 +383,9 @@ final class TypeCoercer
      */
     private static function itemSchemas(array $schema): array
     {
+        if (isset($schema[RecursiveSchema::KEY])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
         $schemas = is_array($schema['items'] ?? null) ? [$schema['items']] : [];
 
         $branches = $schema['allOf'] ?? null;
@@ -405,6 +415,9 @@ final class TypeCoercer
      */
     private static function propertySchemas(array $schema, string $name): array
     {
+        if (isset($schema[RecursiveSchema::KEY])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
         $properties = $schema['properties'] ?? null;
         $own = is_array($properties) && array_key_exists($name, $properties) ? [$properties[$name]] : [];
 

@@ -8,6 +8,7 @@ use const JSON_THROW_ON_ERROR;
 
 use JsonException;
 use Studio\Gesso\OpenApiVersion;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\UploadedPart;
 
 use function array_fill_keys;
@@ -381,6 +382,7 @@ final class FormBodyDecoder
         if ($propertySchema === []) {
             return true;
         }
+        $propertySchema = RecursiveSchema::unfold($propertySchema);
 
         $type = $propertySchema['type'] ?? null;
         if (is_array($type)) {
@@ -486,6 +488,7 @@ final class FormBodyDecoder
         if ($propertySchema === null) {
             return [];
         }
+        $propertySchema = RecursiveSchema::unfold($propertySchema);
 
         $type = $propertySchema['type'] ?? null;
         if (is_array($type)) {
