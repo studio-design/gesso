@@ -11,9 +11,11 @@ use const JSON_UNESCAPED_SLASHES;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
 use Orchestra\Testbench\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
 use Studio\Gesso\Config\GessoConfig;
+use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\LaravelConfig;
@@ -23,7 +25,13 @@ use function base_path;
 use function config;
 use function dirname;
 use function file_get_contents;
+use function file_put_contents;
 use function json_encode;
+use function mkdir;
+use function rmdir;
+use function sys_get_temp_dir;
+use function uniqid;
+use function unlink;
 
 final class GessoServiceProviderIntegrationTest extends TestCase
 {
@@ -32,6 +40,13 @@ final class GessoServiceProviderIntegrationTest extends TestCase
         SchemaValueValidator::configureCacheMemory(null);
         SchemaValidatorRunner::configureSharedBudget(null);
         parent::tearDown();
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function provideProvider_names_the_failure_code_of_a_broken_gesso_phpCases(): iterable
+    {
+        yield 'wrong setting' => ["<?php return ['spec' => ['names' => 5]];", 'GSO901'];
+        yield 'syntax error' => ['<?php return [', 'GSO010'];
     }
 
     #[Test]
@@ -83,6 +98,7 @@ final class GessoServiceProviderIntegrationTest extends TestCase
             $this->provider()->register();
             $this->fail('Expected a LogicException.');
         } catch (LogicException $e) {
+            $this->assertStringStartsWith('[GSO901] ', $e->getMessage());
             $this->assertStringContainsString("'max_errors' -> validation.max_errors", $e->getMessage());
             $this->assertStringContainsString("'auto_assert' -> laravel.auto_assert", $e->getMessage());
             $this->assertStringContainsString(
@@ -131,6 +147,28 @@ final class GessoServiceProviderIntegrationTest extends TestCase
         $this->provider()->boot();
 
         $this->assertSame(SchemaValueValidator::DEFAULT_MAX_CACHED_BYTES, self::fuzzCacheBudget());
+    }
+
+    #[Test]
+    #[DataProvider('provideProvider_names_the_failure_code_of_a_broken_gesso_phpCases')]
+    public function provider_names_the_failure_code_of_a_broken_gesso_php(string $contents, string $code): void
+    {
+        $directory = sys_get_temp_dir() . '/gesso-broken-config-' . uniqid();
+        mkdir($directory);
+        file_put_contents($directory . '/gesso.php', $contents);
+        $basePath = $this->app->basePath();
+        $this->app->setBasePath($directory);
+
+        try {
+            $this->provider()->register();
+            $this->fail('Expected the broken gesso.php to stop the boot.');
+        } catch (InvalidGessoConfigurationException $e) {
+            $this->assertStringStartsWith("[{$code}] ", $e->getMessage());
+        } finally {
+            $this->app->setBasePath($basePath);
+            unlink($directory . '/gesso.php');
+            rmdir($directory);
+        }
     }
 
     #[Test]

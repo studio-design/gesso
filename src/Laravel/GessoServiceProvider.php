@@ -60,7 +60,7 @@ class GessoServiceProvider extends ServiceProvider
         }
 
         $path = $this->app->basePath(GessoConfig::FILENAME);
-        $shared = is_file($path) ? GessoConfig::load($path) : GessoConfig::defaults();
+        $shared = is_file($path) ? GessoConfig::loadAtBoot($path) : GessoConfig::defaults();
         $existing = $configuration->get(self::CONFIG_KEY, []);
 
         // Values the app already set under the same key paths keep priority;

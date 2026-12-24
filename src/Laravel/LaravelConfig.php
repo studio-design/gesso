@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Laravel;
 
 use LogicException;
+use Studio\Gesso\Internal\FailureCatalogue;
 
 use function implode;
 use function is_numeric;
@@ -74,7 +75,7 @@ final class LaravelConfig
         }
         if ($removed !== []) {
             throw new LogicException(sprintf(
-                'Gesso 3.0 removed the flat Laravel config keys; set them in the root gesso.php '
+                FailureCatalogue::tag('GSO901') . ' Gesso 3.0 removed the flat Laravel config keys; set them in the root gesso.php '
                 . '(or as config(\'gesso.<section>.<key>\') in a test) and delete config/gesso.php '
                 . '(see UPGRADING.md#configuration): %s.',
                 implode(', ', $removed),
