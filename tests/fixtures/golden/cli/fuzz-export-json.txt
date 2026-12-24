@@ -40,6 +40,7 @@
                 "verbose": "yes"
             },
             "headers": {},
+            "wire_headers": {},
             "cookies": {},
             "content_type": null,
             "body": null,
@@ -57,6 +58,7 @@
                 "verbose": "yes"
             },
             "headers": {},
+            "wire_headers": {},
             "cookies": {},
             "content_type": null,
             "body": null,
@@ -72,6 +74,7 @@
             "path_params": {},
             "query": {},
             "headers": {},
+            "wire_headers": {},
             "cookies": {},
             "content_type": null,
             "body": null,
@@ -89,6 +92,7 @@
                 "verbose": "x"
             },
             "headers": {},
+            "wire_headers": {},
             "cookies": {},
             "content_type": null,
             "body": null,
