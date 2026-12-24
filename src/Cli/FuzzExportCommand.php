@@ -47,6 +47,7 @@ use function array_unique;
 use function array_values;
 use function class_exists;
 use function count;
+use function explode;
 use function fclose;
 use function filter_var;
 use function fopen;
@@ -64,6 +65,7 @@ use function sprintf;
 use function str_contains;
 use function str_replace;
 use function stream_copy_to_stream;
+use function strlen;
 use function substr;
 
 /**
@@ -334,6 +336,7 @@ final class FuzzExportCommand
 
         return [
             'kind' => $case->kind->value,
+            'target' => $case->kind === ExplorationCaseKind::Invalid ? self::target($case) : null,
             'method' => $operation->method,
             'path' => $operation->path,
             'operation_id' => $operation->operationId,
@@ -350,6 +353,25 @@ final class FuzzExportCommand
             'body' => $hasBody && $isForm ? $case->bodyAsString() : $case->body,
             'seed' => $case->seed,
             'case' => $case->caseIndex,
+        ];
+    }
+
+    /**
+     * What the invalid case broke. `targetPointer` is the location followed
+     * by the pointer into the body or the parameter value (`query/a~1b`).
+     *
+     * @return array{location: string, parameter: ?string, pointer: string, keyword: ?string}
+     */
+    private static function target(ExploredCase $case): array
+    {
+        $target = (string) $case->targetPointer;
+        $location = explode('/', $target, 2)[0];
+
+        return [
+            'location' => $location,
+            'parameter' => $case->targetParameter,
+            'pointer' => substr($target, strlen($location)),
+            'keyword' => $case->targetKeyword,
         ];
     }
 

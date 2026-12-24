@@ -53,7 +53,8 @@ What you get per case (`Studio\Gesso\Fuzz\ExploredCase`):
 | `pathParams` | name → value for every `{placeholder}` segment |
 | `cookies` | name → value to send for every `in: cookie` parameter, as a cookie bag holds it (decoded strings, an exploded object as one cookie per property). A dispatcher must forward these to its client's cookie bag — a `Cookie:` header alone never reaches `$request->cookie(...)` in Laravel or Symfony test clients. A PSR-7 client sends `cookieHeader()` as its `Cookie` header instead |
 | `method`, `matchedPath` | The resolved spec template (`/v1/pets/{petId}`) and its method |
-| `kind`, `targetKeyword`, `targetPointer` | Valid/invalid classification and the single constraint targeted by a negative case |
+| `kind`, `targetKeyword`, `targetPointer` | Valid/invalid classification and the single constraint targeted by a negative case. `targetPointer` is the location followed by a JSON Pointer into the body or the parameter value, for example `body/grant_type` or `query` |
+| `targetParameter` | Declared name of the parameter a negative case targets; `null` when it targets the body |
 | `expectedStatusClasses` | Explicit response classes supplied for a negative case (for example `[4]`) |
 | `seed`, `caseIndex` | Stable replay identity |
 

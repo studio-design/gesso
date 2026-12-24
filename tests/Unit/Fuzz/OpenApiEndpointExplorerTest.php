@@ -27,6 +27,7 @@ use Studio\Gesso\Tests\Helpers\ReportsFormTargets;
 
 use function array_keys;
 use function array_unique;
+use function base64_decode;
 use function count;
 use function json_decode;
 use function json_encode;
@@ -875,6 +876,20 @@ class OpenApiEndpointExplorerTest extends TestCase
         foreach (['query/a~1b required', 'query/c~0d required', 'query/a~1b enum', 'query/c~0d enum'] as $target) {
             $this->assertContains($target, $targets);
         }
+    }
+
+    #[Test]
+    public function the_target_parameter_survives_a_copy_and_stays_out_of_the_replay_token(): void
+    {
+        $case = OpenApiEndpointExplorer::exploreInvalid('fuzz-export-targets', 'GET', '/prices', [4], 3, seed: 1)->cases[2];
+
+        $this->assertSame('scale', $case->targetParameter);
+        $this->assertSame('scale', $case->withHeaders(['X-Trace' => 'a'])->targetParameter);
+        $this->assertSame(
+            ['method', 'path', 'seed', 'case', 'kind', 'keyword', 'pointer', 'syntax'],
+            array_keys(json_decode((string) base64_decode($case->replayToken(), true), true)),
+        );
+        $this->assertNull(OpenApiEndpointExplorer::explore('fuzz-export-targets', 'GET', '/prices', 1, seed: 1)->cases[0]->targetParameter);
     }
 
     /**

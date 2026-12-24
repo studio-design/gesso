@@ -227,6 +227,7 @@ final class OpenApiEndpointExplorer
                 contentType: $mutated->contentType,
                 parameters: $parameters,
                 querySyntax: $querySyntax,
+                targetParameter: $target['name'],
             );
             // The mutated cookies are generated too: curlSnippet() shows them.
             $built[] = $mutated->cookies === [] ? $invalid : $invalid->withGeneratedCookies($mutated->cookies);

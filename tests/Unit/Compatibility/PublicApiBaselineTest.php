@@ -2146,6 +2146,10 @@ final class PublicApiBaselineTest extends TestCase
         ];
         $expected[ExploredCase::class]['methods']['__construct']['parameters'][] = $syntax('OpenApi');
         $expected[ExploredCase::class]['methods']['wireHeaders'] = $actual[ExploredCase::class]['methods']['wireHeaders'];
+        // #1017: which parameter a negative case targets.
+        $expected[ExploredCase::class]['properties']['targetParameter'] = $expected[ExploredCase::class]['properties']['targetPointer'];
+        ksort($expected[ExploredCase::class]['properties']);
+        $expected[ExploredCase::class]['methods']['__construct']['parameters'][] = $optional('targetParameter', '?string', null);
         // #929: generated cookies, as the header a PSR-7 client sends.
         $expected[ExploredCase::class]['methods']['cookieHeader'] = [
             'static' => false,

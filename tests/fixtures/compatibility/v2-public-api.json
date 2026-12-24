@@ -2893,6 +2893,14 @@
                     "unavailable": true
                 }
             },
+            "targetParameter": {
+                "type": "?string",
+                "static": false,
+                "readonly": true,
+                "default": {
+                    "unavailable": true
+                }
+            },
             "targetPointer": {
                 "type": "?string",
                 "static": false,
@@ -3077,6 +3085,15 @@
                                 "value": "openapi"
                             }
                         },
+                        "attributes": []
+                    },
+                    {
+                        "name": "targetParameter",
+                        "type": "?string",
+                        "optional": true,
+                        "variadic": false,
+                        "by_reference": false,
+                        "default": null,
                         "attributes": []
                     }
                 ]
