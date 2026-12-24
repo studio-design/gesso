@@ -60,7 +60,8 @@ instance path, keyword)`. Two properties make it survive unrelated change:
   releases without invalidating the baseline.
 - **Numeric JSON Pointer segments are canonicalized to `*`.** The same schema
   defect reported at `/data/0/id` and `/data/3/id` is one entry, regardless
-  of test-data size or ordering.
+  of test-data size or ordering. Property names are percent-encoded in the
+  file (`/%C3%A9` for `é`), unlike `instance_path` in the validation JSON.
 
 Fixed HTTP methods normalize to their canonical uppercase form (`get` and
 `GET` are one entry). OpenAPI 3.2 custom `additionalOperations` methods are

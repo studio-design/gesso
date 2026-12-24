@@ -200,10 +200,10 @@ class SchemaValidatorRunnerTest extends TestCase
         $declared = ['type' => 'object', 'properties' => ['R' => ['type' => 'integer']]];
 
         yield 'patternProperties, schema-valued additionalProperties' => [
-            [...$pattern, 'additionalProperties' => ['type' => 'integer']], ['x-on' => 'maybe'], '/x-on', '/patternProperties/%5Ex-/type',
+            [...$pattern, 'additionalProperties' => ['type' => 'integer']], ['x-on' => 'maybe'], '/x-on', '/patternProperties/^x-/type',
         ];
         yield 'patternProperties, additionalProperties false' => [
-            [...$pattern, 'additionalProperties' => false], ['x-on' => 'maybe'], '/x-on', '/patternProperties/%5Ex-/type',
+            [...$pattern, 'additionalProperties' => false], ['x-on' => 'maybe'], '/x-on', '/patternProperties/^x-/type',
         ];
         yield 'properties, schema-valued additionalProperties' => [
             [...$declared, 'additionalProperties' => ['type' => 'boolean']], ['R' => 'abc'], '/R', '/properties/R/type',
@@ -211,6 +211,29 @@ class SchemaValidatorRunnerTest extends TestCase
         yield 'properties, additionalProperties false' => [
             [...$declared, 'additionalProperties' => false], ['R' => 'abc'], '/R', '/properties/R/type',
         ];
+    }
+
+    #[Test]
+    public function pointers_escape_names_as_rfc_6901_and_nothing_more(): void
+    {
+        foreach (['x y' => '/x y', '名前' => '/名前', 'a%b' => '/a%b', 'a/b~c' => '/a~1b~0c', '' => '/'] as $name => $pointer) {
+            $schema = (object) ['type' => 'object', 'properties' => (object) [$name => (object) ['type' => 'string']]];
+
+            $violation = (new SchemaValidatorRunner(20))->validateStructured($schema, (object) [$name => 1])[0];
+
+            $this->assertSame([$pointer, "/properties{$pointer}/type"], [$violation->instancePath, $violation->schemaPointer]);
+        }
+    }
+
+    #[Test]
+    public function the_display_path_keeps_control_characters_out_of_the_message(): void
+    {
+        $schema = (object) ['type' => 'object', 'additionalProperties' => (object) ['type' => 'string']];
+
+        $violation = (new SchemaValidatorRunner(20))->validateStructured($schema, (object) ["é\n\e[31m" => 1])[0];
+
+        $this->assertSame("/é\n\e[31m", $violation->instancePath);
+        $this->assertSame('/é\n\033[31m', $violation->displayPath());
     }
 
     /**

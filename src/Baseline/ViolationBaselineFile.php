@@ -144,6 +144,7 @@ final class ViolationBaselineFile
             ),
             $values['method'],
             $values['path'],
+            instancePathEncoded: true,
         );
     }
 }

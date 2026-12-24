@@ -10,6 +10,7 @@ use Studio\Gesso\ValidationIssue;
 use function ctype_digit;
 use function explode;
 use function implode;
+use function rawurlencode;
 use function sprintf;
 
 /**
@@ -84,12 +85,15 @@ final readonly class ViolationFingerprint
      * 3.2 custom `additionalOperations` methods keep their exact spelling
      * because they are case-sensitive — a baselined `COPY` violation must
      * not absorb a new `copy` violation.
+     *
+     * @param bool $instancePathEncoded true when the instance path comes from a baseline file
      */
     public static function fromIssue(
         string $specName,
         ValidationIssue $issue,
         string $fallbackMethod,
         string $fallbackPath,
+        bool $instancePathEncoded = false,
     ): self {
         return new self(
             spec: $specName,
@@ -100,7 +104,7 @@ final readonly class ViolationFingerprint
             category: $issue->category,
             instancePath: $issue->instancePath === null
                 ? null
-                : self::canonicalizeInstancePath($issue->instancePath),
+                : self::canonicalizeInstancePath($issue->instancePath, $instancePathEncoded),
             keyword: $issue->keyword,
             parameter: $issue->parameter,
         );
@@ -243,9 +247,11 @@ final readonly class ViolationFingerprint
     /**
      * Replace purely numeric RFC 6901 segments with `*`. A property whose
      * name is itself a digit string collapses too — a documented trade-off
-     * for baseline stability across test-data changes.
+     * for baseline stability across test-data changes. Other segments are
+     * percent-encoded, as they were when issues still carried that form, so
+     * committed baselines keep matching (#1120).
      */
-    private static function canonicalizeInstancePath(string $instancePath): string
+    private static function canonicalizeInstancePath(string $instancePath, bool $encoded): string
     {
         if ($instancePath === '') {
             return '';
@@ -258,6 +264,8 @@ final readonly class ViolationFingerprint
             }
             if (ctype_digit($segment)) {
                 $segments[$index] = '*';
+            } elseif (!$encoded) {
+                $segments[$index] = rawurlencode($segment);
             }
         }
 

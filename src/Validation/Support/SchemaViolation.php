@@ -8,6 +8,8 @@ use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\IssueProperties;
 use Studio\Gesso\SchemaOrigin;
 
+use function addcslashes;
+
 /**
  * One JSON Schema violation reported by {@see SchemaValidatorRunner}, keeping
  * the structured fields (instance pointer, failing keyword) that the flat
@@ -76,6 +78,7 @@ final readonly class SchemaViolation
      */
     public function displayPath(): string
     {
-        return $this->instancePath === '' ? '/' : $this->instancePath;
+        // A property name can hold a line break or an escape sequence.
+        return $this->instancePath === '' ? '/' : addcslashes($this->instancePath, "\0..\37\177");
     }
 }

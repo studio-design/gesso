@@ -16,7 +16,6 @@ use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Errors\ValidationError;
 use Opis\JsonSchema\Exceptions\SchemaException;
 use Opis\JsonSchema\Formats\IriFormats;
-use Opis\JsonSchema\JsonPointer;
 use Opis\JsonSchema\Parsers\SchemaParser;
 use Opis\JsonSchema\Resolvers\FormatResolver;
 use Opis\JsonSchema\Resolvers\SchemaResolver;
@@ -39,9 +38,11 @@ use Studio\Gesso\Validation\Support\Unevaluated\AnnotationSchemaParser;
 
 use function array_filter;
 use function array_key_first;
+use function array_map;
 use function array_pop;
 use function count;
 use function hash;
+use function implode;
 use function is_array;
 use function is_object;
 use function is_scalar;
@@ -570,17 +571,16 @@ final class SchemaValidatorRunner
     }
 
     /**
-     * Render raw data-path segments as an RFC 6901 JSON Pointer. Non-empty
-     * paths match opis's `JsonPointer::pathToString()` byte-for-byte; the
-     * empty path becomes `''` (the RFC root pointer) where opis would return
-     * `'/'` — which is also what it returns for the empty-string key, an
-     * ambiguity the structured output must not inherit.
+     * Render raw data-path segments as an RFC 6901 JSON Pointer. Not opis's
+     * `JsonPointer::pathToString()`: it also percent-encodes names, which the
+     * RFC does only in a URI fragment (#1120), and it returns `'/'` both for
+     * the root and for the empty-string key.
      *
      * @param array<int, mixed> $segments
      */
     private static function instancePointer(array $segments): string
     {
-        return $segments === [] ? '' : JsonPointer::pathToString($segments);
+        return implode('', array_map(static fn(mixed $segment): string => '/' . OpenApiRefResolver::escapePointerSegment((string) $segment), $segments));
     }
 
     /**

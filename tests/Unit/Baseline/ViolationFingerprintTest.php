@@ -29,6 +29,15 @@ class ViolationFingerprintTest extends TestCase
     }
 
     #[Test]
+    public function names_are_percent_encoded_as_in_baselines_written_by_v2(): void
+    {
+        // Pointers are plain RFC 6901 since #1120; the committed files are not.
+        $this->assertSame('/%E5%90%8D%E5%89%8D/x%20y/a%25b/a~1b~0c', self::canonicalized('/名前/x y/a%b/a~1b~0c'));
+        // A property named `*` stays apart from the list wildcard.
+        $this->assertSame('/%2A/*', self::canonicalized('/*/0'));
+    }
+
+    #[Test]
     public function from_issue_normalizes_fixed_methods_but_preserves_custom_method_case(): void
     {
         // OpenAPI 3.2 `additionalOperations` methods are case-sensitive:
