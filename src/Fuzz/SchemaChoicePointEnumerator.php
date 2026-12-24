@@ -329,7 +329,7 @@ final class SchemaChoicePointEnumerator
     private function visitObject(array $schema, string $pointer, array $ancestors, int $depth): void
     {
         $properties = $schema['properties'] ?? [];
-        if (!is_array($properties)) {
+        if (!is_array($properties) || isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             return;
         }
 

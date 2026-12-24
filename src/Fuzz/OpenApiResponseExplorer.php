@@ -90,7 +90,7 @@ final class OpenApiResponseExplorer
         $contentTypeKey = $resolution->contentType;
 
         return self::buildCases(
-            schema: $resolution->convertedSchema(true),
+            schema: $resolution->convertedSchema(),
             effectiveSeed: $seed ?? 0,
             extraCases: $extraCases,
             specName: $specName,
@@ -159,7 +159,6 @@ final class OpenApiResponseExplorer
             SchemaContext::Response,
             new DiscriminatorContext($spec, DiscriminatorEnforcement::isEnabled()),
             OpenApiSchemaDialect::fromSpec($spec, $version),
-            true,
         );
 
         return self::buildCases(

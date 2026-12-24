@@ -81,6 +81,22 @@ final class BranchCompleteCaseGenerator
             );
         }
 
+        $finite = FiniteSchema::of($schema);
+        if ($finite !== $schema) {
+            try {
+                $cases = self::generate($finite, $seed, $extraCases);
+            } catch (FuzzGenerationException|InvalidArgumentException $e) {
+                throw RecursiveSchemaNotGenerated::noCase($e);
+            }
+            foreach ($cases as $case) {
+                if (!SchemaValueValidator::isValid($case->value, $schema)) {
+                    throw RecursiveSchemaNotGenerated::noCase();
+                }
+            }
+
+            return $cases;
+        }
+
         try {
             return self::generateCases($schema, $seed, $extraCases, false);
         } catch (FuzzGenerationException|InvalidArgumentException $failure) {

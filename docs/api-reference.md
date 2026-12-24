@@ -306,7 +306,7 @@ Named components are converted with the spec's OpenAPI version and JSON Schema
 dialect, response-side read/write semantics, and discriminator context. Their
 cases have `null` `status` and `contentType` because no operation was selected;
 `replaySnippet()` renders the corresponding `exploreComponent()` call.
-Unknown, malformed, recursive (no cases are generated for them yet), and otherwise unsupported schemas throw loudly
+Unknown, malformed, and otherwise unsupported schemas throw loudly
 instead of returning an empty collection.
 
 The collection is `Countable` and `IteratorAggregate`. Each readonly case
