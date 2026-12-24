@@ -176,6 +176,23 @@ install reports its branch name, such as `dev-main`. Scripts that compare the
 value against the normalized form need the tag form instead. See
 [Installed version](docs/cli.md#installed-version) (#765).
 
+### A missed coverage threshold fails the run
+
+`coverage.min_coverage.strict` now defaults to `true`; it was `false`. A
+threshold that the run misses prints `FAIL` and exits 1, in the PHPUnit
+extension and in `gesso coverage:merge`, so a CI job that sets one is a gate.
+The same applies when a threshold is set and there is nothing to evaluate it
+with (no recorded coverage, no worker sidecars), and to a bad
+`--min-coverage` value, which exits 2. A partial run such as `--filter` still
+skips the gate. `coverage:merge` cannot tell that its workers ran a subset.
+
+To keep the old behaviour, set `coverage.min_coverage.strict` to `false` in
+`gesso.php`, or add `strict=false` to the `--min-coverage` flag.
+
+`gesso config:migrate` writes `false` for a v2 project (PHPUnit extension
+parameters) that set a threshold without the strict flag. A project already on
+`gesso.php`, including a 3.0 beta, gets no change from it.
+
 ### Coverage sidecars
 
 Gesso 3.0 merges only sidecars with `envelopeVersion: 10`, the envelope every

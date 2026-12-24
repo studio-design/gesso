@@ -141,7 +141,7 @@ final class GessoConfig
                 'response' => ['type' => 'percent', 'default' => null],
                 'sdk_exercise' => ['type' => 'percent', 'default' => null],
                 'constrained_response' => ['type' => 'percent', 'default' => null],
-                'strict' => ['type' => 'bool', 'default' => false],
+                'strict' => ['type' => 'bool', 'default' => true],
             ],
             'report_output' => [
                 'markdown' => ['type' => 'path', 'default' => null],

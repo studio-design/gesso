@@ -7,9 +7,12 @@ namespace Studio\Gesso\Tests\Integration;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
+use function basename;
 use function escapeshellarg;
+use function exec;
 use function fclose;
 use function file_put_contents;
+use function implode;
 use function is_resource;
 use function proc_close;
 use function proc_open;
@@ -18,6 +21,7 @@ use function sprintf;
 use function stream_get_contents;
 use function sys_get_temp_dir;
 use function tempnam;
+use function uniqid;
 use function unlink;
 use function var_export;
 
@@ -115,6 +119,42 @@ class OpenApiCoverageExtensionBootstrapTest extends TestCase
 
         $this->assertNotSame(0, $exit, $output);
         $this->assertStringContainsString("'strict_required' -> strict.required.run", $output);
+    }
+
+    /** A full run: the gate is skipped under `--filter`, so the temporary suite is run whole. */
+    #[Test]
+    public function a_missed_threshold_fails_the_run_when_strict_is_not_set(): void
+    {
+        $test = sys_get_temp_dir() . '/GessoOneResponse' . uniqid() . 'Test.php';
+        $config = $test . '.xml';
+        $this->tempFiles[] = $test;
+        $this->tempFiles[] = $config;
+        file_put_contents($test, '<?php class ' . basename($test, '.php') . ' extends \PHPUnit\Framework\TestCase { public function test_one(): void { '
+            . '\Studio\Gesso\Coverage\OpenApiCoverageTracker::current()->recordResponseOn("petstore-3.0", "GET", "/v1/pets", "200", "application/json", schemaValidated: true); '
+            . '$this->assertTrue(true); } }');
+        file_put_contents($config, sprintf(
+            '<phpunit bootstrap="%s/vendor/autoload.php" cacheDirectory="%s/.phpunit.cache" colors="false">'
+            . '<testsuites><testsuite name="all"><file>%s</file></testsuite></testsuites>'
+            . '<extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">%s</bootstrap></extensions></phpunit>',
+            $this->repoRoot,
+            $this->repoRoot,
+            $test,
+            $this->configParameter([
+                'spec' => ['base_path' => $this->repoRoot . '/tests/fixtures/specs', 'names' => ['petstore-3.0']],
+                'coverage' => ['min_coverage' => ['endpoint' => 80]],
+            ]),
+        ));
+
+        // A worker token would stage a sidecar instead of evaluating the gate, and CI's job summary is not this run's.
+        exec(sprintf(
+            'env -u TEST_TOKEN -u GESSO_SIDECAR_TOKEN -u GITHUB_STEP_SUMMARY %s/vendor/bin/phpunit -c %s 2>&1',
+            escapeshellarg($this->repoRoot),
+            escapeshellarg($config),
+        ), $lines, $exit);
+        $output = implode("\n", $lines);
+
+        $this->assertSame(1, $exit, $output);
+        $this->assertStringContainsString('[OpenAPI Coverage] FAIL: [GSO402]', $output);
     }
 
     #[Test]

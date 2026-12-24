@@ -44,7 +44,7 @@
             "response": null,
             "sdk_exercise": null,
             "constrained_response": null,
-            "strict": false
+            "strict": true
         },
         "report_output": {
             "markdown": null,
