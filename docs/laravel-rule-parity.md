@@ -145,6 +145,11 @@ against `maxLength: 100` stays accepted.
 and the arrays `mismatches`, `unanalysed` and `stale_baseline`. `summary.new`
 counts the mismatches that fail the command.
 
+Each new mismatch has its failure code, [`GSO621`](failure-codes.md#gso621), in
+`code` and the page of that code in `docs_url`; both are `null` on a baselined
+one. Each stale entry has [`GSO420`](failure-codes.md#gso420). The text output
+shows the code in the heading of each table.
+
 The JSON Schema is
 [`schemas/laravel-rules.v1.schema.json`](schemas/laravel-rules.v1.schema.json);
 see [JSON Schemas](cli.md#json-schemas).

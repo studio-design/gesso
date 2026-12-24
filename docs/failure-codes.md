@@ -2,8 +2,9 @@
 
 <!-- Generated from src/Internal/FailureCatalogue.php by `php scripts/generate-failure-codes-doc.php`. Do not edit by hand. -->
 
-Validator issues, `gesso doctor` diagnostics, the coverage and strict gate verdicts, and
-configuration, file, and spec errors carry a stable failure code. Text output shows it as `[GSO212]`;
+Validator issues, `gesso doctor` diagnostics, the coverage and strict gate verdicts, parity
+findings between code and spec, and configuration, file, and spec errors carry a stable
+failure code. Text output shows it as `[GSO212]`;
 JSON output has `code` and `docs_url` fields. `vendor/bin/gesso explain GSO212` prints
 the entry below in the terminal, and `--format=json` prints it for tools and agents.
 
@@ -1180,6 +1181,60 @@ How to fix:
 
 Do not turn the gate off in the merge to make this pass.
 
+### GSO418
+
+**Recorded exchange no longer satisfies the spec.** `traffic:check` found a recorded request or response that the base spec accepts and this spec does not: this spec rejects it, or no longer declares a property the response carries. A client that works today can break.
+
+Emitted by `gesso traffic:check`.
+
+Common causes:
+
+- An operation, a status, or a response property was removed from the spec.
+- A request or response schema became stricter, such as a new required field or a shorter `enum`.
+
+How to fix:
+
+- If the change is not intended, restore what the finding names in the spec.
+- If it is intended, ship it as a breaking change: update the implementation and the tests, delete the traffic directory, and record again.
+
+Do not point `--base-spec` at the changed spec or delete lines from the recorded traffic to make this pass.
+
+### GSO419
+
+**Spec accepts a response the base spec rejects.** `traffic:check` found a recorded response that the base spec rejects and this spec accepts. A client written to the base spec may not handle it.
+
+Emitted by `gesso traffic:check`.
+
+Common causes:
+
+- A value was added to a response `enum`, or a response property became nullable, optional, or another type.
+- The implementation returned the response before the spec allowed it, and the spec was corrected.
+
+How to fix:
+
+- If the response is not intended, restore the response schema and correct the implementation.
+- If it is intended, check that existing clients can handle it, and ship it as a breaking change.
+
+Do not point `--base-spec` at the changed spec or delete lines from the recorded traffic to make this pass.
+
+### GSO420
+
+**Rule baseline entry is no longer reported.** `gesso:rules` no longer finds a mismatch that the rule baseline lists, so the entry is stale. Reported per `baseline_stale.rules`: a note by default, a failure with `fail`.
+
+Emitted by the rule baseline (`php artisan gesso:rules`).
+
+Common causes:
+
+- The rule or the schema was corrected.
+- The route, the operation, or the field was removed or renamed.
+- The rules of the FormRequest can no longer be read, so the field is not compared; the report lists it under "Not analysed".
+
+How to fix:
+
+- Remove the listed entries from the baseline file, or regenerate it with `GESSO_BASELINE_GENERATE=1 php artisan gesso:rules`.
+
+Do not set `baseline_stale.rules` to `off` to hide stale entries.
+
 ## Strict contract gates (GSO5xx)
 
 ### GSO501
@@ -1215,6 +1270,143 @@ How to fix:
 - Implementation wrong: stop returning it.
 
 Do not switch `strict.additional_properties.run` to `off` to silence the report.
+
+## Static parity between code and spec (GSO6xx)
+
+### GSO601
+
+**PHP enum and spec enum differ.** A backed PHP enum and the `components.schemas` enum it binds to do not list the same values. The message lists the values only one side has. A failure by default, a warning with `enum_drift.fail_on_drift` set to `false`.
+
+Emitted by the enum drift check (PHPUnit extension, at bootstrap, `EnumDriftAsserter::assertNoDrift()` and `AssertsNoEnumDrift`).
+
+Common causes:
+
+- A case was added to or removed from the PHP enum without the spec, or the other way around.
+- The enum has the name of a component it was never meant to match.
+
+How to fix:
+
+- Spec wrong: update the `enum` array of the component.
+- Implementation wrong: add or remove the case in the PHP enum.
+- If the two only share a name, rename one of them.
+
+Do not set `enum_drift.fail_on_drift` to `false` or remove the namespace from `enum_drift.scan_namespaces` to make this pass.
+
+### GSO602
+
+**Enum binding cannot be resolved.** A PHP enum could not be compared with the spec, because its binding does not lead to a list of values. It fails the run whatever `enum_drift.fail_on_drift` says.
+
+Emitted by the enum drift check (PHPUnit extension, at bootstrap).
+
+Common causes:
+
+- `#[BoundToOpenApiEnum]` names a component that no configured spec defines with an `enum` array, or has no valid argument.
+- The `enum` of the component is not an array, or holds a value other than a string or an integer.
+- Two specs define the component with different values.
+- No Composer class loader is registered, so the enums cannot be found.
+
+How to fix:
+
+- Correct the component name in `#[BoundToOpenApiEnum(component: ...)]`, or the `enum` array in the spec.
+- If two specs disagree, give the component the same values in both.
+
+Do not remove the attribute to make this pass: the enum would no longer be checked.
+
+### GSO611
+
+**Registered route is not in the spec.** `gesso:routes` found a route that no operation in the selected specs describes, or a route with an HTTP method the specs do not declare. It fails the command with `--fail-on-undocumented`.
+
+Emitted by `gesso:routes` (Laravel and Symfony).
+
+Common causes:
+
+- The route was added without its operation.
+- The path differs from the spec, or `spec.strip_prefixes` does not remove the prefix the routes have.
+- The route is internal, or belongs to a spec that was not selected.
+- The route uses a custom HTTP method the spec does not list under `additionalOperations`.
+
+How to fix:
+
+- Spec wrong: add the operation.
+- Implementation wrong: correct or remove the route.
+- If the route is not part of the API, narrow the comparison with `--prefix`, or list its name in `excluded_route_names` of `laravel.route_parity` or `symfony.route_parity`.
+
+Do not exclude a public route to make this pass: tests against it have no contract to check.
+
+### GSO612
+
+**Spec operation has no route.** `gesso:routes` found an operation in the spec that no registered route implements. It fails the command with `--fail-on-unimplemented`.
+
+Emitted by `gesso:routes` (Laravel and Symfony).
+
+Common causes:
+
+- The operation is not implemented yet, or its route was removed.
+- The path or method differs from the route, or `spec.strip_prefixes` does not remove the prefix the routes have.
+- A route filter, such as `--prefix`, left the route out.
+- Another service implements the operation.
+
+How to fix:
+
+- Implementation wrong: add or correct the route.
+- Spec wrong: remove or correct the operation.
+- If another service implements it, list it in `external_operation_ids` or `external_openapi_paths` of `laravel.route_parity` or `symfony.route_parity`.
+
+Do not list an operation as external when this application should serve it.
+
+### GSO613
+
+**Route does not match exactly one operation.** `gesso:routes` cannot tell which operation a route implements: it matches several operations of one spec, or it is a Laravel fallback route. It fails the command with `--fail-on-ambiguous`.
+
+Emitted by `gesso:routes` (Laravel and Symfony).
+
+Common causes:
+
+- Two path templates in the spec match the same route.
+- The application registers a fallback route.
+
+How to fix:
+
+- Make the paths in the spec or the routes distinct, so that each route has one operation.
+- If the fallback route is intended, list its name in `excluded_route_names` of `laravel.route_parity` or `symfony.route_parity`.
+
+Do not drop `--fail-on-ambiguous` to make this pass: the route is not compared with any operation.
+
+### GSO621
+
+**FormRequest rule and request schema disagree.** `gesso:rules` found a field that the `rules()` of a FormRequest and the request schema in the spec restrict differently, and the rule baseline does not list it. `rule_stricter` means that the server rejects a value the spec allows, `spec_stricter` that the server accepts a value the spec forbids.
+
+Emitted by `php artisan gesso:rules`.
+
+Common causes:
+
+- A rule was changed without the spec, or the other way around.
+- A field was added on one side only.
+
+How to fix:
+
+- Spec wrong: change the request schema to what the rule enforces.
+- Implementation wrong: change the rule to what the schema says.
+
+Do not regenerate the rule baseline (`GESSO_BASELINE_GENERATE=1`) only to accept a new mismatch.
+
+### GSO631
+
+**Generated PHPStan aliases are out of date.** `phpstan:aliases --check` found that the alias file is missing, or differs from what the command would write for the spec now.
+
+Emitted by `gesso phpstan:aliases --check`.
+
+Common causes:
+
+- The spec changed and the file was not generated again.
+- The file was edited by hand, or not committed.
+- The file was written with another `--prefix` or by another Gesso version.
+
+How to fix:
+
+- Run the same command without `--check` and commit the file.
+
+Do not edit the alias file by hand: the next run overwrites it.
 
 ## Configuration (GSO9xx)
 

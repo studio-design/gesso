@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Internal\RuleParity\RuleParityResult;
 
+use function array_column;
 use function array_keys;
 
 final class RuleParityResultTest extends TestCase
@@ -27,5 +28,8 @@ final class RuleParityResultTest extends TestCase
             $json['summary'],
         );
         $this->assertSame(['schema_version', 'specs', 'summary', 'mismatches', 'unanalysed', 'stale_baseline'], array_keys($json));
+        $this->assertSame(['GSO621', null], array_column($json['mismatches'], 'code'));
+        $this->assertSame(['https://studio-design.github.io/gesso/3.x/failure-codes#gso621', null], array_column($json['mismatches'], 'docs_url'));
+        $this->assertSame(['GSO420'], array_column($json['stale_baseline'], 'code'));
     }
 }

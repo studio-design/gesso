@@ -52,8 +52,8 @@ PHPStan now reports a value of the wrong type, a missing required key, an
 enum value the spec does not list, and a key set only inside a branch.
 
 Commit the file and check it in CI. `--check` writes nothing and exits `1`
-when the committed file is missing or differs from what the command would
-write:
+with [`GSO631`](failure-codes.md#gso631) when the committed file is missing or
+differs from what the command would write:
 
 ```bash
 vendor/bin/gesso phpstan:aliases --spec=openapi.json --output-file=phpstan-openapi.neon --check

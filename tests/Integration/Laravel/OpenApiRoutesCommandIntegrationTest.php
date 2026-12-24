@@ -99,9 +99,9 @@ final class OpenApiRoutesCommandIntegrationTest extends TestCase
         $this->assertSame(0, $exitCode);
         $output = Artisan::output();
         $this->assertStringContainsString('OpenAPI route parity', $output);
-        $this->assertStringContainsString('Documented but not registered', $output);
+        $this->assertStringContainsString('Documented but not registered [GSO612]', $output);
         $this->assertStringContainsString('/v1/missing', $output);
-        $this->assertStringContainsString('Registered but undocumented', $output);
+        $this->assertStringContainsString('Registered but undocumented [GSO611]', $output);
         $this->assertStringContainsString('/api/v1/undocumented', $output);
     }
 
@@ -129,7 +129,7 @@ final class OpenApiRoutesCommandIntegrationTest extends TestCase
     }
 
     #[Test]
-    public function json_output_matches_the_v2_compatibility_fixture(): void
+    public function json_output_matches_the_v3_compatibility_fixture(): void
     {
         $exitCode = Artisan::call('gesso:routes', [
             '--spec' => ['route-parity', 'route-parity-admin'],
@@ -141,7 +141,7 @@ final class OpenApiRoutesCommandIntegrationTest extends TestCase
         ]);
 
         $expected = file_get_contents(
-            dirname(__DIR__, 2) . '/fixtures/compatibility/v2-laravel-route-parity.json',
+            dirname(__DIR__, 2) . '/fixtures/compatibility/v3-laravel-route-parity.json',
         );
 
         $this->assertIsString($expected);
@@ -205,7 +205,7 @@ final class OpenApiRoutesCommandIntegrationTest extends TestCase
 
         $this->assertSame(1, Artisan::call('gesso:routes', [...$options, '--fail-on-ambiguous' => true]));
         $output = Artisan::output();
-        $this->assertStringContainsString('Ambiguous routes', $output);
+        $this->assertStringContainsString('Ambiguous routes [GSO613]', $output);
         $this->assertStringContainsString('fallback_route', $output);
 
         $this->assertSame(0, Artisan::call('gesso:routes', [...$options, '--fail-on-undocumented' => true]));

@@ -36,8 +36,8 @@ base tree with `git worktree add /tmp/base origin/main` and pass
 ```text
 [Gesso] traffic:check: 3 exchanges recorded for spec "pets", 3 checked against both specs, 2 failing findings.
 
-  FAIL  GET /pets/{id}  response 200 application/json: /name is no longer declared (1 exchange)
-  FAIL  POST /pets  request 201 application/json: the base spec accepts it, this spec rejects it (1 exchange)
+  FAIL [GSO418]  GET /pets/{id}  response 200 application/json: /name is no longer declared (1 exchange)
+  FAIL [GSO418]  POST /pets  request 201 application/json: the base spec accepts it, this spec rejects it (1 exchange)
         [/] The required properties (tag) are missing
 ```
 
@@ -48,10 +48,10 @@ pointer are reported as one finding with a count.
 
 | Change | When | Fails |
 |---|---|---|
-| `rejected_by_head` | The base spec accepts the exchange and this spec rejects it, including when this spec no longer has the operation or status. | Yes |
-| `rejected_by_base`, response | The base spec rejects the response and this spec accepts it, such as a response enum value added to the spec. A client written against the base spec may not handle it. | Yes |
+| `rejected_by_head` | The base spec accepts the exchange and this spec rejects it, including when this spec no longer has the operation or status. | Yes, [`GSO418`](failure-codes.md#gso418) |
+| `rejected_by_base`, response | The base spec rejects the response and this spec accepts it, such as a response enum value added to the spec. A client written against the base spec may not handle it. | Yes, [`GSO419`](failure-codes.md#gso419) |
 | `rejected_by_base`, request | This spec accepts a request the base spec rejected. Existing clients keep working. | No, listed only |
-| `undeclared_in_head` | Both specs accept the response, but it carries a property this spec no longer declares. | Yes |
+| `undeclared_in_head` | Both specs accept the response, but it carries a property this spec no longer declares. | Yes, [`GSO418`](failure-codes.md#gso418) |
 
 Accepting means the validator passed or skipped the exchange. A request that
 your test answered with a status listed in

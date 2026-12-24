@@ -77,7 +77,7 @@ use function trim;
  * @phpstan-type CheckOptions array{base_spec?: string, spec?: string, traffic_dir?: string, spec_name?: string, format?: string, output_file?: string, config?: string, help?: bool, invalid_options?: list<string>}
  * @phpstan-type Policy array{strip_prefixes: list<string>, skip_response_codes: list<string>, skip_request_validation_response_codes: list<string>}
  * @phpstan-type Verdict array{kind: string, method: string, status: ?string, content_type: ?string, matched: ?string, not_in_spec: bool, issues: list<ValidationIssue>, redacted: bool, undeclared: list<string>}
- * @phpstan-type Finding array{endpoint: string, kind: string, status: ?string, content_type: ?string, change: string, fails: bool, exchanges: int, pointer: ?string, messages: list<string>, code: null, docs_url: null}
+ * @phpstan-type Finding array{endpoint: string, kind: string, status: ?string, content_type: ?string, change: string, fails: bool, exchanges: int, pointer: ?string, messages: list<string>, code: ?string, docs_url: ?string}
  * @phpstan-type Summary array{records: int, checked: int, findings: int, failing: int, skipped_redacted: int, not_checked: array{body_not_recorded: int, added_in_head: int}}
  *
  * @internal The `gesso traffic:check` CLI surface is the supported API.
@@ -393,6 +393,7 @@ final class TrafficCheckCommand
 
                 return;
             }
+            $code = $change === 'rejected_by_base' ? 'GSO419' : 'GSO418';
             $findings[$key] = [
                 'endpoint' => $endpoint,
                 'kind' => $verdict['kind'],
@@ -403,9 +404,8 @@ final class TrafficCheckCommand
                 'exchanges' => 1,
                 'pointer' => $pointer,
                 'messages' => array_map(static fn(ValidationIssue $issue): string => $issue->message, array_slice($issues, 0, self::MAX_MESSAGES)),
-                // Failure codes for beta.6 checks are assigned together (#694).
-                'code' => null,
-                'docs_url' => null,
+                'code' => $fails ? $code : null,
+                'docs_url' => $fails ? FailureCatalogue::docsUrl($code) : null,
             ];
         };
 
@@ -586,7 +586,7 @@ final class TrafficCheckCommand
         foreach ($findings as $finding) {
             $text .= sprintf(
                 "  %s  %s  %s%s: %s (%s)\n",
-                $finding['fails'] ? 'FAIL' : 'INFO',
+                $finding['code'] === null ? 'INFO' : 'FAIL ' . FailureCatalogue::tag($finding['code']),
                 TerminalText::safe($finding['endpoint']),
                 $finding['kind'],
                 TerminalText::safe(rtrim(' ' . ($finding['status'] ?? '') . ' ' . ($finding['content_type'] ?? ''))),

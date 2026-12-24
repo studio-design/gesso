@@ -35,7 +35,7 @@
         "required": ["spec", "method", "openapi_path", "operation_id", "route_uri", "route_name", "domain"]
       }
     },
-    "documented_but_not_registered": { "type": "array", "items": { "$ref": "#/$defs/operation" } },
+    "documented_but_not_registered": { "type": "array", "items": { "$ref": "#/$defs/unimplemented_operation" } },
     "external_operations": { "type": "array", "items": { "$ref": "#/$defs/operation" } },
     "registered_but_undocumented": {
       "type": "array",
@@ -45,7 +45,9 @@
           "method": { "type": "string" },
           "route_uri": { "type": "string" },
           "route_name": { "type": ["string", "null"] },
-          "domain": { "type": ["string", "null"] }
+          "domain": { "type": ["string", "null"] },
+          "code": { "type": "string", "description": "Failure code, GSO611." },
+          "docs_url": { "type": "string" }
         },
         "required": ["method", "route_uri", "route_name", "domain"]
       }
@@ -71,7 +73,9 @@
               },
               "required": ["spec", "method", "openapi_path"]
             }
-          }
+          },
+          "code": { "type": "string", "description": "Failure code, GSO613." },
+          "docs_url": { "type": "string" }
         },
         "required": ["kind", "method", "route_uri", "route_name", "domain", "candidates"]
       }
@@ -85,7 +89,9 @@
           "route_uri": { "type": "string" },
           "route_name": { "type": ["string", "null"] },
           "domain": { "type": ["string", "null"] },
-          "reason": { "type": "string" }
+          "reason": { "type": "string" },
+          "code": { "type": "string", "description": "Failure code, GSO611." },
+          "docs_url": { "type": "string" }
         },
         "required": ["method", "route_uri", "route_name", "domain", "reason"]
       }
@@ -100,6 +106,18 @@
         "method": { "type": "string" },
         "openapi_path": { "type": "string" },
         "operation_id": { "type": ["string", "null"] }
+      },
+      "required": ["spec", "method", "openapi_path", "operation_id"]
+    },
+    "unimplemented_operation": {
+      "type": "object",
+      "properties": {
+        "spec": { "type": "string", "description": "Spec name." },
+        "method": { "type": "string" },
+        "openapi_path": { "type": "string" },
+        "operation_id": { "type": ["string", "null"] },
+        "code": { "type": "string", "description": "Failure code, GSO612." },
+        "docs_url": { "type": "string" }
       },
       "required": ["spec", "method", "openapi_path", "operation_id"]
     }

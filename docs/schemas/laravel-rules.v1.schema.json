@@ -36,7 +36,9 @@
           "rule": { "type": ["string", "null"], "description": "What the rules say, null when they say nothing." },
           "schema": { "type": ["string", "null"], "description": "What the spec says, null when it says nothing." },
           "direction": { "type": "string", "description": "Currently \"rule_stricter\", \"spec_stricter\" or \"different\"." },
-          "baselined": { "type": "boolean" }
+          "baselined": { "type": "boolean" },
+          "code": { "type": ["string", "null"], "description": "Failure code, GSO621; null when baselined." },
+          "docs_url": { "type": ["string", "null"] }
         },
         "required": ["spec", "method", "openapi_path", "operation_id", "form_request", "location", "field", "keyword", "rule", "schema", "direction", "baselined"]
       }
@@ -70,7 +72,9 @@
           "openapi_path": { "type": "string" },
           "location": { "type": "string" },
           "field": { "type": "string" },
-          "keyword": { "type": "string" }
+          "keyword": { "type": "string" },
+          "code": { "type": "string", "description": "Failure code, GSO420." },
+          "docs_url": { "type": "string" }
         },
         "required": ["spec", "method", "openapi_path", "location", "field", "keyword"]
       }

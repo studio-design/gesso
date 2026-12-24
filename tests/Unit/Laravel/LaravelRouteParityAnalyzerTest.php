@@ -236,7 +236,8 @@ final class LaravelRouteParityAnalyzerTest extends TestCase
         $document = self::assertMatchesPublishedSchema('laravel-routes', json_encode($result, JSON_THROW_ON_ERROR));
         $this->assertSame(['fallback_route', 'multiple_openapi_operations'], array_column($document['ambiguous'], 'kind'));
         $this->assertCount(2, $document['ambiguous'][1]['candidates']);
-        $this->assertCount(1, $document['unsupported']);
+        $this->assertSame(['GSO613', 'GSO613'], array_column($document['ambiguous'], 'code'));
+        $this->assertSame(['GSO611'], array_column($document['unsupported'], 'code'));
     }
 
     /**

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Studio\Gesso\Internal\RouteParity;
 
 use JsonSerializable;
+use Studio\Gesso\Internal\FailureCatalogue;
 
+use function array_map;
 use function count;
 
 /**
@@ -22,6 +24,14 @@ use function count;
  */
 final readonly class RouteParityResult implements JsonSerializable
 {
+    /** Failure code by property, for the rows a `--fail-on-*` flag can fail on. */
+    private const CODES = [
+        'documentedButNotRegistered' => 'GSO612',
+        'registeredButUndocumented' => 'GSO611',
+        'ambiguous' => 'GSO613',
+        'unsupported' => 'GSO611',
+    ];
+
     /**
      * @param list<string> $specs
      * @param list<MatchedEntry> $matched
@@ -42,6 +52,12 @@ final readonly class RouteParityResult implements JsonSerializable
         public array $unsupported,
         public array $matchedRouteIds = [],
     ) {}
+
+    /** The heading of a text section, with the failure code of its rows. */
+    public static function heading(string $property, string $title): string
+    {
+        return isset(self::CODES[$property]) ? $title . ' ' . FailureCatalogue::tag(self::CODES[$property]) : $title;
+    }
 
     /** Whether the result breaks any of the gates the caller turned on. */
     public function failsGate(bool $undocumented, bool $unimplemented, bool $ambiguous): bool
@@ -66,11 +82,19 @@ final readonly class RouteParityResult implements JsonSerializable
                 'unsupported' => count($this->unsupported),
             ],
             'matched' => $this->matched,
-            'documented_but_not_registered' => $this->documentedButNotRegistered,
+            'documented_but_not_registered' => $this->coded('documentedButNotRegistered'),
             'external_operations' => $this->externalOperations,
-            'registered_but_undocumented' => $this->registeredButUndocumented,
-            'ambiguous' => $this->ambiguous,
-            'unsupported' => $this->unsupported,
+            'registered_but_undocumented' => $this->coded('registeredButUndocumented'),
+            'ambiguous' => $this->coded('ambiguous'),
+            'unsupported' => $this->coded('unsupported'),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function coded(string $property): array
+    {
+        $code = self::CODES[$property];
+
+        return array_map(static fn(array $row): array => [...$row, 'code' => $code, 'docs_url' => FailureCatalogue::docsUrl($code)], $this->{$property});
     }
 }

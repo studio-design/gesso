@@ -394,7 +394,7 @@ class OpenApiCoverageExtensionTest extends TestCase
             $this->fail('Expected EnumDriftException');
         } catch (EnumDriftException) {
             $stderr = $this->readStderr();
-            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL', $stderr);
+            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL: [GSO601]', $stderr);
             $this->assertStringContainsString('DriftingNotification', $stderr);
             $this->assertStringContainsString('PHP-only', $stderr);
             $this->assertStringContainsString('Spec-only', $stderr);
@@ -429,7 +429,7 @@ class OpenApiCoverageExtensionTest extends TestCase
         }
 
         $stderr = $this->readStderr();
-        $this->assertStringContainsString('[OpenAPI Enum Drift] WARNING', $stderr);
+        $this->assertStringContainsString('[OpenAPI Enum Drift] WARNING: [GSO601]', $stderr);
         $this->assertStringContainsString('DriftingNotification', $stderr);
         $this->assertFalse($userWarningFired, 'Lenient mode must not raise E_USER_WARNING');
     }
@@ -492,7 +492,7 @@ class OpenApiCoverageExtensionTest extends TestCase
             $this->fail('Expected EnumBindingException');
         } catch (EnumBindingException $e) {
             $this->assertSame(EnumBindingReason::ComponentNotFound, $e->reason);
-            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL', $this->readStderr());
+            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL: [GSO602]', $this->readStderr());
         }
     }
 
@@ -729,7 +729,7 @@ class OpenApiCoverageExtensionTest extends TestCase
             $this->fail('Expected EnumBindingException');
         } catch (EnumBindingException $e) {
             $this->assertSame(EnumBindingReason::ScanComposerLoaderUnavailable, $e->reason);
-            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL', $this->readStderr());
+            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL: [GSO602]', $this->readStderr());
         }
     }
 

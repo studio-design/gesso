@@ -83,7 +83,7 @@ Signature: `assertNoDrift(array $enumFqcns, bool $failOnDrift = true, array $spe
 When drift is detected the asserter throws `EnumDriftException` with a structured diagnostic:
 
 ```
-[OpenAPI Enum Drift] FATAL: 1 enum binding(s) drift from spec.
+[OpenAPI Enum Drift] FATAL: [GSO601] 1 enum binding(s) drift from spec.
 
   App\Enums\NotificationCodeEnum  ->  #/components/schemas/NotificationCodeEnum
     PHP-only (1): "betaFeature"
@@ -193,7 +193,7 @@ The v2 `enum_drift_enabled`, `enum_drift_scan_namespaces`, and
 | `enum_drift.fail_on_drift` | `true` | `true` aborts the run with a `[OpenAPI Enum Drift] FATAL` block on stderr (and `GITHUB_STEP_SUMMARY` when set). `false` emits a `WARNING` block but lets PHPUnit continue. |
 | `baseline.enum_bindings` | _none_ | Path to the committed [binding baseline](#binding-baseline). Needs `enum_drift.enabled`. |
 | `baseline_stale.enum_bindings` | `note` | How a bound enum missing from the binding baseline is reported: `off`, `note`, or `fail`. Needs `baseline.enum_bindings`. |
-| _misconfiguration_ | _n/a_ | No namespaces configured, an unresolvable namespace prefix, a missing Composer `ClassLoader`, or any `EnumBindingException` raised by a discovered enum **always** produces a FATAL exit regardless of `enum_drift.fail_on_drift`. These are setup errors and would otherwise hide a real drift signal. |
+| _misconfiguration_ | _n/a_ | No namespaces configured, an unresolvable namespace prefix, a missing Composer `ClassLoader`, or any `EnumBindingException` raised by a discovered enum **always** produces a FATAL exit regardless of `enum_drift.fail_on_drift`. The line carries [`GSO901`](failure-codes.md#gso901) when `enum_drift.scan_namespaces` is wrong and [`GSO602`](failure-codes.md#gso602) otherwise. These are setup errors and would otherwise hide a real drift signal. |
 
 Discovery merges results from Composer's classmap (`getClassMap()`) and a recursive scan of each PSR-4-registered directory, deduplicating across both sources. Production deployments using `--optimize-autoloader` or `--classmap-authoritative` are covered by the classmap pass; default dev installs are covered by the PSR-4 directory walk. Every backed enum found is passed to `EnumDriftAsserter` together with the configured `specs`. Enums bound by attribute or by component name are checked, and backed enums that match neither are skipped. Pure enums, traits, abstract classes, and plain classes in the same directory are skipped too.
 
@@ -211,7 +211,7 @@ An enum with a `#[BoundToOpenApiEnum]` attribute counts as "by attribute", and a
 A strict-mode (default) drift run then produces the same diagnostic block documented above:
 
 ```
-[OpenAPI Enum Drift] FATAL: 1 enum binding(s) drift from spec.
+[OpenAPI Enum Drift] FATAL: [GSO601] 1 enum binding(s) drift from spec.
 
   App\Enums\NotificationCodeEnum  ->  #/components/schemas/NotificationCodeEnum
     PHP-only (1): "betaFeature"
@@ -223,7 +223,7 @@ Action: align the PHP enum cases with the spec, or update the spec's enum array.
 In `'fail_on_drift' => false` mode the body is identical except for the severity prefix:
 
 ```
-[OpenAPI Enum Drift] WARNING: 1 enum binding(s) drift from spec.
+[OpenAPI Enum Drift] WARNING: [GSO601] 1 enum binding(s) drift from spec.
 
   App\Enums\NotificationCodeEnum  ->  #/components/schemas/NotificationCodeEnum
     PHP-only (1): "betaFeature"

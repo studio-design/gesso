@@ -105,7 +105,7 @@ class AssertsNoEnumDriftTest extends TestCase
             $this->fail('expected AssertionFailedError');
         } catch (AssertionFailedError $e) {
             $message = $e->getMessage();
-            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL', $message);
+            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL: [GSO601]', $message);
             $this->assertStringContainsString('1 enum binding(s) drift', $message);
             $this->assertStringContainsString('PHP-only', $message);
             $this->assertStringContainsString('blue', $message);

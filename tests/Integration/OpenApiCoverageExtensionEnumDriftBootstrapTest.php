@@ -93,7 +93,7 @@ class OpenApiCoverageExtensionEnumDriftBootstrapTest extends TestCase
         ]);
 
         $this->assertNotSame(0, $exit, "Expected non-zero exit; output was:\n" . $output);
-        $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL', $output);
+        $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL: [GSO601]', $output);
         $this->assertStringContainsString('AutoDiscoveryDriftingEnum', $output);
     }
 
@@ -146,7 +146,7 @@ class OpenApiCoverageExtensionEnumDriftBootstrapTest extends TestCase
         ]);
 
         $this->assertSame(0, $exit, "Expected zero exit; output was:\n" . $output);
-        $this->assertStringContainsString('[OpenAPI Enum Drift] WARNING', $output);
+        $this->assertStringContainsString('[OpenAPI Enum Drift] WARNING: [GSO601]', $output);
         $this->assertStringContainsString('AutoDiscoveryDriftingEnum', $output);
     }
 
@@ -174,7 +174,7 @@ class OpenApiCoverageExtensionEnumDriftBootstrapTest extends TestCase
         ]);
 
         $this->assertNotSame(0, $exit, "Expected non-zero exit; output was:\n" . $output);
-        $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL', $output);
+        $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL: [GSO901]', $output);
         $this->assertStringContainsString('Some\\Nonexistent\\Namespace\\', $output);
     }
 

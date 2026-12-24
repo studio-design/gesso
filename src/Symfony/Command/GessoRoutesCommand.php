@@ -229,6 +229,7 @@ final class GessoRoutesCommand extends Command
                 continue;
             }
 
+            $title = RouteParityResult::heading($property, $title);
             $warns ? $io->warning($title) : $io->note($title);
             $io->table($headers, array_map(
                 static fn(array $entry): array => array_map(

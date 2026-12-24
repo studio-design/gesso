@@ -56,9 +56,7 @@ final class FailureCatalogueTest extends TestCase
             flags: JSON_THROW_ON_ERROR,
         );
 
-        foreach ($frozen['codes'] as $code) {
-            $this->assertNotNull(FailureCatalogue::find($code), "{$code} was removed");
-        }
+        $this->assertSame($frozen['codes'], FailureCatalogue::codes(), 'Never remove a code; add a new one to v3-failure-codes.json.');
         foreach ($frozen['issues'] as $category => $keywords) {
             foreach ($keywords as $keyword => $code) {
                 $this->assertSame($code, FailureCatalogue::forIssue($category, $keyword === '' ? null : $keyword), "{$category} {$keyword}");

@@ -329,12 +329,13 @@ final class PhpstanAliasesCommandTest extends TestCase
         file_put_contents($file, $expected . ' ');
         [$exit, , $stderr] = $this->runCommand($spec, ['--output-file=' . $file, '--check']);
         $this->assertSame(1, $exit);
-        $this->assertStringContainsString("[Gesso] {$file} is out of date; re-run without --check.\n", $stderr);
+        $this->assertStringContainsString("[Gesso] [GSO631] {$file} ", $stderr);
         clearstatcache();
         $this->assertSame($expected . ' ', file_get_contents($file));
 
-        [$exit] = $this->runCommand($spec, ['--output-file=' . $this->dir . '/missing.neon', '--check']);
+        [$exit, , $stderr] = $this->runCommand($spec, ['--output-file=' . $this->dir . '/missing.neon', '--check']);
         $this->assertSame(1, $exit);
+        $this->assertStringContainsString('[GSO631]', $stderr);
 
         file_put_contents($file, $expected);
         touch($file, 1_000_000);

@@ -216,6 +216,7 @@ final class GessoRulesCommandIntegrationTest extends TestCase
 
         $this->assertSame(1, Artisan::call('gesso:rules'));
         $output = Artisan::output();
+        $this->assertStringContainsString('Mismatches [GSO621]', $output);
         $this->assertStringContainsString('POST /articles', $output);
         $this->assertStringContainsString('maxLength: 100', $output);
         $this->assertStringContainsString('coercing_type', $output);
@@ -257,9 +258,12 @@ final class GessoRulesCommandIntegrationTest extends TestCase
         $entry = ['spec' => 'rule-parity', 'method' => 'POST', 'openapi_path' => '/match', 'location' => 'body', 'field' => 'name', 'keyword' => 'max'];
         RuleBaselineFile::write($this->configureBaseline(), [$entry]);
 
-        $this->assertSame([$entry], $this->rulesJson(0)['stale_baseline']);
+        $coded = $entry + ['code' => 'GSO420', 'docs_url' => 'https://studio-design.github.io/gesso/3.x/failure-codes#gso420'];
+        $this->assertSame([$coded], $this->rulesJson(0)['stale_baseline']);
+        Artisan::call('gesso:rules');
+        $this->assertStringContainsString('Stale baseline entries [GSO420]', Artisan::output());
         config()->set('gesso.baseline_stale.rules', 'fail');
-        $this->assertSame([$entry], $this->rulesJson(1)['stale_baseline']);
+        $this->assertSame([$coded], $this->rulesJson(1)['stale_baseline']);
         $this->assertSame([], $this->rulesJson(0, ['--prefix' => 'api'])['stale_baseline']);
         $this->assertSame([], $this->rulesJson(0, ['--spec' => ['rule-parity']])['stale_baseline']);
         config()->set('gesso.baseline_stale.rules', 'off');

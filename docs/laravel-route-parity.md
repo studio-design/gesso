@@ -157,6 +157,13 @@ selected `specs`, a `summary`, and these result arrays:
 - `ambiguous`
 - `unsupported`
 
+Each row of `documented_but_not_registered`
+([`GSO612`](failure-codes.md#gso612)), `registered_but_undocumented` and
+`unsupported` ([`GSO611`](failure-codes.md#gso611)), and `ambiguous`
+([`GSO613`](failure-codes.md#gso613)) has its failure code in `code` and the
+page of that code in `docs_url`, whether or not a `--fail-on-*` flag is set. The
+text output shows the code in the heading of each table.
+
 Paths and route names are emitted, but absolute filesystem paths and spec
 contents are not.
 
