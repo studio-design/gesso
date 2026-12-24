@@ -12,6 +12,7 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
 use JsonException;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Internal\RouteParity\RouteParityResult;
 use Studio\Gesso\Laravel\RouteParity\LaravelRouteParityAnalyzer;
@@ -100,7 +101,7 @@ final class OpenApiRoutesCommand extends Command
                 ],
             );
         } catch (Throwable $e) {
-            $this->components->error($e->getMessage());
+            $this->components->error(FailureCatalogue::describe($e));
 
             return self::FAILURE;
         }
@@ -112,7 +113,7 @@ final class OpenApiRoutesCommand extends Command
                     JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES,
                 ));
             } catch (JsonException $e) {
-                $this->components->error($e->getMessage());
+                $this->components->error(FailureCatalogue::describe($e));
 
                 return self::FAILURE;
             }

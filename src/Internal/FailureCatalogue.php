@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use Studio\Gesso\Config\InvalidGessoConfigurationException;
+use Studio\Gesso\Exception\InvalidOpenApiSpecException;
+use Studio\Gesso\Exception\SpecFileNotFoundException;
+use Throwable;
+
 use function array_keys;
 use function array_slice;
 use function asort;
@@ -115,8 +120,9 @@ final class FailureCatalogue
     /** Where a code that is not an issue or doctor category is emitted. */
     private const SOURCES = [
         'GSO002' => 'the Laravel `ValidatesOpenApiSchema` trait (`laravel.require_skip_reason`)',
-        'GSO010' => 'the PHPUnit extension and every `gesso` command that reads or writes a file',
-        'GSO011' => 'the PHPUnit extension and every `gesso` command that loads a spec, except `gesso doctor`, which reports a GSO3xx code',
+        'GSO003' => 'the Laravel `ValidatesOpenApiSchema` trait (`expectInvalidRequest()`, `expectInvalidResponse()`)',
+        'GSO010' => 'the PHPUnit extension and every `gesso` or `gesso:*` command that reads or writes a file',
+        'GSO011' => 'the PHPUnit extension and every `gesso` or `gesso:*` command that loads a spec, except `gesso doctor`, which reports a GSO3xx code',
         'GSO401' => '`gesso coverage:gate`',
         'GSO402' => 'the coverage threshold gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO403' => 'the coverage baseline (PHPUnit extension and `gesso coverage:merge`)',
@@ -146,7 +152,7 @@ final class FailureCatalogue
         'GSO613' => '`gesso:routes` (Laravel and Symfony)',
         'GSO621' => '`php artisan gesso:rules`',
         'GSO631' => '`gesso phpstan:aliases --check`',
-        'GSO901' => 'the PHPUnit extension (at bootstrap) and the `gesso` commands that read `gesso.php`',
+        'GSO901' => 'the PHPUnit extension (at bootstrap) and the `gesso` and `gesso:*` commands that read `gesso.php`',
     ];
 
     private const NO_SKIP = 'Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`, or regenerate the violation baseline to make this pass.';
@@ -172,6 +178,21 @@ final class FailureCatalogue
                 'Or remove the attribute and fix the spec, the code, or baseline the violation.',
             ],
             'do_not' => 'Do not set `laravel.require_skip_reason` to `off` to silence this.',
+        ],
+        'GSO003' => [
+            'title' => 'Expected violation did not happen',
+            'summary' => '`expectInvalidRequest()` or `expectInvalidResponse()` announced a violation of the OpenAPI spec, but that side of the call matched the spec, was skipped, or was not validated. The message says which.',
+            'causes' => [
+                'The request or response was corrected, or the spec was loosened, and the expectation was left in the test.',
+                'The test data does not break the constraint it was written for.',
+                'Validation of that call is skipped, for example by a skipped response code, so nothing can be invalid.',
+            ],
+            'fix' => [
+                'If the message says `matched`, check which side is right: change the test data so that it breaks the spec, or remove the expectation.',
+                'If the spec lost a constraint by mistake, restore it.',
+                'If the message says the side was skipped or not validated, remove the skip for this call.',
+            ],
+            'do_not' => 'Do not change the application to return an invalid response only to satisfy the expectation.',
         ],
         'GSO010' => [
             'title' => 'File cannot be read or written',
@@ -878,6 +899,18 @@ final class FailureCatalogue
     }
 
     /** What emits a code, for `gesso explain` and the generated page. */
+    /** The message of an error that stops a `gesso:*` framework command, with its code when it has one. */
+    public static function describe(Throwable $e): string
+    {
+        $code = match (true) {
+            $e instanceof InvalidGessoConfigurationException => $e->failureCode,
+            $e instanceof SpecFileNotFoundException, $e instanceof InvalidOpenApiSpecException => 'GSO011',
+            default => null,
+        };
+
+        return ($code === null ? '' : self::tag($code) . ' ') . $e->getMessage();
+    }
+
     public static function source(string $code): string
     {
         $issue = [];

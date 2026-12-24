@@ -131,7 +131,7 @@ final class ValidatesOpenApiExchangesTest extends ExchangeWebTestCase
     public function a_non_boolean_switch_fails_the_kernel_boot(): void
     {
         $this->expectException(InvalidGessoConfigurationException::class);
-        $this->expectExceptionMessage('symfony.auto_assert');
+        $this->expectExceptionMessageMatches('/^\[GSO901\] .*symfony\.auto_assert/');
 
         static::createClient(['project' => 'invalid']);
     }

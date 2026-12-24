@@ -356,12 +356,12 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                     '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " spec '{$spec}' configured in `spec.names` is not loadable: {$e->getMessage()}\n"
                     . "  Action: regenerate the bundle (e.g. `cd openapi && npm run bundle`) or remove '{$spec}' from `spec.names` in gesso.php.\n",
                 );
-                Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $spec, $e->getMessage());
+                Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $spec, FailureCatalogue::tag('GSO011') . ' ' . $e->getMessage());
 
                 throw $e;
             } catch (InvalidOpenApiSpecException $e) {
                 Diagnostics::stderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " Invalid OpenAPI spec '{$spec}': {$e->getMessage()}\n");
-                Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $spec, $e->getMessage());
+                Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $spec, FailureCatalogue::tag('GSO011') . ' ' . $e->getMessage());
 
                 throw $e;
             }
@@ -1298,7 +1298,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 $name,
             );
             Diagnostics::stderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . " {$reason}\n");
-            Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $name, $reason);
+            Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $name, FailureCatalogue::tag('GSO901') . ' ' . $reason);
 
             throw new InvalidCoverageOutputPathException($name, $reason);
         }
@@ -1333,7 +1333,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
 
         if ($reason !== null) {
             Diagnostics::stderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO010') . " {$reason}\n");
-            Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $name, $reason);
+            Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $name, FailureCatalogue::tag('GSO010') . ' ' . $reason);
 
             throw new InvalidCoverageOutputPathException($name, $reason);
         }
@@ -1519,7 +1519,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 $accepted,
             );
             Diagnostics::stderr("{$prefix} FATAL: " . FailureCatalogue::tag('GSO901') . " {$reason}\n");
-            $summaryBlock($githubSummaryPath, $reason, true);
+            $summaryBlock($githubSummaryPath, FailureCatalogue::tag('GSO901') . ' ' . $reason, true);
 
             throw new InvalidStrictRequiredConfigurationException($reason, $e);
         }
@@ -1600,7 +1600,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 // Doubled backslashes: the example is pasted into a single-quoted PHP string.
                 . "(e.g. `'enum_drift' => ['scan_namespaces' => ['App\\\\Enums\\\\']]` in gesso.php).\n",
             );
-            Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, $reason, isFatal: true);
+            Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, FailureCatalogue::tag('GSO901') . ' ' . $reason, isFatal: true);
 
             throw EnumBindingException::forScan(
                 EnumBindingReason::NoNamespacesConfigured,
@@ -1614,7 +1614,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             // A prefix Composer does not know is a wrong setting, like an empty list above.
             $code = $e->reason === EnumBindingReason::ScanNamespaceUnresolvable ? 'GSO901' : 'GSO602';
             Diagnostics::stderr('[OpenAPI Enum Drift] FATAL: ' . FailureCatalogue::tag($code) . " {$e->getMessage()}\n");
-            Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, $e->getMessage(), isFatal: true);
+            Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, FailureCatalogue::tag($code) . ' ' . $e->getMessage(), isFatal: true);
 
             throw $e;
         }
@@ -1627,7 +1627,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             // Misconfigured bindings are setup errors, not drift signals,
             // and they fail loud regardless of $failOnDrift.
             Diagnostics::stderr('[OpenAPI Enum Drift] FATAL: ' . FailureCatalogue::tag('GSO602') . " {$e->getMessage()}\n");
-            Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, $e->getMessage(), isFatal: true);
+            Diagnostics::appendGithubStepSummaryEnumDriftBlock($githubSummaryPath, FailureCatalogue::tag('GSO602') . ' ' . $e->getMessage(), isFatal: true);
 
             throw $e;
         }

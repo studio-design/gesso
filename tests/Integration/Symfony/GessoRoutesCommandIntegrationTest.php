@@ -95,7 +95,12 @@ final class GessoRoutesCommandIntegrationTest extends TestCase
     #[Test]
     public function a_missing_explicit_config_and_an_unknown_format_fail(): void
     {
-        $this->assertSame(1, $this->routes(['--config' => $this->varDir . '/missing.php'])->getStatusCode());
+        $tester = $this->routes(['--config' => $this->varDir . '/missing.php']);
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('[GSO010] ', $tester->getDisplay());
+        $tester = $this->routes(['--spec' => ['missing']]);
+        $this->assertSame(1, $tester->getStatusCode());
+        $this->assertStringContainsString('[GSO011] ', $tester->getDisplay());
         $this->assertSame(2, $this->routes(['--format' => 'xml'])->getStatusCode());
     }
 

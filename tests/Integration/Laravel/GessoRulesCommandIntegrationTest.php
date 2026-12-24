@@ -275,13 +275,13 @@ final class GessoRulesCommandIntegrationTest extends TestCase
     {
         $path = $this->configureBaseline();
         $this->assertSame(1, Artisan::call('gesso:rules'));
-        $this->assertStringContainsString('baseline.rules could not be loaded', Artisan::output());
+        $this->assertStringContainsString('[GSO010] baseline.rules could not be loaded', Artisan::output());
 
         putenv('GESSO_BASELINE_GENERATE=1');
         $this->assertSame(2, Artisan::call('gesso:rules', ['--prefix' => 'api']));
         config()->set('gesso.baseline.violations', $path);
         $this->assertSame(1, Artisan::call('gesso:rules'));
-        $this->assertStringContainsString('both point at', Artisan::output());
+        $this->assertStringContainsString('[GSO901] baseline.rules and baseline.violations both point at', Artisan::output());
         config()->set('gesso.baseline.violations', null);
         config()->set('gesso.baseline.rules', null);
         $this->assertSame(1, Artisan::call('gesso:rules'));

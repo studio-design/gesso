@@ -41,7 +41,7 @@ final class GessoBundle extends AbstractBundle
         $projectDir = $container->getParameter('kernel.project_dir');
         $path = (is_string($projectDir) ? $projectDir : '.') . '/' . GessoConfig::FILENAME;
         // fileExists() tracks the file, so a debug kernel recompiles when it changes.
-        $config = $container->fileExists($path) ? GessoConfig::load($path) : GessoConfig::defaults();
+        $config = $container->fileExists($path) ? GessoConfig::loadAtBoot($path) : GessoConfig::defaults();
         $validateRequest = $config->bool('symfony.auto_validate_request');
         $assertResponse = $config->bool('symfony.auto_assert');
         if (!$validateRequest && !$assertResponse) {

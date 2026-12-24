@@ -10,6 +10,7 @@ use const FILTER_VALIDATE_BOOLEAN;
 use InvalidArgumentException;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\CurlCommandFormatter;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -221,6 +222,19 @@ final class GessoConfig
         private readonly array $declared,
         private readonly ?string $sourcePath,
     ) {}
+
+    /**
+     * {@see self::load()} for a framework that boots: nothing of Gesso's
+     * catches the error there, so its message carries the failure code.
+     */
+    public static function loadAtBoot(string $path): self
+    {
+        try {
+            return self::load($path);
+        } catch (InvalidGessoConfigurationException $e) {
+            throw new InvalidGessoConfigurationException(FailureCatalogue::describe($e), $e->failureCode, $e);
+        }
+    }
 
     /**
      * Read `gesso.php`.

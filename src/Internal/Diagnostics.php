@@ -103,7 +103,7 @@ final class Diagnostics
             $isFatal
                 ? "Baseline entries no longer occurred and {$failure} (baseline_stale=fail). Remove them from the baseline file."
                 : 'Baseline entries no longer occurred and can be removed from the baseline file.',
-            $body,
+            FailureCatalogue::tag('GSO414') . " Stale baseline entries:\n" . $body,
             '[Gesso] WARNING: Failed to append baseline block',
         );
     }

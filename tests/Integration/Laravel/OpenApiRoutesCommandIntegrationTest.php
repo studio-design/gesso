@@ -296,10 +296,9 @@ final class OpenApiRoutesCommandIntegrationTest extends TestCase
         $this->app->offsetUnset('path.base');
 
         $this->assertSame(1, Artisan::call('gesso:routes'));
-        $this->assertStringContainsString(
-            $this->app->basePath('openapi'),
-            (string) preg_replace('/\s+/', ' ', Artisan::output()),
-        );
+        $output = (string) preg_replace('/\s+/', ' ', Artisan::output());
+        $this->assertStringContainsString($this->app->basePath('openapi'), $output);
+        $this->assertStringContainsString('[GSO011] ', $output);
     }
 
     #[Test]
@@ -358,7 +357,7 @@ final class OpenApiRoutesCommandIntegrationTest extends TestCase
         config()->set('gesso.spec.names', 'front');
 
         $this->assertSame(1, Artisan::call('gesso:routes'));
-        $this->assertStringContainsString('gesso.spec.names must be an array of strings', Artisan::output());
+        $this->assertStringContainsString('[GSO901] gesso.spec.names must be an array of strings', Artisan::output());
     }
 
     #[Test]

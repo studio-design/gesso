@@ -1671,17 +1671,23 @@ trait ValidatesOpenApiSchema
             $this->invalidExpectation = null;
         }
 
+        $failure = null;
         if ($expectation === false) {
-            CleanTraceAssert::fail(sprintf('Expected the %s to violate the OpenAPI spec, but it was not validated.', $side));
-        }
-        [$result, $label] = $expectation;
-        if ($result->isValid()) {
-            CleanTraceAssert::fail(sprintf(
+            $failure = sprintf('Expected the %s to violate the OpenAPI spec, but it was not validated.', $side);
+        } elseif ($expectation[0]->isValid()) {
+            [$result, $label] = $expectation;
+            $failure = sprintf(
                 'Expected the %s of %s to violate the OpenAPI spec, but it %s.',
                 $side,
                 $label,
                 $result->isSkipped() ? 'was skipped: ' . $result->skipReason() : 'matched',
-            ));
+            );
+        }
+        if ($failure !== null) {
+            CleanTraceAssert::fail(
+                FailureCatalogue::tag('GSO003') . " {$failure}"
+                . (ValidationOutput::format() === ValidationOutputFormat::Agent ? "\nExplain: vendor/bin/gesso explain GSO003" : ''),
+            );
         }
         CleanTraceAssert::assertTrue(true, '');
     }
