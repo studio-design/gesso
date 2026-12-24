@@ -46,6 +46,7 @@ use Studio\Gesso\Fuzz\ResponseSpecExplorationFailure;
 use Studio\Gesso\Fuzz\ResponseSpecExplorationSkip;
 use Studio\Gesso\Fuzz\ResponseSpecExplorationSummary;
 use Studio\Gesso\Fuzz\SpecExplorationSummary;
+use Studio\Gesso\IssueProperties;
 use Studio\Gesso\JsonValidationResultRenderer;
 use Studio\Gesso\Laravel\Commands\OpenApiRoutesCommand;
 use Studio\Gesso\Laravel\ExploresOpenApiEndpoint;
@@ -2211,8 +2212,17 @@ final class PublicApiBaselineTest extends TestCase
             'readonly' => true,
             'default' => ['unavailable' => true],
         ];
-        ksort($expected[ValidationIssue::class]['properties']);
         $expected[ValidationIssue::class]['methods']['__construct']['parameters'][] = $optional('schemaOrigin', '?' . SchemaOrigin::class, null);
+        // #1018: the missing or unexpected members of a schema issue (additive).
+        $expected[IssueProperties::class] = $actual[IssueProperties::class];
+        $expected[ValidationIssue::class]['properties']['properties'] = [
+            'type' => '?' . IssueProperties::class,
+            'static' => false,
+            'readonly' => true,
+            'default' => ['unavailable' => true],
+        ];
+        ksort($expected[ValidationIssue::class]['properties']);
+        $expected[ValidationIssue::class]['methods']['__construct']['parameters'][] = $optional('properties', '?' . IssueProperties::class, null);
 
         // #865: PHPUnit 13.4+ also bootstraps the extension in the child
         // process of a process-isolated test (captured on PHPUnit 13.4+).

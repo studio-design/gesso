@@ -72,6 +72,11 @@ final class JsonValidationResultRenderer
                     'file' => $issue->schemaOrigin->file,
                     'pointer' => $issue->schemaOrigin->pointer,
                 ],
+                'properties' => $issue->properties === null ? null : [
+                    'kind' => $issue->properties->kind,
+                    'names' => $issue->properties->names,
+                    'truncated' => $issue->properties->truncated,
+                ],
                 'parameter' => $issue->parameter,
                 'method' => $issue->method,
                 'path' => $issue->path,

@@ -40,6 +40,10 @@ use Studio\Gesso\Internal\FailureCatalogue;
  * was declared in before `$ref` inlining, or is null when that cannot be
  * established.
  *
+ * `properties` names the members a schema `required` list misses or
+ * `additionalProperties: false` / `unevaluatedProperties: false` rejects, and
+ * is null for every other issue.
+ *
  * {@see self::code()} derives the stable `GSO` failure code from `category`
  * and `keyword`; see docs/failure-codes.md.
  */
@@ -59,6 +63,7 @@ final readonly class ValidationIssue
         public ?string $actual = null,
         public ?string $expected = null,
         public ?SchemaOrigin $schemaOrigin = null,
+        public ?IssueProperties $properties = null,
     ) {}
 
     /**

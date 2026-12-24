@@ -20,7 +20,7 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
 - Every non-`@internal` member composed by a public trait, including protected
   and private methods, properties, and constants
 - Enum cases (additions are minor; removals or renames are major)
-- The `OpenApiValidationResult` shape (`outcome()`, `errors()`, `issues()`, `matchedPath()`, `skipReason()`, `isValid()`, `isSkipped()`, `specName()`, `matchedMethod()`) and the `SchemaOrigin` value on `ValidationIssue::$schemaOrigin`
+- The `OpenApiValidationResult` shape (`outcome()`, `errors()`, `issues()`, `matchedPath()`, `skipReason()`, `isValid()`, `isSkipped()`, `specName()`, `matchedMethod()`) and the `SchemaOrigin` and `IssueProperties` values on `ValidationIssue::$schemaOrigin` and `ValidationIssue::$properties` (new `IssueProperties::$kind` values may appear in minor releases)
 - The `ValidationIssue` shape and its `category` slugs (`request.spec`,
   `request.path_match`, `request.method`, `request.parameter.path`,
   `request.parameter.query`, `request.parameter.header`,

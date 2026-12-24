@@ -45,6 +45,21 @@
         "schema_pointer": { "type": ["string", "null"] },
         "actual": { "type": ["string", "null"] },
         "expected": { "type": ["string", "null"] },
+        "properties": {
+          "description": "The object members a required, additionalProperties: false or unevaluatedProperties: false issue is about.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string", "description": "Currently \"missing\" or \"unexpected\"." },
+                "names": { "type": "array", "items": { "type": "string" } },
+                "truncated": { "type": "boolean" }
+              },
+              "required": ["kind", "names", "truncated"]
+            }
+          ]
+        },
         "schema_origin": {
           "oneOf": [
             { "type": "null" },
