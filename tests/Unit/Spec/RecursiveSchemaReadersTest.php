@@ -21,6 +21,7 @@ use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationOutcome;
 use Studio\Gesso\OpenApiValidationResult;
+use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\RemovesDirectories;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesInspector;
@@ -313,6 +314,34 @@ final class RecursiveSchemaReadersTest extends TestCase
         $this->assertSame(['absent' => true, 'present' => false], $rows['written/page'][1][$item . 'owner']['outcomes']);
         $this->assertSame($rows['written/page'], $rows['recursive/page']);
         $this->assertSame($rows['written/page'], $rows['recursive/inline']);
+    }
+
+    #[Test]
+    public function a_marker_the_document_brought_along_is_no_reference(): void
+    {
+        $plain = ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => ['integer', 'null']]]];
+        $found = [];
+        foreach (['plain' => $plain, 'marked' => $plain + [OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION => true]] as $name => $schema) {
+            file_put_contents($this->dir . "/{$name}.json", json_encode([
+                'openapi' => '3.1.0',
+                'info' => ['title' => 't', 'version' => '1'],
+                'paths' => ['/a' => ['get' => ['responses' => ['200' => ['description' => 'ok', 'content' => ['application/json' => ['schema' => $schema]]]]]]],
+            ], JSON_THROW_ON_ERROR));
+            OpenApiSpecLoader::reset();
+            OpenApiSpecLoader::configure($this->dir);
+            $tracker = new SchemaBranchTracker();
+            $tracker->setRecording(true);
+            SchemaBranchTracker::setCurrent($tracker);
+            $result = (new OpenApiResponseValidator())->validate($name, 'GET', '/a', 200, DecodedBody::fromJsonValue(json_decode('{"id":1}')), 'application/json');
+            $found[$name] = [
+                $result->isValid(),
+                $tracker->rowsOn($name, 'GET', '/a', '200', 'application/json'),
+                StrictRequiredSchemaWalker::analyse(OpenApiSpecLoader::load($name)['paths']['/a']['get']['responses']['200']['content']['application/json']['schema'])->lookup('/'),
+            ];
+        }
+
+        $this->assertSame(['kind' => 'required', 'required' => ['id']], $found['plain'][2]);
+        $this->assertSame($found['plain'], $found['marked']);
     }
 
     #[Test]

@@ -75,7 +75,13 @@ final class RecursiveSchema implements JsonSerializable
     public static function unfold(array $schema, ?string $dialect = null, array $named = []): array
     {
         $recursive = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] ?? null;
-        if (!$recursive instanceof self || isset($named[$recursive->ref])) {
+        if ($recursive !== null && !$recursive instanceof self) {
+            // The document brought the key along. Readers would unfold it forever.
+            unset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION]);
+
+            return $schema;
+        }
+        if ($recursive === null || isset($named[$recursive->ref])) {
             return $schema;
         }
 
