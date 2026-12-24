@@ -148,6 +148,8 @@ final class RecursiveSchemaTest extends TestCase
             yield "{$what} beside the reference, response" => ['3.1.0', $schemas, 'response', '{"child":{"id":1,"child":{"id":1}}}', null];
             yield "{$what} beside the reference, missing in a response" => ['3.1.0', $schemas, 'response', '{"child":{"id":1,"child":{}}}', '/child/child required'];
         }
+        $declared = str_replace('"Node":{', '"Node":{"$schema":"https://json-schema.org/draft/2020-12/schema",', $requiresBeside);
+        yield 'required beside a reference to a schema that declares its dialect' => ['3.1.0', $declared, 'request', '{"child":{"secret":"x","child":{"secret":"x"}}}', null];
         $requiredByTarget = '"Node":{"type":"object","properties":{"child":{"$ref":"#/components/schemas/Other","properties":{"id":{"readOnly":true}}}}},"Other":{"type":"object","required":["id"],"properties":{"child":{"$ref":"#/components/schemas/Node"}}}';
         yield 'marker beside a reference to a schema that requires the member' => ['3.1.0', $requiredByTarget, 'request', '{"child":{"child":{"child":{}}}}', null];
 
@@ -518,6 +520,21 @@ final class RecursiveSchemaTest extends TestCase
         $findings = $this->doctorFindings();
 
         $this->assertCount(1, $findings, (string) json_encode($findings));
+    }
+
+    #[Test]
+    public function doctor_reads_an_example_in_a_schema_file_under_the_dialect_of_the_file(): void
+    {
+        // Draft 07 writes a tuple as a list of `items`; `c` only ever appears behind a recursive reference.
+        file_put_contents($this->dir . '/a.json', '{"$schema":"http://json-schema.org/draft-07/schema#","type":"object","properties":{"b":{"$ref":"#/definitions/b"},"c":{"$ref":"#/definitions/c"}},"definitions":{'
+            . '"b":{"type":"object","properties":{"c":{"$ref":"#/definitions/c"}}},'
+            . '"c":{"type":"object","properties":{"a":{"$ref":"#"},"pair":{"type":"array","items":[{"type":"integer"},{"type":"string"}],"example":[1,2]}}}}}');
+        $content = ['application/json' => ['schema' => ['$ref' => 'a.json']]];
+        $this->writeSpec(['openapi' => '3.1.0', 'info' => ['title' => 't', 'version' => '1'], 'paths' => ['/x' => ['get' => ['responses' => ['200' => ['description' => 'ok', 'content' => $content]]]]]]);
+
+        $findings = $this->doctorFindings();
+
+        $this->assertSame(['example'], array_column($findings, 'category'), (string) json_encode($findings));
     }
 
     /**

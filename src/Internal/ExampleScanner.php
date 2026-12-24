@@ -21,6 +21,7 @@ use Studio\Gesso\Validation\Support\SchemaViolation;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 
 use function array_filter;
+use function array_intersect_key;
 use function array_is_list;
 use function array_key_exists;
 use function hash;
@@ -274,7 +275,7 @@ final class ExampleScanner
         $recursive = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] ?? null;
         if ($raw === null && $recursive instanceof RecursiveSchema && !isset($this->followed[$recursive->name])) {
             $this->followed[$recursive->name] = true;
-            $this->walkSchema($recursive->schema(), $pointer, null);
+            $this->walkSchema($recursive->schema() + array_intersect_key($schema, ['$schema' => true]), $pointer, null);
         }
         foreach (self::subschemas($schema) as [$keyword, $name, $child]) {
             $rawContainer = $name === null ? $raw : self::rawChild($raw, $keyword);

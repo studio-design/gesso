@@ -67,11 +67,12 @@ final class RecursiveSchema implements JsonSerializable
      * the resolver refuses it.
      *
      * @param array<array-key, mixed> $schema
+     * @param null|string $dialect what the keywords beside it are read under; null when unknown, which keeps a definition that declares one apart
      * @param array<string, true> $named the definitions that led here, by `$ref`
      *
      * @return array<array-key, mixed>
      */
-    public static function unfold(array $schema, array $named = []): array
+    public static function unfold(array $schema, ?string $dialect = null, array $named = []): array
     {
         $recursive = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] ?? null;
         if (!$recursive instanceof self || isset($named[$recursive->ref])) {
@@ -80,9 +81,9 @@ final class RecursiveSchema implements JsonSerializable
 
         unset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION], $schema['$ref'], $schema[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION], $schema[OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION]);
 
-        $definition = self::unfold($recursive->schema, $named + [$recursive->ref => true]);
+        $definition = self::unfold($recursive->schema, $dialect, $named + [$recursive->ref => true]);
 
-        return $schema === [] ? $definition : OpenApiRefResolver::mergeRefSiblings($definition, $schema, null);
+        return $schema === [] ? $definition : OpenApiRefResolver::mergeRefSiblings($definition, $schema, $dialect);
     }
 
     /**

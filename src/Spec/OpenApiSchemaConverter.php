@@ -286,7 +286,7 @@ final class OpenApiSchemaConverter
             // any other target: `readOnly` there lifts a `required` here.
             $definition = array_diff_key($schema, self::REFERENCE) === []
                 ? $recursive->schema()
-                : [OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION => false] + RecursiveSchema::unfold($schema);
+                : [OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION => false] + RecursiveSchema::unfold($schema, $definitionDialect);
             $schema = ['$ref' => self::$definitionBase . self::definition($recursive->name, $definition, $version, $context, $discriminator, $definitionDialect)];
         }
 
