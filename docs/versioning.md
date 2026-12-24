@@ -20,7 +20,7 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
 - Every non-`@internal` member composed by a public trait, including protected
   and private methods, properties, and constants
 - Enum cases (additions are minor; removals or renames are major)
-- The `OpenApiValidationResult` shape (`outcome()`, `errors()`, `issues()`, `matchedPath()`, `skipReason()`, `isValid()`, `isSkipped()`, `specName()`, `matchedMethod()`) and the `SchemaOrigin` value on `ValidationIssue::$schemaOrigin`
+- The `OpenApiValidationResult` shape (`outcome()`, `errors()`, `issues()`, `matchedPath()`, `skipReason()`, `isValid()`, `isSkipped()`, `specName()`, `matchedMethod()`) and the `SchemaOrigin` and `IssueProperties` values on `ValidationIssue::$schemaOrigin` and `ValidationIssue::$properties` (new `IssueProperties::$kind` values may appear in minor releases)
 - The `ValidationIssue` shape and its `category` slugs (`request.spec`,
   `request.path_match`, `request.method`, `request.parameter.path`,
   `request.parameter.query`, `request.parameter.header`,
@@ -40,9 +40,9 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   releases. `message` remains explicitly outside the contract (see below).
 - The `GSO` failure codes listed in [failure-codes.md](failure-codes.md):
   each code's meaning, which validator issue category and keyword, doctor
-  category, or gate verdict it identifies, the `ValidationIssue::code()`
-  method, the `code` / `docs_url` fields of the validation, doctor, and gate
-  JSON documents, and the `gesso explain` command (arguments, `--format`,
+  category, gate verdict, or configuration, file or spec error it
+  identifies, the `ValidationIssue::code()` method, the `code` / `docs_url`
+  fields of the validation, doctor, and gate JSON documents, and the `gesso explain` command (arguments, `--format`,
   exit codes, JSON shape). A code is never reused or renumbered. Adding a
   code is minor — including a more specific code for a `category` /
   `keyword` pair that used to fall back to its category's code; changing a

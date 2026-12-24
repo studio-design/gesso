@@ -17,7 +17,7 @@ use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
 use function array_map;
-use function get_object_vars;
+use function serialize;
 
 /**
  * Issue #1037: `validation.schema_cache_kb` trades parsing time for memory and
@@ -87,7 +87,7 @@ class SharedSchemaBudgetParityTest extends TestCase
         }
 
         return [
-            'results' => array_map(static fn($result): array => [$result->outcome(), $result->errors(), array_map(get_object_vars(...), $result->issues()), $result->isTruncated()], $results),
+            'results' => array_map(static fn($result): array => [$result->outcome(), $result->errors(), serialize($result->issues()), $result->isTruncated()], $results),
             'outcomes' => array_map(static fn($result): string => $result->outcome()->name, $results),
             'coverage' => OpenApiCoverageTracker::current()->exportStateOn(),
         ];

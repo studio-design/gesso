@@ -16,6 +16,7 @@ use RuntimeException;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
@@ -187,7 +188,7 @@ final class CoverageGateCommand
         try {
             $config = GessoConfig::load($options['config'] ?? null);
         } catch (InvalidGessoConfigurationException $e) {
-            return $this->usageError($e->getMessage());
+            return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage());
         }
         // Only the coverage document defaults from the file: --spec-name keeps
         // following --spec, so a multi-spec project gating one spec per run
@@ -220,6 +221,8 @@ final class CoverageGateCommand
         try {
             $baseIndex = $this->index(CliDocuments::loadSpec($this->absolutise($basePath), $basePath), $basePath);
             $headIndex = $this->index(CliDocuments::loadSpec($this->absolutise($headPath), $headPath), $headPath);
+        } catch (InvalidOpenApiSpecException $e) {
+            return $this->usageError(FailureCatalogue::tag('GSO011') . ' ' . $e->getMessage());
         } catch (Throwable $e) {
             return $this->usageError($e->getMessage());
         }

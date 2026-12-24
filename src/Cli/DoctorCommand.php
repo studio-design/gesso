@@ -222,7 +222,7 @@ final class DoctorCommand
             try {
                 $options = self::withSharedDefaults($options, ConfigurationBridge::phpunit(GessoConfig::load($options['config'] ?? null)));
             } catch (InvalidGessoConfigurationException $e) {
-                return $this->usageError($e->getMessage(), self::USAGE_PREFIX);
+                return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage(), self::USAGE_PREFIX);
             }
         }
         if (($options['specs'] ?? []) === [] && ($options['config_escaping_names'] ?? []) === []) {

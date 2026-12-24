@@ -30,7 +30,6 @@ use function proc_close;
 use function proc_open;
 use function realpath;
 use function sprintf;
-use function str_replace;
 use function stream_get_contents;
 use function substr_count;
 use function sys_get_temp_dir;
@@ -194,11 +193,7 @@ final class GessoCliIntegrationTest extends TestCase
         $this->assertSame(2, $errorExit);
         $this->assertSame('', $errorStdout);
         $this->assertSame(
-            str_replace(
-                'openapi-coverage-merge',
-                'gesso coverage:merge',
-                (string) file_get_contents($this->repoRoot . '/tests/fixtures/compatibility/v1.9-openapi-coverage-merge-usage-error.txt'),
-            ),
+            (string) file_get_contents($this->repoRoot . '/tests/fixtures/compatibility/v3-gesso-coverage-merge-usage-error.txt'),
             $errorStderr,
         );
     }

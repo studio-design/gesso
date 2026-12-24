@@ -71,12 +71,12 @@ final class CliDocuments
     public static function withSpec(string $path, string $inputPath, array $stripPrefixes, Closure $work): mixed
     {
         if (!is_file($path) || !is_readable($path)) {
-            throw new RuntimeException("Spec is not a readable file: {$inputPath}");
+            throw new RuntimeException(FailureCatalogue::tag('GSO011') . " Spec is not a readable file: {$inputPath}");
         }
 
         $extension = pathinfo($path, PATHINFO_EXTENSION);
         if (!in_array($extension, ['json', 'yaml', 'yml'], true)) {
-            throw new RuntimeException("Unsupported spec extension: .{$extension} ({$inputPath})");
+            throw new RuntimeException(FailureCatalogue::tag('GSO011') . " Unsupported spec extension: .{$extension} ({$inputPath})");
         }
 
         $directory = pathinfo($path, PATHINFO_DIRNAME);
@@ -84,7 +84,7 @@ final class CliDocuments
         $shadowing = self::shadowingEntry($directory, $name, $path);
         if ($shadowing !== null) {
             throw new RuntimeException(sprintf(
-                'The runtime loader selects %s before the requested %s. '
+                FailureCatalogue::tag('GSO011') . ' The runtime loader selects %s before the requested %s. '
                 . 'Remove or rename the shadowing entry document.',
                 $shadowing,
                 $inputPath,
@@ -99,7 +99,7 @@ final class CliDocuments
                 OpenApiSpecLoader::configure($directory, $stripPrefixes);
                 $spec = OpenApiSpecLoader::load($name);
             } catch (Throwable $e) {
-                throw new RuntimeException("Cannot load {$inputPath}: " . $e->getMessage(), previous: $e);
+                throw new RuntimeException(FailureCatalogue::tag('GSO011') . " Cannot load {$inputPath}: " . $e->getMessage(), previous: $e);
             }
 
             return $work($name, $spec);
@@ -151,22 +151,22 @@ final class CliDocuments
     {
         $raw = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
         if ($raw === false) {
-            throw new RuntimeException("Coverage file is not a readable file: {$inputPath}");
+            throw new RuntimeException(FailureCatalogue::tag('GSO010') . " Coverage file is not a readable file: {$inputPath}");
         }
 
         try {
             $document = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {
-            throw new RuntimeException("Coverage file is not valid JSON: {$inputPath}", previous: $e);
+            throw new RuntimeException(FailureCatalogue::tag('GSO010') . " Coverage file is not valid JSON: {$inputPath}", previous: $e);
         }
         if (!is_array($document)) {
-            throw new RuntimeException("Coverage file must decode to a JSON object: {$inputPath}");
+            throw new RuntimeException(FailureCatalogue::tag('GSO010') . " Coverage file must decode to a JSON object: {$inputPath}");
         }
 
         $version = $document['schema_version'] ?? null;
         if (!is_int($version) || $version !== JsonCoverageRenderer::SCHEMA_VERSION) {
             throw new RuntimeException(sprintf(
-                'Unsupported coverage schema_version in %s: expected %d.',
+                FailureCatalogue::tag('GSO010') . ' Unsupported coverage schema_version in %s: expected %d.',
                 $inputPath,
                 JsonCoverageRenderer::SCHEMA_VERSION,
             ));

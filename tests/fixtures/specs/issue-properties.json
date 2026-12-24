@@ -1,0 +1,41 @@
+{
+    "openapi": "3.1.0",
+    "info": { "title": "Issue properties", "version": "1.0.0" },
+    "paths": {
+        "/items": {
+            "get": {
+                "parameters": [
+                    { "name": "filter", "in": "query", "style": "deepObject", "explode": true, "schema": { "type": "object", "required": ["from"], "properties": { "from": { "type": "string" } } } }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "headers": {
+                            "X-Meta": { "required": true, "schema": { "type": "object", "properties": { "k": { "type": "string" } }, "additionalProperties": false } }
+                        },
+                        "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Item" } } } }
+                    }
+                }
+            },
+            "post": {
+                "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } } },
+                "responses": { "201": { "description": "Created" } }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "Item": {
+                "type": "object",
+                "required": ["id", "name", "sku", "a/b~c"],
+                "properties": {
+                    "id": { "type": "integer" },
+                    "name": { "type": "integer" },
+                    "sku": { "type": "integer" },
+                    "a/b~c": { "type": "integer" }
+                },
+                "additionalProperties": false
+            }
+        }
+    }
+}

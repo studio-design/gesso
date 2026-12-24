@@ -321,9 +321,9 @@ the same seeds and case indices, because each operation's seed derives from
 the global seed, its method and its path, not from what else is selected.
 
 Selection happens before generation. On a 1,200-operation spec with
-`--side=requests`, the full export wrote 32 MB in 1.9 s with an 80 MiB peak
-resident set; `--operation-id` for one operation wrote 27 KB in 0.09 s with
-49 MiB, most of which is PHP itself.
+`--side=requests`, the full export wrote 40 MB with an 87 MiB peak resident
+set; `--operation-id` for one operation wrote 32 KB with 49 MiB, most of which
+is PHP itself, in about 2% of the time.
 
 Memory does not grow with the number of operations; one operation's `--cases`
 are held at a time. The document is collected in
@@ -333,16 +333,17 @@ that directory has no room or cannot be written, the command exits `2`.
 
 Your SDK's test runner then reads the file. A Node test with the built-in
 runner, where `decodeResponse` and `encodeResponse` stand for your SDK's
-wire-to-model layer:
+wire-to-model layer, and `captureRequest` calls your SDK with the case's values
+and returns the URI, headers (lower-case names) and body it sent to a stub:
 
 ```js
 // sdk-roundtrip.test.mjs — run with `node --test`
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeResponse, encodeResponse } from './sdk.mjs';
+import { captureRequest, decodeResponse, encodeResponse } from './sdk.mjs';
 
-const { responses } = JSON.parse(readFileSync('cases.json', 'utf8'));
+const { requests, responses } = JSON.parse(readFileSync('cases.json', 'utf8'));
 
 for (const c of responses) {
   test(`${c.method} ${c.path} ${c.declared_status} case ${c.case}`, () => {
@@ -352,16 +353,25 @@ for (const c of responses) {
     assert.deepStrictEqual(encodeResponse(c.operation_id, c.status, model), c.body);
   });
 }
+
+for (const c of requests.filter((c) => c.kind === 'valid')) {
+  test(`${c.method} ${c.uri} request case ${c.case}`, async () => {
+    const sent = await captureRequest(c);
+    assert.equal(sent.uri, c.uri);
+    for (const [name, value] of Object.entries(c.wire_headers)) {
+      assert.equal(sent.headers[name.toLowerCase()], value);
+    }
+    if (c.content_type !== null) assert.deepStrictEqual(sent.body, c.body);
+  });
+}
 ```
 
 `deepStrictEqual` is stricter than the PHP check, which allows extra object
 keys. `JSON.parse` also rounds integers above 2^53; read the file with a
 parser that keeps them if your schemas allow such values. On the request
 side, compare what your SDK serializes for each `valid` case with that
-case's `body` and `uri`. `query`, `path_params`, and `headers` are the
-generated values, not their wire form: compare the headers your SDK sends with
-the spec's `simple` spelling of `headers` (`{"X-Ids": [1, 2]}` goes out as
-`X-Ids: 1,2`).
+case's `body`, `uri`, and `wire_headers`. `query`, `path_params`, and
+`headers` are the generated values, not their wire form.
 
 ### Document format
 
@@ -387,7 +397,7 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
     "requests": [
         {
             "kind": "valid", "method": "POST", "path": "/tokens", "operation_id": "createToken",
-            "uri": "/tokens", "path_params": {}, "query": {}, "headers": {}, "cookies": {},
+            "uri": "/tokens", "path_params": {}, "query": {}, "headers": {}, "wire_headers": {}, "cookies": {},
             "content_type": "application/x-www-form-urlencoded",
             "body": "grant_type=client_credentials&scopes%5B0%5D=read&scopes%5B1%5D=write",
             "seed": 1550864268, "case": 0
@@ -422,6 +432,13 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
   to replay a case into one, regenerate it from `seed` and `case` with
   `querySyntax: QuerySyntax::Php` instead of sending `uri`. An operation whose
   values cannot be written in their declared style is listed in `skips`.
+- `requests[].wire_headers` maps each header parameter to the string to send,
+  in its declared `simple` style: `{"k": "abc"}` is `k,abc`, or `k=abc` with
+  `explode: true`. An optional header with an empty value is in neither map,
+  because it would not be sent. Compare only these names: the map
+  leaves out `Content-Type`, cookies, credentials, and headers your HTTP client
+  adds. OpenAPI does not fix how a number or boolean is written; Gesso writes
+  `1` for `1.0` and `true` or `false`.
 - `requests[].kind` is `valid` or `invalid`, the generator's classification.
   An invalid case breaks one constraint. One that removes a required path
   parameter leaves its `{placeholder}` in `uri`, so it cannot be sent as is.

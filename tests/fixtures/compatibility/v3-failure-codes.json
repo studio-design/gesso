@@ -3,6 +3,8 @@
     "codes": [
         "GSO001",
         "GSO002",
+        "GSO010",
+        "GSO011",
         "GSO101",
         "GSO102",
         "GSO103",
@@ -53,8 +55,13 @@
         "GSO405",
         "GSO406",
         "GSO407",
+        "GSO414",
+        "GSO415",
+        "GSO416",
+        "GSO417",
         "GSO501",
-        "GSO502"
+        "GSO502",
+        "GSO901"
     ],
     "issues": {
         "unknown": {

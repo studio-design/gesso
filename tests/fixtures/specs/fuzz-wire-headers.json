@@ -1,0 +1,50 @@
+{
+    "openapi": "3.1.0",
+    "info": { "title": "Wire headers", "version": "1.0.0" },
+    "paths": {
+        "/flat": {
+            "get": {
+                "parameters": [{ "$ref": "#/components/parameters/Flat" }],
+                "responses": { "200": { "description": "OK" } }
+            }
+        },
+        "/exploded": {
+            "get": {
+                "parameters": [
+                    { "name": "X-Obj", "in": "header", "required": true, "style": "simple", "explode": true, "schema": { "$ref": "#/components/schemas/Obj" } }
+                ],
+                "responses": { "200": { "description": "OK" } }
+            }
+        },
+        "/values": {
+            "get": {
+                "parameters": [
+                    { "name": "X-List", "in": "header", "required": true, "schema": { "type": "array", "items": { "type": "integer" }, "const": [1, 2] } },
+                    { "name": "X-Flag", "in": "header", "required": true, "schema": { "type": "boolean", "const": true } },
+                    { "name": "X-Empty", "in": "header", "schema": { "type": "object", "maxProperties": 0 } },
+                    { "name": "session", "in": "cookie", "required": true, "schema": { "type": "string", "const": "s1" } }
+                ],
+                "responses": { "200": { "description": "OK" } }
+            }
+        },
+        "/none": {
+            "get": { "responses": { "200": { "description": "OK" } } }
+        },
+        "/content": {
+            "get": {
+                "parameters": [
+                    { "name": "X-Json", "in": "header", "required": true, "content": { "application/json": { "schema": { "type": "object" } } } }
+                ],
+                "responses": { "200": { "description": "OK" } }
+            }
+        }
+    },
+    "components": {
+        "parameters": {
+            "Flat": { "name": "X-Obj", "in": "header", "required": true, "style": "simple", "schema": { "$ref": "#/components/schemas/Obj" } }
+        },
+        "schemas": {
+            "Obj": { "type": "object", "required": ["k"], "properties": { "k": { "type": "string", "const": "abc" } } }
+        }
+    }
+}

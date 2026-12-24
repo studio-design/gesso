@@ -239,6 +239,7 @@ final class GessoConfig
             if ($requested) {
                 throw new InvalidGessoConfigurationException(
                     sprintf('Gesso configuration file not found: %s', $path),
+                    'GSO010',
                 );
             }
 
@@ -253,6 +254,7 @@ final class GessoConfig
         } catch (Throwable $e) {
             throw new InvalidGessoConfigurationException(
                 sprintf('Gesso configuration "%s" could not be evaluated: %s', $absolute, $e->getMessage()),
+                'GSO010',
                 previous: $e,
             );
         }
@@ -639,7 +641,7 @@ final class GessoConfig
                 'Invalid Gesso configuration in %s: %s',
                 $origin ?? self::FILENAME,
                 $e->getMessage(),
-            ), 0, $e);
+            ), previous: $e);
         }
     }
 

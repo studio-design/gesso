@@ -64,7 +64,7 @@ final class ExtensionParametersTest extends TestCase
 
         $this->assertNotNull($this->stderr);
         rewind($this->stderr);
-        $this->assertStringContainsString('[Gesso] FATAL: ', (string) stream_get_contents($this->stderr));
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO901]', (string) stream_get_contents($this->stderr));
     }
 
     #[Test]

@@ -69,7 +69,7 @@ trait CliIo
             return;
         }
         if (@file_put_contents($this->absolutise($outputFile), $report) !== strlen($report)) {
-            throw new RuntimeException("Cannot write --output-file: {$outputFile}");
+            throw new RuntimeException(FailureCatalogue::tag('GSO010') . " Cannot write --output-file: {$outputFile}");
         }
     }
 

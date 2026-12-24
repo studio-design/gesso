@@ -31,7 +31,7 @@ final class FailureCatalogueTest extends TestCase
     public function every_entry_is_complete(): void
     {
         foreach (FailureCatalogue::codes() as $code) {
-            $this->assertMatchesRegularExpression('/^GSO[0-5]\d\d$/', $code);
+            $this->assertMatchesRegularExpression('/^GSO[0-69]\d\d$/', $code);
             $entry = FailureCatalogue::find($code);
             $this->assertNotNull($entry);
             $this->assertNotSame('', $entry['title'], $code);

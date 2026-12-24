@@ -68,9 +68,9 @@ but no `--output-file`: its file output is `gesso.php` itself, written by
   create it, and the other report sinks work the same way.
 - An `--output-file` that cannot be written exits `2`. On `doctor`,
   `coverage:gate`, `baseline:diff`, `traffic:check`, `stubs`, `suggest` and
-  `phpstan:aliases` the message is `Cannot write --output-file: <path>`, then the
-  usage text. On `coverage:merge` the failure is reported as
-  `[OpenAPI Coverage] FATAL: Failed to write … report to …`, the same as its
+  `phpstan:aliases` the message is `[GSO010] Cannot write --output-file: <path>`,
+  then the usage text. On `coverage:merge` the failure is reported as
+  `[OpenAPI Coverage] FATAL: [GSO010] Failed to write … report to …`, the same as its
   other report files.
 - `text` is the command's normal stdout rendering. On `coverage:merge` that
   is the console summary, and `--console-report` controls it.
@@ -380,7 +380,8 @@ whole file. The same `schema_version` rules apply as for the documents above.
 [`gesso.php`](configuration.md) to default their options from. Without the
 flag they read `./gesso.php` when it exists. An explicit flag wins over the
 file. A `--config` that names a missing or invalid file, or `--config=` with no
-path, is a usage error (exit `2`); an absent `./gesso.php` changes nothing.
+path, exits `2`; an absent `./gesso.php` changes nothing. The message carries
+`GSO010` when the file cannot be read and `GSO901` when a setting in it is wrong.
 
 | Command | Options defaulted from the file | Guide |
 |---|---|---|

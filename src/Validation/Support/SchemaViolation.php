@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Support;
 
+use Studio\Gesso\Internal\CurlCommandFormatter;
+use Studio\Gesso\IssueProperties;
 use Studio\Gesso\SchemaOrigin;
 
 /**
@@ -25,6 +27,7 @@ use Studio\Gesso\SchemaOrigin;
  * {@see SchemaValidatorRunner} (`context()`) for when each is null.
  * `origin` names where the failing schema node was declared before `$ref`
  * inlining, or is null when that cannot be established.
+ * `properties` names the missing or unexpected members.
  * `truncated` marks the last violation of a schema run that
  * `validation.max_errors` may have stopped before opis collected every
  * violation.
@@ -42,21 +45,26 @@ final readonly class SchemaViolation
         public ?string $expected = null,
         public bool $truncated = false,
         public ?SchemaOrigin $origin = null,
+        public ?IssueProperties $properties = null,
     ) {}
 
-    public function withActual(?string $actual): self
+    /** Without the value and member names the instance brought. */
+    public function redacted(): self
     {
-        return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $actual, $this->expected, $this->truncated, $this->origin);
+        $properties = $this->properties?->kind === IssueProperties::UNEXPECTED ? new IssueProperties(IssueProperties::UNEXPECTED, [], true) : $this->properties;
+        $actual = $this->actual === null ? null : CurlCommandFormatter::REDACTED_PLACEHOLDER;
+
+        return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $actual, $this->expected, $this->truncated, $this->origin, $properties);
     }
 
     public function withInstancePath(string $instancePath): self
     {
-        return new self($instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, $this->truncated, $this->origin);
+        return new self($instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, $this->truncated, $this->origin, $this->properties);
     }
 
     public function asTruncated(): self
     {
-        return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, true, $this->origin);
+        return new self($this->instancePath, $this->keyword, $this->message, $this->schemaPointer, $this->actual, $this->expected, true, $this->origin, $this->properties);
     }
 
     /**

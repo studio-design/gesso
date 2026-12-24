@@ -6,6 +6,7 @@ namespace Studio\Gesso\Baseline;
 
 use Closure;
 use InvalidArgumentException;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\OpenApiValidationResult;
 
@@ -159,8 +160,9 @@ final class ViolationBaselineEnforcer
     public static function renderStaleMessage(array $stale, bool $isFatal): string
     {
         return sprintf(
-            "[Gesso] %s: %d baseline entry(ies) no longer occurred and can be removed from the baseline file:\n%s\n",
+            "[Gesso] %s: %s %d baseline entry(ies) no longer occurred and can be removed from the baseline file:\n%s\n",
             $isFatal ? 'FATAL' : 'NOTE',
+            FailureCatalogue::tag('GSO414'),
             count($stale),
             self::renderStaleListing($stale),
         );

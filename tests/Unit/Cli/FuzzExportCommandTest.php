@@ -432,6 +432,40 @@ final class FuzzExportCommandTest extends TestCase
     }
 
     #[Test]
+    public function wire_headers_carry_the_declared_style_of_every_header(): void
+    {
+        $spec = __DIR__ . '/../../fixtures/specs/fuzz-wire-headers.json';
+        $this->assertSame(FuzzExportCommand::EXIT_OK, $this->export(['--spec=' . $spec, '--side=requests', '--cases=6', '--seed=1']), $this->stderr);
+        $document = $this->document();
+
+        $valid = [];
+        $kinds = [];
+        OpenApiSpecLoader::configure(dirname($spec));
+        foreach ($document['requests'] as $record) {
+            $kinds[$record['kind']] = true;
+            if ($record['kind'] === 'valid') {
+                $valid[$record['path']] = [$record['headers'], $record['wire_headers']];
+            }
+
+            $count = $record['case'] + 1;
+            $cases = $record['kind'] === 'valid'
+                ? OpenApiEndpointExplorer::explore('fuzz-wire-headers', $record['method'], $record['path'], $count, $record['seed'])
+                : OpenApiEndpointExplorer::exploreInvalid('fuzz-wire-headers', $record['method'], $record['path'], [4], $count, $record['seed']);
+            $this->assertSame($cases->cases[$record['case']]->wireHeaders(), $record['wire_headers']);
+        }
+
+        $this->assertSame(['valid' => true, 'invalid' => true], $kinds);
+        $this->assertSame([['X-Obj' => ['k' => 'abc']], ['X-Obj' => 'k,abc']], $valid['/flat']);
+        $this->assertSame([['X-Obj' => ['k' => 'abc']], ['X-Obj' => 'k=abc']], $valid['/exploded']);
+        // The optional empty map has nothing to send, so neither map names it; the cookie is not a header.
+        $this->assertSame([['X-List' => [1, 2], 'X-Flag' => true], ['X-List' => '1,2', 'X-Flag' => 'true']], $valid['/values']);
+        $this->assertSame([[], []], $valid['/none']);
+        $this->assertStringContainsString('"wire_headers": {}', $this->stdout);
+        $this->assertArrayNotHasKey('/content', $valid);
+        $this->assertContains('/content', array_column($document['skips'], 'path'));
+    }
+
+    #[Test]
     public function a_spec_whose_requests_are_all_skipped_names_the_reasons(): void
     {
         $spec = __DIR__ . '/../../fixtures/specs/fuzz-export-unsendable.json';

@@ -142,7 +142,7 @@ class OpenApiCoverageExtensionTest extends TestCase
         }
 
         $stderr = $this->readStderr();
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO011]', $stderr);
         $this->assertStringContainsString("spec 'does-not-exist'", $stderr);
         $this->assertStringContainsString('Action:', $stderr);
     }
@@ -243,7 +243,7 @@ class OpenApiCoverageExtensionTest extends TestCase
             $this->assertSame(InvalidOpenApiSpecReason::MalformedJson, $e->reason);
         }
 
-        $this->assertStringContainsString('FATAL', $this->readStderr());
+        $this->assertStringContainsString('FATAL: [GSO011]', $this->readStderr());
     }
 
     #[Test]
@@ -373,7 +373,7 @@ class OpenApiCoverageExtensionTest extends TestCase
         } catch (EnumBindingException $e) {
             $this->assertSame(EnumBindingReason::NoNamespacesConfigured, $e->reason);
             $stderr = $this->readStderr();
-            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL', $stderr);
+            $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL: [GSO901]', $stderr);
             $this->assertStringContainsString('enum_drift.scan_namespaces', $stderr);
         }
     }
@@ -774,7 +774,7 @@ class OpenApiCoverageExtensionTest extends TestCase
             $this->assertStringContainsString('could not be created', $e->getMessage());
         }
 
-        $this->assertStringContainsString('FATAL', $this->readStderr());
+        $this->assertStringContainsString('FATAL: [GSO010]', $this->readStderr());
     }
 
     #[Test]
@@ -798,7 +798,7 @@ class OpenApiCoverageExtensionTest extends TestCase
             $this->assertStringContainsString('could not be created', $e->getMessage());
         }
 
-        $this->assertStringContainsString('FATAL', $this->readStderr());
+        $this->assertStringContainsString('FATAL: [GSO010]', $this->readStderr());
     }
 
     #[Test]
@@ -823,7 +823,7 @@ class OpenApiCoverageExtensionTest extends TestCase
             $this->assertStringContainsString('could not be created', $e->getMessage());
         }
 
-        $this->assertStringContainsString('FATAL', $this->readStderr());
+        $this->assertStringContainsString('FATAL: [GSO010]', $this->readStderr());
     }
 
     #[Test]
@@ -926,7 +926,7 @@ class OpenApiCoverageExtensionTest extends TestCase
             @unlink($file);
         }
 
-        $this->assertStringContainsString('FATAL', $this->readStderr());
+        $this->assertStringContainsString('FATAL: [GSO010]', $this->readStderr());
     }
 
     #[Test]
@@ -959,7 +959,7 @@ class OpenApiCoverageExtensionTest extends TestCase
             @rmdir($base);
         }
 
-        $this->assertStringContainsString('FATAL', $this->readStderr());
+        $this->assertStringContainsString('FATAL: [GSO010]', $this->readStderr());
     }
 
     #[Test]

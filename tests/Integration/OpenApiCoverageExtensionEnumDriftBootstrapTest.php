@@ -186,7 +186,7 @@ class OpenApiCoverageExtensionEnumDriftBootstrapTest extends TestCase
         ]);
 
         $this->assertNotSame(0, $exit, "Expected non-zero exit; output was:\n" . $output);
-        $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL', $output);
+        $this->assertStringContainsString('[OpenAPI Enum Drift] FATAL: [GSO901]', $output);
         $this->assertStringContainsString('enum_drift.scan_namespaces', $output);
     }
 

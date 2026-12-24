@@ -28,6 +28,7 @@ use Opis\JsonSchema\ValidationResult;
 use Opis\JsonSchema\Validator;
 use stdClass;
 use Studio\Gesso\Internal\CurlCommandFormatter;
+use Studio\Gesso\IssueProperties;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\SchemaOrigin;
@@ -47,6 +48,7 @@ use function is_scalar;
 use function is_string;
 use function json_encode;
 use function min;
+use function preg_match;
 use function preg_replace;
 use function property_exists;
 use function serialize;
@@ -54,7 +56,7 @@ use function sprintf;
 use function strlen;
 
 /**
- * @phpstan-type FormattedEntry array{message: string, keyword: string, schema_pointer: ?string, actual: ?string, expected: ?string, origin: ?SchemaOrigin}
+ * @phpstan-type FormattedEntry array{message: string, keyword: string, schema_pointer: ?string, actual: ?string, expected: ?string, origin: ?SchemaOrigin, properties: ?IssueProperties}
  *
  * @internal Not part of the package's public API. Do not use from user code.
  */
@@ -93,6 +95,9 @@ final class SchemaValidatorRunner
 
     /** Longest `actual` / `expected` excerpt, in characters, before it is cut with `…`. */
     private const MAX_EXCERPT = 80;
+
+    /** Most member names one violation carries. */
+    private const MAX_PROPERTY_NAMES = 20;
 
     /**
      * Each entry owns an opis validator that has loaded exactly one schema.
@@ -326,8 +331,8 @@ final class SchemaValidatorRunner
         foreach ($violations as $violation) {
             $suffix = $violation->displayPath() === '/' ? '' : $violation->displayPath();
             // The value of a credential-like parameter or header is never echoed.
-            if ($violation->actual !== null && CurlCommandFormatter::isSensitiveName($name)) {
-                $violation = $violation->withActual(CurlCommandFormatter::REDACTED_PLACEHOLDER);
+            if (($violation->actual !== null || $violation->properties !== null) && CurlCommandFormatter::isSensitiveName($name)) {
+                $violation = $violation->redacted();
             }
             $errors[] = new NamedError($name, "[{$prefix}{$suffix}] {$violation->message}", $violation->instancePath, $violation->keyword, $violation);
         }
@@ -438,11 +443,12 @@ final class SchemaValidatorRunner
      * replaced by `<redacted>`. `expected` is the JSON encoding of the
      * keyword's value when that value is a scalar or a list of scalars; a
      * subschema (`oneOf`, `items`, ...) is left out. `origin` is
-     * {@see self::origin()} from `$root`, the validated schema.
+     * {@see self::origin()} from `$root`, the validated schema, and
+     * `properties` is {@see self::properties()}.
      *
-     * @return array{schema_pointer: ?string, actual: ?string, expected: ?string, origin: ?SchemaOrigin}
+     * @return array{schema_pointer: ?string, actual: ?string, expected: ?string, origin: ?SchemaOrigin, properties: ?IssueProperties}
      */
-    private static function context(ValidationError $error, ?object $root): array
+    private static function context(ValidationError $error, ?object $root, int $maxErrors): array
     {
         $keyword = $error->keyword();
         $schema = $error->schema()->info()->data();
@@ -452,13 +458,14 @@ final class SchemaValidatorRunner
             $segments[] = $keyword;
         }
 
+        $sensitive = $schema instanceof stdClass && ($schema->format ?? null) === 'password';
+        foreach ($error->data()->fullPath() as $segment) {
+            $sensitive = $sensitive || (is_string($segment) && CurlCommandFormatter::isSensitiveName($segment));
+        }
+
         $value = $error->data()->value();
         $actual = null;
         if ($value === null || is_scalar($value)) {
-            $sensitive = $schema instanceof stdClass && ($schema->format ?? null) === 'password';
-            foreach ($error->data()->fullPath() as $segment) {
-                $sensitive = $sensitive || (is_string($segment) && CurlCommandFormatter::isSensitiveName($segment));
-            }
             $actual = $sensitive ? CurlCommandFormatter::REDACTED_PLACEHOLDER : self::excerpt($value);
         }
 
@@ -476,7 +483,45 @@ final class SchemaValidatorRunner
             'actual' => $actual,
             'expected' => $expected,
             'origin' => $root === null ? null : self::origin($root, $error->schema()->info()->path(), $schema),
+            'properties' => self::properties($error, $sensitive, $maxErrors),
         ];
+    }
+
+    /**
+     * The members a `required`, `additionalProperties: false` or
+     * `unevaluatedProperties: false` error is about, null for any other. Opis
+     * stops a `required` list at `max_errors`. Names the instance brought
+     * are withheld under a credential-like name; `required` ones are the spec's.
+     */
+    private static function properties(ValidationError $error, bool $sensitive, int $maxErrors): ?IssueProperties
+    {
+        [$kind, $argument] = match ($error->keyword()) {
+            'required' => [IssueProperties::MISSING, 'missing'],
+            'additionalProperties', 'unevaluatedProperties' => [IssueProperties::UNEXPECTED, 'properties'],
+            default => [null, ''],
+        };
+        if ($kind === null) {
+            return null;
+        }
+        if ($sensitive && $kind === IssueProperties::UNEXPECTED) {
+            return new IssueProperties($kind, [], true);
+        }
+
+        $found = (array) ($error->args()[$argument] ?? []);
+        $names = [];
+        $truncated = $kind === IssueProperties::MISSING && count($found) >= $maxErrors;
+        foreach ($found as $name) {
+            // PHP turns a numeric-looking member name into an int.
+            $name = (string) $name;
+            if (count($names) === self::MAX_PROPERTY_NAMES || preg_match('/^.{0,' . self::MAX_EXCERPT . '}$/suD', $name) !== 1) {
+                $truncated = true;
+
+                continue;
+            }
+            $names[] = $name;
+        }
+
+        return new IssueProperties($kind, $names, $truncated);
     }
 
     /**
@@ -700,7 +745,7 @@ final class SchemaValidatorRunner
             fn(ValidationError $entryError, ?string $message = null): array => [
                 'message' => $this->errorFormatter->formatErrorMessage($entryError, $message),
                 'keyword' => $entryError->keyword(),
-                ...self::context($entryError, $root),
+                ...self::context($entryError, $root, $this->maxErrors),
             ],
             static fn(ValidationError $entryError): string => self::instancePointer($entryError->data()->fullPath()),
         );
@@ -716,6 +761,7 @@ final class SchemaValidatorRunner
                     $entry['actual'],
                     $entry['expected'],
                     origin: $entry['origin'],
+                    properties: $entry['properties'],
                 );
             }
         }

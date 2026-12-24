@@ -20,6 +20,7 @@ use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Request\CollectionResult;
 use Studio\Gesso\Validation\Request\ParameterCollector;
+use Studio\Gesso\Validation\Request\RequestBodyValidationResult;
 use Studio\Gesso\Validation\Request\RequestBodyValidator;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
@@ -37,6 +38,9 @@ use function get_object_vars;
 use function implode;
 use function is_array;
 use function is_string;
+use function preg_match;
+use function preg_replace;
+use function rawurldecode;
 use function sprintf;
 use function str_ends_with;
 use function strtok;
@@ -110,9 +114,10 @@ final class OpenApiEndpointExplorer
             }
         }
 
-        [$validCases, $bodySchema, $parameterSchemas, $bodyRequired, $formWireErrors, $wire, $parameters] = self::buildValidCases($specName, $method, $path, $cases, $seed, $querySyntax);
+        [$validCases, $bodySchema, $parameterSchemas, $bodyRequired, $formWire, $wire, $parameters] = self::buildValidCases($specName, $method, $path, $cases, $seed, $querySyntax);
         $faker = SchemaDataGenerator::createFaker($seed);
         $built = [];
+        $turns = [];
 
         foreach ($validCases as $index => $validCase) {
             $targets = [];
@@ -127,9 +132,11 @@ final class OpenApiEndpointExplorer
             if ($bodySchema !== null) {
                 try {
                     foreach (SchemaMutationGenerator::generate($bodySchema, 100, $faker, $index) as $mutation) {
-                        // A form carries strings and drops empty / null
-                        // fields, so a mutation can turn valid on the wire.
-                        if ($formWireErrors !== null && ($formWireErrors($validCase->withBody($mutation->value)) ?? []) === []) {
+                        // A form carries strings, drops empty / null fields
+                        // and reads a lone value as a one-item list, so a
+                        // mutation can turn valid on the wire or break
+                        // another constraint (#1122).
+                        if ($formWire !== null && !ParameterWireCheck::reported(self::violated($formWire($validCase->withBody($mutation->value))), $mutation)) {
                             continue;
                         }
                         $targets[] = ['location' => 'body', 'name' => null, 'mutation' => $mutation, 'remove' => false];
@@ -185,7 +192,12 @@ final class OpenApiEndpointExplorer
                 ));
             }
 
-            $target = $targets[$index % count($targets)];
+            // The number of form targets can follow the parity of $index, where
+            // `$index % $count` never reaches some of them: rotate per number.
+            // Every other operation keeps the cases its replay tokens name.
+            $count = count($targets);
+            $turn = $formWire === null ? $index : $turns[$count] = ($turns[$count] ?? -1) + 1;
+            $target = $targets[$turn % $count];
             /** @var SchemaMutation $mutation */
             $mutation = $target['mutation'];
             $mutated = $target['remove'] === true
@@ -369,13 +381,13 @@ final class OpenApiEndpointExplorer
      * validator judges what it receives: the body serialized as a form and
      * read back through {@see RequestBodyValidator} — coercion, `encoding`,
      * and dropped empty / null fields included. JSON bodies need no such
-     * check (null). The closure returns the errors, or null when the body is
-     * not a form-serializable object at all.
+     * check (null). The closure returns the validator's result, or null when the
+     * body is not a form-serializable object at all.
      *
      * @param array<string, mixed> $operation
      * @param array<string, mixed> $spec
      *
-     * @return null|Closure(ExploredCase): ?list<string>
+     * @return null|Closure(ExploredCase): ?RequestBodyValidationResult
      */
     private static function formWireCheck(
         string $contentType,
@@ -391,7 +403,7 @@ final class OpenApiEndpointExplorer
 
         $validator = new RequestBodyValidator(new SchemaValidatorRunner(20));
 
-        return static function (ExploredCase $case) use ($validator, $specName, $operation, $version, $jsonSchemaDialect, $spec): ?array {
+        return static function (ExploredCase $case) use ($validator, $specName, $operation, $version, $jsonSchemaDialect, $spec): ?RequestBodyValidationResult {
             try {
                 $wire = $case->bodyAsString();
             } catch (LogicException) {
@@ -409,8 +421,30 @@ final class OpenApiEndpointExplorer
                 $version,
                 new DiscriminatorContext($spec, true),
                 $jsonSchemaDialect,
-            )->errors;
+            );
         };
+    }
+
+    /**
+     * The keyword and instance pointer of each violation, as
+     * {@see ParameterWireCheck::reported()} takes them. The validator reports
+     * a failed composition through its branches only, so the outermost one a
+     * violation sits in is listed too. The validator percent-encodes names in
+     * its pointers (#1120) and the generator does not, so they are decoded.
+     *
+     * @return list<array{string, string}>
+     */
+    private static function violated(?RequestBodyValidationResult $result): array
+    {
+        $violated = [];
+        foreach ($result->violations ?? [] as $violation) {
+            $violated[] = [(string) $violation->keyword, rawurldecode($violation->instancePath)];
+            if (preg_match('#^((?:/properties/[^/]*)*)/(allOf|anyOf|oneOf)/#', (string) $violation->schemaPointer, $match) === 1) {
+                $violated[] = [$match[2], rawurldecode((string) preg_replace('#/properties(/[^/]*)#', '$1', $match[1]))];
+            }
+        }
+
+        return $violated;
     }
 
     /**
@@ -420,7 +454,7 @@ final class OpenApiEndpointExplorer
      * whether a body is required, the form wire check, the parameter wire
      * check, and the collected parameters.
      *
-     * @return array{0: ExplorationCases, 1: null|array<string, mixed>, 2: list<array{in: string, name: string, required: bool, schema: array<string, mixed>}>, 3: bool, 4: null|Closure(ExploredCase): ?list<string>, 5: ParameterWireCheck, 6: list<array<string, mixed>>}
+     * @return array{0: ExplorationCases, 1: null|array<string, mixed>, 2: list<array{in: string, name: string, required: bool, schema: array<string, mixed>}>, 3: bool, 4: null|Closure(ExploredCase): ?RequestBodyValidationResult, 5: ParameterWireCheck, 6: list<array<string, mixed>>}
      */
     private static function buildValidCases(
         string $specName,
@@ -436,7 +470,7 @@ final class OpenApiEndpointExplorer
         $version = OpenApiVersion::fromSpec($spec);
         $jsonSchemaDialect = OpenApiSchemaDialect::fromSpec($spec, $version);
         [$bodySchema, $bodyContentType] = self::extractRequestBodySchema($operation, $version, $methodUpper, $matchedPath, $specName, $jsonSchemaDialect, $spec);
-        $formWireErrors = self::formWireCheck($bodyContentType, $specName, $operation, $version, $jsonSchemaDialect, $spec);
+        $formWire = self::formWireCheck($bodyContentType, $specName, $operation, $version, $jsonSchemaDialect, $spec);
         /** @var list<array<string, mixed>> $parameters */
         $parameters = self::generatableParameters(ParameterCollector::collect($methodUpper, $matchedPath, $pathSpec, $operation, $version), $specName);
         $sendsCookies = self::assertParametersGeneratable($parameters, $methodUpper, $matchedPath, $specName, $version);
@@ -467,7 +501,7 @@ final class OpenApiEndpointExplorer
             // (a required empty list, a part `encoding` the generator does
             // not apply, a null body that goes out empty) — fail loudly rather
             // than dispatch a broken case.
-            $wireErrors = $formWireErrors === null ? [] : $formWireErrors($case);
+            $wireErrors = $formWire === null ? [] : $formWire($case)?->errors;
             if ($wireErrors !== []) {
                 throw new InvalidArgumentException(sprintf(
                     "Operation %s '%s' in spec '%s': generated case %d does not satisfy the request body schema "
@@ -510,7 +544,7 @@ final class OpenApiEndpointExplorer
             $bodySchema,
             $parameterSchemas,
             ($operation['requestBody']['required'] ?? false) === true,
-            $formWireErrors,
+            $formWire,
             $wire,
             $parameters,
         ];
@@ -579,7 +613,7 @@ final class OpenApiEndpointExplorer
     }
 
     /**
-     * @return array{0: null|array<string, mixed>, 1: list<array{in: string, name: string, required: bool, schema: array<string, mixed>}>, 2: bool, 3: null|Closure(ExploredCase): ?list<string>}
+     * @return array{0: null|array<string, mixed>, 1: list<array{in: string, name: string, required: bool, schema: array<string, mixed>}>, 2: bool, 3: null|Closure(ExploredCase): ?RequestBodyValidationResult}
      */
     private static function schemasForOperation(string $specName, string $method, string $path): array
     {

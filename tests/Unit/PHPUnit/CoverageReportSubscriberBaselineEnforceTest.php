@@ -83,7 +83,7 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
         $this->notify($subscriber);
 
         $this->assertStringContainsString('[Gesso] baseline: 2 entries, 1 hit, 1 stale (removable).', $stderr);
-        $this->assertStringContainsString('[Gesso] NOTE: 1 baseline entry(ies) no longer occurred', $stderr);
+        $this->assertStringContainsString('[Gesso] NOTE: [GSO414] 1 baseline entry(ies) no longer occurred', $stderr);
         $this->assertStringContainsString('[petstore-3.0] POST /v1/pets status=201 content-type=application/json response.body instance_path=/name keyword=required', $stderr);
     }
 
@@ -131,7 +131,7 @@ class CoverageReportSubscriberBaselineEnforceTest extends TestCase
 
         $this->notify($subscriber);
 
-        $this->assertStringContainsString('[Gesso] FATAL: 1 baseline entry(ies) no longer occurred', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO414] 1 baseline entry(ies) no longer occurred', $stderr);
         $this->assertSame(1, $exitCode, 'baseline_stale=fail must terminate the run on stale entries');
     }
 

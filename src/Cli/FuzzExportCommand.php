@@ -31,6 +31,7 @@ use Studio\Gesso\Fuzz\UnsupportedPatternException;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\JsonReportSpool;
 use Studio\Gesso\Internal\TerminalText;
 use Studio\Gesso\Internal\ToolVersion;
@@ -341,6 +342,7 @@ final class FuzzExportCommand
             'path_params' => (object) $case->pathParams,
             'query' => (object) $case->query,
             'headers' => (object) $case->headers,
+            'wire_headers' => (object) $case->wireHeaders(),
             'cookies' => (object) $case->cookies,
             'content_type' => $hasBody ? $case->contentType : null,
             // A form goes out as Gesso encodes it; the field object alone
@@ -512,7 +514,7 @@ final class FuzzExportCommand
         }
         $file = @fopen($this->absolutise($outputFile), 'wb');
         if ($file === false || stream_copy_to_stream($stream, $file) !== $spool->bytes() || !fclose($file)) {
-            throw new RuntimeException("Cannot write --output-file: {$outputFile}");
+            throw new RuntimeException(FailureCatalogue::tag('GSO010') . " Cannot write --output-file: {$outputFile}");
         }
     }
 }

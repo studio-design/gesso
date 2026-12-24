@@ -7,9 +7,11 @@ namespace Studio\Gesso\Cli;
 use const E_USER_WARNING;
 
 use RuntimeException;
+use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\PhpstanTypeAliases;
 use Throwable;
 
@@ -133,6 +135,8 @@ final class PhpstanAliasesCommand
 
         try {
             $result = PhpstanTypeAliases::generate(CliDocuments::loadSpec($this->absolutise($specPath), $specPath), $prefix);
+        } catch (InvalidOpenApiSpecException $e) {
+            return $this->usageError(FailureCatalogue::tag('GSO011') . ' ' . $e->getMessage());
         } catch (Throwable $e) {
             return $this->usageError($e->getMessage());
         } finally {
@@ -149,7 +153,7 @@ final class PhpstanAliasesCommand
             $absolute = $this->absolutise($outputFile);
             $current = file_exists($absolute) ? @file_get_contents($absolute) : null;
             if ($current === false) {
-                return $this->usageError("Cannot read --output-file: {$outputFile}");
+                return $this->usageError(FailureCatalogue::tag('GSO010') . " Cannot read --output-file: {$outputFile}");
             }
             $this->writeStderr($summary);
             if ($current !== $neon) {

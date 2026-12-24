@@ -86,7 +86,7 @@ class OpenApiCoverageExtensionCoverageBaselineTest extends TestCase
             $this->setupExtension(['coverage_baseline_file' => sys_get_temp_dir() . '/gesso-missing-' . uniqid() . '.json']);
             $this->fail('Expected an InvalidBaselineConfigurationException.');
         } catch (InvalidBaselineConfigurationException) {
-            $this->assertStringContainsString('[Gesso] FATAL', $this->capturedStderr());
+            $this->assertStringContainsString('[Gesso] FATAL: [GSO010]', $this->capturedStderr());
             $this->assertStringContainsString('baseline.coverage could not be loaded', $this->capturedStderr());
         }
     }

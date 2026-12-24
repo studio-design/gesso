@@ -100,8 +100,8 @@ the `message` prefix renders it as `[/]` for historical reasons) and
 body, for parameter / response-header issues into the named value.
 `keyword` also carries synthetic violation kinds — `required` when a
 required parameter, header, or security credential is missing, `format`
-when a credential is present but not usable, and `parse` when the PSR-7
-adapter could not read or JSON-decode a body. Both stay `null` for
+when a credential is present but not usable, and `parse` when an adapter
+could not read or JSON-decode a body. Both stay `null` for
 structural and spec-malformation errors, including non-schema body errors
 such as a missing required body. `OpenApiValidationResult::failure()` needs
 one issue per error, with the same message, and throws without them; use the
@@ -115,7 +115,9 @@ and `actual` / `expected`, short JSON excerpts of the failing value and of
 that keyword's value. `schemaOrigin` (a `Studio\Gesso\SchemaOrigin` with
 `file` and `pointer`) names where the failing schema node was declared before
 `$ref` inlining (`front.json`, `/components/schemas/Pet`); it is `null`
-when that cannot be established. See
+when that cannot be established. `properties` (a
+`Studio\Gesso\IssueProperties` with `kind`, `names` and `truncated`) names the
+members a `required` list misses or `additionalProperties: false` rejects. See
 [validation-json-schema.md](validation-json-schema.md#issue) for when each
 is `null` and how `actual` is redacted.
 

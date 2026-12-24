@@ -143,7 +143,7 @@ final class PhpunitJsonOutputIntegrationTest extends TestCase
         [$exit, $stdout, $stderr] = $this->phpunit([]);
 
         $this->assertSame(version_compare(Version::id(), '13.5.0', '<') ? 1 : 2, $exit, $stdout . $stderr);
-        $this->assertStringContainsString('[Gesso] FATAL', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO901]', $stderr);
         $this->assertStringNotContainsString('OK (', $stdout);
     }
 
