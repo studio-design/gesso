@@ -417,11 +417,10 @@ class OpenApiSpecLoaderTest extends TestCase
 
         $spec = OpenApiSpecLoader::load('refs-circular');
 
-        $this->assertSame(
-            'refs-circular.json#/components/schemas/Node',
-            $spec['components']['schemas']['Node']['properties']['child']['properties']['parent']['$ref']
-            ?? $spec['components']['schemas']['Node']['properties']['child']['$ref'],
-        );
+        // Each schema is written out until it leads back to itself.
+        $schemas = $spec['components']['schemas'];
+        $this->assertSame('refs-circular.json#/components/schemas/Node', $schemas['Node']['properties']['child']['properties']['parent']['$ref']);
+        $this->assertSame('refs-circular.json#/components/schemas/Child', $schemas['Child']['properties']['parent']['properties']['child']['$ref']);
     }
 
     #[Test]

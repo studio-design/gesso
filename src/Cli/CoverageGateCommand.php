@@ -34,12 +34,13 @@ use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Throwable;
+use WeakMap;
 
+use function array_column;
 use function array_filter;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
-use function array_slice;
 use function array_unique;
 use function count;
 use function hash;
@@ -99,12 +100,17 @@ final class CoverageGateCommand
     private const CODE_SPEC_MISMATCH = 'GSO412';
     private const CODE_SPEC_UNKNOWN = 'GSO413';
 
+    /** @var WeakMap<RecursiveSchema, array{string, list<RecursiveSchema>}> what {@see self::shape()} says of each */
+    private readonly WeakMap $recursiveShapes;
+
     /** @param null|callable(string): void $stdoutWriter */
     public function __construct(
         private mixed $stdoutWriter = null,
         private mixed $stderrWriter = null,
         private readonly string $invocation = 'gesso coverage:gate',
-    ) {}
+    ) {
+        $this->recursiveShapes = new WeakMap();
+    }
 
     /**
      * @param list<string> $argv excluding the script name
@@ -785,57 +791,83 @@ final class CoverageGateCommand
     }
 
     /**
-     * Order-insensitive fingerprint of a resolved node: object keys sort,
-     * array order is kept.
+     * Fingerprint of a resolved node. A recursive schema behind it counts by
+     * its own shape and by the order it is met in, so neither its name nor the
+     * file it is in is a change.
      */
     private function fingerprint(mixed $node): string
     {
-        try {
-            $definitions = [];
-            $canonical = $this->canonicalize($node, $definitions);
-            // A recursive reference encodes as its name, so what it names is appended once.
-            for ($done = 0; $done < count($definitions);) {
-                foreach (array_slice($definitions, $done) as $name => $schema) {
-                    $done++;
-                    $canonical = [$canonical, $name, $this->canonicalize($schema, $definitions)];
+        $shapes = [$this->shape($node)];
+        if ($shapes[0][1] === []) {
+            return $shapes[0][0];
+        }
+
+        $numbers = [];
+        $graph = [];
+        for ($i = 0; isset($shapes[$i]); $i++) {
+            [$hash, $schemas] = $shapes[$i];
+            $graph[] = $hash;
+            foreach ($schemas as $schema) {
+                if (!isset($numbers[$schema->name])) {
+                    $numbers[$schema->name] = count($shapes);
+                    $shapes[] = $this->recursiveShapes[$schema] ??= $this->shape($schema->schema());
                 }
+                $graph[] = $numbers[$schema->name];
             }
+        }
+
+        return hash('xxh128', implode(' ', $graph));
+    }
+
+    /**
+     * Order-insensitive hash of a node: object keys sort, array order is
+     * kept. With it, the recursive schemas the node refers to.
+     *
+     * @return array{string, list<RecursiveSchema>}
+     */
+    private function shape(mixed $node): array
+    {
+        $recursive = [];
+
+        try {
             $encoded = json_encode(
-                $canonical,
+                $this->canonicalize($node, $recursive),
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
             );
         } catch (JsonException) {
             // Unencodable node (e.g. an invalid UTF-8 byte sequence surviving
             // the loader): treat it as always-changed rather than silently
             // equal, so the gate errs toward asking for coverage.
-            return 'unencodable:' . hash('xxh128', (string) json_encode(null));
+            return ['unencodable:' . hash('xxh128', (string) json_encode(null)), []];
         }
 
-        return hash('xxh128', $encoded);
+        return [hash('xxh128', $encoded), array_column($recursive, 1)];
     }
 
-    /** @param array<string, array<array-key, mixed>> $definitions recursive schemas met on the way */
-    private function canonicalize(mixed $node, array &$definitions): mixed
+    /** @param array<string, array{int, RecursiveSchema}> $recursive the recursive schemas met so far, by name, with their number */
+    private function canonicalize(mixed $node, array &$recursive): mixed
     {
+        if ($node instanceof RecursiveSchema) {
+            // Neither its name nor the file it is in changes what it accepts.
+            return ($recursive[$node->name] ??= [count($recursive), $node])[0];
+        }
         if (!is_array($node)) {
-            if ($node instanceof RecursiveSchema) {
-                $definitions[$node->ref] ??= $node->schema();
-            }
-
             return $node;
         }
 
         // Where a schema was declared does not change what it accepts.
         unset($node[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION]);
-        $canonical = [];
-        foreach ($node as $key => $child) {
-            $canonical[$key] = $this->canonicalize($child, $definitions);
+        if (array_key_exists(RecursiveSchema::KEY, $node)) {
+            unset($node['$ref']);
         }
-        if (!array_is_list($canonical)) {
-            ksort($canonical);
+        if (!array_is_list($node)) {
+            ksort($node);
+        }
+        foreach ($node as $key => $child) {
+            $node[$key] = $this->canonicalize($child, $recursive);
         }
 
-        return $canonical;
+        return $node;
     }
 
     /**

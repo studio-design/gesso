@@ -294,6 +294,12 @@ final class TypeCoercer
      */
     private static function effectiveType(array $schema): ?string
     {
+        // Most schemas declare one type, and nothing narrows it.
+        $type = $schema['type'] ?? null;
+        if (is_string($type) && $type !== 'null' && !isset($schema['allOf']) && !isset($schema[RecursiveSchema::KEY])) {
+            return $type;
+        }
+
         $candidates = self::typeCandidates($schema);
 
         return $candidates === null ? null : self::firstPrimitiveType($candidates);

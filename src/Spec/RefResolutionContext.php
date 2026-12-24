@@ -244,9 +244,9 @@ final class RefResolutionContext
      * Return a copy with the source file replaced. Used when the resolver
      * descends into an external document and the relative-path base
      * shifts to that document's directory / URL. An `$id` base from the
-     * previous document does not carry over. All other fields are
-     * preserved verbatim — the pairing invariant cannot be invalidated
-     * by this method.
+     * previous document does not carry over, and all that is read there is
+     * a `$ref` target. All other fields are preserved verbatim — the pairing
+     * invariant cannot be invalidated by this method.
      */
     public function withSourceFile(?string $sourceFile): self
     {
@@ -261,7 +261,7 @@ final class RefResolutionContext
             $this->remoteAuthorization,
             $this->schemaDeclaration,
             null,
-            $this->withinRefTarget,
+            true,
             $this->version,
         );
     }

@@ -101,7 +101,9 @@ change as breaking or non-breaking — that is the job of a dedicated diff tool
 such as [oasdiff](https://github.com/oasdiff/oasdiff) or
 [pb33f/openapi-changes](https://github.com/pb33f/openapi-changes). Because the
 comparison happens after reference resolution, moving a schema into
-`components` and pointing a `$ref` at it is *not* a change.
+`components` and pointing a `$ref` at it is *not* a change, and neither is
+renaming or reordering schemas. The exception is a recursive schema: a `$ref`
+added or removed on its cycle is reported as a change.
 
 ## Which operations are gated
 
@@ -194,7 +196,7 @@ The text and Markdown reports name the failure in one line above the summary; th
 
 The digest is a hash of exactly what this gate compares: the fingerprint of every operation's effective request contract and of every response tuple, after `$ref` resolution, together with the OpenAPI family and the default schema dialect. Two specs therefore share a digest exactly when the gate would see no change between them. That means:
 
-- a split spec and the same spec inlined into one file have the same digest, and so do two checkouts in different directories;
+- a split spec and the same spec inlined into one file have the same digest, and so do two checkouts in different directories (splitting a recursive schema gives a new one only when it adds a `$ref` on the cycle);
 - a change in any referenced file, an inline change, an OpenAPI family change or a `jsonSchemaDialect` change gives a new digest;
 - file paths, file contents outside the resolved operations (unused `components`, `info`), and timestamps play no part.
 

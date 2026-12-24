@@ -135,6 +135,50 @@ class CoverageGateCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_recursive_schema_compares_by_its_shape(): void
+    {
+        $spec = static function (array $properties, string $name): array {
+            $node = ['$ref' => '#/components/schemas/' . $name];
+
+            return self::recursiveSpec([$name => [
+                'type' => 'object',
+                'properties' => array_map(static fn(mixed $property): mixed => $property === 'node' ? $node : $property, $properties),
+                'x-related' => ['schema' => $node],
+            ]], $name);
+        };
+
+        // Another file name, component name and property order.
+        $this->writeSpec('base.json', $spec(['name' => ['type' => 'string'], 'left' => 'node', 'right' => 'node'], 'Tree'));
+        $this->writeSpec('openapi.json', $spec(['right' => 'node', 'left' => 'node', 'name' => ['type' => 'string']], 'Node'));
+        $this->writeCoverage([]);
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate(), $this->stdout);
+
+        $this->writeSpec('openapi.json', $spec(['name' => ['type' => 'integer'], 'left' => 'node', 'right' => 'node'], 'Tree'));
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+    }
+
+    #[Test]
+    public function a_change_behind_many_recursive_schemas_is_reported(): void
+    {
+        $spec = static function (string $type): array {
+            $schemas = [];
+            for ($i = 0; $i < 600; $i++) {
+                $schemas["S{$i}"] = ['type' => 'object', 'properties' => [
+                    'next' => ['$ref' => '#/components/schemas/S' . ($i + 1) % 600],
+                    'value' => ['type' => $i === 599 ? $type : 'string'],
+                ]];
+            }
+
+            return self::recursiveSpec($schemas, 'S0');
+        };
+        $this->writeSpec('base.json', $spec('string'));
+        $this->writeSpec('openapi.json', $spec('integer'));
+        $this->writeCoverage([]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+    }
+
+    #[Test]
     public function adding_a_responses_object_extension_is_not_a_changed_response(): void
     {
         // Issue #493: `x-` keys on a Responses Object are specification
@@ -1092,6 +1136,24 @@ class CoverageGateCommandTest extends TestCase
         $this->stderr = '';
         $this->assertSame(CoverageGateCommand::EXIT_USAGE, $this->command()->run(['config' => '']));
         $this->assertStringContainsString('--config must name a gesso.php file', $this->stderr);
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $schemas
+     *
+     * @return array<string, mixed>
+     */
+    private static function recursiveSpec(array $schemas, string $response): array
+    {
+        return [
+            'openapi' => '3.0.3',
+            'info' => ['title' => 'Trees', 'version' => '1.0.0'],
+            'paths' => ['/tree' => ['get' => ['responses' => ['200' => [
+                'description' => 'ok',
+                'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/' . $response]]],
+            ]]]]],
+            'components' => ['schemas' => $schemas],
+        ];
     }
 
     private function gate(

@@ -1838,6 +1838,20 @@ class OpenApiRefResolverTest extends TestCase
     }
 
     #[Test]
+    public function a_boolean_schema_resolves_below_an_extension_field(): void
+    {
+        $anything = ['$ref' => '#/components/schemas/Anything'];
+        $resolved = OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'components' => ['schemas' => [
+            'Anything' => true,
+            'Pet' => ['type' => 'object', 'x-related' => ['oneOf' => [$anything], 'schema' => $anything]],
+        ]]]);
+
+        $related = $resolved['components']['schemas']['Pet']['x-related'];
+        $this->assertArrayNotHasKey('$ref', $related['oneOf'][0]);
+        $this->assertSame([], $related['schema']);
+    }
+
+    #[Test]
     public function finds_a_cycle_through_an_id_reference(): void
     {
         $resolved = OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'components' => ['schemas' => [

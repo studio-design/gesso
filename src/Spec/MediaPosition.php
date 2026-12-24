@@ -22,18 +22,10 @@ enum MediaPosition
     case MediaType;
     case ObjectOnly;
     case Extension;
-    /** Below an `x-` field of a Schema Object. */
-    case SchemaExtension;
-
-    /** No validator reads what is here, so a reference cycle may end in a plain `$ref`. */
-    public function isExtension(): bool
-    {
-        return $this === self::Extension || $this === self::SchemaExtension;
-    }
 
     public function allowsBooleanTarget(OpenApiVersion $version): bool
     {
-        return $version !== OpenApiVersion::V3_0 && $this !== self::ObjectOnly && $this !== self::Extension;
+        return $version !== OpenApiVersion::V3_0 && $this !== self::ObjectOnly;
     }
 
     public function acceptsBoolean(int|string $key, OpenApiVersion $version): bool
@@ -49,9 +41,6 @@ enum MediaPosition
     {
         if ($this === self::MediaMap) {
             return self::MediaType;
-        }
-        if ($this === self::SchemaExtension) {
-            return $this;
         }
         if ($this === self::Extension || ($isKeyword && is_string($key) && str_starts_with($key, 'x-'))) {
             return self::Extension;
