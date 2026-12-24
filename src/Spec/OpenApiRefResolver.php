@@ -29,8 +29,6 @@ use function array_is_list;
 use function array_key_exists;
 use function array_map;
 use function array_pop;
-use function array_search;
-use function array_slice;
 use function array_unique;
 use function array_values;
 use function count;
@@ -74,6 +72,9 @@ final class OpenApiRefResolver
      * component name needed for OpenAPI discriminator implicit mappings.
      */
     public const IMPLICIT_SCHEMA_NAME_EXTENSION = 'x-studio-gesso-implicit-schema-name';
+
+    /** Beside the `$ref` to a schema that leads back to itself: its {@see RecursiveSchema}. */
+    public const RECURSIVE_SCHEMA_EXTENSION = 'x-studio-gesso-recursive-schema';
 
     /**
      * Internal provenance attached to a substituted `$ref` target and to each
@@ -471,13 +472,10 @@ final class OpenApiRefResolver
             $checked = [];
             foreach (self::$recursive as $recursive) {
                 // Unnamed below an `x-` field, which no validator reads.
-                if ($recursive->name === '') {
-                    continue;
+                if ($recursive->name !== '') {
+                    $recursive->assertReachesAnotherValue($checked);
+                    $recursive->resolveTo(OpenApiDocumentShapeNormalizer::normalizeSchema($recursive->schema()));
                 }
-                if (!isset($checked[$recursive->name])) {
-                    self::assertReachesAnotherValue($recursive, $checked, []);
-                }
-                $recursive->resolveTo(OpenApiDocumentShapeNormalizer::normalizeSchema($recursive->schema()));
             }
         } finally {
             self::$walkMemo = $outerMemo;
@@ -2348,7 +2346,7 @@ final class OpenApiRefResolver
         if (isset(self::$walking[$memoKey])) {
             self::$reached = min(self::$reached, self::$walking[$memoKey]);
 
-            return self::recursiveReference(self::recursive($memoKey, $originContext, $internalRef, $mediaPosition));
+            return self::recursive($memoKey, $originContext, $internalRef, $mediaPosition)->reference();
         }
 
         $tracked = $targetIsSchema || $mediaPosition === MediaPosition::Extension;
@@ -2404,19 +2402,12 @@ final class OpenApiRefResolver
     private static function atSite(array $target, #[SensitiveParameter] string $memoKey): array
     {
         if (self::$walking !== []) {
-            return isset(self::$recursive[$memoKey]) ? self::recursiveReference(self::$recursive[$memoKey]) : $target;
-        }
-        // Outside every target a schema is never a bare reference: an alias of
-        // a recursive schema is that schema, as an alias of any other is.
-        $seen = [];
-        while (($handle = $target[RecursiveSchema::KEY] ?? null) instanceof RecursiveSchema && !isset($seen[$handle->ref])) {
-            $seen[$handle->ref] = true;
-            $siblings = $target;
-            unset($siblings['$ref'], $siblings[RecursiveSchema::KEY], $siblings[self::SCHEMA_ORIGIN_EXTENSION], $siblings[self::IMPLICIT_SCHEMA_NAME_EXTENSION]);
-            $target = $siblings === [] ? $handle->schema() : self::mergeRefSiblings($handle->schema(), $siblings, null);
+            return isset(self::$recursive[$memoKey]) ? self::$recursive[$memoKey]->reference() : $target;
         }
 
-        return $target;
+        // Outside every target a schema is never a bare reference: an alias of
+        // a recursive schema is that schema, as an alias of any other is.
+        return RecursiveSchema::unfold($target);
     }
 
     /**
@@ -2440,81 +2431,12 @@ final class OpenApiRefResolver
 
     private static function recursive(#[SensitiveParameter] string $memoKey, RefResolutionContext $context, string $internalRef, MediaPosition $mediaPosition): RecursiveSchema
     {
-        return self::$recursive[$memoKey] ??= new RecursiveSchema(
-            $mediaPosition === MediaPosition::Extension ? '' : self::recursiveName($context, $internalRef),
-            self::originFile($context) . '#' . self::originPointer($internalRef),
+        return self::$recursive[$memoKey] ??= RecursiveSchema::at(
+            (string) self::originFile($context),
+            self::originPointer($internalRef),
+            $mediaPosition !== MediaPosition::Extension,
+            self::$recursiveNames,
         );
-    }
-
-    /** @return array<string, mixed> */
-    private static function recursiveReference(RecursiveSchema $schema): array
-    {
-        // Unnamed below an `x-` field, where nothing follows it.
-        return ['$ref' => $schema->ref, RecursiveSchema::KEY => $schema->name === '' ? null : $schema];
-    }
-
-    /** The last segment of the target's location, made unique in the document. A failure shows it: no query of a URL. */
-    private static function recursiveName(RefResolutionContext $context, string $internalRef): string
-    {
-        $base = RecursiveSchema::definitionName($internalRef === '' ? '/' . explode('?', (string) self::originFile($context))[0] : $internalRef);
-        for ($name = $base, $i = 2; isset(self::$recursiveNames[$name]); $i++) {
-            $name = $base . '_' . $i;
-        }
-        self::$recursiveNames[$name] = true;
-
-        return $name;
-    }
-
-    /**
-     * Reject a schema that applies itself to the same value (`A: {allOf: [A]}`,
-     * `A: {$ref: B}` with `B: {$ref: A}`): no value can ever be judged by it.
-     * One depth-first search over the keywords that stay on the value, so each
-     * schema is read once.
-     *
-     * @param array<string, bool> $checked by name: false while on the path, true once cleared
-     * @param list<string> $path
-     */
-    private static function assertReachesAnotherValue(RecursiveSchema $schema, array &$checked, array $path): void
-    {
-        $checked[$schema->name] = false;
-        $path[] = $schema->ref;
-        $nodes = [$schema->schema()];
-        while ($nodes !== []) {
-            $node = array_pop($nodes);
-            $next = $node[RecursiveSchema::KEY] ?? null;
-            if ($next instanceof RecursiveSchema) {
-                $done = $checked[$next->name] ?? null;
-                if ($done === false) {
-                    throw new InvalidOpenApiSpecException(
-                        InvalidOpenApiSpecReason::CircularRef,
-                        sprintf(
-                            'Circular $ref detected: %s. Each schema applies the next one to the same value, so no value can be checked. A recursive schema must reach itself through a property, an array item or another nested value.',
-                            implode(' -> ', [...array_slice($path, (int) array_search($next->ref, $path, true)), $next->ref]),
-                        ),
-                        ref: $next->ref,
-                    );
-                }
-                if ($done === null) {
-                    self::assertReachesAnotherValue($next, $checked, $path);
-                }
-            }
-            foreach ($node as $key => $child) {
-                if (!is_array($child)) {
-                    continue;
-                }
-                $children = match ($key) {
-                    'allOf', 'anyOf', 'oneOf', 'dependentSchemas', 'dependencies' => $child,
-                    'not', 'if', 'then', 'else' => [$child],
-                    default => [],
-                };
-                foreach ($children as $branch) {
-                    if (is_array($branch)) {
-                        $nodes[] = $branch;
-                    }
-                }
-            }
-        }
-        $checked[$schema->name] = true;
     }
 
     /**

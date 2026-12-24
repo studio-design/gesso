@@ -6,6 +6,7 @@ namespace Studio\Gesso\Validation\Strict;
 
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
+use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Validation\Support\TypeCoercer;
 
@@ -389,7 +390,7 @@ final class StrictRequiredSchemaWalker
      */
     private static function isRecursive(array $schema): bool
     {
-        if (isset($schema[RecursiveSchema::KEY])) {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             return true;
         }
         foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $branch) {

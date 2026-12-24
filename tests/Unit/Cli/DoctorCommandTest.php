@@ -2249,7 +2249,8 @@ class DoctorCommandTest extends TestCase
     public function examples_that_match_their_schema_raise_no_issue(): void
     {
         // Includes a 3.0 `nullable` example, an empty-object example, and a
-        // Schema-level example carrying both readOnly and writeOnly properties.
+        // Schema-level example carrying both readOnly and writeOnly properties,
+        // its own and those of the subtype a discriminator mapping names.
         $report = $this->runJsonDoctor(__DIR__ . '/../../fixtures/specs/example-drift-valid.json', $exit);
 
         $this->assertSame(DoctorCommand::EXIT_OK, $exit);

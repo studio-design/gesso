@@ -266,12 +266,12 @@ final class OpenApiSchemaConverter
             $schema['$schema'] = OpenApiSchemaDialect::validatorDialect($schema['$schema']);
         }
 
-        if (isset($schema[RecursiveSchema::KEY]) && $schema[RecursiveSchema::KEY] instanceof RecursiveSchema) {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION]) && $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] instanceof RecursiveSchema) {
             if (self::$definitionDepth === 0) {
-                throw new RecursiveSchemaNotGenerated($schema[RecursiveSchema::KEY]->ref);
+                throw new RecursiveSchemaNotGenerated($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION]->ref);
             }
-            $recursive = $schema[RecursiveSchema::KEY];
-            unset($schema[RecursiveSchema::KEY]);
+            $recursive = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION];
+            unset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION]);
             $definitionDialect = is_string($schema['$schema'] ?? null) ? $schema['$schema'] : $dialect;
             unset($schema['$schema']);
             $schema['$ref'] = self::$definitionBase . self::definition($recursive->name, $recursive->schema(), $version, $context, $discriminator, $definitionDialect);
@@ -607,7 +607,7 @@ final class OpenApiSchemaConverter
             // Half the bytes of a large document, read by nothing past this point.
             unset($slot['description'], $slot['$anchor']);
             foreach ($slot as $keyword => $_) {
-                if (is_string($keyword) && str_starts_with($keyword, 'x-') && $keyword !== OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION && $keyword !== OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION && $keyword !== RecursiveSchema::KEY) {
+                if (is_string($keyword) && str_starts_with($keyword, 'x-') && $keyword !== OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION && $keyword !== OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION && $keyword !== OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION) {
                     unset($slot[$keyword]);
                 }
             }
@@ -740,7 +740,9 @@ final class OpenApiSchemaConverter
      */
     private static function carriesMarker(array $schema, string $keyword): bool
     {
-        $schema = RecursiveSchema::unfold($schema);
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
         if (($schema[$keyword] ?? null) === true) {
             return true;
         }

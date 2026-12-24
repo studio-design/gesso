@@ -7,6 +7,7 @@ namespace Studio\Gesso\Validation\Support;
 use const FILTER_VALIDATE_INT;
 
 use Opis\JsonSchema\Helper;
+use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\RecursiveSchema;
 
 use function array_filter;
@@ -213,7 +214,7 @@ final class TypeCoercer
      */
     public static function typeCandidates(array $schema): ?array
     {
-        if (isset($schema[RecursiveSchema::KEY])) {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             $schema = RecursiveSchema::unfold($schema);
         }
         $candidates = array_key_exists('type', $schema) ? self::typeNames($schema['type']) : null;
@@ -252,7 +253,7 @@ final class TypeCoercer
      */
     public static function declaredProperty(array $schema, string $name): ?array
     {
-        if (isset($schema[RecursiveSchema::KEY])) {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             $schema = RecursiveSchema::unfold($schema);
         }
         $properties = $schema['properties'] ?? null;
@@ -268,7 +269,7 @@ final class TypeCoercer
             if (!is_array($branch)) {
                 continue;
             }
-            if (isset($branch[RecursiveSchema::KEY])) {
+            if (isset($branch[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
                 $branch = RecursiveSchema::unfold($branch);
             }
             if (!$scoped && !isset($branch['unevaluatedProperties']) && !isset($branch['unevaluatedItems'])) {
@@ -312,7 +313,7 @@ final class TypeCoercer
     {
         // Most schemas declare one type, and nothing narrows it.
         $type = $schema['type'] ?? null;
-        if (is_string($type) && $type !== 'null' && !isset($schema['allOf']) && !isset($schema[RecursiveSchema::KEY])) {
+        if (is_string($type) && $type !== 'null' && !isset($schema['allOf']) && !isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             return $type;
         }
 
@@ -405,7 +406,7 @@ final class TypeCoercer
      */
     private static function itemSchemas(array $schema): array
     {
-        if (isset($schema[RecursiveSchema::KEY])) {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             $schema = RecursiveSchema::unfold($schema);
         }
         $schemas = is_array($schema['items'] ?? null) ? [$schema['items']] : [];
@@ -440,7 +441,7 @@ final class TypeCoercer
      */
     private static function propertySchemas(array $schema, string $name): array
     {
-        if (isset($schema[RecursiveSchema::KEY])) {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             $schema = RecursiveSchema::unfold($schema);
         }
         $properties = $schema['properties'] ?? null;

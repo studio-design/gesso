@@ -23,7 +23,6 @@ use Studio\Gesso\OpenApiValidationResult;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
-use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Tests\Helpers\FakeHttpClient;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolver;
 
@@ -209,6 +208,22 @@ final class RecursiveSchemaTest extends TestCase
             . '"B":{"type":"object","properties":{"item":{"type":"object","properties":{"v":{"type":"string"},"next":{"$ref":"#/components/schemas/B/properties/item"}}}}}';
         yield 'equal last segments valid' => ['3.1.0', $twins, 'response', '{"a":{"next":{"next":{"v":1}}},"b":{"next":{"next":{"v":"x"}}}}', null];
         yield 'equal last segments invalid' => ['3.1.0', $twins, 'response', '{"a":{"next":{"next":{"v":1}}},"b":{"next":{"next":{"v":1}}}}', '/b/next/next/v type'];
+
+        $node = '{"$ref":"#/components/schemas/Node"}';
+        $keywords = [
+            'patternProperties' => ['{"type":"object","patternProperties":{"^n":' . $node . ',"^v":{"type":"integer"}}}', '{"n1":{"n2":{"v":1}}}', '{"n1":{"n2":{"v":"x"}}}', '/n1/n2/v type'],
+            'prefixItems' => ['{"type":"array","prefixItems":[{"type":"string"},' . $node . ']}', '["a",["b",["c"]]]', '["a",["b",[1]]]', '/1/1/0 type'],
+            'contains' => ['{"type":["array","string"],"contains":' . $node . '}', '[1,[2,"x"]]', '[1,[2]]', '/1/0 type'],
+            'propertyNames' => ['{"type":["object","string"],"maxLength":3,"propertyNames":' . $node . '}', '{"abc":1}', '{"abcd":1}', ' maxLength'],
+            'if then' => ['{"type":"object","if":{"required":["child"]},"then":{"properties":{"child":' . $node . '}},"else":{"required":["size"]}}', '{"child":{"child":{"size":1}}}', '{"child":{"child":{}}}', '/child/child required'],
+            'dependentSchemas' => ['{"type":"object","properties":{"v":{"type":"integer"}},"dependentSchemas":{"more":{"properties":{"more":' . $node . '}}}}', '{"more":{"more":{"v":1}}}', '{"more":{"more":{"v":"x"}}}', '/more/more/v type'],
+            'unevaluatedProperties' => ['{"type":"object","properties":{"v":{"type":"integer"}},"unevaluatedProperties":' . $node . '}', '{"a":{"b":{"v":1}}}', '{"a":{"b":{"v":"x"}}}', '/a/b/v type'],
+            'unevaluatedItems' => ['{"type":"array","prefixItems":[{"type":"integer"}],"unevaluatedItems":' . $node . '}', '[1,[2,[3]]]', '[1,[2,["x"]]]', '/1/1/0 type'],
+        ];
+        foreach ($keywords as $keyword => [$schema, $valid, $invalid, $failure]) {
+            yield "through {$keyword} valid" => ['3.1.0', '"Node":' . $schema, 'response', $valid, null];
+            yield "through {$keyword} invalid" => ['3.1.0', '"Node":' . $schema, 'response', $invalid, $failure];
+        }
 
         $id = '"Node":{"$id":"https://example.test/node","type":"object","properties":{"name":{"type":"string"},"next":{"$ref":"node"}}}';
         yield '$id valid' => ['3.1.0', $id, 'response', '{"next":{"next":{"name":"x"}}}', null];
@@ -500,7 +515,7 @@ final class RecursiveSchemaTest extends TestCase
      */
     private static function references(array $node, string $path = ''): array
     {
-        if (isset($node[RecursiveSchema::KEY])) {
+        if (isset($node[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             return [$path => (string) $node['$ref']];
         }
         $references = [];

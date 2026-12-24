@@ -5,11 +5,23 @@ declare(strict_types=1);
 namespace Studio\Gesso\Spec;
 
 use JsonSerializable;
+use Studio\Gesso\Exception\InvalidOpenApiSpecException;
+use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 
+use function array_filter;
+use function array_pop;
+use function array_push;
+use function array_search;
+use function array_slice;
+use function array_values;
 use function array_walk_recursive;
+use function explode;
+use function implode;
+use function is_array;
 use function ltrim;
 use function preg_replace;
 use function rawurldecode;
+use function sprintf;
 use function strrchr;
 
 /**
@@ -22,34 +34,53 @@ use function strrchr;
  */
 final class RecursiveSchema implements JsonSerializable
 {
-    public const KEY = 'x-studio-gesso-recursive-schema';
-
     /** @var array<array-key, mixed> */
     private array $schema = [];
 
     /** @param string $name unique in the document, safe in a JSON Pointer without escaping */
-    public function __construct(public readonly string $name, public readonly string $ref) {}
+    private function __construct(public readonly string $name, public readonly string $ref) {}
+
+    /**
+     * @param bool $followed false below an `x-` field, where nothing follows the reference and it needs no name
+     * @param array<string, true> $names those taken in the document
+     */
+    public static function at(string $file, string $pointer, bool $followed, array &$names): self
+    {
+        $name = '';
+        if ($followed) {
+            // A failure shows it: no query of a URL.
+            $base = self::definitionName($pointer === '' ? '/' . explode('?', $file)[0] : $pointer);
+            for ($name = $base, $i = 2; isset($names[$name]); $i++) {
+                $name = $base . '_' . $i;
+            }
+            $names[$name] = true;
+        }
+
+        return new self($name, $file . '#' . $pointer);
+    }
 
     /**
      * The schema a node stands for: the node itself, or one level of the
      * definition when it is a recursive reference, merged with the keywords
      * beside it as the resolver merges those of any other `$ref`. A definition
-     * may only name another one; the resolver refuses a circle of those.
+     * may only name another one; a circle of those stays a reference, until
+     * the resolver refuses it.
      *
      * @param array<array-key, mixed> $schema
+     * @param array<string, true> $named the definitions that led here, by `$ref`
      *
      * @return array<array-key, mixed>
      */
-    public static function unfold(array $schema): array
+    public static function unfold(array $schema, array $named = []): array
     {
-        $recursive = $schema[self::KEY] ?? null;
-        if (!$recursive instanceof self) {
+        $recursive = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] ?? null;
+        if (!$recursive instanceof self || isset($named[$recursive->ref])) {
             return $schema;
         }
 
-        unset($schema[self::KEY], $schema['$ref'], $schema[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION], $schema[OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION]);
+        unset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION], $schema['$ref'], $schema[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION], $schema[OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION]);
 
-        $definition = self::unfold($recursive->schema);
+        $definition = self::unfold($recursive->schema, $named + [$recursive->ref => true]);
 
         return $schema === [] ? $definition : OpenApiRefResolver::mergeRefSiblings($definition, $schema, null);
     }
@@ -79,6 +110,12 @@ final class RecursiveSchema implements JsonSerializable
         return preg_replace('/[^A-Za-z0-9._-]+/', '_', $segment) ?: 'schema';
     }
 
+    /** @return array<string, mixed> the node that stands for this schema where it leads back to itself */
+    public function reference(): array
+    {
+        return ['$ref' => $this->ref, OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION => $this->name === '' ? null : $this];
+    }
+
     /** @return array<array-key, mixed> the resolved definition, one level of it */
     public function schema(): array
     {
@@ -93,6 +130,54 @@ final class RecursiveSchema implements JsonSerializable
     public function resolveTo(array $schema): void
     {
         $this->schema = $schema;
+    }
+
+    /**
+     * Reject a schema that applies itself to the same value (`A: {allOf: [A]}`,
+     * `A: {$ref: B}` with `B: {$ref: A}`): no value can ever be judged by it.
+     * One depth-first search over the keywords that stay on the value, so each
+     * schema is read once.
+     *
+     * @param array<string, bool> $checked by name: false while on the path, true once cleared
+     * @param list<string> $path
+     */
+    public function assertReachesAnotherValue(array &$checked, array $path = []): void
+    {
+        if (isset($checked[$this->name])) {
+            return;
+        }
+        $checked[$this->name] = false;
+        $path[] = $this->ref;
+        $nodes = [$this->schema];
+        while ($nodes !== []) {
+            $node = array_pop($nodes);
+            $next = $node[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] ?? null;
+            if ($next instanceof self) {
+                if (($checked[$next->name] ?? null) === false) {
+                    throw new InvalidOpenApiSpecException(
+                        InvalidOpenApiSpecReason::CircularRef,
+                        sprintf(
+                            'Circular $ref detected: %s. Each schema applies the next one to the same value, so no value can be checked. A recursive schema must reach itself through a property, an array item or another nested value.',
+                            implode(' -> ', [...array_slice($path, (int) array_search($next->ref, $path, true)), $next->ref]),
+                        ),
+                        ref: $next->ref,
+                    );
+                }
+                $next->assertReachesAnotherValue($checked, $path);
+            }
+            foreach ($node as $key => $child) {
+                if (!is_array($child)) {
+                    continue;
+                }
+                $children = match ($key) {
+                    'allOf', 'anyOf', 'oneOf', 'dependentSchemas', 'dependencies' => $child,
+                    'not', 'if', 'then', 'else' => [$child],
+                    default => [],
+                };
+                array_push($nodes, ...array_values(array_filter($children, is_array(...))));
+            }
+        }
+        $checked[$this->name] = true;
     }
 
     public function jsonSerialize(): string

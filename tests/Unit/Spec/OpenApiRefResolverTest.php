@@ -1859,7 +1859,7 @@ class OpenApiRefResolverTest extends TestCase
         ]]]);
 
         $next = $resolved['components']['schemas']['Node']['properties']['next']['properties']['next'];
-        $this->assertInstanceOf(RecursiveSchema::class, $next[RecursiveSchema::KEY]);
+        $this->assertInstanceOf(RecursiveSchema::class, $next[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION]);
     }
 
     #[Test]

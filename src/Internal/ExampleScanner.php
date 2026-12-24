@@ -9,6 +9,7 @@ use const ARRAY_FILTER_USE_KEY;
 use Opis\JsonSchema\Exceptions\SchemaException;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
+use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
@@ -270,7 +271,7 @@ final class ExampleScanner
         // Where the raw document is unknown (below an external-file `$ref`),
         // a definition behind a recursive reference has no other walk: the
         // components map does not list it.
-        $recursive = $schema[RecursiveSchema::KEY] ?? null;
+        $recursive = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] ?? null;
         if ($raw === null && $recursive instanceof RecursiveSchema && !isset($this->followed[$recursive->name])) {
             $this->followed[$recursive->name] = true;
             $this->walkSchema($recursive->schema(), $pointer, null);

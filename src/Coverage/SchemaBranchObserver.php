@@ -437,7 +437,7 @@ final class SchemaBranchObserver
     private static function visit(array $node, string $pointer, mixed $value, array $path, bool $isOas30, array &$rows, array &$firsts): void
     {
         if (array_intersect_key($node, self::STOP_KEYWORDS) !== []) {
-            if (isset($node[RecursiveSchema::KEY])) {
+            if (isset($node[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
                 if (!array_key_exists($pointer, self::$references)) {
                     $way = self::way($pointer);
                     $target = array_pop($way);
@@ -942,7 +942,7 @@ final class SchemaBranchObserver
         if (!is_array($schema)) {
             return $schema === false ? [] : [null];
         }
-        if (isset($schema[RecursiveSchema::KEY])) {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             $schema = RecursiveSchema::unfold($schema);
         }
         $candidates = [];

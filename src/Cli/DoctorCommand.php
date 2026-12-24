@@ -499,13 +499,13 @@ final class DoctorCommand
     private static function withoutRecursiveReferences(array $schema, array $path, ?string $dialect, array &$nodes, array &$recursive): array
     {
         $dialect = is_string($schema['$schema'] ?? null) ? $schema['$schema'] : $dialect;
-        $target = $schema[RecursiveSchema::KEY] ?? null;
+        $target = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] ?? null;
         if ($target instanceof RecursiveSchema) {
             if (!isset($recursive[$target->name])) {
                 $recursive[$target->name] = true;
                 $nodes[] = [$path, $target->schema() + ($dialect === null ? [] : ['$schema' => $dialect])];
             }
-            unset($schema[RecursiveSchema::KEY], $schema['$ref']);
+            unset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION], $schema['$ref']);
             // Always true, and not empty: opis refuses two empty schemas in one `oneOf`.
             $schema += ['minProperties' => 0];
         }

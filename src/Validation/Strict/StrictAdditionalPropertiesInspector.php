@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Validation\Strict;
 
 use stdClass;
+use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\RecursiveSchema;
 
@@ -331,7 +332,7 @@ final class StrictAdditionalPropertiesInspector
         string $inheritedDialect,
         bool $honorSchemaDialectOverride,
     ): array {
-        if (isset($schema[RecursiveSchema::KEY])) {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
             $schema = RecursiveSchema::unfold($schema);
         }
 

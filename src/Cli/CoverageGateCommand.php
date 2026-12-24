@@ -105,7 +105,7 @@ final class CoverageGateCommand
     private const CODE_SPEC_UNKNOWN = 'GSO413';
 
     /** What the resolver writes for a recursive reference with nothing beside it. */
-    private const REFERENCE = ['$ref' => true, RecursiveSchema::KEY => true, OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION => true];
+    private const REFERENCE = ['$ref' => true, OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION => true, OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION => true];
 
     /** @var WeakMap<RecursiveSchema, array{string, list<RecursiveSchema>}> what {@see self::shape()} says of each */
     private readonly WeakMap $recursiveShapes;
@@ -862,7 +862,7 @@ final class CoverageGateCommand
         if ($node instanceof RecursiveSchema) {
             $this->meet($node);
             // A schema that only names another one is that schema.
-            while (($named = $node->schema()[RecursiveSchema::KEY] ?? null) instanceof RecursiveSchema && array_diff_key($node->schema(), self::REFERENCE) === []) {
+            while (($named = $node->schema()[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] ?? null) instanceof RecursiveSchema && array_diff_key($node->schema(), self::REFERENCE) === []) {
                 $node = $named;
             }
 
@@ -877,7 +877,7 @@ final class CoverageGateCommand
         $before = $recursive;
         // Where a schema was declared does not change what it accepts.
         unset($node[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION]);
-        if (array_key_exists(RecursiveSchema::KEY, $node)) {
+        if (array_key_exists(OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION, $node)) {
             unset($node['$ref']);
         }
         if (!array_is_list($node)) {
@@ -895,7 +895,7 @@ final class CoverageGateCommand
             if ($written !== null && array_diff_key($source, $implicitName) === $written->schema()) {
                 $recursive = $before;
 
-                return $this->canonicalize([RecursiveSchema::KEY => $written] + array_intersect_key($source, $implicitName), $recursive);
+                return $this->canonicalize([OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION => $written] + array_intersect_key($source, $implicitName), $recursive);
             }
         }
 
