@@ -2236,6 +2236,10 @@ final class PublicApiBaselineTest extends TestCase
         ksort($expected[ValidationIssue::class]['properties']);
         $expected[ValidationIssue::class]['methods']['__construct']['parameters'][] = $optional('properties', '?' . IssueProperties::class, null);
 
+        // #1138: 5xx responses are validated by default (UPGRADING.md, "5xx
+        // responses are validated").
+        $expected[OpenApiResponseValidator::class]['constants']['DEFAULT_SKIP_RESPONSE_CODES'] = [];
+
         // #865: PHPUnit 13.4+ also bootstraps the extension in the child
         // process of a process-isolated test (captured on PHPUnit 13.4+).
         $expected[OpenApiCoverageExtension::class]['interfaces'] = [self::CHILD_PROCESS_EXTENSION, Extension::class];

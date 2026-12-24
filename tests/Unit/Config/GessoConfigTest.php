@@ -199,7 +199,7 @@ final class GessoConfigTest extends TestCase
         $this->assertSame('auto', $config->string('validation.format'));
         $this->assertSame(20, $config->int('validation.max_errors'));
         $this->assertTrue($config->bool('validation.enforce_discriminator'));
-        $this->assertSame(['5\d\d'], $config->strings('validation.skip_response_codes'));
+        $this->assertSame([], $config->strings('validation.skip_response_codes'));
         $this->assertSame(['422', '400'], $config->strings('validation.skip_request_validation_response_codes'));
         $this->assertSame('off', $config->string('strict.required.run'));
         $this->assertSame('note', $config->string('baseline_stale.coverage'));

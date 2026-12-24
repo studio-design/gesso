@@ -836,11 +836,10 @@ class FixtureCoverageTest extends TestCase
     }
 
     #[Test]
-    public function v31_status_range_5xx_resolves_to_skipped_by_default(): void
+    public function v31_status_range_5xx_resolves_and_is_validated_by_default(): void
     {
-        // 503 falls under the spec's `5XX` range key. The default skip-by-status
-        // policy still treats every 5xx as skipped, so the validator does not
-        // schema-check the body but matches it to 5XX for coverage tracking.
+        // 503 falls under the spec's `5XX` range key. The body is checked against
+        // that declaration.
         $result = $this->responseValidator->validate(
             'petstore-3.1',
             'GET',
@@ -850,7 +849,8 @@ class FixtureCoverageTest extends TestCase
         );
 
         $this->assertTrue($result->isValid());
-        $this->assertTrue($result->isSkipped());
+        $this->assertFalse($result->isSkipped());
+        $this->assertSame('5XX', $result->matchedStatusCode());
     }
 
     #[Test]

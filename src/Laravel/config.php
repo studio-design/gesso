@@ -22,7 +22,7 @@ return [
     // 'validation' => [
     //     'max_errors' => 20,
     //     'enforce_discriminator' => true,
-    //     'skip_response_codes' => ['5\d\d'],
+    //     'skip_response_codes' => [], // e.g. ['5\d\d'] to skip server errors
     //     'skip_request_validation_response_codes' => ['422', '400'],
     //     'redact_names' => ['authorization', 'cookie', 'api_key', 'token', 'secret', 'password'],
     //     // Kibibytes of parsed schemas each worker keeps between validations.

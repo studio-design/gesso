@@ -78,18 +78,30 @@ final class FailureOutput
      * @param Closure(): string $reproduceCommand built lazily so request
      *                                            body streams are only touched when a failure is actually
      *                                            being reported
+     * @param null|string $cause one line naming what broke the application;
+     *                           it goes on the first line of the message
      */
     public static function compose(
         string $header,
         OpenApiValidationResult $result,
         Closure $reproduceCommand,
+        ?string $cause = null,
     ): string {
         $command = self::reproduction($reproduceCommand);
+        $lines = self::taggedLines($result);
+        if ($cause !== null) {
+            if (ValidationOutput::format() === ValidationOutputFormat::Agent) {
+                // Agent mode leads with the issue line, not the header.
+                $lines[0] .= "; {$cause}";
+            } else {
+                $header .= "; {$cause}";
+            }
+        }
         if (ValidationOutput::format() === ValidationOutputFormat::Json) {
             return "{$header}:\n" . self::document($result, $command);
         }
 
-        return self::assemble($header, self::taggedLines($result), $command, [$result]);
+        return self::assemble($header, $lines, $command, [$result]);
     }
 
     /**

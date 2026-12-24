@@ -7590,6 +7590,15 @@
                             "by_reference": false,
                             "default": null,
                             "attributes": []
+                        },
+                        {
+                            "name": "cause",
+                            "type": "?string",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
                         }
                     ]
                 },
@@ -9189,9 +9198,7 @@
         "backing_type": null,
         "cases": [],
         "constants": {
-            "DEFAULT_SKIP_RESPONSE_CODES": [
-                "5\\d\\d"
-            ]
+            "DEFAULT_SKIP_RESPONSE_CODES": []
         },
         "properties": [],
         "methods": {

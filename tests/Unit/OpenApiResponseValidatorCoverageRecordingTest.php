@@ -105,7 +105,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
     #[Test]
     public function skip_pattern_status_records_a_skipped_observation(): void
     {
-        $result = $this->validator->validate(
+        $result = (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']))->validate(
             'petstore-3.0',
             'GET',
             '/v1/pets',

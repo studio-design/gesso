@@ -319,6 +319,10 @@ PHPUnit 11 or Pest 3, which Gesso 3 does not support:
 composer require --dev "phpunit/phpunit:^12.5" --with-all-dependencies
 ```
 
+Where Gesso 3.0 changed a default, a v2 project keeps the v2 value as a line in
+the proposal, with a warning: `validation.skip_response_codes` stays
+`['5\d\d']` unless the project set it.
+
 For a competitor package, the report adds a file-by-file plan for the files
 under `tests/` and translates the settings it can map. See
 [Migrating from other validators](migration/from-other-validators.md).
@@ -326,7 +330,7 @@ under `tests/` and translates the settings it can map. See
 | Package | Translated into `gesso.php` |
 |---|---|
 | `hotmeteor/spectator` | `path_prefix` to `spec.strip_prefixes`, `sources.local.base_path` to `spec.base_path`, a single `Spectator::using()` name to `spec.default`, `error_format` to `validation.format`, and the `SpectatorExtension` `min_coverage` to `coverage.min_coverage.endpoint`; `laravel.auto_assert` and `laravel.auto_validate_request` set to `true`, because they replace `assertValidResponse()` and `assertValidRequest()` |
-| `kirschbaum-development/laravel-openapi-validator` | `spec_path` to `spec.base_path` and `spec.default`; `laravel.auto_assert` and `laravel.auto_validate_request` set to `true`, because that package validates every request and response |
+| `kirschbaum-development/laravel-openapi-validator` | `spec_path` to `spec.base_path` and `spec.default`; `laravel.auto_assert` and `laravel.auto_validate_request` set to `true`, because that package validates every request and response; `validation.skip_response_codes` set to `['5\d\d']`, because it skipped 5xx responses |
 | `osteel/openapi-httpfoundation-testing`, `league/openapi-psr7-validator` | a single literal `from{Yaml,Json}File()` path to `spec.base_path` and `spec.default` |
 
 Config files are evaluated to read their values. An `env()` call or another

@@ -113,8 +113,9 @@ the PHPUnit extension, which is what reads `gesso.php`.
 
 To keep the old behaviour, pass the old patterns as the `skipResponseCodes`
 (`5\d\d`) and `skipRequestValidationResponseCodes` (`422`, `400`) arguments.
-With the keys unset no verdict changes, and `gesso config:migrate` writes
-nothing for this.
+With the keys unset this changes no verdict (the new 5xx default has
+[its own section](#5xx-responses-are-validated)), and `gesso config:migrate`
+writes nothing for it.
 
 ### CLI flags and exit codes
 
@@ -673,6 +674,28 @@ In both:
   a cookie that still has its generated value and a name that is not
   sensitive, and `fuzz:export` fills `cookies`.
 
+### 5xx responses are validated
+
+`validation.skip_response_codes` now defaults to `[]`; it was `['5\d\d']`. A
+test that gets an undocumented 5xx fails with `GSO203`, and a documented 5xx is
+checked against its schema, so a controller that throws no longer passes the
+contract assertion. In Laravel the message names the exception. A documented
+error response that accepts the framework's error body still passes.
+
+To keep the old behaviour, set `validation.skip_response_codes` in `gesso.php`
+to `['5\d\d']`. `gesso.php` reaches the validators through the PHPUnit
+extension, and the Laravel trait through the service provider. Without them,
+pass `skipResponseCodes: ['5\d\d']` to `new OpenApiResponseValidator()` or
+`new OpenApiPsr7Validator()`, or override `openApiSkipResponseCodes()` in the
+PSR-7 or Symfony assertion trait. The constant
+`OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES` is `[]` too, so a list
+built from it needs `'5\d\d'` written out.
+
+`gesso config:migrate` writes the old list for a v2 project (PHPUnit extension
+parameters or a published Laravel config) that did not set one, and for a
+project coming from `kirschbaum-development/laravel-openapi-validator`. A
+project already on `gesso.php`, including a 3.0 beta, gets no change from it.
+
 ### 405 responses need an `Allow` header
 
 The `unsupported_method` contract check now fails a 405 that has no `Allow`
@@ -916,12 +939,12 @@ The Symfony and PSR-7 assertion traits now default `openApiSpec()`,
 `openApiSkipRequestValidationResponseCodes()` to the shared configuration
 (`gesso.php`, or the `default_spec` / `max_errors` / `skip_response_codes` /
 `skip_request_validation_response_codes` extension parameters). Suites that
-set none of these see no change. A suite that sets them for the
+set none of these get the same defaults as before. A suite that sets them for the
 framework-agnostic path now applies them to Symfony and PSR-7 assertions too —
-for example `skip_response_codes=""` now validates 5xx bodies there. Override
+for example a `skip_response_codes` list applies there as well. Override
 the hook to keep a different per-suite value. The Symfony trait gains the two
 skip-code hooks PSR-7 already had; per-call `$extraSkipResponseCodes` add to
-`openApiSkipResponseCodes()` instead of to the built-in 5xx default.
+`openApiSkipResponseCodes()` instead of to a built-in list.
 
 ## Deprecations
 

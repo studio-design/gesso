@@ -59,7 +59,7 @@ final class OpenApiPsr7Validator
 
     /**
      * @param null|int $maxErrors errors reported per request/response (0 = unlimited); `null` reads `validation.max_errors`, else 20
-     * @param null|string[] $skipResponseCodes `null` reads `validation.skip_response_codes`, else 5xx
+     * @param null|string[] $skipResponseCodes `null` reads `validation.skip_response_codes`, else none
      * @param null|string[] $skipRequestValidationResponseCodes `null` reads `validation.skip_request_validation_response_codes`, else 422 and 400
      */
     public function __construct(

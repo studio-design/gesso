@@ -1037,7 +1037,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
     }
 
     #[Test]
-    public function unconfigured_skip_lists_stay_422_400_on_requests_and_5xx_on_responses(): void
+    public function unconfigured_skip_lists_are_422_400_on_requests_and_empty_on_responses(): void
     {
         ValidationPolicyDefaults::reset();
 
@@ -1045,7 +1045,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
             [
                 400 => ['skipped', 'failed'],
                 422 => ['skipped', 'failed'],
-                500 => ['failed', 'skipped'],
+                500 => ['failed', 'failed'],
             ],
             self::skipListVerdicts(new OpenApiPsr7Validator('psr7-skip-lists')),
         );

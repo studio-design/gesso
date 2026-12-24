@@ -662,12 +662,12 @@ class CoverageGateCommandTest extends TestCase
     public function a_skip_alone_stays_uncovered_and_a_validation_elsewhere_is_not_direct(): void
     {
         $this->writeFallbackSpecs('default');
-        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json']]);
+        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json']], ['5\d\d']);
 
         $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
         $this->assertStringContainsString('default application/json    SKIPPED [GSO401]', $this->stdout);
 
-        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json'], [200, DecodedBody::present(1), 'application/json']]);
+        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json'], [200, DecodedBody::present(1), 'application/json']], ['5\d\d']);
         $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
         $this->assertStringContainsString('default application/json    covered, NOT DIRECT [GSO411]', $this->stdout);
     }
@@ -1192,13 +1192,14 @@ class CoverageGateCommandTest extends TestCase
      * went through the real response validator against `openapi.json`.
      *
      * @param list<array{int, DecodedBody, ?string}> $observations status, body, Content-Type
+     * @param list<string> $skip
      */
-    private function writeValidatedCoverage(array $observations): void
+    private function writeValidatedCoverage(array $observations, array $skip = []): void
     {
-        $this->writeGeneratedCoverage(static function (OpenApiCoverageTracker $tracker) use ($observations): void {
+        $this->writeGeneratedCoverage(static function (OpenApiCoverageTracker $tracker) use ($observations, $skip): void {
             OpenApiCoverageTracker::resetCurrent();
             OpenApiCoverageTracker::setCurrent($tracker);
-            $validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
+            $validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: $skip);
             foreach ($observations as [$status, $body, $contentType]) {
                 $validator->validate('openapi', 'GET', '/pets', $status, $body, $contentType);
             }
