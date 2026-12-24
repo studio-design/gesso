@@ -35,6 +35,8 @@ use function in_array;
 use function is_string;
 use function json_decode;
 use function json_encode;
+use function str_repeat;
+use function strlen;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
@@ -44,6 +46,7 @@ final class FuzzExportCommandTest extends TestCase
     use AssertsJsonDocumentSchema;
 
     private const FIXTURE = __DIR__ . '/../../fixtures/specs/fuzz-export.json';
+    private const GENERATION_FAILURES = __DIR__ . '/../../fixtures/specs/fuzz-export-generation-failures.json';
     private const OPERATION_IDS = __DIR__ . '/../../fixtures/specs/fuzz-export-operation-ids.json';
     private string $stdout = '';
     private string $stderr = '';
@@ -73,6 +76,35 @@ final class FuzzExportCommandTest extends TestCase
         yield 'unwritable output' => [['--spec=' . self::FIXTURE, '--output-file=/nonexistent/out.json'], 'Cannot write --output-file'];
         yield 'empty operation ID' => [['--spec=' . self::FIXTURE, '--operation-id='], '--operation-id requires an operation ID.'];
         yield 'operation ID without a value' => [['--spec=' . self::FIXTURE, '--operation-id'], '--operation-id requires an operation ID.'];
+    }
+
+    /** @return iterable<string, array{string, string, list<string>}> */
+    public static function provideA_generation_failure_names_the_target_and_the_constraintCases(): iterable
+    {
+        yield 'unsatisfiable response' => ['responses', 'unsatisfiableResponse', [
+            'Side: responses',
+            'Method/path: GET /unsatisfiable',
+            'Status: 400 (declared 4XX)',
+            'Content type: application/problem+json',
+            "OpenApiResponseExplorer::explore('fuzz-export-generation-failures', 'GET', '/unsatisfiable', 400, 'application/problem+json', seed: ",
+            " at schema pointer '/properties/a~1b/m",
+        ]];
+        // The pointer is the pattern's own place in the schema, inside `allOf`.
+        yield 'unsupported pattern in a response' => ['responses', 'unsupportedPattern', [
+            'Side: responses',
+            'Method/path: POST /unsupported-pattern',
+            "Status: 200\n",
+            'Content type: application/json',
+            "Cause: keyword 'pattern' at schema pointer '/allOf/0/properties/value/pattern': ",
+            '^(?=a)b$',
+        ]];
+        yield 'unsatisfiable request parameter' => ['requests', 'unsatisfiableParameter', [
+            'Side: requests (valid cases)',
+            'Method/path: GET /unsatisfiable-parameter',
+            'Case: 0',
+            "OpenApiEndpointExplorer::explore('fuzz-export-generation-failures', 'GET', '/unsatisfiable-parameter', cases: 1, seed: ",
+            "Cause: keyword 'type' at schema pointer '/type' of query parameter 'limit': ",
+        ]];
     }
 
     /** @return iterable<string, array{string, string}> */
@@ -229,6 +261,99 @@ final class FuzzExportCommandTest extends TestCase
         $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $this->export(['--spec=' . $spec, '--side=requests']));
         $this->assertSame('', $this->stdout);
         $this->assertStringContainsString('Whole-spec input generation failed', $this->stderr);
+        $this->assertStringContainsString("Cause: keyword 'type' at schema pointer '/type': ", $this->stderr);
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('provideA_generation_failure_names_the_target_and_the_constraintCases')]
+    #[Test]
+    public function a_generation_failure_names_the_target_and_the_constraint(string $side, string $operationId, array $expected): void
+    {
+        $exit = $this->export(['--spec=' . self::GENERATION_FAILURES, '--side=' . $side, '--seed=7', '--operation-id=' . $operationId]);
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
+        $this->assertSame('', $this->stdout);
+        foreach (['Spec: fuzz-export-generation-failures', "Operation: {$operationId}", 'Global seed: 7', 'Operation seed: ', ...$expected] as $text) {
+            $this->assertStringContainsString($text, $this->stderr);
+        }
+        foreach (['do-not-print-me', '(unknown)', '(unavailable', '#0 ', '.php'] as $text) {
+            $this->assertStringNotContainsString($text, $this->stderr);
+        }
+    }
+
+    #[Test]
+    public function a_generation_failure_prints_a_long_pattern_as_one_bounded_safe_line(): void
+    {
+        $document = json_decode((string) file_get_contents(self::GENERATION_FAILURES), true, 512, JSON_THROW_ON_ERROR);
+        $document['paths']['/unsupported-pattern']['post']['responses']['200']['content']['application/json']['schema']
+            = ['type' => 'string', 'pattern' => "^(?=a)b\n\u{1b}[31m" . str_repeat('é', 5000) . '$'];
+        $spec = sys_get_temp_dir() . '/gesso-fuzz-pattern-' . uniqid('', true) . '.json';
+        file_put_contents($spec, json_encode($document, JSON_THROW_ON_ERROR));
+
+        try {
+            $exit = $this->export(['--spec=' . $spec, '--side=responses', '--operation-id=unsupportedPattern']);
+        } finally {
+            unlink($spec);
+        }
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
+        $this->assertStringNotContainsString("\u{1b}", $this->stderr);
+        $this->assertLessThan(2000, strlen($this->stderr));
+        $this->assertMatchesRegularExpression("/^Cause: keyword 'pattern' at schema pointer '\\/pattern': .*…\n\\z/mu", $this->stderr);
+    }
+
+    #[Test]
+    public function a_pattern_used_in_several_places_gets_no_schema_pointer(): void
+    {
+        $document = json_decode((string) file_get_contents(self::GENERATION_FAILURES), true, 512, JSON_THROW_ON_ERROR);
+        $pattern = ['type' => 'string', 'pattern' => '^(?=a)b$'];
+        $document['paths']['/unsupported-pattern']['post']['responses']['200']['content']['application/json']['schema']
+            = ['type' => 'object', '$defs' => ['unused' => $pattern], 'required' => ['real'], 'properties' => ['real' => $pattern]];
+        $spec = sys_get_temp_dir() . '/gesso-fuzz-pattern-' . uniqid('', true) . '.json';
+        file_put_contents($spec, json_encode($document, JSON_THROW_ON_ERROR));
+
+        try {
+            $exit = $this->export(['--spec=' . $spec, '--side=responses', '--operation-id=unsupportedPattern']);
+        } finally {
+            unlink($spec);
+        }
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
+        $this->assertMatchesRegularExpression('/^Cause: .*\^\(\?=a\)b\$/m', $this->stderr);
+        $this->assertStringNotContainsString('schema pointer', $this->stderr);
+    }
+
+    #[Test]
+    public function a_response_failure_names_no_case_index(): void
+    {
+        // Both branches are dropped as unreachable, so the plan's index of the
+        // failing case is not an index into the returned cases.
+        $document = json_decode((string) file_get_contents(self::GENERATION_FAILURES), true, 512, JSON_THROW_ON_ERROR);
+        $document['paths']['/unsupported-pattern']['post']['responses']['200']['content']['application/json']['schema']
+            = ['type' => 'string', 'anyOf' => [['type' => 'integer'], ['type' => 'integer', 'minimum' => 1]]];
+        $spec = sys_get_temp_dir() . '/gesso-fuzz-index-' . uniqid('', true) . '.json';
+        file_put_contents($spec, json_encode($document, JSON_THROW_ON_ERROR));
+
+        try {
+            $exit = $this->export(['--spec=' . $spec, '--side=responses', '--operation-id=unsupportedPattern']);
+        } finally {
+            unlink($spec);
+        }
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
+        $this->assertDoesNotMatchRegularExpression('/\bcase:? \d/i', $this->stderr);
+        $this->assertStringNotContainsString('->cases[', $this->stderr);
+        $this->assertMatchesRegularExpression('/^Replay: OpenApiResponseExplorer::explore\\(.+\\)$/m', $this->stderr);
+    }
+
+    #[Test]
+    public function an_unsupported_request_pattern_stays_a_skip(): void
+    {
+        $exit = $this->export(['--spec=' . self::GENERATION_FAILURES, '--side=requests', '--operation-id=unsupportedPattern']);
+
+        $this->assertSame(FuzzExportCommand::EXIT_FAILURE, $exit);
+        $this->assertStringContainsString('Skipped request.valid POST /unsupported-pattern: ', $this->stderr);
+        $this->assertStringContainsString('^(?=a)b$', $this->stderr);
     }
 
     #[Test]

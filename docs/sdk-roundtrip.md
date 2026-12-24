@@ -275,6 +275,31 @@ failed or nothing could be generated, and `2` for invalid usage, an unreadable
 spec, or an unwritable output file. Skipped operations are listed in the
 document and counted on stderr.
 
+When generation fails, stdout stays empty and stderr names the side, the
+operation, its seeds, a replay expression, and the constraint that stopped it;
+a response failure also names the status and the media type:
+
+```text
+[Gesso] Whole-spec response generation failed.
+Side: responses
+Spec: openapi
+Operation: listRecords
+Method/path: GET /records
+Status: 200
+Content type: application/json
+Global seed: 1
+Operation seed: 1571229766
+Replay: OpenApiResponseExplorer::explore('openapi', 'GET', '/records', 200, 'application/json', seed: 1571229766)
+Cause: keyword 'pattern' at schema pointer '/properties/value/pattern': String pattern '^(?=a)b$' is outside the fuzz generator's supported synthesis subset.
+```
+
+A request failure adds `Case:` when it belongs to one case. The schema pointer
+is read from the root of the request body, parameter, or response schema that
+Gesso validates against: `$ref`s are inlined, and an OpenAPI 3.0 schema is
+converted, so a `nullable` one can gain a `oneOf`. It is left out when Gesso cannot tell which keyword
+failed. The text never holds a generated value or a whole schema, and its
+wording is not part of the compatibility promise.
+
 ### Rerun one operation
 
 After fixing one endpoint, export only its cases:

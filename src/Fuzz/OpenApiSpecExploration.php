@@ -466,21 +466,20 @@ final class OpenApiSpecExploration
     private function generationFailureMessage(ExploredOperation $operation, Throwable $failure): string
     {
         $caseIndex = $failure instanceof FuzzGenerationException ? $failure->caseIndex : null;
-        $case = $caseIndex === null ? '(unknown)' : (string) $caseIndex;
-        $replay = $caseIndex === null
-            ? '(unavailable before a case index was assigned)'
-            : $this->generationReplaySnippet($operation, $caseIndex);
 
         return sprintf(
-            "Whole-spec input generation failed.\nSpec: %s\nOperation: %s\nMethod/path: %s %s\nGlobal seed: %d\nOperation seed: %d\nCase: %s\nReplay: %s",
+            "Whole-spec input generation failed.\nSide: requests (%s cases)\nSpec: %s\nOperation: %s\nMethod/path: %s %s\nGlobal seed: %d\nOperation seed: %d%s\nReplay: %s",
+            $this->negativeExpectedStatusClasses === null ? 'valid' : 'invalid',
             $operation->specName,
             $operation->operationId ?? '(none)',
             $operation->method,
             $operation->path,
             $this->seed,
             $operation->seed,
-            $case,
-            $replay,
+            $caseIndex === null ? '' : "\nCase: {$caseIndex}",
+            // Without an index the failure is not tied to one case; asking for
+            // all of them meets it again.
+            $this->generationReplaySnippet($operation, $caseIndex ?? $this->casesPerOperation - 1),
         );
     }
 

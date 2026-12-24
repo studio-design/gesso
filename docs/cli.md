@@ -440,7 +440,7 @@ usage error. What counts as `1` differs by command:
 | `suggest` | The Overlay was written, or there was nothing to suggest. | Reserved; not returned. | Invalid usage, a spec or coverage file that cannot be read, a coverage file without the test index or the strict findings, or an unwritable `--output-file`. |
 | `config:migrate` | Done. With `--check`, nothing is left to migrate. | With `--check`: a legacy setting, flag, test runner, or competitor package remains. | Invalid usage, a non-empty `gesso.php` without `--force`, a proposal that does not validate, or a `gesso.php` that cannot be written. |
 | `explain` | The code was explained, or every code was listed. | Reserved; not returned. | An unknown code, invalid usage, or an unwritable `--output-file`. |
-| `fuzz:export` | The cases were written. Skips are listed in the document. | Case generation failed, or the spec yields no case. | Invalid usage, an unreadable spec, an `--operation-id` matching no exported operation, or an unwritable `--output-file` or temporary directory. |
+| `fuzz:export` | The cases were written. Skips are listed in the document. | Case generation failed, or the spec yields no case. stderr names the operation and the failed constraint. | Invalid usage, an unreadable spec, an `--operation-id` matching no exported operation, or an unwritable `--output-file` or temporary directory. |
 | `phpstan:aliases` | The aliases were written, or `--check` found the file up to date. Schemas not generated are listed in the file. | With `--check`: the file is missing or out of date. | Invalid usage, a spec that cannot be read or loaded, or an `--output-file` that cannot be written or, with `--check`, read. |
 
 An I/O failure of `coverage:merge` is a sidecar that cannot be read, a report

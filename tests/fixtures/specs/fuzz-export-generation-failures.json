@@ -1,0 +1,76 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Shapes no generator can satisfy, for the fuzz:export failure text",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/unsatisfiable": {
+      "get": {
+        "operationId": "unsatisfiableResponse",
+        "responses": {
+          "4XX": {
+            "description": "No integer is at least 5 and at most 1",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["note", "a/b"],
+                  "properties": {
+                    "note": { "const": "do-not-print-me" },
+                    "a/b": { "type": "integer", "minimum": 5, "maximum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unsupported-pattern": {
+      "post": {
+        "operationId": "unsupportedPattern",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "string", "pattern": "^(?=a)b$" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The lookahead contradicts the literal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "required": ["value"],
+                      "properties": {
+                        "value": { "type": "string", "pattern": "^(?=a)b$" }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unsatisfiable-parameter": {
+      "get": {
+        "parameters": [
+          { "in": "query", "name": "page", "required": true, "schema": { "type": "integer" } },
+          { "in": "query", "name": "limit", "required": true, "schema": { "type": "string", "enum": [1] } }
+        ],
+        "operationId": "unsatisfiableParameter",
+        "responses": {
+          "204": { "description": "ok" }
+        }
+      }
+    }
+  }
+}
