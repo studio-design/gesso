@@ -8,6 +8,7 @@ use const JSON_THROW_ON_ERROR;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Internal\AgentEnvironment;
 use Studio\Gesso\Internal\FailureOutput;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\OpenApiValidationResult;
@@ -36,6 +37,7 @@ class FailureOutputTest extends TestCase
         LegacyIdentity::resetEnvForTesting('GESSO_VALIDATION_FORMAT');
         ValidationOutput::reset();
         ValidationPolicyDefaults::configure();
+        AgentEnvironment::assume(false);
 
         parent::tearDown();
     }
@@ -97,7 +99,7 @@ class FailureOutputTest extends TestCase
     }
 
     #[Test]
-    public function agent_mode_puts_location_and_schema_context_on_each_issue_line(): void
+    public function agent_mode_leads_each_issue_line_with_code_location_and_reason(): void
     {
         ValidationOutput::use(ValidationOutputFormat::Agent);
 
@@ -126,9 +128,9 @@ class FailureOutputTest extends TestCase
         );
 
         $this->assertSame(
-            "OpenAPI response validation failed for GET /v1/pets (spec: front):\n"
-            . '[GSO212] response GET /v1/pets 200 application/json schema=/items/properties/name/type actual=1 expected="string" '
-            . "[/0/name] The data (integer) must match the type: string\n"
+            '[GSO212] [/0/name] The data (integer) must match the type: string '
+            . '| response GET /v1/pets 200 application/json schema=/items/properties/name/type actual=1 expected="string"' . "\n"
+            . "Context: OpenAPI response validation failed for GET /v1/pets (spec: front)\n"
             . "Reproduce: curl -X GET 'http://localhost/v1/pets'\n"
             . 'Explain: vendor/bin/gesso explain GSO212',
             $message,
@@ -136,7 +138,7 @@ class FailureOutputTest extends TestCase
     }
 
     #[Test]
-    public function agent_mode_labels_each_side_of_an_exchange(): void
+    public function agent_mode_names_the_side_of_an_exchange_after_the_reason(): void
     {
         ValidationOutput::use(ValidationOutputFormat::Agent);
 
@@ -147,12 +149,86 @@ class FailureOutputTest extends TestCase
         );
 
         $this->assertSame(
-            "OpenAPI PSR-7 exchange validation failed for POST /v1/pets (spec: front):\n"
-            . "[request] [GSO112] request POST /v1/pets application/json [/name] The data (integer) must match the type: string\n"
+            "[GSO112] [/name] The data (integer) must match the type: string | request POST /v1/pets application/json\n"
+            . "Context: OpenAPI PSR-7 exchange validation failed for POST /v1/pets (spec: front)\n"
             . "Reproduce: curl\n"
             . 'Explain: vendor/bin/gesso explain GSO112',
             $message,
         );
+    }
+
+    #[Test]
+    public function agent_mode_labels_the_omitted_lines_of_each_exchange_side(): void
+    {
+        ValidationOutput::use(ValidationOutputFormat::Agent);
+        ValidationPolicyDefaults::configure(maxErrors: 1);
+
+        $message = FailureOutput::composeExchange(
+            'Header',
+            ['request' => self::manyIssues(3), 'response' => self::manyIssues(2, truncated: true)],
+            static fn(): string => 'curl',
+        );
+
+        $this->assertSame(
+            "[GSO112] [/a0] bad | request\n[request] ... 2 more\n"
+            . "[GSO112] [/a0] bad | request\n[response] ... 1 more, possibly others (raise validation.max_errors to see all)\n"
+            . "Context: Header\nReproduce: curl\nExplain: vendor/bin/gesso explain GSO112",
+            $message,
+        );
+    }
+
+    #[Test]
+    public function agent_mode_explains_the_first_code_and_lists_the_others_once(): void
+    {
+        ValidationOutput::use(ValidationOutputFormat::Agent);
+
+        $issues = [
+            new ValidationIssue('response.body', 'a', keyword: 'type'),
+            new ValidationIssue('response.body', 'b', keyword: 'required'),
+            new ValidationIssue('response.body', 'c', keyword: 'type'),
+            new ValidationIssue('response.body', 'd', keyword: 'additionalProperties'),
+        ];
+        $message = FailureOutput::compose(
+            'Header',
+            OpenApiValidationResult::failure(['a', 'b', 'c', 'd'], '/v1/pets', issues: $issues),
+            static fn(): string => 'curl',
+        );
+
+        $this->assertStringEndsWith("\nExplain: vendor/bin/gesso explain GSO212\nOther codes: GSO211, GSO213", $message);
+    }
+
+    #[Test]
+    public function json_mode_is_one_line_under_an_agent_and_keeps_every_value(): void
+    {
+        ValidationOutput::use(ValidationOutputFormat::Json);
+        $compose = static fn(): string => FailureOutput::compose('Header', self::failureResult(), static fn(): string => "curl 'http://localhost/é'");
+
+        $pretty = explode("\n", $compose(), 2)[1];
+        AgentEnvironment::assume(true);
+        $lines = explode("\n", $compose());
+
+        $this->assertCount(3, $lines);
+        $this->assertSame(['Header:', ''], [$lines[0], $lines[2]]);
+        $this->assertSame(json_decode($pretty, true, flags: JSON_THROW_ON_ERROR), json_decode($lines[1], true, flags: JSON_THROW_ON_ERROR));
+        $this->assertStringContainsString('http://localhost/é', $lines[1]);
+    }
+
+    #[Test]
+    public function an_exchange_in_json_mode_is_one_line_per_failing_side_under_an_agent(): void
+    {
+        ValidationOutput::use(ValidationOutputFormat::Json);
+        AgentEnvironment::assume(true);
+
+        $lines = explode("\n", FailureOutput::composeExchange(
+            'Header',
+            ['request' => self::manyIssues(1), 'response' => self::manyIssues(2)],
+            static fn(): string => 'curl',
+        ));
+
+        $this->assertCount(6, $lines);
+        $this->assertSame(['Header:', '[request]', '[response]', ''], [$lines[0], $lines[1], $lines[3], $lines[5]]);
+        $this->assertCount(1, json_decode($lines[2], true, flags: JSON_THROW_ON_ERROR)['issues']);
+        $this->assertCount(2, json_decode($lines[4], true, flags: JSON_THROW_ON_ERROR)['issues']);
     }
 
     #[Test]
@@ -176,7 +252,7 @@ class FailureOutputTest extends TestCase
 
         $lines = explode("\n", FailureOutput::compose('Header', self::manyIssues(3), static fn(): string => 'curl'));
 
-        $this->assertSame('... 2 more', $lines[2]);
+        $this->assertSame('... 2 more', $lines[1]);
         $this->assertCount(5, $lines);
     }
 
@@ -199,7 +275,7 @@ class FailureOutputTest extends TestCase
 
         $lines = explode("\n", FailureOutput::compose('Header', self::manyIssues(3, truncated: true), static fn(): string => 'curl'));
 
-        $this->assertSame('... 2 more, possibly others (raise validation.max_errors to see all)', $lines[2]);
+        $this->assertSame('... 2 more, possibly others (raise validation.max_errors to see all)', $lines[1]);
     }
 
     #[Test]
@@ -232,7 +308,7 @@ class FailureOutputTest extends TestCase
 
         ValidationOutput::use(ValidationOutputFormat::Agent);
         $message = FailureOutput::composeExchange('Header', ['request' => $result], $build);
-        $this->assertStringContainsString('[request] [GSO112]', $message);
+        $this->assertStringContainsString('[GSO112] [/a0] bad | request', $message);
         $this->assertStringContainsString('Reproduce: [omitted', $message);
         $this->assertStringContainsString('Explain: vendor/bin/gesso explain GSO112', $message);
     }
