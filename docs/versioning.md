@@ -38,6 +38,13 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   but unusable credential); both are `null` for structural and
   spec-malformation errors. New `keyword` values may appear in minor
   releases. `message` remains explicitly outside the contract (see below).
+- `OpenApiSpecLoader::load()` returns the resolved document. Every `$ref` is
+  replaced by its target, except references from inside a schema to a schema
+  that is part of a cycle: those stay as `$ref`, with a string that names the
+  target as `<file>#<pointer>`. Keys that start with `x-studio-gesso-` are
+  internal. They may hold objects, and their names and values can change in any
+  release. Compare two loaded documents with `===` or through `json_encode()`,
+  not with `==`.
 - The `GSO` failure codes listed in [failure-codes.md](failure-codes.md):
   each code's meaning, which validator issue category and keyword, doctor
   category, gate verdict, parity finding, or configuration, file or spec error it

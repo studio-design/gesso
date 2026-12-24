@@ -234,7 +234,9 @@ new EnumBindingException($reason, $message, $enumFqcn);
 ```
 
 Enum values are now read only from the documents `OpenApiSpecLoader::load()`
-returns. To keep per-enum source files, `$ref` them from `components.schemas`.
+returns, with every `$ref` resolved except recursive ones (documents that were
+refused with `GSO305` for such a cycle may now load). To keep per-enum source
+files, `$ref` them from `components.schemas`.
 A file path left in the attribute is read as a component name and fails as
 `ComponentNotFound`. The attribute with no argument fails as `AttributeInvalid`.
 See [enum drift detection](docs/enum-drift.md#binding-by-component-name).
