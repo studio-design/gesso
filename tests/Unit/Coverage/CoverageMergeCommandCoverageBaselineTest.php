@@ -271,7 +271,7 @@ class CoverageMergeCommandCoverageBaselineTest extends TestCase
         $exit = $this->merge($stderr, $this->baselinePath);
 
         $this->assertSame(1, $exit);
-        $this->assertStringContainsString('no sidecars were found', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO406] ', $stderr);
         $this->assertStringContainsString('cannot be evaluated', $stderr);
     }
 

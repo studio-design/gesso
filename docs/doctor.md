@@ -203,8 +203,8 @@ vendor/bin/gesso doctor
 ```
 
 The report is the same as the run that emitted the file. An explicit flag wins
-over the file. A `--config` file that is missing or invalid is a usage error
-(exit `2`); an absent `./gesso.php` changes nothing.
+over the file. A `--config` file that is missing (`GSO010`) or invalid
+(`GSO901`) exits `2`; an absent `./gesso.php` changes nothing.
 
 ## Acknowledged unvalidatable security schemes
 

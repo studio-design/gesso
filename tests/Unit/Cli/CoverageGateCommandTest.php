@@ -1042,7 +1042,7 @@ class CoverageGateCommandTest extends TestCase
             CoverageGateCommand::EXIT_USAGE,
             $this->gate(outputFile: $this->workDir . '/missing-dir/gate.txt'),
         );
-        $this->assertStringContainsString('[Gesso] Cannot write --output-file: ', $this->stderr);
+        $this->assertStringContainsString('[Gesso] [GSO010] Cannot write --output-file: ', $this->stderr);
     }
 
     #[Test]

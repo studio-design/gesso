@@ -3,7 +3,7 @@
 --- stdout
 
 --- stderr
-[Gesso] FATAL: Invalid Gesso configuration in <project>/gesso.php: "strict.additional_properties.per_call" expected one of off, warn, got 'fail'.
+[Gesso] FATAL: [GSO901] Invalid Gesso configuration in <project>/gesso.php: "strict.additional_properties.per_call" expected one of off, warn, got 'fail'.
 
 === file build/violations-baseline.json
 {

@@ -119,7 +119,7 @@ final class CoverageMergeV3SpellingsTest extends TestCase
         yield 'unknown staleness member' => [['--baseline-stale=enum=fail'], '--baseline-stale does not take "enum"; expected coverage, violations.'];
         yield 'violations staleness without a violation baseline' => [
             ['--baseline-stale=violations=fail'],
-            '[Gesso] FATAL: baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured',
+            '[Gesso] FATAL: [GSO901] baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured',
         ];
         yield 'typo after a comma' => [['--min-coverage=response=80,strcit'], '--min-coverage does not take "strcit"'];
         yield 'empty grouped flag' => [['--min-coverage='], '--min-coverage has an empty member'];

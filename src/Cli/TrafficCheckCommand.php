@@ -17,10 +17,12 @@ use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Coverage\SchemaBranchTracker;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\CurlCommandFormatter;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\TerminalText;
 use Studio\Gesso\Internal\ToolVersion;
@@ -161,7 +163,7 @@ final class TrafficCheckCommand
         try {
             $config = GessoConfig::load($options['config'] ?? null);
         } catch (InvalidGessoConfigurationException $e) {
-            return $this->usageError($e->getMessage());
+            return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage());
         }
         if (($options['traffic_dir'] ?? '') === '' && $config->string('coverage.traffic_dir') !== null) {
             $options['traffic_dir'] = (string) $config->string('coverage.traffic_dir');
@@ -189,12 +191,12 @@ final class TrafficCheckCommand
         $trafficDir = $options['traffic_dir'];
         $directory = rtrim($this->absolutise($trafficDir), '/');
         if (!is_dir($directory)) {
-            return $this->usageError("Traffic directory does not exist: {$trafficDir}. Set coverage.traffic_dir and run the suite first.");
+            return $this->usageError(FailureCatalogue::tag('GSO010') . " Traffic directory does not exist: {$trafficDir}. Set coverage.traffic_dir and run the suite first.");
         }
         $files = glob($directory . '/traffic-*.jsonl') ?: [];
         sort($files);
         if ($files === []) {
-            return $this->usageError("Traffic directory holds no recorded exchange: {$trafficDir}. Set coverage.traffic_dir and run the suite first.");
+            return $this->usageError(FailureCatalogue::tag('GSO010') . " Traffic directory holds no recorded exchange: {$trafficDir}. Set coverage.traffic_dir and run the suite first.");
         }
 
         $specName = $options['spec_name'] ?? pathinfo($this->absolutise($headPath), PATHINFO_FILENAME);
@@ -228,6 +230,8 @@ final class TrafficCheckCommand
                 ));
             }
             $head = $this->replay($headPath, $files, $specName, $policy, $recorded);
+        } catch (InvalidOpenApiSpecException $e) {
+            return $this->usageError(FailureCatalogue::tag('GSO011') . ' ' . $e->getMessage());
         } catch (RuntimeException $e) {
             return $this->usageError($e->getMessage());
         } finally {
@@ -293,7 +297,7 @@ final class TrafficCheckCommand
         foreach ($files as $file) {
             $handle = @fopen($file, 'rb');
             if ($handle === false) {
-                throw new RuntimeException("Cannot read the traffic file {$file}.");
+                throw new RuntimeException(FailureCatalogue::tag('GSO010') . " Cannot read the traffic file {$file}.");
             }
 
             try {
@@ -303,7 +307,7 @@ final class TrafficCheckCommand
                     if (trim($line) === '') {
                         continue;
                     }
-                    $where = "{$file}:{$number}";
+                    $where = FailureCatalogue::tag('GSO010') . " {$file}:{$number}";
 
                     try {
                         $record = json_decode($line, true, 512, JSON_THROW_ON_ERROR);

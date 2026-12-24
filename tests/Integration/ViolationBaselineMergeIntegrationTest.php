@@ -110,7 +110,7 @@ final class ViolationBaselineMergeIntegrationTest extends TestCase
 
         $this->assertSame(1, $exit, $stderr);
         $this->assertStringContainsString('[Gesso] baseline: 3 entries, 2 hit, 1 stale (removable).', $stderr);
-        $this->assertStringContainsString("[Gesso] FATAL: 1 baseline entry(ies) no longer occurred and can be removed from the baseline file:\n  - " . $this->goneEntry()->describe() . "\n", $stderr);
+        $this->assertStringContainsString("[Gesso] FATAL: [GSO414] 1 baseline entry(ies) no longer occurred and can be removed from the baseline file:\n  - " . $this->goneEntry()->describe() . "\n", $stderr);
         $this->assertStringContainsString('OpenAPI baseline stale entries', (string) file_get_contents($this->dir . '/summary.md'));
     }
 

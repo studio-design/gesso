@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Config;
 
 use RuntimeException;
+use Throwable;
 
 /**
  * Thrown by {@see GessoConfig} when `gesso.php` cannot be read as
@@ -21,6 +22,18 @@ use RuntimeException;
  * The message always names the offending key path so the fix does not require
  * bisecting the file.
  *
+ * `$failureCode` tells a file that cannot be read (GSO010) from one whose
+ * settings are wrong (GSO901).
+ *
  * @internal Configuration boundary. Do not catch from user code.
  */
-final class InvalidGessoConfigurationException extends RuntimeException {}
+final class InvalidGessoConfigurationException extends RuntimeException
+{
+    public function __construct(
+        string $message,
+        public readonly string $failureCode = 'GSO901',
+        ?Throwable $previous = null,
+    ) {
+        parent::__construct($message, 0, $previous);
+    }
+}
