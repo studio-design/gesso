@@ -152,6 +152,35 @@ class CoverageGateCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_change_beside_binary_example_data_is_reported(): void
+    {
+        $spec = static fn(string $type): string => <<<YAML
+            openapi: 3.0.3
+            info: {title: t, version: '1'}
+            paths:
+              /files:
+                get:
+                  responses:
+                    '200':
+                      description: ok
+                      content:
+                        application/json:
+                          schema: {type: {$type}}
+                          example: !!binary /w==
+            YAML;
+        $gate = fn(): int => $this->gate(spec: $this->workDir . '/openapi.yaml', baseSpec: $this->workDir . '/base.yaml');
+        file_put_contents($this->workDir . '/base.yaml', $spec('string'));
+        file_put_contents($this->workDir . '/openapi.yaml', $spec('string'));
+        $this->writeCoverage([]);
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $gate());
+
+        file_put_contents($this->workDir . '/openapi.yaml', $spec('integer'));
+        OpenApiSpecLoader::reset();
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $gate());
+        $this->assertStringContainsString('200 application/json    UNCOVERED', $this->stdout);
+    }
+
+    #[Test]
     public function an_uncovered_added_response_fails_the_gate(): void
     {
         $this->writeSpec('base.json', $this->baseSpec());

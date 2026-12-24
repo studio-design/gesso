@@ -28,7 +28,7 @@ final class SpecDigest
 
     private function __construct() {}
 
-    /** Null when the spec does not load or holds a node the gate cannot fingerprint. */
+    /** Null when the spec does not load or {@see CoverageGateCommand::specDigest()} has none for it. */
     public static function forLoaded(string $specName): ?string
     {
         try {
