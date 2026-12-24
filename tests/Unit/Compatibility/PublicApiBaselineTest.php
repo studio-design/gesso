@@ -2118,6 +2118,14 @@ final class PublicApiBaselineTest extends TestCase
         $this->assertSame('maxErrors', $psr7MaxErrors['name']);
         $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][1] = $widenToProcessDefault($psr7MaxErrors);
 
+        // #1137: its skip lists widen the same way — `null` reads the
+        // configured list, which falls back to the previous default.
+        foreach ([2 => 'skipResponseCodes', 3 => 'skipRequestValidationResponseCodes'] as $index => $name) {
+            $parameter = $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][$index];
+            $this->assertSame($name, $parameter['name']);
+            $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][$index] = $widenToProcessDefault($parameter);
+        }
+
         // #809: explored cases are written in their declared style and in a
         // chosen QuerySyntax — OpenApi by default in the core, Php in the
         // Laravel trait. Every addition is an optional trailing argument or
