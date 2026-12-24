@@ -845,9 +845,11 @@ trait ValidatesOpenApiSchema
         $validator = $extraSkipResponseCodes !== []
             ? $this->buildOneOffValidator($extraSkipResponseCodes)
             : $this->getOrCreateValidator();
+        $header = "OpenAPI schema validation failed for {$resolvedMethod} {$label} (spec: {$specName})";
+        $reproduceCommand = fn(): string => $this->responseReproduceCommand($resolvedMethod, $resolvedPath);
         $decodeFailureDemoted = false;
         $decodedBody = $this->extractOrRecordBaselineViolation(
-            fn(): DecodedBody => $this->extractJsonBody($content, $contentType),
+            fn(): DecodedBody => $this->decodeOpenApiBody(fn(): DecodedBody => $this->extractJsonBody($content, $contentType), $specName, $resolvedMethod, 'response.body', $header, $reproduceCommand),
             $specName,
             $resolvedMethod,
             $label,
@@ -884,8 +886,8 @@ trait ValidatesOpenApiSchema
             $specName,
             $resolvedMethod,
             $label,
-            "OpenAPI schema validation failed for {$resolvedMethod} {$label} (spec: {$specName})",
-            fn(): string => $this->responseReproduceCommand($resolvedMethod, $resolvedPath),
+            $header,
+            $reproduceCommand,
             $decodeFailureDemoted ? 'response.body' : null,
         );
     }
@@ -957,9 +959,11 @@ trait ValidatesOpenApiSchema
         $rawContentType = $request->headers->get('Content-Type');
         $contentType = is_string($rawContentType) ? $rawContentType : '';
 
+        $header = "OpenAPI request validation failed for {$resolvedMethod} {$label} (spec: {$specName})";
+        $reproduceCommand = fn(): string => $this->requestReproduceCommand($request);
         $decodeFailureDemoted = false;
         $body = $this->extractOrRecordBaselineViolation(
-            fn(): DecodedBody => $this->extractRequestBody($request, $contentType),
+            fn(): DecodedBody => $this->decodeOpenApiBody(fn(): DecodedBody => $this->extractRequestBody($request, $contentType), $specName, $resolvedMethod, 'request.body', $header, $reproduceCommand),
             $specName,
             $resolvedMethod,
             $label,
@@ -1032,8 +1036,8 @@ trait ValidatesOpenApiSchema
             $specName,
             $resolvedMethod,
             $label,
-            "OpenAPI request validation failed for {$resolvedMethod} {$label} (spec: {$specName})",
-            fn(): string => $this->requestReproduceCommand($request),
+            $header,
+            $reproduceCommand,
             $decodeFailureDemoted ? 'request.body' : null,
         );
 
