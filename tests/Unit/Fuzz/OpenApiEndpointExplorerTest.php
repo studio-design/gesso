@@ -23,7 +23,9 @@ use Studio\Gesso\Fuzz\QuerySyntax;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Tests\Helpers\ReportsFormTargets;
 
+use function array_keys;
 use function array_unique;
 use function count;
 use function json_decode;
@@ -31,9 +33,13 @@ use function json_encode;
 use function parse_str;
 use function parse_url;
 use function str_split;
+use function strlen;
+use function substr;
 
 class OpenApiEndpointExplorerTest extends TestCase
 {
+    use ReportsFormTargets;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -45,6 +51,18 @@ class OpenApiEndpointExplorerTest extends TestCase
     {
         OpenApiSpecLoader::reset();
         parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideEvery_invalid_form_case_breaks_its_target_on_the_wireCases(): iterable
+    {
+        yield 'array and enum' => ['fuzz-export', '/tokens'];
+        yield 'compositions and nested objects' => ['fuzz-form-targets', '/forms'];
+        yield 'names the pointer encodes' => ['fuzz-form-targets', '/names'];
+        yield 'one required field' => ['contract-checks', '/oauth/revoke'];
+        yield 'empty values' => ['contract-checks', '/oauth/form-shapes'];
     }
 
     /**
@@ -504,6 +522,62 @@ class OpenApiEndpointExplorerTest extends TestCase
         $this->assertContains('body/token maxLength', $targets);
         $this->assertContains('body/token_type_hint enum', $targets);
         $this->assertNotContains('body/tags minItems', $targets);
+    }
+
+    #[Test]
+    #[DataProvider('provideEvery_invalid_form_case_breaks_its_target_on_the_wireCases')]
+    public function every_invalid_form_case_breaks_its_target_on_the_wire(string $spec, string $path): void
+    {
+        // Issue #1122: `scopes=not-an-array` reads as a one-item list, so it
+        // breaks the item's `enum`, not `type`.
+        foreach (OpenApiEndpointExplorer::exploreInvalid($spec, 'POST', $path, [4], 60, seed: 1) as $case) {
+            $wire = $case->bodyAsString();
+            $this->assertTrue(
+                self::reportsFormTarget($spec, $path, $wire, substr((string) $case->targetPointer, strlen('body')), (string) $case->targetKeyword),
+                "{$case->targetPointer} {$case->targetKeyword}: {$wire}",
+            );
+        }
+    }
+
+    #[Test]
+    public function keeps_the_form_targets_that_survive_encoding(): void
+    {
+        // Not `type` of `scopes` and `email`, nor `minItems`: as a form,
+        // `not-an-array` is a list, `42` is a string, and `[]` is absent.
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-form-targets', 'POST', '/forms', [4], 60, seed: 1) as $case) {
+            $targets[$case->targetPointer . ' ' . $case->targetKeyword] = true;
+        }
+
+        $this->assertSame([
+            'body required',
+            'body/scopes required',
+            'body/email required',
+            'body/code required',
+            'body/pet required',
+            'body/meta required',
+            'body/email format',
+            'body/code allOf',
+            'body/pet oneOf',
+            'body/meta type',
+            'body/meta/level required',
+            'body/meta/__unexpected__ additionalProperties',
+            'body/meta/level type',
+            'body/meta/level maximum',
+        ], array_keys($targets));
+    }
+
+    #[Test]
+    public function keeps_the_form_targets_of_names_the_pointer_encodes(): void
+    {
+        $targets = [];
+        foreach (OpenApiEndpointExplorer::exploreInvalid('fuzz-form-targets', 'POST', '/names', [4], 20, seed: 1) as $case) {
+            $targets[$case->targetPointer . ' ' . $case->targetKeyword] = true;
+        }
+
+        $this->assertArrayHasKey('body/é minLength', $targets);
+        $this->assertArrayHasKey('body/a~0b minLength', $targets);
+        $this->assertArrayHasKey('body/名前 allOf', $targets);
     }
 
     #[Test]
