@@ -16,7 +16,8 @@ use function strtoupper;
 
 /**
  * The one catalogue of stable `GSO` failure codes: validator issues, doctor
- * diagnostics, and coverage / strict gate verdicts (v3 vision item A1).
+ * diagnostics, coverage / strict gate verdicts, and configuration, file and
+ * spec errors (v3 vision item A1).
  *
  * The codes, and what each one means, are a compatibility surface (see
  * docs/versioning.md). Every code is listed here by hand and looked up, never
@@ -44,6 +45,8 @@ final class FailureCatalogue
         3 => 'Doctor diagnostics (GSO3xx)',
         4 => 'Coverage and baseline gates, merge (GSO4xx)',
         5 => 'Strict contract gates (GSO5xx)',
+        6 => 'Static parity between code and spec (GSO6xx)',
+        9 => 'Configuration (GSO9xx)',
     ];
 
     /**
@@ -112,6 +115,8 @@ final class FailureCatalogue
     /** Where a code that is not an issue or doctor category is emitted. */
     private const SOURCES = [
         'GSO002' => 'the Laravel `ValidatesOpenApiSchema` trait (`laravel.require_skip_reason`)',
+        'GSO010' => 'the PHPUnit extension and every `gesso` command that reads or writes a file',
+        'GSO011' => 'the PHPUnit extension and every `gesso` command that loads a spec, except `gesso doctor`, which reports a GSO3xx code',
         'GSO401' => '`gesso coverage:gate`',
         'GSO402' => 'the coverage threshold gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO403' => 'the coverage baseline (PHPUnit extension and `gesso coverage:merge`)',
@@ -125,8 +130,13 @@ final class FailureCatalogue
         'GSO411' => '`gesso coverage:gate --require-direct-validation`',
         'GSO412' => '`gesso coverage:gate --require-spec-digest`',
         'GSO413' => '`gesso coverage:gate --require-spec-digest`',
+        'GSO414' => 'the violation baseline (PHPUnit extension and `gesso coverage:merge`)',
+        'GSO415' => 'the violation baseline (`gesso coverage:merge`)',
+        'GSO416' => 'baseline generation (PHPUnit extension and `gesso coverage:merge`)',
+        'GSO417' => '`gesso coverage:merge`',
         'GSO501' => 'the strict-required gate (PHPUnit extension and `gesso coverage:merge`)',
         'GSO502' => 'the strict additional-properties gate (PHPUnit extension and `gesso coverage:merge`)',
+        'GSO901' => 'the PHPUnit extension (at bootstrap) and the `gesso` commands that read `gesso.php`',
     ];
 
     private const NO_SKIP = 'Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`, or regenerate the violation baseline to make this pass.';
@@ -152,6 +162,35 @@ final class FailureCatalogue
                 'Or remove the attribute and fix the spec, the code, or baseline the violation.',
             ],
             'do_not' => 'Do not set `laravel.require_skip_reason` to `off` to silence this.',
+        ],
+        'GSO010' => [
+            'title' => 'File cannot be read or written',
+            'summary' => 'A file or directory that is not a spec, such as `gesso.php`, a baseline, a coverage document, a worker sidecar, recorded traffic, or a report, is missing, cannot be read, is not in a form this version of Gesso reads, lacks the data the command needs, or cannot be written. The message names it.',
+            'causes' => [
+                'The path is wrong, or relative to another directory than the one the command runs in.',
+                'The run that should have written the file did not run, or had the setting for it off.',
+                'The file is damaged, or was written by another Gesso version.',
+                'The directory does not exist, is not writable, or the disk is full.',
+            ],
+            'fix' => [
+                'Correct the path or the permissions.',
+                'If the content is the problem, write the file again with this version of Gesso; the message says which run or setting produces it.',
+            ],
+            'do_not' => 'Do not create an empty file at the path or edit a generated one by hand to get past the check.',
+        ],
+        'GSO011' => [
+            'title' => 'Spec cannot be loaded',
+            'summary' => 'An OpenAPI spec named in `spec.names` or on the command line was not found, could not be parsed, or was rejected by the loader, so nothing can be checked against it.',
+            'causes' => [
+                'The path, `spec.base_path`, or the name in `spec.names` is wrong.',
+                'The bundle was not built before the command ran.',
+                'The document is not valid JSON or YAML, has a `$ref` that does not resolve, or declares an unsupported OpenAPI version or schema dialect.',
+            ],
+            'fix' => [
+                'Run `vendor/bin/gesso doctor --spec=<path>`; it names the exact place and cause.',
+                'Build the bundle again, or correct the path.',
+            ],
+            'do_not' => 'Do not remove the spec from `spec.names` to make the run start: its operations would no longer be checked.',
         ],
         'GSO101' => [
             'title' => 'Request path is not in the spec',
@@ -578,6 +617,49 @@ final class FailureCatalogue
             'fix' => ['Enable `coverage.spec_digest` and rebuild the report with this version of Gesso, every worker on the same version.'],
             'do_not' => 'Do not hand-edit `spec_digest` into the report: the digest is the evidence.',
         ],
+        'GSO414' => [
+            'title' => 'Violation baseline entry no longer occurs',
+            'summary' => 'A violation listed in the violation baseline did not occur in this run, so the entry is stale. Reported per `baseline_stale.violations`: a note by default, a failure with `fail`.',
+            'causes' => ['The violation was fixed.', 'The test that met it was removed, or no longer reaches the assertion.'],
+            'fix' => ['Remove the listed entries from the baseline file.', 'If a test was lost by mistake, restore it.'],
+            'do_not' => 'Do not set `baseline_stale.violations` to `off` to hide stale entries.',
+        ],
+        'GSO415' => [
+            'title' => 'Removed violation baseline entry still occurs',
+            'summary' => 'A parallel worker met a violation that its baseline listed, but the baseline file the merge reads no longer lists it. The next run fails on it. Reported per `baseline_stale.violations`: a note by default, a failure with `fail`.',
+            'causes' => ['The entry was removed before the violation was fixed.', 'The workers and the merge read different baseline files.'],
+            'fix' => ['Fix the violation the entry describes.', 'If the entry was removed by mistake, put it back.', 'Point the workers and the merge at the same file.'],
+            'do_not' => 'Do not regenerate the baseline only to bring the entry back.',
+        ],
+        'GSO416' => [
+            'title' => 'Baseline was not generated',
+            'summary' => 'A run with `GESSO_BASELINE_GENERATE=1`, or the merge after it, did not write the baseline file, because the file would have been incomplete or had nowhere to go.',
+            'causes' => [
+                'Only part of the suite ran, or some tests ran in separate processes.',
+                'The run recorded no coverage, or the workers wrote no sidecars.',
+                'Some workers ran without `GESSO_BASELINE_GENERATE=1`, or on another Gesso version.',
+                'The merge was not given `--baseline="violations=<path>"`.',
+            ],
+            'fix' => [
+                'Run the whole suite in every worker with `GESSO_BASELINE_GENERATE=1` and the same Gesso version, then merge with `--baseline`.',
+                'If tests in separate processes are the cause, use PHPUnit 13.4 or later, or run them in the main process.',
+            ],
+            'do_not' => 'Do not write the baseline file by hand from a partial run: later runs fail on every entry it misses.',
+        ],
+        'GSO417' => [
+            'title' => 'Worker sidecars lack the data a gate needs',
+            'summary' => '`coverage:merge` was asked to evaluate a strict gate or the SDK exercise threshold, but some or all workers recorded nothing for it. A strict gate set to `warn`, or a threshold that is not strict, only gets a warning.',
+            'causes' => [
+                'The workers loaded a `gesso.php` in which the setting is `off`.',
+                'A worker ran another Gesso version than the merge.',
+                'The workers wrote no sidecars, or the merge reads the wrong directory.',
+            ],
+            'fix' => [
+                'Turn the setting on in the `gesso.php` the workers load, and run every worker on the Gesso version of the merge.',
+                'Check that `coverage.sidecar_dir` and `--sidecar-dir` name the same directory.',
+            ],
+            'do_not' => 'Do not turn the gate off in the merge to make this pass.',
+        ],
         'GSO501' => [
             'title' => 'Always-present response field is not required',
             'summary' => 'Strict-required detection saw a field in every observed response, but the schema does not list it in `required`.',
@@ -591,6 +673,21 @@ final class FailureCatalogue
             'causes' => ['The application returns fields the spec does not document.'],
             'fix' => ['Spec wrong: document the property.', 'Implementation wrong: stop returning it.'],
             'do_not' => 'Do not switch `strict.additional_properties.run` to `off` to silence the report.',
+        ],
+        'GSO901' => [
+            'title' => 'Setting is missing, invalid, or contradicts another',
+            'summary' => 'A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it; a `gesso.php` that cannot be read at all is `GSO010`. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.',
+            'causes' => [
+                'A key Gesso does not know, or a value of the wrong type or outside the accepted ones.',
+                'A setting that needs another one, such as `baseline_stale.violations` without `baseline.violations`.',
+                'A v2 PHPUnit parameter that moved to `gesso.php`.',
+                'A required flag of `coverage:merge` is missing, such as `--spec-base-path`.',
+            ],
+            'fix' => [
+                'Correct the setting the message names; `docs/configuration.md` lists every key.',
+                'If v2 settings are left, run `vendor/bin/gesso config:migrate`.',
+            ],
+            'do_not' => 'Do not delete the setting only to make the run start: a gate it configured would be off without a word.',
         ],
     ];
 
@@ -667,8 +764,8 @@ final class FailureCatalogue
             '',
             '<!-- Generated from src/Internal/FailureCatalogue.php by `php scripts/generate-failure-codes-doc.php`. Do not edit by hand. -->',
             '',
-            'Validator issues, `gesso doctor` diagnostics, and the coverage and strict gate verdicts',
-            'carry a stable failure code. Text output shows it as `[GSO212]`;',
+            'Validator issues, `gesso doctor` diagnostics, the coverage and strict gate verdicts, and',
+            'configuration, file, and spec errors carry a stable failure code. Text output shows it as `[GSO212]`;',
             'JSON output has `code` and `docs_url` fields. `vendor/bin/gesso explain GSO212` prints',
             'the entry below in the terminal, and `--format=json` prints it for tools and agents.',
             '',
@@ -676,9 +773,13 @@ final class FailureCatalogue
             'meaning for the whole major line and is never reused; new codes may appear in minor',
             'releases. Ranges group the codes: `GSO0xx` general, `GSO1xx` request validation,',
             '`GSO2xx` response validation, `GSO3xx` doctor, `GSO4xx` coverage and baseline gates and merge,',
-            '`GSO5xx` strict contract gates. `GSO6xx`-`GSO9xx` are reserved.',
+            '`GSO5xx` strict contract gates, `GSO6xx` static parity between code and spec,',
+            '`GSO9xx` configuration. `GSO7xx` and `GSO8xx` are reserved.',
             '',
-            'Usage errors (exit code `2`) have no code: the message and the usage text say what to fix.',
+            'A mistake in how a command was typed (an unknown option, a missing or bad value) has no code:',
+            'the message and the usage text printed with it say what to fix. The `FATAL` lines of',
+            '`coverage:merge` are the exception and carry `GSO901`. A file or spec that cannot be read or',
+            'written has a code, `GSO010` or `GSO011`, also when the usage text follows.',
         ];
 
         $byRange = [];

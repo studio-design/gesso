@@ -51,6 +51,7 @@
         "path_params": { "type": "object" },
         "query": { "type": "object" },
         "headers": { "type": "object" },
+        "wire_headers": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The parameter headers to send, each written in its declared style." },
         "cookies": { "type": "object" },
         "content_type": { "type": ["string", "null"], "description": "null means: send no body." },
         "body": { "description": "Generated body: any JSON value, or the encoded string of a form body." },

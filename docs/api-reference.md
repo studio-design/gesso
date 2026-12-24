@@ -100,8 +100,8 @@ the `message` prefix renders it as `[/]` for historical reasons) and
 body, for parameter / response-header issues into the named value.
 `keyword` also carries synthetic violation kinds — `required` when a
 required parameter, header, or security credential is missing, `format`
-when a credential is present but not usable, and `parse` when the PSR-7
-adapter could not read or JSON-decode a body. Both stay `null` for
+when a credential is present but not usable, and `parse` when an adapter
+could not read or JSON-decode a body. Both stay `null` for
 structural and spec-malformation errors, including non-schema body errors
 such as a missing required body. `OpenApiValidationResult::failure()` needs
 one issue per error, with the same message, and throws without them; use the

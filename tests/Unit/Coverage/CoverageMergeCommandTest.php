@@ -139,10 +139,10 @@ class CoverageMergeCommandTest extends TestCase
      */
     public static function provideA_strict_gate_reports_workers_that_did_not_recordCases(): iterable
     {
-        yield 'strict_required warn' => [['strict_required' => 'warn'], 0, '[OpenAPI Strict Required] WARNING: 1 of 2 worker sidecar(s)'];
-        yield 'strict_required fail' => [['strict_required' => 'fail'], 1, '[OpenAPI Strict Required] FATAL: 1 of 2 worker sidecar(s)'];
-        yield 'strict_additional_properties warn' => [['strict_additional_properties' => 'warn'], 0, '[OpenAPI Strict Additional Properties] WARNING: 1 of 2 worker sidecar(s)'];
-        yield 'strict_additional_properties fail' => [['strict_additional_properties' => 'fail'], 1, '[OpenAPI Strict Additional Properties] FATAL: 1 of 2 worker sidecar(s)'];
+        yield 'strict_required warn' => [['strict_required' => 'warn'], 0, '[OpenAPI Strict Required] WARNING: [GSO417] 1 of 2 worker sidecar(s)'];
+        yield 'strict_required fail' => [['strict_required' => 'fail'], 1, '[OpenAPI Strict Required] FATAL: [GSO417] 1 of 2 worker sidecar(s)'];
+        yield 'strict_additional_properties warn' => [['strict_additional_properties' => 'warn'], 0, '[OpenAPI Strict Additional Properties] WARNING: [GSO417] 1 of 2 worker sidecar(s)'];
+        yield 'strict_additional_properties fail' => [['strict_additional_properties' => 'fail'], 1, '[OpenAPI Strict Additional Properties] FATAL: [GSO417] 1 of 2 worker sidecar(s)'];
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> */
@@ -179,8 +179,8 @@ class CoverageMergeCommandTest extends TestCase
     /** @return iterable<string, array{string, int, null|string}> */
     public static function provideAn_entry_removed_while_it_still_occurs_is_reportedCases(): iterable
     {
-        yield 'fail' => ['fail', 1, '[Gesso] FATAL: 1 baseline entry removed from '];
-        yield 'note' => ['note', 0, '[Gesso] NOTE: 1 baseline entry removed from '];
+        yield 'fail' => ['fail', 1, '[Gesso] FATAL: [GSO415] 1 baseline entry removed from '];
+        yield 'note' => ['note', 0, '[Gesso] NOTE: [GSO415] 1 baseline entry removed from '];
         yield 'off' => ['off', 0, null];
     }
 
@@ -465,7 +465,7 @@ class CoverageMergeCommandTest extends TestCase
         }
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('failed to inspect sidecars for cleanup', $stderr);
         $this->assertCount(1, $this->sidecars());
     }
@@ -533,7 +533,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('failed to decode', $stderr);
     }
 
@@ -565,7 +565,7 @@ class CoverageMergeCommandTest extends TestCase
         }
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('must not be writable by group or other users', $stderr);
     }
 
@@ -849,7 +849,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('JUnit XML', $stderr);
     }
 
@@ -920,7 +920,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('JSON', $stderr);
     }
 
@@ -1038,7 +1038,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('HTML', $stderr);
     }
 
@@ -1895,7 +1895,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString('WARNING: 1 worker sidecar(s) have no SDK exercise state', $stderr);
+        $this->assertStringContainsString('WARNING: [GSO417] 1 worker sidecar(s) have no SDK exercise state', $stderr);
         $this->assertStringContainsString('SDK exercise coverage 20% < threshold 100%', $stderr);
         $this->assertSame([], $this->sidecars());
     }
@@ -2119,7 +2119,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO901]', $stderr);
         $this->assertStringContainsString('min_endpoint_coverage', $stderr);
     }
 
@@ -2191,7 +2191,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO901]', $stderr);
     }
 
     #[Test]
@@ -2471,7 +2471,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('[OpenAPI Strict Required] FATAL', $stderr);
+        $this->assertStringContainsString('[OpenAPI Strict Required] FATAL: [GSO901]', $stderr);
     }
 
     #[Test]
@@ -2757,7 +2757,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(1, $exit);
-        $this->assertStringContainsString('[OpenAPI Strict Required] FATAL', $stderr);
+        $this->assertStringContainsString('[OpenAPI Strict Required] FATAL: [GSO417]', $stderr);
         $this->assertStringContainsString('no worker recorded', $stderr);
     }
 
@@ -2796,7 +2796,7 @@ class CoverageMergeCommandTest extends TestCase
 
         $this->assertSame(0, $exit);
         $this->assertStringNotContainsString('[OpenAPI Strict Required] FATAL', $stderr);
-        $this->assertStringContainsString('[OpenAPI Strict Required] WARNING: 1 of 1 worker sidecar(s)', $stderr);
+        $this->assertStringContainsString('[OpenAPI Strict Required] WARNING: [GSO417] 1 of 1 worker sidecar(s)', $stderr);
         $this->assertStringContainsString('cannot be evaluated', $stderr);
     }
 
@@ -3116,7 +3116,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(1, $exit);
-        $this->assertStringContainsString('[Gesso] FATAL', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO416]', $stderr);
         $this->assertStringContainsString('1 of 2 sidecar(s) carry no baseline data', $stderr);
         $this->assertFileDoesNotExist($baselinePath, 'an incomplete union must never be written');
         $this->assertCount(2, $this->sidecars(), 'failure must preserve sidecars for a corrected retry');
@@ -3172,7 +3172,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(1, $exit);
-        $this->assertStringContainsString('no sidecars were found', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO416] ', $stderr);
         $this->assertFileDoesNotExist($baselinePath);
     }
 
@@ -3195,7 +3195,7 @@ class CoverageMergeCommandTest extends TestCase
         ]);
 
         $this->assertSame(1, $exit);
-        $this->assertStringContainsString('[OpenAPI Strict Additional Properties] FATAL', $stderr);
+        $this->assertStringContainsString('[OpenAPI Strict Additional Properties] FATAL: [GSO417]', $stderr);
         $this->assertStringContainsString('no sidecars were found', $stderr);
     }
 
@@ -3229,7 +3229,7 @@ class CoverageMergeCommandTest extends TestCase
         @rmdir($baselinePath);
 
         $this->assertSame(2, $exit);
-        $this->assertStringContainsString('[Gesso] FATAL', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString('Could not write baseline file', $stderr);
         $this->assertCount(1, $this->sidecars(), 'failure must preserve sidecars for a corrected retry');
     }
@@ -3360,7 +3360,7 @@ class CoverageMergeCommandTest extends TestCase
         );
 
         $this->assertSame(2, $command->run(['config' => $this->configPath()]));
-        $this->assertStringContainsString('[Gesso] FATAL:', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO010]', $stderr);
         $this->assertStringContainsString($this->configPath(), $stderr);
 
         $stderr = '';
@@ -3430,7 +3430,7 @@ class CoverageMergeCommandTest extends TestCase
 
         $this->assertSame(1, $exit, $stderr);
         $this->assertStringContainsString('[Gesso] baseline: 3 entries, 2 hit, 1 stale (removable).', $stderr);
-        $this->assertStringContainsString("[Gesso] FATAL: 1 baseline entry(ies) no longer occurred and can be removed from the baseline file:\n  - " . $this->entryC()->describe() . "\n", $stderr);
+        $this->assertStringContainsString("[Gesso] FATAL: [GSO414] 1 baseline entry(ies) no longer occurred and can be removed from the baseline file:\n  - " . $this->entryC()->describe() . "\n", $stderr);
         $this->assertStringNotContainsString($this->entryA()->describe(), $stderr);
         $this->assertCount(2, $this->sidecars(), 'a failed stale gate keeps the sidecars for a re-merge');
         $this->assertStringContainsString($this->entryC()->describe(), (string) file_get_contents($summary));
@@ -3450,7 +3450,7 @@ class CoverageMergeCommandTest extends TestCase
 
         $this->assertSame(0, $exit, $stderr);
         $this->assertStringContainsString('[Gesso] baseline: 3 entries, 2 hit, 1 stale (removable).', $stderr);
-        $this->assertStringContainsString('[Gesso] NOTE: 1 baseline entry(ies) no longer occurred', $stderr);
+        $this->assertStringContainsString('[Gesso] NOTE: [GSO414] 1 baseline entry(ies) no longer occurred', $stderr);
         $this->assertSame([], $this->sidecars());
     }
 
@@ -3478,7 +3478,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath(), ...CoverageMergeCommand::parseArgv(['--baseline-stale=violations=fail'])], $stderr);
 
         $this->assertSame(1, $exit, $stderr);
-        $this->assertStringContainsString('[Gesso] FATAL: 2 baseline entry(ies) no longer occurred', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO414] 2 baseline entry(ies) no longer occurred', $stderr);
     }
 
     #[Test]
@@ -3568,7 +3568,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['expect_sidecars' => 3], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: failed to decode sidecar', $stderr);
+        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: [GSO010] failed to decode sidecar', $stderr);
         $this->assertStringNotContainsString('expected 3 sidecar(s)', $stderr);
     }
 
@@ -3582,7 +3582,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString('[Gesso] FATAL: baseline.violations could not be loaded:', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO010] baseline.violations could not be loaded:', $stderr);
         $this->assertCount(1, $this->sidecars());
     }
 
@@ -3596,7 +3596,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath(), ...CoverageMergeCommand::parseArgv(['--baseline-stale=violations=fail'])], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString('[Gesso] FATAL: baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO901] baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured', $stderr);
     }
 
     #[Test]
@@ -3609,7 +3609,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath(), ...CoverageMergeCommand::parseArgv(['--baseline-stale=violations=sometimes'])], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString("[Gesso] FATAL: Unknown baseline_stale value 'sometimes'", $stderr);
+        $this->assertStringContainsString("[Gesso] FATAL: [GSO901] Unknown baseline_stale value 'sometimes'", $stderr);
     }
 
     #[Test]
@@ -3623,7 +3623,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
 
         $this->assertSame(2, $exit, $stderr);
-        $this->assertStringContainsString('[Gesso] FATAL: baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO901] baseline_stale.violations (or --baseline-stale="violations=…") is set but no `baseline.violations` is configured', $stderr);
     }
 
     #[Test]
@@ -3750,7 +3750,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $this->runMerge(['config' => $this->configPath()], $stderr);
 
         $this->assertSame(1, $exit, $stderr);
-        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: invalid sidecar payload:', $stderr);
+        $this->assertStringContainsString('[OpenAPI Coverage] FATAL: [GSO010] invalid sidecar payload:', $stderr);
     }
 
     #[Test]

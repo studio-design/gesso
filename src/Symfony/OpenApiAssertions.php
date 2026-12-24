@@ -148,9 +148,11 @@ trait OpenApiAssertions
                 skipResponseCodes: array_merge($this->openApiSkipResponseCodes(), $extraSkipResponseCodes),
             );
 
+        $header = sprintf('OpenAPI schema validation failed for %s %s (spec: %s)', $method->value, $path, $specName);
+        $reproduceCommand = fn(): string => $this->symfonyReproduceCommand($request);
         $decodeFailureDemoted = false;
         $decodedBody = $this->extractOrRecordBaselineViolation(
-            fn(): DecodedBody => $this->extractSymfonyJsonBody($content, $contentType, 'Response'),
+            fn(): DecodedBody => $this->decodeOpenApiBody(fn(): DecodedBody => $this->extractSymfonyJsonBody($content, $contentType, 'Response'), $specName, $method->value, 'response.body', $header, $reproduceCommand),
             $specName,
             $method->value,
             $path,
@@ -183,8 +185,8 @@ trait OpenApiAssertions
             $specName,
             $method->value,
             $path,
-            sprintf('OpenAPI schema validation failed for %s %s (spec: %s)', $method->value, $path, $specName),
-            fn(): string => $this->symfonyReproduceCommand($request),
+            $header,
+            $reproduceCommand,
             $decodeFailureDemoted ? 'response.body' : null,
         );
     }
@@ -215,9 +217,11 @@ trait OpenApiAssertions
 
         $contentType = $request->headers->get('Content-Type') ?? '';
 
+        $header = sprintf('OpenAPI request validation failed for %s %s (spec: %s)', $method->value, $path, $specName);
+        $reproduceCommand = fn(): string => $this->symfonyReproduceCommand($request);
         $decodeFailureDemoted = false;
         $decodedBody = $this->extractOrRecordBaselineViolation(
-            fn(): DecodedBody => $this->extractSymfonyRequestBody($request, $contentType),
+            fn(): DecodedBody => $this->decodeOpenApiBody(fn(): DecodedBody => $this->extractSymfonyRequestBody($request, $contentType), $specName, $method->value, 'request.body', $header, $reproduceCommand),
             $specName,
             $method->value,
             $path,
@@ -259,8 +263,8 @@ trait OpenApiAssertions
             $specName,
             $method->value,
             $path,
-            sprintf('OpenAPI request validation failed for %s %s (spec: %s)', $method->value, $path, $specName),
-            fn(): string => $this->symfonyReproduceCommand($request),
+            $header,
+            $reproduceCommand,
             $decodeFailureDemoted ? 'request.body' : null,
         );
     }

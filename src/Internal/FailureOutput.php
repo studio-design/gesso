@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
+
 use Closure;
 use Studio\Gesso\JsonValidationResultRenderer;
 use Studio\Gesso\OpenApiValidationResult;
@@ -14,9 +18,12 @@ use Studio\Gesso\ValidationOutputFormat;
 use Throwable;
 
 use function array_slice;
+use function array_unique;
 use function count;
 use function explode;
 use function implode;
+use function json_decode;
+use function json_encode;
 use function preg_replace;
 use function strlen;
 
@@ -34,12 +41,15 @@ use function strlen;
  *
  * Agent mode (v3 vision item A2) packs every field an agent needs onto the
  * issue line, so a wrapper that keeps the failure message verbatim (such as
- * laravel/pao) still carries it; no pretty-printed JSON, no ANSI:
+ * laravel/pao) still carries it; no pretty-printed JSON, no ANSI. The code,
+ * location and reason come first, so they survive a runner that cuts the
+ * message (PHPUnit 13.5 `--details-limit`):
  *
- *     {header}:
- *     [GSO212] response GET /v1/pets 200 application/json schema=/items/type origin=front.json#/components/schemas/Pet actual=1 expected="string" {message}
+ *     [GSO212] {message} | response GET /v1/pets 200 application/json schema=/items/type origin=front.json#/components/schemas/Pet actual=1 expected="string"
+ *     Context: {header}
  *     Reproduce: {curl}
  *     Explain: vendor/bin/gesso explain GSO212
+ *     Other codes: GSO211
  *
  * Agent mode prints at most `validation.max_errors` issues per result and
  * ends the list with `... N more` instead of dropping the rest silently.
@@ -50,7 +60,8 @@ use function strlen;
  *
  * Json mode keeps the one-line header for humans and replaces the rest with
  * the versioned document (the curl command moves into `reproduce_command`,
- * so no separate `Reproduce:` line is emitted):
+ * so no separate `Reproduce:` line is emitted). Under a detected coding
+ * agent the document is one line:
  *
  *     {header}:
  *     {JsonValidationResultRenderer::render($result, $curl)}
@@ -75,10 +86,10 @@ final class FailureOutput
     ): string {
         $command = self::reproduction($reproduceCommand);
         if (ValidationOutput::format() === ValidationOutputFormat::Json) {
-            return "{$header}:\n" . JsonValidationResultRenderer::render($result, $command);
+            return "{$header}:\n" . self::document($result, $command);
         }
 
-        return "{$header}:\n" . implode("\n", self::taggedLines($result)) . "\nReproduce: " . ($command ?? CurlCommandFormatter::OMITTED) . self::explainHint([$result]);
+        return self::assemble($header, self::taggedLines($result), $command, [$result]);
     }
 
     /**
@@ -86,7 +97,9 @@ final class FailureOutput
      * validated several results at once (PSR-7 request + response).
      *
      * Text mode keeps the merged shape: every tagged issue line
-     * prefixed with its side label, one trailing `Reproduce:` line. Json mode
+     * prefixed with its side label, one trailing `Reproduce:` line. Agent
+     * mode labels only the `... N more` lines, because an issue line starts
+     * with its code and names the side in its context. Json mode
      * emits one labelled document per FAILING side — each block after a
      * `[{label}]` line parses standalone against the documented schema, and
      * all blocks share the same `reproduce_command` (the command reproduces
@@ -115,7 +128,7 @@ final class FailureOutput
                     continue;
                 }
 
-                $blocks .= "[{$label}]\n" . JsonValidationResultRenderer::render($result, $command);
+                $blocks .= "[{$label}]\n" . self::document($result, $command);
             }
 
             return "{$header}:\n{$blocks}";
@@ -123,12 +136,34 @@ final class FailureOutput
 
         $lines = [];
         foreach ($sides as $label => $result) {
-            foreach (self::taggedLines($result) as $line) {
-                $lines[] = "[{$label}] {$line}";
-            }
+            $lines = [...$lines, ...self::taggedLines($result, "[{$label}] ")];
         }
 
-        return "{$header}:\n" . implode("\n", $lines) . "\nReproduce: " . ($command ?? CurlCommandFormatter::OMITTED) . self::explainHint($sides);
+        return self::assemble($header, $lines, $command, $sides);
+    }
+
+    /**
+     * @param list<string> $lines
+     * @param array<array-key, OpenApiValidationResult> $results
+     */
+    private static function assemble(string $header, array $lines, ?string $command, array $results): string
+    {
+        $body = implode("\n", $lines);
+        $reproduce = 'Reproduce: ' . ($command ?? CurlCommandFormatter::OMITTED);
+
+        return ValidationOutput::format() === ValidationOutputFormat::Agent
+            ? "{$body}\nContext: {$header}\n{$reproduce}" . self::explainHint($results)
+            : "{$header}:\n{$body}\n{$reproduce}";
+    }
+
+    /** The JSON document, on one line under a detected coding agent (issue #692). */
+    private static function document(OpenApiValidationResult $result, ?string $command): string
+    {
+        $document = JsonValidationResultRenderer::render($result, $command);
+
+        return AgentEnvironment::detected()
+            ? json_encode(json_decode($document, flags: JSON_THROW_ON_ERROR), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n"
+            : $document;
     }
 
     /** @param Closure(): string $build */
@@ -148,7 +183,7 @@ final class FailureOutput
     /**
      * One line per issue, led by its failure code (`[GSO212] [/name] ...`).
      * `issues()` mirrors `errors()` one-to-one, so text-mode messages are
-     * unchanged; agent mode adds the location and schema context, and lines
+     * unchanged; agent mode appends the operation and schema context, and lines
      * past the `validation.max_errors` budget collapse into one `... N more`
      * line. Text mode renders every issue the validator returned, because an
      * adapter's own cap (Laravel config, `openApiMaxErrors()`) can exceed the
@@ -156,7 +191,7 @@ final class FailureOutput
      *
      * @return list<string>
      */
-    private static function taggedLines(OpenApiValidationResult $result): array
+    private static function taggedLines(OpenApiValidationResult $result, string $label = ''): array
     {
         $agent = ValidationOutput::format() === ValidationOutputFormat::Agent;
         $issues = $result->issues();
@@ -168,21 +203,23 @@ final class FailureOutput
             $code = $issue->code();
             $parts = $code === null ? [] : [FailureCatalogue::tag($code)];
             if ($agent) {
-                $parts = [...$parts, ...self::agentContext($issue)];
+                $lines[] = implode(' ', [...$parts, self::oneLine($issue->message), '|', ...self::agentContext($issue)]);
+
+                continue;
             }
-            $parts[] = $agent ? self::oneLine($issue->message) : $issue->message;
+            $parts[] = $issue->message;
             $origin = self::origin($issue);
-            if (!$agent && $origin !== null) {
+            if ($origin !== null) {
                 $parts[] = "(schema: {$origin})";
             }
-            $lines[] = implode(' ', $parts);
+            $lines[] = $label . implode(' ', $parts);
         }
 
         $omitted = count($issues) - count($shown);
         if ($result->isTruncated()) {
-            $lines[] = ($omitted > 0 ? "... {$omitted} more, possibly others" : '... possibly more') . ' (raise validation.max_errors to see all)';
+            $lines[] = $label . ($omitted > 0 ? "... {$omitted} more, possibly others" : '... possibly more') . ' (raise validation.max_errors to see all)';
         } elseif ($omitted > 0) {
-            $lines[] = "... {$omitted} more";
+            $lines[] = "{$label}... {$omitted} more";
         }
 
         return $lines;
@@ -227,25 +264,29 @@ final class FailureOutput
     }
 
     /**
-     * Agent mode ends with one `Explain:` line naming the first failure code.
+     * The `Explain:` line names the first failure code. The others go on
+     * their own line, so the command can be pasted into any shell.
      *
      * @param array<array-key, OpenApiValidationResult> $results
      */
     private static function explainHint(array $results): string
     {
-        if (ValidationOutput::format() !== ValidationOutputFormat::Agent) {
-            return '';
-        }
-
+        $codes = [];
         foreach ($results as $result) {
             foreach ($result->issues() as $issue) {
                 $code = $issue->code();
                 if ($code !== null) {
-                    return "\nExplain: vendor/bin/gesso explain {$code}";
+                    $codes[] = $code;
                 }
             }
         }
+        if ($codes === []) {
+            return '';
+        }
 
-        return '';
+        $codes = array_unique($codes);
+        $others = array_slice($codes, 1);
+
+        return "\nExplain: vendor/bin/gesso explain {$codes[0]}" . ($others === [] ? '' : "\nOther codes: " . implode(', ', $others));
     }
 }

@@ -46,7 +46,8 @@ final class PhpUnitBoundaryTest extends TestCase
     public function assertion_failed_error_is_referenced_only_by_adapter_plumbing(): void
     {
         // OpenApiAssertionCore keeps the type for the baseline-demotion catch
-        // in extractOrRecordBaselineViolation(); it never raises one itself.
+        // in extractOrRecordBaselineViolation(), and to replace a decode
+        // failure's message without counting a second assertion.
         $this->assertSame(
             ['src/Internal/OpenApiAssertionCore.php', 'src/PHPUnit/CleanTraceAssert.php'],
             $this->filesReferencing('PHPUnit\Framework\AssertionFailedError'),

@@ -437,7 +437,7 @@ class BaselineDiffCommandTest extends TestCase
 
             $this->assertSame(2, $this->diff(), $broken);
             $this->assertSame('', $this->stdout, $broken);
-            $this->assertStringContainsString("[Gesso] --{$broken} ({$this->workDir}/{$broken}.json): {$message}", $this->stderr, $broken);
+            $this->assertStringContainsString("[Gesso] [GSO010] --{$broken} ({$this->workDir}/{$broken}.json): {$message}", $this->stderr, $broken);
         }
     }
 

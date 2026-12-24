@@ -220,7 +220,7 @@ final class BaselineDiffCommand
                 ? ViolationBaselineFile::parseDocument($decoded)
                 : CoverageBaselineFile::parseDocument($decoded);
         } catch (InvalidArgumentException $e) {
-            throw new InvalidArgumentException("--{$flag} ({$path}): " . $e->getMessage(), previous: $e);
+            throw new InvalidArgumentException(FailureCatalogue::tag('GSO010') . " --{$flag} ({$path}): " . $e->getMessage(), previous: $e);
         }
     }
 

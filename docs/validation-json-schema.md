@@ -61,6 +61,10 @@ OpenAPI schema validation failed for GET /v1/pets (spec: front):
 }
 ```
 
+Under a detected [coding agent](setup.md#agent-failure-output) the document in
+the failure message is a single line with the same content.
+`JsonValidationResultRenderer::render()` itself always pretty-prints.
+
 Everything after the first line parses as JSON. The one exception is the PSR-7
 exchange assertion (`assertOpenApiExchange()`), which
 validates two results at once: it emits one `[request]` / `[response]` label

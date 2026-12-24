@@ -169,8 +169,9 @@ final class OpenApiAssertionsJsonOutputTest extends TestCase
                         $this->assertNull($document['reproduce_command']);
                     }
                 } else {
-                    $this->assertStringContainsString('[request] [GSO112]', $message);
-                    $this->assertStringContainsString('[response] [GSO212]', $message);
+                    $agent = $format === ValidationOutputFormat::Agent;
+                    $this->assertMatchesRegularExpression($agent ? '/^\[GSO112\] .* \| request POST /m' : '/^\[request\] \[GSO112\] /m', $message);
+                    $this->assertMatchesRegularExpression($agent ? '/^\[GSO212\] .* \| response POST /m' : '/^\[response\] \[GSO212\] /m', $message);
                     $this->assertSame(1, substr_count($message, 'Reproduce: [omitted'));
                 }
             }

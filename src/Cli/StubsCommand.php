@@ -15,6 +15,7 @@ use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
+use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Stubs\StubRenderer;
@@ -374,7 +375,7 @@ final class StubsCommand
             // token can contain one.
             if (strpbrk($className, "/\\\0") !== false) {
                 throw new RuntimeException(sprintf(
-                    'Refusing to write a stub outside %s for %s %s: %s',
+                    FailureCatalogue::tag('GSO010') . ' Refusing to write a stub outside %s for %s %s: %s',
                     $outputDir,
                     $plan['method'],
                     $plan['path'],
@@ -467,10 +468,10 @@ final class StubsCommand
         $directory = pathinfo($absolute, PATHINFO_DIRNAME);
 
         if (!is_dir($directory) && !mkdir($directory, 0o777, true) && !is_dir($directory)) {
-            throw new RuntimeException("Cannot create output directory: {$directory}");
+            throw new RuntimeException(FailureCatalogue::tag('GSO010') . " Cannot create output directory: {$directory}");
         }
         if (file_put_contents($absolute, $code) === false) {
-            throw new RuntimeException("Cannot write stub: {$file}");
+            throw new RuntimeException(FailureCatalogue::tag('GSO010') . " Cannot write stub: {$file}");
         }
     }
 }

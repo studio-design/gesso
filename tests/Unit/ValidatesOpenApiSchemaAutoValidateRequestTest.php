@@ -361,7 +361,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         );
 
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('Request body could not be parsed as JSON');
+        $this->expectExceptionMessageMatches('~^OpenAPI request validation failed for POST /v1/pets \(spec: petstore-3\.0\):\n\[GSO116\] .+\nReproduce: curl -X POST~');
 
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
     }
