@@ -265,7 +265,8 @@ final class CoverageMergeCommand
             Options:
               --spec-base-path=<path>       Path to bundled spec directory (required).
               --spec-name=<name>            Spec name; repeatable or comma-separated. Defaults
-                                            to "front".
+                                            to spec.names, else spec.default, from
+                                            gesso.php.
               --strip-prefix=<prefix>       Request-path prefix to strip; repeatable or
                                             comma-separated.
               --sidecar-dir=<path>          Worker sidecar directory. Defaults to
@@ -718,7 +719,7 @@ final class CoverageMergeCommand
         // Empty `--spec-name=` is treated as "use default" rather than "use no
         // specs". Otherwise a misconfigured CLI invocation would silently
         // exit with "no coverage recorded" instead of warning the user.
-        $specs = isset($options['specs']) && $options['specs'] !== [] ? $options['specs'] : ['front'];
+        $specs = $options['specs'] ?? [];
 
         $specBasePath = $this->pathOption($options['spec_base_path'] ?? null);
         $stripPrefixes = $options['strip_prefixes'] ?? [];
@@ -821,6 +822,13 @@ final class CoverageMergeCommand
 
         if ($specBasePath === null) {
             $this->writeStderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . " --spec-base-path is required\n");
+
+            return self::EXIT_USAGE;
+        }
+
+        if ($specs === []) {
+            $this->writeStderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . ' no OpenAPI spec selected: pass --spec-name, or set spec.default in gesso.php. '
+                . ConfigurationBridge::specDocumentsSentence($specBasePath) . "\n");
 
             return self::EXIT_USAGE;
         }

@@ -99,14 +99,14 @@ Do not create an empty file at the path or edit a generated one by hand to get p
 
 ### GSO011
 
-**Spec cannot be loaded.** An OpenAPI spec named in `spec.names` or on the command line was not found, could not be parsed, or was rejected by the loader, so nothing can be checked against it.
+**Spec cannot be loaded.** An OpenAPI spec named in `spec.names` or `spec.default` or on the command line was not found, could not be parsed, or was rejected by the loader, so nothing can be checked against it.
 
 Emitted by the PHPUnit extension and every `gesso` or `gesso:*` command that loads a spec, except `gesso doctor`, which reports a GSO3xx code.
 
 Common causes:
 
 - The path, `spec.base_path`, or the name in `spec.names` is wrong.
-- The bundle was not built before the command ran.
+- The document was not generated before the command ran.
 - The document is not valid JSON or YAML, has a `$ref` that does not resolve, or declares an unsupported OpenAPI version or schema dialect.
 
 How to fix:

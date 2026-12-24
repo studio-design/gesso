@@ -4,7 +4,24 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Config;
 
+use const SORT_STRING;
+
 use Studio\Gesso\PHPUnit\ExtensionParameters;
+
+use function array_filter;
+use function array_slice;
+use function array_unique;
+use function array_values;
+use function count;
+use function implode;
+use function is_array;
+use function is_dir;
+use function is_file;
+use function is_string;
+use function preg_match;
+use function scandir;
+use function sort;
+use function trim;
 
 /**
  * Maps declared `gesso.php` settings to the string-named inputs the PHPUnit
@@ -95,6 +112,59 @@ final class ConfigurationBridge
             }
         }
 
+        [$names, $default] = self::specSelection($values['specs'] ?? null, $values['default_spec'] ?? null);
+        $values['specs'] = $names;
+        if ($names === []) {
+            unset($values['specs']);
+        }
+        $values['default_spec'] = $default;
+        if ($default === null) {
+            unset($values['default_spec']);
+        }
+
         return $values;
+    }
+
+    /**
+     * `spec.names` and `spec.default` with an omitted one derived from the
+     * other. Declared values are returned as they are; the derived name is
+     * trimmed, as the PHPUnit extension trims the default assertions use.
+     *
+     * @return array{list<string>, ?string} names, default
+     */
+    public static function specSelection(mixed $names, mixed $default): array
+    {
+        $names = is_array($names)
+            ? array_values(array_filter($names, static fn(mixed $name): bool => is_string($name) && $name !== ''))
+            : [];
+        $default = is_string($default) && trim($default) !== '' ? $default : null;
+        if ($names === [] && $default !== null) {
+            $names = [trim($default)];
+        }
+
+        return [$names, $default ?? (count($names) === 1 ? $names[0] : null)];
+    }
+
+    /** Names the documents a "no spec selected" message can point at; `''` without a base path. */
+    public static function specDocumentsSentence(?string $basePath): string
+    {
+        if ($basePath === null) {
+            return '';
+        }
+
+        $names = [];
+        foreach (is_dir($basePath) ? (scandir($basePath) ?: []) : [] as $file) {
+            if (preg_match('/^(.+)\.(?:json|yaml|yml)$/', $file, $m) === 1 && is_file($basePath . '/' . $file)) {
+                $names[] = $m[1];
+            }
+        }
+        $names = array_unique($names);
+        sort($names, SORT_STRING);
+        if ($names === []) {
+            return "No .json, .yaml or .yml document was found in {$basePath}.";
+        }
+        $more = count($names) - 10;
+
+        return "Documents in {$basePath}: " . implode(', ', array_slice($names, 0, 10)) . ($more > 0 ? " and {$more} more" : '') . '.';
     }
 }

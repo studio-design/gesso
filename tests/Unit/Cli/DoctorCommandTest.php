@@ -69,6 +69,7 @@ use function stream_socket_get_name;
 use function stream_socket_server;
 use function substr_count;
 use function sys_get_temp_dir;
+use function tempnam;
 use function uniqid;
 use function unlink;
 use function usleep;
@@ -2654,6 +2655,30 @@ class DoctorCommandTest extends TestCase
         $this->assertSame(
             ['/components/schemas/OnlyFromDead', '/components/schemas/InExample'],
             array_column(array_filter($report['issues'], static fn(array $issue): bool => $issue['category'] === 'enum'), 'pointer'),
+        );
+    }
+
+    #[Test]
+    public function a_base_path_without_names_lists_documents(): void
+    {
+        $config = tempnam(sys_get_temp_dir(), 'gesso-config-');
+        $specs = __DIR__ . '/../../fixtures/specs';
+        file_put_contents($config, "<?php return ['spec' => ['base_path' => '{$specs}']];");
+        $stderr = '';
+        $command = new DoctorCommand(
+            stdoutWriter: static fn(string $msg): null => null,
+            stderrWriter: static function (string $msg) use (&$stderr): void {
+                $stderr .= $msg;
+            },
+        );
+
+        $exit = $command->run(['config' => $config]);
+        unlink($config);
+
+        $this->assertSame(2, $exit);
+        $this->assertStringContainsString(
+            'At least one --spec is required, or set spec.default in gesso.php. Documents in ' . realpath($specs) . ': ',
+            $stderr,
         );
     }
 

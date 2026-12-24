@@ -117,6 +117,29 @@ With the keys unset this changes no verdict (the new 5xx default has
 [its own section](#5xx-responses-are-validated)), and `gesso config:migrate`
 writes nothing for it.
 
+### No built-in spec name
+
+v2 loaded a spec called `front` when `specs` was not set, and an assertion
+without an attribute failed on an empty name when `default_spec` was not set.
+There is no built-in name now. `spec.names` and `spec.default` derive from each
+other: an omitted `spec.names` is `[spec.default]`, and an omitted
+`spec.default` is the name in `spec.names` when there is exactly one.
+
+With neither set, the PHPUnit extension, `coverage:merge` and `doctor` stop with
+an error that lists the documents found in `spec.base_path`. An empty
+`spec.names` counts as not set; before, it loaded no spec and the run went on.
+To keep the old behaviour, add `front` to `spec.names` in `gesso.php`.
+
+With `spec.default` set to another name, no `spec.names`, and a `front`
+document on disk, coverage, enum binding and `doctor` now read the default spec
+instead of `front`, without an error. Set `spec.names` to keep `front` there.
+
+`gesso config:migrate` writes `front` to `spec.names` for a v2 project that
+registers the PHPUnit extension, is recognised by its `<parameter>` elements or
+published Laravel config, and names no specs. A project already on `gesso.php`,
+including a 3.0 beta, or whose extension had no parameters and no Laravel
+config, gets no change from it.
+
 ### CLI flags and exit codes
 
 Each removed spelling is now a usage error (exit `2`) whose message names the

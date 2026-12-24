@@ -335,6 +335,22 @@ class ValidatesOpenApiSchemaDefaultSpecTest extends TestCase
         );
     }
 
+    #[Test]
+    public function a_single_name_is_the_default(): void
+    {
+        $GLOBALS['__openapi_testing_config']['gesso.spec.names'] = ['petstore-3.0'];
+
+        $this->assertSame('petstore-3.0', $this->openApiSpec());
+    }
+
+    #[Test]
+    public function several_names_select_no_default(): void
+    {
+        $GLOBALS['__openapi_testing_config']['gesso.spec.names'] = ['petstore-3.0', 'refs-valid'];
+
+        $this->assertSame('', $this->openApiSpec());
+    }
+
     private function countReportedErrors(self $testCase): int
     {
         $body = (string) json_encode(

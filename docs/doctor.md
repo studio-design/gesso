@@ -184,7 +184,7 @@ to the working directory), and defaults these options from it:
 
 | Option | `gesso.php` key |
 |---|---|
-| `--spec` | `spec.base_path` + `spec.names` (`front` when `names` is absent), the same specs the PHPUnit extension loads |
+| `--spec` | `spec.base_path` + `spec.names` (`spec.default` when `names` is absent), the same specs the PHPUnit extension loads |
 | `--strip-prefix` | `spec.strip_prefixes` |
 | `--acknowledge-unvalidatable-scheme` | `validation.acknowledged_unvalidatable_schemes` |
 

@@ -1449,16 +1449,15 @@ class CoverageMergeCommandTest extends TestCase
     #[Test]
     public function empty_specs_argv_falls_back_to_default(): void
     {
-        // I2 fix: `--specs=` parsed as empty list must fall back to the
-        // documented default (`front`), not silently exit with "no
-        // coverage recorded".
+        // I2 fix: `--spec-name=` parsed as empty list must not silently exit
+        // with "no coverage recorded".
         $opts = CoverageMergeCommand::parseArgv([
             '--spec-base-path=' . __DIR__ . '/../../fixtures/specs',
             '--spec-name=',
         ]);
         // parseArgv strips empty entries, leaving 'specs' => []. run() must
-        // not honour the empty list as "use no specs" — verified via the
-        // run() code path: empty list triggers the `['front']` default.
+        // not honour the empty list as "use no specs": it takes gesso.php's
+        // selection, and without one reports a usage error.
         $this->assertSame([], $opts['specs']);
     }
 
@@ -1755,6 +1754,7 @@ class CoverageMergeCommandTest extends TestCase
         $exit = $command->run([
             'sidecar_dir' => $this->sidecarDir,
             'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+            'specs' => ['petstore-3.0'],
             'min_sdk_exercise_coverage' => 101.0,
         ]);
 
@@ -3857,6 +3857,27 @@ class CoverageMergeCommandTest extends TestCase
 
         $this->assertSame(1, $command->run(['config' => $this->configPath(), 'cleanup' => false]));
         $this->assertSame(0, $command->run(['config' => $this->configPath(), ...CoverageMergeCommand::parseArgv(['--min-coverage=constrained_response=0'])]));
+    }
+
+    #[Test]
+    public function no_selected_spec_is_a_usage_error(): void
+    {
+        $stderr = '';
+        $command = new CoverageMergeCommand(
+            stdoutWriter: static fn(string $msg): null => null,
+            stderrWriter: static function (string $msg) use (&$stderr): void {
+                $stderr .= $msg;
+            },
+        );
+        $specs = __DIR__ . '/../../fixtures/specs';
+
+        $exit = $command->run(['spec_base_path' => $specs, 'sidecar_dir' => $this->sidecarDir]);
+
+        $this->assertSame(2, $exit);
+        $this->assertStringContainsString(
+            'FATAL: [GSO901] no OpenAPI spec selected: pass --spec-name, or set spec.default in gesso.php. Documents in ' . $specs . ': ',
+            $stderr,
+        );
     }
 
     /**

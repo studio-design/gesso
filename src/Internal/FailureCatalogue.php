@@ -211,10 +211,10 @@ final class FailureCatalogue
         ],
         'GSO011' => [
             'title' => 'Spec cannot be loaded',
-            'summary' => 'An OpenAPI spec named in `spec.names` or on the command line was not found, could not be parsed, or was rejected by the loader, so nothing can be checked against it.',
+            'summary' => 'An OpenAPI spec named in `spec.names` or `spec.default` or on the command line was not found, could not be parsed, or was rejected by the loader, so nothing can be checked against it.',
             'causes' => [
                 'The path, `spec.base_path`, or the name in `spec.names` is wrong.',
-                'The bundle was not built before the command ran.',
+                'The document was not generated before the command ran.',
                 'The document is not valid JSON or YAML, has a `$ref` that does not resolve, or declares an unsupported OpenAPI version or schema dialect.',
             ],
             'fix' => [

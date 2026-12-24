@@ -36,7 +36,7 @@ use function strlen;
  * by the schema's declaration when the validator could name it:
  *
  *     {header}:
- *     [GSO212] {message} (schema: front.json#/components/schemas/Pet)
+ *     [GSO212] {message} (schema: api.json#/components/schemas/Pet)
  *     Reproduce: {curl}
  *
  * Agent mode (v3 vision item A2) packs every field an agent needs onto the
@@ -45,7 +45,7 @@ use function strlen;
  * location and reason come first, so they survive a runner that cuts the
  * message (PHPUnit 13.5 `--details-limit`):
  *
- *     [GSO212] {message} | response GET /v1/pets 200 application/json schema=/items/type origin=front.json#/components/schemas/Pet actual=1 expected="string"
+ *     [GSO212] {message} | response GET /v1/pets 200 application/json schema=/items/type origin=api.json#/components/schemas/Pet actual=1 expected="string"
  *     Context: {header}
  *     Reproduce: {curl}
  *     Explain: vendor/bin/gesso explain GSO212
@@ -74,7 +74,7 @@ final class FailureOutput
 
     /**
      * @param string $header adapter-specific prefix without the trailing
-     *                       colon, e.g. `OpenAPI schema validation failed for GET /v1/pets (spec: front)`
+     *                       colon, e.g. `OpenAPI schema validation failed for GET /v1/pets (spec: api)`
      * @param Closure(): string $reproduceCommand built lazily so request
      *                                            body streams are only touched when a failure is actually
      *                                            being reported

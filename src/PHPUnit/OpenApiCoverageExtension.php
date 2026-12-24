@@ -335,9 +335,16 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         $child['basePath'] = $basePath;
         $child['stripPrefixes'] = $stripPrefixes;
 
-        $specs = ['front'];
-        if ($parameters->has('specs')) {
-            $specs = $parameters->strings('specs');
+        $specs = $parameters->has('specs') ? $parameters->strings('specs') : [];
+        if ($specs === []) {
+            $message = 'no OpenAPI spec selected: neither spec.names nor spec.default is set.';
+            $documents = ConfigurationBridge::specDocumentsSentence($basePath);
+            Diagnostics::stderr(
+                '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . ' ' . rtrim("{$message} {$documents}") . "\n"
+                . "  Action: set 'spec' => ['default' => '<name>'] in gesso.php.\n",
+            );
+
+            throw new InvalidGessoConfigurationException($message);
         }
 
         // Eager-load every registered spec so structural problems surface at
@@ -353,8 +360,8 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 OpenApiSpecLoader::load($spec);
             } catch (SpecFileNotFoundException $e) {
                 Diagnostics::stderr(
-                    '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " spec '{$spec}' configured in `spec.names` is not loadable: {$e->getMessage()}\n"
-                    . "  Action: regenerate the bundle (e.g. `cd openapi && npm run bundle`) or remove '{$spec}' from `spec.names` in gesso.php.\n",
+                    '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " spec '{$spec}' from gesso.php (spec.names or spec.default) is not loadable: {$e->getMessage()}\n"
+                    . "  Action: put {$spec}.json, .yaml or .yml under spec.base_path, or correct the name in gesso.php.\n",
                 );
                 Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $spec, FailureCatalogue::tag('GSO011') . ' ' . $e->getMessage());
 

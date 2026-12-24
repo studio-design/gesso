@@ -47,9 +47,11 @@ override a setting per test with, for example,
 
 `spec.names` lists the specs PHPUnit must load and include in coverage (and
 that `gesso:routes` compares when `--spec` is absent); `spec.default` selects
-the fallback for assertions. Set both as above for a
-single-spec project. `spec.strip_prefixes` controls matching, independently
-of the `--request-prefix` option used to generate test requests.
+the fallback for assertions. Either one is enough for a single-spec project:
+an omitted `spec.names` is `[spec.default]`, and an omitted `spec.default` is
+the name in `spec.names` when there is exactly one. `spec.strip_prefixes`
+controls matching, independently of the `--request-prefix` option used to
+generate test requests.
 
 ## Discovery and relative paths
 
@@ -86,8 +88,10 @@ throws, each naming its `gesso.php` key. The full mapping is in
 `vendor/bin/gesso doctor --spec=… --emit-config > gesso.php`
 ([doctor](doctor.md#generate-a-gessophp)) generates a starting file.
 
-Omitted keys keep their documented defaults. In particular, an omitted
-`spec.names` keeps PHPUnit's `front` default; an omitted `spec.base_path`
+Omitted keys keep their documented defaults. There is no built-in spec name:
+with neither `spec.names` nor `spec.default` set, the PHPUnit extension,
+`coverage:merge` and `doctor` stop and list the documents found in
+`spec.base_path`. An omitted `spec.base_path`
 keeps the programmatic loader setup (and `openapi/` for the Artisan commands).
 In that case, an explicit `spec.strip_prefixes` still replaces the loader's
 prefixes without changing its base path, remote-reference settings, or cached
@@ -137,8 +141,8 @@ require both Bearer and an API key.
 | Key | What it sets |
 | --- | --- |
 | `spec.base_path` | Directory of the named spec files |
-| `spec.default` | Fallback spec for assertions |
-| `spec.names` | Specs PHPUnit loads and reports coverage for; `gesso:routes` default |
+| `spec.default` | Fallback spec for assertions; the only name in `spec.names` when omitted |
+| `spec.names` | Specs PHPUnit loads and reports coverage for; `gesso:routes` default; `[spec.default]` when omitted |
 | `spec.strip_prefixes` | Request-path prefixes stripped before matching |
 | `validation.format` | `auto` (default), `text`, `json`, or `agent` [failure output](setup.md#agent-failure-output) |
 | `validation.max_errors` | Errors reported per request/response (`0` = unlimited) |

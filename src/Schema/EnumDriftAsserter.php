@@ -64,7 +64,7 @@ use function trigger_error;
  * EnumDriftAsserter::assertNoDrift([
  *     \App\Enums\NotificationCodeEnum::class,
  *     \App\Enums\ValidationErrorCodeEnum::class,
- * ], specNames: ['front']);
+ * ], specNames: ['api']);
  * ```
  *
  * @phpstan-type ComponentIndex array{

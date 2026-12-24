@@ -39,7 +39,7 @@ vendor/bin/gesso coverage:merge \
 | Flag | Default | Description |
 |---|---|---|
 | `--spec-base-path=<path>` | — (required) | Path to bundled spec directory |
-| `--spec-name=<name>` | `front` | Spec name; repeatable or comma-separated |
+| `--spec-name=<name>` | `spec.names`, else `spec.default` | Spec name; repeatable or comma-separated |
 | `--strip-prefix=<prefix>` | — | Request-path prefix to strip; repeatable or comma-separated |
 | `--sidecar-dir=<path>` | `sys_get_temp_dir()/openapi-coverage-sidecars` | Where workers wrote sidecars |
 | `--format=<name>` | `text`; `markdown` with `--output-file` | `text` / `markdown` / `json` / `junit` / `html`. Rendering of the primary report. See [CLI reference](cli.md#merge-output) |

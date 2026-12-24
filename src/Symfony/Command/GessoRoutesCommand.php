@@ -9,6 +9,7 @@ use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
 
 use InvalidArgumentException;
+use Studio\Gesso\Config\ConfigurationBridge;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\RouteParity\RouteParityAnalyzer;
@@ -159,7 +160,8 @@ final class GessoRoutesCommand extends Command
 
         $default = trim((string) $config->string('spec.default'));
         if ($default === '') {
-            throw new InvalidArgumentException('No OpenAPI spec selected. Pass --spec or set spec.default in gesso.php.');
+            throw new InvalidArgumentException('No OpenAPI spec selected. Pass --spec or set spec.default in gesso.php. '
+                . ConfigurationBridge::specDocumentsSentence($config->string('spec.base_path') ?? $this->projectDir . '/openapi'));
         }
 
         return [$default];

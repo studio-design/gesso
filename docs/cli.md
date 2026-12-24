@@ -390,7 +390,7 @@ path, exits `2`; an absent `./gesso.php` changes nothing. The message carries
 
 | Command | Options defaulted from the file | Guide |
 |---|---|---|
-| `doctor` | `--spec` (from `spec.base_path` + `spec.names`), `--strip-prefix`, `--acknowledge-unvalidatable-scheme` | [Doctor](doctor.md#read-settings-from-gessophp) |
+| `doctor` | `--spec` (from `spec.base_path` + `spec.names` or `spec.default`), `--strip-prefix`, `--acknowledge-unvalidatable-scheme` | [Doctor](doctor.md#read-settings-from-gessophp) |
 | `coverage:merge` | the `spec.*`, `coverage.*`, `strict.*.run`, `baseline.*`, `baseline_stale.coverage` and `baseline_stale.violations` options | [Parallel runners](parallel.md) |
 | `coverage:gate` | `--coverage` (from `coverage.report_output.json`) | [Coverage gate](coverage-gate.md) |
 
