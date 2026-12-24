@@ -166,12 +166,12 @@ reads it; see
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `version` | `integer` | Digest algorithm version, currently `1`. Digests of different versions are not comparable, and the gate treats them as missing. |
+| `version` | `integer` | Digest algorithm version, currently `2`. Digests of different versions are not comparable, and the gate treats them as missing. |
 | `digests` | `array<string>` | The distinct digests of the spec the run validated against, sorted. One for a sequential run or agreeing workers; more than one when merged workers ran against different specs; none when no worker recorded coverage on the spec. |
 | `workers_missing` | `integer` | Worker sidecars of a merged run that recorded coverage on this spec but no digest (the setting was off, or the spec no longer loaded). |
 
 ```json
-"spec_digest": { "version": 1, "digests": ["73ed45a6c3519bb9bf27e70dbbb14859"], "workers_missing": 0 }
+"spec_digest": { "version": 2, "digests": ["8650638376dc13d7ea6c6687cd2f6eb1"], "workers_missing": 0 }
 ```
 
 ## Strict findings

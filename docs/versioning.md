@@ -215,7 +215,7 @@ a new envelope version.
 | `baseline` | violation-baseline document `baseline_version: 1` (generation runs only) |
 | `baselineHits` | violation-baseline hit state `version: 1` (enforcing workers only) |
 | `schemaBranches` | schema-branch state `version: 2`; `version: 1` is still read (only when `coverage.schema_branches` is on) |
-| `specDigests` | spec-digest state `version: 1`, `{ "version": 1, "digests": { "<spec>": "<digest>" } }` (only when `coverage.spec_digest` is on) |
+| `specDigests` | spec-digest state `version: 2`, `{ "version": 2, "digests": { "<spec>": "<digest>" } }` (only when `coverage.spec_digest` is on) |
 | `testIndex` | test-index state `version: 1` (only when `coverage.test_index` is on) |
 
 Maps keyed by spec name (`coverage.specs`, `coverage.attributeSkips`, and the

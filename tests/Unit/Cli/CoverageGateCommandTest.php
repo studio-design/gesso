@@ -79,6 +79,19 @@ class CoverageGateCommandTest extends TestCase
         yield 'a changed range selected by an unlisted status' => ['2XX', 201, ['id' => 3], true];
     }
 
+    /** @return iterable<string, array{list<array<string, mixed>>, array<string, mixed>, bool}> the entries of the union and the discriminator beside it */
+    public static function provideThe_component_name_of_a_union_entry_counts_only_beside_a_discriminatorCases(): iterable
+    {
+        $cat = ['type' => 'object', 'required' => ['kind', 'lives'], 'properties' => ['kind' => ['type' => 'string'], 'lives' => ['type' => 'integer']]];
+        $feline = ['$ref' => '#/components/schemas/Feline'];
+
+        yield 'renamed' => [[$feline, ['$ref' => '#/components/schemas/Dog']], [], false];
+        yield 'moved out of components' => [[$cat, ['$ref' => '#/components/schemas/Dog']], [], false];
+        yield 'another schema' => [[['type' => 'object'], ['$ref' => '#/components/schemas/Dog']], [], true];
+        yield 'renamed beside a discriminator' => [[$feline, ['$ref' => '#/components/schemas/Dog']], ['discriminator' => ['propertyName' => 'kind']], true];
+        yield 'moved out beside a discriminator' => [[$cat, ['$ref' => '#/components/schemas/Dog']], ['discriminator' => ['propertyName' => 'kind']], true];
+    }
+
     #[Test]
     public function parses_every_supported_flag(): void
     {
@@ -132,6 +145,49 @@ class CoverageGateCommandTest extends TestCase
 
         $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
         $this->assertSame("[Gesso] No operation changed against the base spec.\n", $this->stdout);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $entries
+     * @param array<string, mixed> $discriminator
+     */
+    #[Test]
+    #[DataProvider('provideThe_component_name_of_a_union_entry_counts_only_beside_a_discriminatorCases')]
+    public function the_component_name_of_a_union_entry_counts_only_beside_a_discriminator(array $entries, array $discriminator, bool $changed): void
+    {
+        $cat = ['type' => 'object', 'required' => ['kind', 'lives'], 'properties' => ['kind' => ['type' => 'string'], 'lives' => ['type' => 'integer']]];
+        $schemas = ['Cat' => $cat, 'Feline' => $cat, 'Dog' => ['type' => 'object', 'required' => ['kind', 'bark']]];
+        foreach (['oneOf', 'anyOf'] as $keyword) {
+            $spec = $this->baseSpec();
+            $spec['components'] = ['schemas' => $schemas];
+            $schema = &$spec['paths']['/pets/{id}']['put']['responses']['200']['content']['application/json']['schema'];
+            $schema = [$keyword => [['$ref' => '#/components/schemas/Cat'], ['$ref' => '#/components/schemas/Dog']]] + $discriminator;
+            $this->writeSpec('base.json', $spec);
+            $schema = [$keyword => $entries] + $discriminator;
+            $this->writeSpec('openapi.json', $spec);
+            unset($schema);
+            $this->writeCoverage([]);
+
+            $this->assertSame($changed ? CoverageGateCommand::EXIT_UNCOVERED_CHANGE : CoverageGateCommand::EXIT_OK, $this->gate(), $keyword . ' ' . $this->stdout);
+        }
+    }
+
+    #[Test]
+    public function a_component_name_that_moves_to_another_union_entry_is_a_change_beside_a_discriminator(): void
+    {
+        $cat = ['type' => 'object', 'required' => ['lives']];
+        $dog = ['type' => 'object', 'required' => ['bark']];
+        $pet = ['$ref' => '#/components/schemas/Pet'];
+        foreach (['base.json' => [$cat, [$pet, $dog]], 'openapi.json' => [$dog, [$cat, $pet]]] as $file => [$named, $entries]) {
+            $spec = $this->baseSpec();
+            $spec['components'] = ['schemas' => ['Pet' => $named]];
+            $spec['paths']['/pets/{id}']['put']['responses']['200']['content']['application/json']['schema']
+                = ['oneOf' => $entries, 'discriminator' => ['propertyName' => 'kind']];
+            $this->writeSpec($file, $spec);
+        }
+        $this->writeCoverage([]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(), $this->stdout);
     }
 
     #[Test]

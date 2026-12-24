@@ -24,7 +24,7 @@ use function sort;
 final class SpecDigest
 {
     /** Bump when a change to the gate's fingerprint changes the digest of an unchanged spec. */
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     private function __construct() {}
 

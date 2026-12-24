@@ -101,7 +101,10 @@ change as breaking or non-breaking — that is the job of a dedicated diff tool
 such as [oasdiff](https://github.com/oasdiff/oasdiff) or
 [pb33f/openapi-changes](https://github.com/pb33f/openapi-changes). Because the
 comparison happens after reference resolution, moving a schema into
-`components` and pointing a `$ref` at it is *not* a change.
+`components` and pointing a `$ref` at it is *not* a change. Neither is renaming
+a schema in `components`, unless a `discriminator` selects by its name: through
+its `mapping`, or because the schema is an entry of the `oneOf` or `anyOf`
+beside it.
 
 ## Which operations are gated
 
