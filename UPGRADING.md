@@ -182,6 +182,9 @@ restored from an earlier CI run), and re-run the parallel suite. Old sidecars
 cannot be converted. See
 [versioned sidecar compatibility](docs/versioning.md#versioned-sidecar-compatibility).
 
+Run every worker and the merge step on the same Gesso version; reading another
+version's sidecars is not promised.
+
 A parallel worker no longer records strict observations when its own
 `strict.required` / `strict.additional_properties` settings are all `off`
 (#725); in 2.x every worker recorded them for the merge step. If you enable a
