@@ -11,6 +11,7 @@ use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Internal\OpenApiDocumentShapeNormalizer;
 use Studio\Gesso\Spec\OpenApiRefResolver;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
 
 use function array_keys;
@@ -434,7 +435,7 @@ class OpenApiRefResolverTest extends TestCase
     }
 
     #[Test]
-    public function throws_on_direct_self_reference(): void
+    public function keeps_a_direct_self_reference_as_a_reference(): void
     {
         $spec = [
             'components' => [
@@ -464,14 +465,16 @@ class OpenApiRefResolverTest extends TestCase
             ],
         ];
 
-        $this->expectException(InvalidOpenApiSpecException::class);
-        $this->expectExceptionMessage('Circular $ref');
+        $resolved = OpenApiRefResolver::resolve($spec);
 
-        OpenApiRefResolver::resolve($spec);
+        // One level is inlined; the reference back to it stays.
+        $self = $resolved['components']['schemas']['Node']['properties']['self'];
+        $this->assertSame('object', $self['type']);
+        $this->assertSame('#/components/schemas/Node', $self['properties']['self']['$ref']);
     }
 
     #[Test]
-    public function throws_on_indirect_circular_ref(): void
+    public function keeps_an_indirect_cycle_as_references(): void
     {
         $spec = [
             'components' => [
@@ -507,14 +510,15 @@ class OpenApiRefResolverTest extends TestCase
             ],
         ];
 
-        $this->expectException(InvalidOpenApiSpecException::class);
-        $this->expectExceptionMessage('Circular $ref');
+        $resolved = OpenApiRefResolver::resolve($spec);
 
-        OpenApiRefResolver::resolve($spec);
+        $schemas = $resolved['components']['schemas'];
+        $this->assertSame('#/components/schemas/A', $schemas['A']['properties']['b']['properties']['a']['$ref']);
+        $this->assertSame('#/components/schemas/B', $schemas['B']['properties']['a']['properties']['b']['$ref']);
     }
 
     #[Test]
-    public function throws_on_three_node_circular_ref(): void
+    public function keeps_a_three_node_cycle_as_references(): void
     {
         // The 2-node case is covered above. A 3-node cycle exercises the
         // chain length beyond the trivial minimum; a regression that only
@@ -542,10 +546,13 @@ class OpenApiRefResolverTest extends TestCase
             'x-alias' => ['$ref' => '#/components/schemas/A'],
         ];
 
-        $this->expectException(InvalidOpenApiSpecException::class);
-        $this->expectExceptionMessage('Circular $ref');
+        $resolved = OpenApiRefResolver::resolve($spec);
 
-        OpenApiRefResolver::resolve($spec);
+        $schemas = $resolved['components']['schemas'];
+        $this->assertSame('#/components/schemas/C', $schemas['A']['properties']['next']['properties']['next']['$ref']);
+        $this->assertSame('#/components/schemas/A', $schemas['B']['properties']['next']['properties']['next']['$ref']);
+        $this->assertSame('#/components/schemas/B', $schemas['C']['properties']['next']['properties']['next']['$ref']);
+        $this->assertSame('#/components/schemas/B', $resolved['x-alias']['properties']['next']['$ref']);
     }
 
     #[Test]
@@ -1831,16 +1838,14 @@ class OpenApiRefResolverTest extends TestCase
     }
 
     #[Test]
-    public function detects_a_cycle_through_an_id_reference(): void
+    public function finds_a_cycle_through_an_id_reference(): void
     {
-        try {
-            OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'components' => ['schemas' => [
-                'Node' => ['$id' => 'https://example.test/node', 'properties' => ['next' => ['$ref' => 'node']]],
-            ]]]);
-            $this->fail('expected InvalidOpenApiSpecException');
-        } catch (InvalidOpenApiSpecException $e) {
-            $this->assertSame(InvalidOpenApiSpecReason::CircularRef, $e->reason);
-        }
+        $resolved = OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'components' => ['schemas' => [
+            'Node' => ['$id' => 'https://example.test/node', 'properties' => ['next' => ['$ref' => 'node']]],
+        ]]]);
+
+        $next = $resolved['components']['schemas']['Node']['properties']['next']['properties']['next'];
+        $this->assertInstanceOf(RecursiveSchema::class, $next[RecursiveSchema::KEY]);
     }
 
     #[Test]

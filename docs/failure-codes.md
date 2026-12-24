@@ -705,7 +705,7 @@ Do not remove the dialect declaration if the schemas really depend on it.
 
 ### GSO305
 
-**Reference cannot be resolved.** A `$ref` points to a missing target, a file outside the allowed root, a remote document that is not allowed, or forms a cycle Gesso cannot follow.
+**Reference cannot be resolved.** A `$ref` points to a missing target, a file outside the allowed root, a remote document that is not allowed, or forms a cycle that never reaches another value.
 
 `gesso doctor` issue category `references`.
 
@@ -714,11 +714,15 @@ Common causes:
 - A typo in the pointer.
 - A remote `$ref` without `--allow-remote-refs`.
 - A local file outside `--local-ref-root`.
+- A schema that includes itself through `allOf`, `anyOf`, `oneOf`, `not` or `if`. A recursive schema that reaches itself through a property or an array item is supported.
+- A base schema that lists its subtypes in `oneOf` while each subtype includes the base through `allOf`.
 
 How to fix:
 
 - Fix the pointer.
 - Bundle the spec, or allow the exact remote host or local root.
+- Move the self-reference under `properties` or `items`.
+- For a base with subtypes, keep either the `oneOf` on the base or the `allOf` in the subtypes, and put the union in a separate wrapper schema.
 
 Do not widen the allowed reference root beyond the directory you trust.
 

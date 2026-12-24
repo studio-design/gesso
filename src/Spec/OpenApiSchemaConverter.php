@@ -28,6 +28,7 @@ use function is_bool;
 use function is_float;
 use function is_int;
 use function is_string;
+use function rtrim;
 use function sort;
 use function sprintf;
 use function str_starts_with;
@@ -39,25 +40,6 @@ use function trigger_error;
  */
 final class OpenApiSchemaConverter
 {
-    /**
-     * OpenAPI annotation keys that do not affect JSON response validation.
-     */
-    private const OPENAPI_COMMON_KEYS = [
-        'xml',
-        'externalDocs',
-        'example',
-        'examples',
-        'deprecated',
-        OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION,
-    ];
-
-    /** OAS 3.0 specific keys (not in JSON Schema Draft 07) */
-    private const OPENAPI_3_0_KEYS = [
-        'nullable',
-        'readOnly',
-        'writeOnly',
-    ];
-
     /** Draft 2020-12 keys that don't exist in Draft 07 */
     private const DRAFT_2020_12_KEYS = [
         '$dynamicRef',
@@ -131,8 +113,31 @@ final class OpenApiSchemaConverter
         'password',
     ];
 
+    /** `$id` of a converted schema with recursive definitions, when it declares none. */
+    private const DEFINITION_ROOT = 'gesso:///schema';
+
     /** @var array<string, true> */
     private static array $warnedKeywords = [];
+
+    /**
+     * Definitions the schema being converted refers to, by their `$defs` name;
+     * empty unless it reaches a {@see RecursiveSchema}. Reset by {@see self::convert()}.
+     *
+     * @var array<string, mixed>
+     */
+    private static array $definitions = [];
+
+    /** @var array<string, array<string, array<array-key, mixed>>> `$defs` name => source schema, by the way it is read */
+    private static array $definitionNames = [];
+
+    /** Above 0 while converting a schema that refers to a recursive one. */
+    private static int $definitionDepth = 0;
+
+    /** What a `$ref` to a definition starts with: absolute, or an `$id` in between would capture it. */
+    private static string $definitionBase = '';
+
+    /** The dialect a definition without a `$schema` of its own is read under. */
+    private static string $rootDialect = '';
 
     /** opis' own list of the encodings its Draft 06/07 `contentEncoding` decodes. */
     private static ?ContentEncodingResolver $contentEncodings = null;
@@ -146,8 +151,12 @@ final class OpenApiSchemaConverter
      * `$context` drives asymmetric handling of `readOnly` / `writeOnly`:
      * in `Request` context, `readOnly` properties are turned into forbidden
      * subschemas (boolean `false`) and stripped from `required`; in `Response`
-     * context the same happens for `writeOnly`. See `SchemaContext` for the
-     * motivating OpenAPI semantics.
+     * context the same happens for `writeOnly`. `null` (a Schema-level example,
+     * which describes both directions) forbids neither. See `SchemaContext`
+     * for the motivating OpenAPI semantics.
+     *
+     * A recursive schema is returned with `$defs`; with `$forGeneration` it
+     * throws {@see RecursiveSchemaNotGenerated} instead.
      *
      * `$discriminator` carries the resolved root + enforce gate for
      * `discriminator.mapping` / 3.2 `defaultMapping` lowering (Issues #262
@@ -163,9 +172,10 @@ final class OpenApiSchemaConverter
     public static function convert(
         array $schema,
         OpenApiVersion $version = OpenApiVersion::V3_0,
-        SchemaContext $context = SchemaContext::Response,
+        ?SchemaContext $context = SchemaContext::Response,
         ?DiscriminatorContext $discriminator = null,
         ?string $jsonSchemaDialect = null,
+        bool $forGeneration = false,
     ): array {
         $hasDeclaredDialect = array_key_exists('$schema', $schema);
         $declaredDialect = $hasDeclaredDialect ? $schema['$schema'] : null;
@@ -181,7 +191,31 @@ final class OpenApiSchemaConverter
             : ($hasDeclaredDialect ? $declaredDialect : ($jsonSchemaDialect ?? OpenApiSchemaDialect::OAS_3_1));
         OpenApiSchemaDialect::assertSupported($dialect, 'jsonSchemaDialect');
 
-        self::convertInPlace($schema, $version, $context, $discriminator ?? DiscriminatorContext::disabled(), $dialect);
+        $id = is_string($schema['$id'] ?? null) ? $schema['$id'] : self::DEFINITION_ROOT;
+        self::$definitionBase = rtrim($id, '#') . '#/$defs/';
+        self::$rootDialect = $dialect;
+        self::$definitions = is_array($schema['$defs'] ?? null) ? $schema['$defs'] : [];
+        self::$definitionNames = [];
+        self::$definitionDepth = 0;
+        $source = $schema;
+
+        try {
+            self::convertInPlace($schema, $version, $context, $discriminator ?? DiscriminatorContext::disabled(), $dialect);
+        } catch (RecursiveSchemaNotGenerated $e) {
+            if ($forGeneration) {
+                throw $e;
+            }
+            // Start over with every referenced schema a shared definition.
+            $schema = $source;
+            unset($schema['$anchor']);
+            self::$definitionDepth = 1;
+            self::convertInPlace($schema, $version, $context, $discriminator ?? DiscriminatorContext::disabled(), $dialect);
+            $schema['$defs'] = ($schema['$defs'] ?? []) + self::$definitions;
+            $schema['$id'] = $id;
+        } finally {
+            self::$definitions = self::$definitionNames = [];
+            self::$definitionDepth = 0;
+        }
         $schema['$schema'] = OpenApiSchemaDialect::validatorDialect($dialect);
 
         return $schema;
@@ -218,7 +252,7 @@ final class OpenApiSchemaConverter
     private static function convertInPlace(
         array &$schema,
         OpenApiVersion $version,
-        SchemaContext $context,
+        ?SchemaContext $context,
         DiscriminatorContext $discriminator,
         string $dialect,
     ): void {
@@ -232,6 +266,17 @@ final class OpenApiSchemaConverter
             $schema['$schema'] = OpenApiSchemaDialect::validatorDialect($schema['$schema']);
         }
 
+        if (isset($schema[RecursiveSchema::KEY]) && $schema[RecursiveSchema::KEY] instanceof RecursiveSchema) {
+            if (self::$definitionDepth === 0) {
+                throw new RecursiveSchemaNotGenerated($schema[RecursiveSchema::KEY]->ref);
+            }
+            $recursive = $schema[RecursiveSchema::KEY];
+            unset($schema[RecursiveSchema::KEY]);
+            $definitionDialect = is_string($schema['$schema'] ?? null) ? $schema['$schema'] : $dialect;
+            unset($schema['$schema']);
+            $schema['$ref'] = self::$definitionBase . self::definition($recursive->name, $recursive->schema(), $version, $context, $discriminator, $definitionDialect);
+        }
+
         // Check the value first so integer-only schemas need no count
         // normalizer, even when they declare several size bounds.
         foreach ($schema as $keyword => $value) {
@@ -241,7 +286,7 @@ final class OpenApiSchemaConverter
         }
         unset($value);
 
-        $implicitDiscriminatorValues = self::implicitDiscriminatorValues($schema);
+        $implicitDiscriminatorValues = isset($schema['discriminator']) ? self::implicitDiscriminatorValues($schema) : [];
 
         // Runs before the keyword warnings below so a no-op empty map is not
         // reported as an unenforced constraint.
@@ -266,31 +311,39 @@ final class OpenApiSchemaConverter
         }
 
         // `discriminator` is OAS-only (not a JSON Schema keyword) and is
-        // therefore no longer in OPENAPI_COMMON_KEYS — it is consumed by
+        // therefore not among the annotations removed below — it is consumed by
         // lowerDiscriminator() at the end of this method, which either lowers
         // its `mapping` into enforceable `if`/`then` conditionals or strips it
         // (see Issue #262). Running the lowering last lets it convert the
         // resolved subtype it inlines into each `then` with the recursion guard
         // active, without the generic combiner recursion below re-visiting it.
-        self::removeKeys($schema, self::OPENAPI_COMMON_KEYS);
-
+        // OpenAPI annotations that do not affect validation.
+        unset(
+            $schema['xml'],
+            $schema['externalDocs'],
+            $schema['example'],
+            $schema['examples'],
+            $schema['deprecated'],
+            $schema[OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION],
+        );
         // Enforce readOnly/writeOnly on this object's own `properties` before
         // recursing: the recursive call's 3.0 key scrub will strip the child's
         // top-level marker, so an enforcement pass that looks at child
         // subschemas only sees the keyword while we are still at the parent.
         // It also avoids needlessly descending into a subtree we're about to
         // replace with boolean `false`.
-        if (isset($schema['properties']) && is_array($schema['properties'])) {
+        if ($context !== null && isset($schema['properties']) && is_array($schema['properties'])) {
             self::enforceContextOnProperties($schema, $context);
         }
 
         if ($version === OpenApiVersion::V3_0) {
-            self::removeKeys($schema, self::OPENAPI_3_0_KEYS);
+            unset($schema['nullable'], $schema['readOnly'], $schema['writeOnly']);
         }
 
+        $below = $discriminator->activeSignatures === [] ? $discriminator : $discriminator->below();
         if (isset($schema['properties']) && is_array($schema['properties'])) {
             foreach ($schema['properties'] as &$property) {
-                self::convertSubschemaInPlace($property, $version, $context, $discriminator, $dialect);
+                self::convertSubschemaInPlace($property, $version, $context, $below, $dialect);
             }
             unset($property);
         }
@@ -302,11 +355,11 @@ final class OpenApiSchemaConverter
             // convertSubschemaInPlace() normalises it below.
             if ($schema['items'] !== [] && array_is_list($schema['items'])) {
                 foreach ($schema['items'] as &$item) {
-                    self::convertSubschemaInPlace($item, $version, $context, $discriminator, $dialect);
+                    self::convertSubschemaInPlace($item, $version, $context, $below, $dialect);
                 }
                 unset($item);
             } else {
-                self::convertSubschemaInPlace($schema['items'], $version, $context, $discriminator, $dialect);
+                self::convertSubschemaInPlace($schema['items'], $version, $context, $below, $dialect);
             }
         }
 
@@ -317,7 +370,7 @@ final class OpenApiSchemaConverter
         }
         if (isset($schema['prefixItems']) && is_array($schema['prefixItems'])) {
             foreach ($schema['prefixItems'] as &$item) {
-                self::convertSubschemaInPlace($item, $version, $context, $discriminator, $dialect);
+                self::convertSubschemaInPlace($item, $version, $context, $below, $dialect);
             }
             unset($item);
         }
@@ -326,7 +379,7 @@ final class OpenApiSchemaConverter
         // hand-authored schema so nullable and OpenAPI annotations are still
         // handled inside it.
         if (isset($schema['additionalItems'])) {
-            self::convertSubschemaInPlace($schema['additionalItems'], $version, $context, $discriminator, $dialect);
+            self::convertSubschemaInPlace($schema['additionalItems'], $version, $context, $below, $dialect);
         }
 
         foreach (['allOf', 'oneOf', 'anyOf'] as $combiner) {
@@ -339,7 +392,7 @@ final class OpenApiSchemaConverter
         }
 
         if (isset($schema['additionalProperties'])) {
-            self::convertSubschemaInPlace($schema['additionalProperties'], $version, $context, $discriminator, $dialect);
+            self::convertSubschemaInPlace($schema['additionalProperties'], $version, $context, $below, $dialect);
         }
 
         if (isset($schema['not'])) {
@@ -356,13 +409,13 @@ final class OpenApiSchemaConverter
         // the other map-of-schemas positions.
         foreach (['if', 'then', 'else', 'propertyNames', 'contains'] as $key) {
             if (isset($schema[$key])) {
-                self::convertSubschemaInPlace($schema[$key], $version, $context, $discriminator, $dialect);
+                self::convertSubschemaInPlace($schema[$key], $version, $context, $key === 'propertyNames' || $key === 'contains' ? $below : $discriminator, $dialect);
             }
         }
 
         if (isset($schema['patternProperties']) && is_array($schema['patternProperties'])) {
             foreach ($schema['patternProperties'] as &$sub) {
-                self::convertSubschemaInPlace($sub, $version, $context, $discriminator, $dialect);
+                self::convertSubschemaInPlace($sub, $version, $context, $below, $dialect);
             }
             unset($sub);
         }
@@ -400,7 +453,7 @@ final class OpenApiSchemaConverter
         if ($version !== OpenApiVersion::V3_0) {
             foreach (['contentSchema', 'unevaluatedProperties', 'unevaluatedItems'] as $key) {
                 if (isset($schema[$key])) {
-                    self::convertSubschemaInPlace($schema[$key], $version, $context, $discriminator, $dialect);
+                    self::convertSubschemaInPlace($schema[$key], $version, $context, $below, $dialect);
                 }
             }
 
@@ -418,7 +471,54 @@ final class OpenApiSchemaConverter
         // recursion above means the lowered `allOf` entries we append are
         // already converted by lowerDiscriminator itself and are not
         // re-visited here. See Issue #262.
-        self::lowerDiscriminator($schema, $version, $context, $discriminator, $implicitDiscriminatorValues, $dialect);
+        if (array_key_exists('discriminator', $schema)) {
+            self::lowerDiscriminator($schema, $version, $context, $discriminator, $implicitDiscriminatorValues, $dialect);
+        }
+    }
+
+    /**
+     * Convert a definition once per way it can be read here, and return its
+     * `$defs` name. A reference that applies to the value a discriminator
+     * branch is judging keeps the branch's guard; one below that value starts
+     * afresh, so nested values are routed by their own discriminator.
+     *
+     * @param array<array-key, mixed> $schema
+     */
+    private static function definition(
+        string $name,
+        array $schema,
+        OpenApiVersion $version,
+        ?SchemaContext $context,
+        DiscriminatorContext $discriminator,
+        string $dialect,
+    ): string {
+        if ($discriminator->below) {
+            $discriminator = new DiscriminatorContext($discriminator->root, $discriminator->enforce);
+        }
+        $signatures = array_keys($discriminator->activeSignatures);
+        sort($signatures);
+        $key = $name . "\0" . $dialect . "\0" . implode("\0", $signatures);
+        foreach (self::$definitionNames[$key] ?? [] as $known => $source) {
+            // The copies of one target share their storage, so this rarely compares content.
+            if ($source === $schema) {
+                return (string) $known;
+            }
+        }
+
+        for ($unique = $name, $i = 2; array_key_exists($unique, self::$definitions); $i++) {
+            $unique = $name . '_' . $i;
+        }
+        self::$definitionNames[$key][$unique] = $schema;
+        self::$definitions[$unique] = true;
+        self::$definitionDepth++;
+        self::convertSubschemaInPlace($schema, $version, $context, $discriminator, $dialect, true);
+        self::$definitionDepth--;
+        if (is_array($schema) && $dialect !== self::$rootDialect) {
+            $schema['$schema'] ??= OpenApiSchemaDialect::validatorDialect($dialect);
+        }
+        self::$definitions[$unique] = $schema;
+
+        return $unique;
     }
 
     /**
@@ -483,12 +583,34 @@ final class OpenApiSchemaConverter
     private static function convertSubschemaInPlace(
         mixed &$slot,
         OpenApiVersion $version,
-        SchemaContext $context,
+        ?SchemaContext $context,
         DiscriminatorContext $discriminator,
         string $dialect,
+        bool $isDefinition = false,
     ): void {
         if (!is_array($slot)) {
             return;
+        }
+
+        // The resolver copied each target into every place that refers to it.
+        // Schemas of a cycle refer to the same ones over and over: share them.
+        if (self::$definitionDepth > 0 && !$isDefinition) {
+            $pointer = $slot[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION][1] ?? null;
+            if (is_string($pointer) && !isset($slot['$ref'])) {
+                $slot = ['$ref' => self::$definitionBase . self::definition(RecursiveSchema::definitionName($pointer), $slot, $version, $context, $discriminator, is_string($slot['$schema'] ?? null) ? $slot['$schema'] : $dialect)];
+
+                return;
+            }
+        }
+
+        if (self::$definitionDepth > 0) {
+            // Half the bytes of a large document, read by nothing past this point.
+            unset($slot['description'], $slot['$anchor']);
+            foreach ($slot as $keyword => $_) {
+                if (is_string($keyword) && str_starts_with($keyword, 'x-') && $keyword !== OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION && $keyword !== OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION && $keyword !== RecursiveSchema::KEY) {
+                    unset($slot[$keyword]);
+                }
+            }
         }
 
         /** @var array<string, mixed> $slot */
@@ -618,6 +740,7 @@ final class OpenApiSchemaConverter
      */
     private static function carriesMarker(array $schema, string $keyword): bool
     {
+        $schema = RecursiveSchema::unfold($schema);
         if (($schema[$keyword] ?? null) === true) {
             return true;
         }
@@ -758,15 +881,11 @@ final class OpenApiSchemaConverter
     private static function lowerDiscriminator(
         array &$schema,
         OpenApiVersion $version,
-        SchemaContext $context,
+        ?SchemaContext $context,
         DiscriminatorContext $discriminator,
         array $implicitValues,
         string $dialect,
     ): void {
-        if (!array_key_exists('discriminator', $schema)) {
-            return;
-        }
-
         // Off, or no root to resolve mapping pointers against → strip, matching
         // the pre-#262 behaviour (now without the E_USER_WARNING).
         if (!$discriminator->enforce || $discriminator->root === []) {

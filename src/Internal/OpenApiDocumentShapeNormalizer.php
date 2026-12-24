@@ -7,6 +7,7 @@ namespace Studio\Gesso\Internal;
 use stdClass;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiRefResolver;
+use Studio\Gesso\Spec\RecursiveSchema;
 
 use function array_is_list;
 use function array_key_last;
@@ -67,6 +68,24 @@ final class OpenApiDocumentShapeNormalizer
         }
 
         return $normalized;
+    }
+
+    /**
+     * A schema the document holds behind a {@see RecursiveSchema}, which the
+     * walk above stops at.
+     *
+     * @param array<array-key, mixed> $schema
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function normalizeSchema(array $schema): array
+    {
+        try {
+            /** @var array<array-key, mixed> */
+            return self::normalizeGeneric($schema);
+        } finally {
+            self::$namedMaps = [];
+        }
     }
 
     private static function normalizeComponents(mixed $components): mixed

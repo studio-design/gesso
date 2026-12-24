@@ -67,17 +67,16 @@ final class UnevaluatedMembersTest extends TestCase
             foreach (json_decode($source, false, 512, JSON_THROW_ON_ERROR) as $index => $group) {
                 $schema = $group->schema;
                 $sourceSchema = json_encode($schema, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-                if (str_contains($sourceSchema, '"$dynamicRef"') || str_contains($sourceSchema, '"$ref":"#"')) {
-                    // The two dynamic groups excluded by the converter check
-                    // and one recursive schema the OAS loader refuses.
+                if (str_contains($sourceSchema, '"$dynamicRef"')) {
+                    // The two dynamic groups excluded by the converter check.
                     continue;
                 }
-                if (str_contains($sourceSchema, '#/$defs/')) {
-                    // Rebase the suite's local references to their new root
-                    // inside the OpenAPI document.
+                if (str_contains($sourceSchema, '#/$defs/') || str_contains($sourceSchema, '"$ref":"#"')) {
+                    // Rebase the suite's local references, the recursive `#`
+                    // included, to their new root inside the OpenAPI document.
                     $key = $name . $index;
                     $root = '#/components/schemas/' . $key;
-                    $components[$key] = json_decode(str_replace('#/$defs/', $root . '/$defs/', $sourceSchema), false, 512, JSON_THROW_ON_ERROR);
+                    $components[$key] = json_decode(str_replace(['#/$defs/', '"$ref":"#"'], [$root . '/$defs/', '"$ref":"' . $root . '"'], $sourceSchema), false, 512, JSON_THROW_ON_ERROR);
                     $schema = ['$ref' => $root];
                 }
                 $path = '/' . $name . '/' . $index;
@@ -87,7 +86,7 @@ final class UnevaluatedMembersTest extends TestCase
                 }
             }
         }
-        $this->assertCount(189, $cases);
+        $this->assertCount(196, $cases);
 
         $differences = [];
         foreach (['3.1.2', '3.2.1'] as $version) {

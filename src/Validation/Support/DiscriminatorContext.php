@@ -42,6 +42,8 @@ final readonly class DiscriminatorContext
         public array $root = [],
         public bool $enforce = false,
         public array $activeSignatures = [],
+        /** whether the schema being converted judges a value below the one `$activeSignatures` route */
+        public bool $below = false,
     ) {}
 
     /**
@@ -65,6 +67,12 @@ final readonly class DiscriminatorContext
         $signatures[$signature] = true;
 
         return new self($this->root, $this->enforce, $signatures);
+    }
+
+    /** For converting a `properties`, `items`, … subschema, which judges another value. */
+    public function below(): self
+    {
+        return $this->below ? $this : new self($this->root, $this->enforce, $this->activeSignatures, true);
     }
 
     /**

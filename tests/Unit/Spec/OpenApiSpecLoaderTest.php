@@ -410,15 +410,18 @@ class OpenApiSpecLoaderTest extends TestCase
     }
 
     #[Test]
-    public function load_throws_on_circular_ref(): void
+    public function load_keeps_a_recursive_ref(): void
     {
         $fixturesPath = __DIR__ . '/../../fixtures/specs';
         OpenApiSpecLoader::configure($fixturesPath);
 
-        $this->expectException(InvalidOpenApiSpecException::class);
-        $this->expectExceptionMessage('Circular $ref');
+        $spec = OpenApiSpecLoader::load('refs-circular');
 
-        OpenApiSpecLoader::load('refs-circular');
+        $this->assertSame(
+            'refs-circular.json#/components/schemas/Node',
+            $spec['components']['schemas']['Node']['properties']['child']['properties']['parent']['$ref']
+            ?? $spec['components']['schemas']['Node']['properties']['child']['$ref'],
+        );
     }
 
     #[Test]
