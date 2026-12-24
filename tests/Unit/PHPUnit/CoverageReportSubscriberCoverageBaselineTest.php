@@ -154,7 +154,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
         ));
 
         $this->assertFileDoesNotExist($path);
-        $this->assertStringContainsString('[Gesso] WARNING: coverage baseline generation refused on a partial run', $stderr);
+        $this->assertStringContainsString('[Gesso] WARNING: [GSO416] coverage baseline generation refused on a partial run', $stderr);
         $this->assertSame(1, $exitCode);
     }
 
@@ -418,7 +418,7 @@ class CoverageReportSubscriberCoverageBaselineTest extends TestCase
         );
         $this->notify($subscriber);
 
-        $this->assertStringContainsString('[Gesso] FATAL', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO416]', $stderr);
         $this->assertStringContainsString("this worker's covered responses", $stderr);
         $this->assertStringContainsString('incomplete baseline', $stderr);
         $this->assertSame(1, $exitCode, 'a generation worker that lost its sidecar must fail the run');

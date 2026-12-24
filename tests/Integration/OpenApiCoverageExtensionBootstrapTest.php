@@ -57,7 +57,7 @@ class OpenApiCoverageExtensionBootstrapTest extends TestCase
         [$exit, $stderr] = $this->runPhpunit('refs-unresolvable', '--filter=DoesNotMatchAnyTest');
 
         $this->assertNotSame(0, $exit, "Expected non-zero exit; stderr was:\n" . $stderr);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO011]', $stderr);
         $this->assertStringContainsString('refs-unresolvable', $stderr);
     }
 
@@ -67,7 +67,7 @@ class OpenApiCoverageExtensionBootstrapTest extends TestCase
         [$exit, $stderr] = $this->runPhpunit('unsupported-version', '--filter=DoesNotMatchAnyTest');
 
         $this->assertNotSame(0, $exit, "Expected non-zero exit; stderr was:\n" . $stderr);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO011]', $stderr);
         $this->assertStringContainsString("Unsupported OpenAPI version: '3.3.0' (string)", $stderr);
         $this->assertStringContainsString('3.0.x, 3.1.x, or 3.2.x', $stderr);
     }
@@ -83,7 +83,7 @@ class OpenApiCoverageExtensionBootstrapTest extends TestCase
         [$exit, $stderr] = $this->runPhpunit('does-not-exist', '--filter=DoesNotMatchAnyTest');
 
         $this->assertNotSame(0, $exit, "Expected non-zero exit; stderr was:\n" . $stderr);
-        $this->assertStringContainsString('FATAL', $stderr);
+        $this->assertStringContainsString('FATAL: [GSO011]', $stderr);
         $this->assertStringContainsString('does-not-exist', $stderr);
         $this->assertStringContainsString('Action:', $stderr);
     }

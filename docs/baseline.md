@@ -239,7 +239,7 @@ The merge also reports entries that were removed from the file while a worker
 still hit them, since the workers' next run would fail on them:
 
 ```text
-[Gesso] FATAL: 1 baseline entry removed from gesso-baseline.json still occurred in this run and would no longer be suppressed:
+[Gesso] FATAL: [GSO415] 1 baseline entry removed from gesso-baseline.json still occurred in this run and would no longer be suppressed:
   - <entry>
 ```
 

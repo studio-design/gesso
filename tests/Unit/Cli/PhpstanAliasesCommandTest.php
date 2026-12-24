@@ -140,7 +140,7 @@ final class PhpstanAliasesCommandTest extends TestCase
         yield 'empty prefix' => [['--spec=s.json', '--prefix='], '--prefix must be a PHP identifier, got "".'];
         yield 'check without output file' => [['--spec=s.json', '--check'], '--check needs --output-file.'];
         yield 'unknown argument' => [['--spec=s.json', '--bogus'], 'Unknown argument(s): --bogus'];
-        yield 'unreadable spec' => [['--spec=/nonexistent/s.json'], 'Spec is not a readable file: /nonexistent/s.json'];
+        yield 'unreadable spec' => [['--spec=/nonexistent/s.json'], '[GSO011] Spec is not a readable file: /nonexistent/s.json'];
     }
 
     /** @param array<string, mixed>|bool $schema */

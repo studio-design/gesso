@@ -216,7 +216,7 @@ class CoverageReportSubscriberBaselineTest extends TestCase
         ob_get_clean();
 
         $this->assertFileDoesNotExist($baselinePath);
-        $this->assertStringContainsString('[Gesso] FATAL', $stderr);
+        $this->assertStringContainsString('[Gesso] FATAL: [GSO416]', $stderr);
         $this->assertStringContainsString('incomplete baseline', $stderr);
         $this->assertSame(1, $exitCode, 'a generation worker that lost its sidecar must fail the run');
     }
@@ -280,7 +280,7 @@ class CoverageReportSubscriberBaselineTest extends TestCase
         ob_start();
         $subscriber->notify($this->fakeExecutionFinished());
         ob_get_clean();
-        $this->assertStringContainsString('[Gesso] WARNING: Could not write baseline file', $stderr);
+        $this->assertStringContainsString('[Gesso] WARNING: [GSO010] Could not write baseline file', $stderr);
         $this->assertStringNotContainsString('coding agent', $stderr);
     }
 

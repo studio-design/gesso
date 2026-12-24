@@ -1203,7 +1203,7 @@ class DoctorCommandTest extends TestCase
         $exit = $command->run(['specs' => [$spec], 'output_file' => $this->workDir . '/missing-dir/doctor.json']);
 
         $this->assertSame(DoctorCommand::EXIT_USAGE, $exit);
-        $this->assertStringContainsString('[OpenAPI Doctor] Cannot write --output-file: ', $stderr);
+        $this->assertStringContainsString('[OpenAPI Doctor] [GSO010] Cannot write --output-file: ', $stderr);
         $this->assertStringContainsString(DoctorCommand::usage(), $stderr);
     }
 

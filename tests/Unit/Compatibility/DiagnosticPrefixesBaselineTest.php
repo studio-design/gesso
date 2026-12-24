@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
+use Studio\Gesso\Internal\FailureCatalogue;
 
 use function array_diff;
 use function array_fill_keys;
@@ -23,13 +24,16 @@ use function array_unique;
 use function array_values;
 use function dirname;
 use function file_get_contents;
+use function implode;
 use function in_array;
 use function is_array;
 use function json_decode;
 use function ksort;
 use function ltrim;
 use function preg_match;
+use function str_contains;
 use function str_replace;
+use function str_starts_with;
 use function substr_count;
 use function token_get_all;
 
@@ -119,6 +123,81 @@ final class DiagnosticPrefixesBaselineTest extends TestCase
                 '<?php trigger_error("[OpenAPI Something New] WARNING: x"); $r = "/^[A-Z]+$/"; $a = "#[OpenApiSpec] y"; $l = "[request] z";',
             ),
         );
+    }
+
+    /**
+     * Every FATAL line carries a failure code (issue #694). The fixture lists
+     * what is left: `untagged_lines` only shrinks; `severity_only` counts the
+     * statements that pick a severity and leave the code to the message.
+     */
+    #[Test]
+    public function every_fatal_line_carries_a_failure_code(): void
+    {
+        $actual = ['untagged_lines' => [], 'severity_only' => []];
+        foreach ($this->sourceFiles() as $file => $contents) {
+            foreach (self::untaggedFatals($contents) as $kind => $count) {
+                if ($count > 0) {
+                    $actual[$kind][$file] = $count;
+                }
+            }
+        }
+        ksort($actual['untagged_lines']);
+        ksort($actual['severity_only']);
+
+        $fixture = $this->fixture('v3-untagged-fatal.json');
+        unset($fixture['_comment']);
+
+        $this->assertSame($fixture, $actual, 'Put FailureCatalogue::tag() in the statement that writes the FATAL line.');
+    }
+
+    #[Test]
+    public function the_fatal_guard_sees_a_line_without_a_code(): void
+    {
+        $this->assertSame(
+            ['untagged_lines' => 2, 'severity_only' => 1],
+            self::untaggedFatals(
+                '<?php w("[Gesso] FATAL: {$e->getMessage()}\n"); w("{$prefix} FATAL: x"); $s = $strict ? \'FATAL\' : \'WARNING\';'
+                . 'w(\'[Gesso] FATAL: \' . FailureCatalogue::tag(\'GSO901\') . " x"); w($s ? \'FATAL\' : \'NOTE\', FailureCatalogue::tag(\'GSO404\'));',
+            ),
+        );
+    }
+
+    /** A code nothing emits would be a promise the tool does not keep. */
+    #[Test]
+    public function every_catalogue_code_is_emitted(): void
+    {
+        $sources = $this->sourceFiles();
+        unset($sources['src/Internal/FailureCatalogue.php']);
+        $emitted = implode("\n", $sources);
+        foreach (FailureCatalogue::codes() as $code) {
+            if (str_starts_with(FailureCatalogue::source($code), 'Emitted by ')) {
+                $this->assertStringContainsString("'{$code}'", $emitted);
+            }
+        }
+    }
+
+    /** @return array{untagged_lines: int, severity_only: int} */
+    private static function untaggedFatals(string $phpSource): array
+    {
+        $found = ['untagged_lines' => 0, 'severity_only' => 0];
+        $literals = '';
+        $code = '';
+        foreach ([...token_get_all($phpSource), ';'] as $token) {
+            if ($token !== ';') {
+                $isLiteral = is_array($token) && in_array($token[0], [T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE], true);
+                $literals .= $isLiteral ? $token[1] . "\n" : '';
+                $code .= is_array($token) ? $token[1] : $token;
+
+                continue;
+            }
+            if (!str_contains($code, 'FailureCatalogue::tag(')) {
+                $found['untagged_lines'] += substr_count($literals, 'FATAL: ');
+                $found['severity_only'] += substr_count($literals, "'FATAL'");
+            }
+            $literals = $code = '';
+        }
+
+        return $found;
     }
 
     /**
