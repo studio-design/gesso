@@ -57,6 +57,26 @@ How to fix:
 
 Do not set `laravel.require_skip_reason` to `off` to silence this.
 
+### GSO003
+
+**Expected violation did not happen.** `expectInvalidRequest()` or `expectInvalidResponse()` announced a violation of the OpenAPI spec, but that side of the call matched the spec, was skipped, or was not validated. The message says which.
+
+Emitted by the Laravel `ValidatesOpenApiSchema` trait (`expectInvalidRequest()`, `expectInvalidResponse()`).
+
+Common causes:
+
+- The request or response was corrected, or the spec was loosened, and the expectation was left in the test.
+- The test data does not break the constraint it was written for.
+- Validation of that call is skipped, for example by a skipped response code, so nothing can be invalid.
+
+How to fix:
+
+- If the message says `matched`, check which side is right: change the test data so that it breaks the spec, or remove the expectation.
+- If the spec lost a constraint by mistake, restore it.
+- If the message says the side was skipped or not validated, remove the skip for this call.
+
+Do not change the application to return an invalid response only to satisfy the expectation.
+
 ### GSO010
 
 **File cannot be read or written.** A file or directory that is not a spec, such as `gesso.php`, a baseline, a coverage document, a worker sidecar, recorded traffic, or a report, is missing, cannot be read, is not in a form this version of Gesso reads, lacks the data the command needs, or cannot be written. The message names it.

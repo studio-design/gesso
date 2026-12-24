@@ -12,6 +12,8 @@ use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\ValidationOutput;
+use Studio\Gesso\ValidationOutputFormat;
 
 use function dirname;
 
@@ -32,6 +34,7 @@ class ExpectInvalidIntegrationTest extends TestCase
 
     protected function tearDown(): void
     {
+        ValidationOutput::reset();
         OpenApiSpecLoader::reset();
         OpenApiCoverageTracker::current()->resetOn();
         parent::tearDown();
@@ -47,7 +50,7 @@ class ExpectInvalidIntegrationTest extends TestCase
     public function a_valid_request_fails_the_expectation(): void
     {
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('Expected the request of POST /v1/pets (spec: petstore-3.0) to violate the OpenAPI spec, but it matched.');
+        $this->expectExceptionMessage('[GSO003] Expected the request of POST /v1/pets (spec: petstore-3.0) to violate the OpenAPI spec, but it matched.');
 
         $this->expectInvalidRequest()->postJson('/v1/pets', ['name' => 'Buddy']);
     }
@@ -100,7 +103,7 @@ class ExpectInvalidIntegrationTest extends TestCase
         config()->set('gesso.laravel.auto_assert', false);
 
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('Expected the response of GET /v1/pets (spec: petstore-3.0) to violate the OpenAPI spec, but it matched.');
+        $this->expectExceptionMessage('[GSO003] Expected the response of GET /v1/pets (spec: petstore-3.0) to violate the OpenAPI spec, but it matched.');
 
         $this->expectInvalidResponse()->get('/v1/pets');
     }
@@ -112,6 +115,23 @@ class ExpectInvalidIntegrationTest extends TestCase
         $this->expectExceptionMessage('but it was skipped');
 
         $this->expectInvalidResponse()->skipResponseCode(200)->get('/v1/pets');
+    }
+
+    #[Test]
+    public function the_agent_output_names_the_command_that_explains_the_failure(): void
+    {
+        ValidationOutput::use(ValidationOutputFormat::Agent);
+
+        try {
+            $this->expectInvalidRequest()->postJson('/v1/pets', ['name' => 'Buddy']);
+        } catch (AssertionFailedError $e) {
+            $this->assertStringStartsWith('[GSO003] Expected the request', $e->getMessage());
+            $this->assertStringEndsWith("\nExplain: vendor/bin/gesso explain GSO003", $e->getMessage());
+
+            return;
+        }
+
+        $this->fail('Expected the matching request to fail the expectation.');
     }
 
     protected function getPackageProviders($app): array

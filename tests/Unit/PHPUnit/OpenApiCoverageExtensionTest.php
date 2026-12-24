@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\PHPUnit;
 
 use const E_USER_WARNING;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -106,6 +107,17 @@ class OpenApiCoverageExtensionTest extends TestCase
         parent::tearDown();
     }
 
+    /** @return iterable<string, array{array<string, string>, string}> */
+    public static function provideStep_summary_block_of_a_setup_error_carries_the_failure_codeCases(): iterable
+    {
+        yield 'output directory cannot be created' => [['json_output' => '/proc/0/nonexistent/coverage.json'], 'GSO010'];
+        yield 'no enum namespaces' => [['enum_drift_enabled' => 'true'], 'GSO901'];
+        yield 'enum bound to a missing component' => [[
+            'enum_drift_enabled' => 'true',
+            'enum_drift_scan_namespaces' => 'Studio\\Gesso\\Tests\\Unit\\PHPUnit\\Fixture\\EnumDrift\\Misconfigured\\',
+        ], 'GSO602'];
+    }
+
     #[Test]
     public function bootstrap_throws_invalid_spec_exception_when_ref_unresolvable(): void
     {
@@ -186,7 +198,7 @@ class OpenApiCoverageExtensionTest extends TestCase
         $contents = (string) file_get_contents($tmp);
         $this->assertStringContainsString('FATAL OpenAPI spec error', $contents);
         $this->assertStringContainsString('refs-unresolvable', $contents);
-        $this->assertStringContainsString('Unresolvable $ref', $contents);
+        $this->assertStringContainsString('[GSO011] Unresolvable $ref', $contents);
     }
 
     #[Test]
@@ -221,7 +233,7 @@ class OpenApiCoverageExtensionTest extends TestCase
         // exception's underlying message so future renames of
         // SpecFileNotFoundException's wording can't silently empty the
         // Step Summary block of its actual root cause.
-        $this->assertStringContainsString('OpenAPI bundled spec not found', $contents);
+        $this->assertStringContainsString('[GSO011] OpenAPI bundled spec not found', $contents);
     }
 
     #[Test]
@@ -708,6 +720,29 @@ class OpenApiCoverageExtensionTest extends TestCase
         $contents = (string) file_get_contents($tmp);
         $this->assertStringContainsString('FATAL OpenAPI enum drift', $contents);
         $this->assertStringContainsString('Some\\Nonexistent\\Namespace\\', $contents);
+        $this->assertStringContainsString("```\n[GSO901] ", $contents);
+    }
+
+    /** @param array<string, string> $settings */
+    #[Test]
+    #[DataProvider('provideStep_summary_block_of_a_setup_error_carries_the_failure_codeCases')]
+    public function step_summary_block_of_a_setup_error_carries_the_failure_code(array $settings, string $code): void
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'openapi-summary-');
+        $this->assertIsString($tmp);
+
+        try {
+            (new OpenApiCoverageExtension())->setupExtension(null, FlatExtensionSettings::parameters([
+                'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+                'specs' => 'enum-drift/shared',
+                ...$settings,
+            ]), $tmp);
+            $this->fail('Expected the setup error to stop the run.');
+        } catch (EnumBindingException|InvalidCoverageOutputPathException) {
+            $this->assertStringContainsString("```\n[{$code}] ", (string) file_get_contents($tmp));
+        } finally {
+            unlink($tmp);
+        }
     }
 
     #[Test]

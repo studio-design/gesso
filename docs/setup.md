@@ -712,7 +712,7 @@ $this->expectInvalidRequest()
 $this->expectInvalidResponse()->get('/v1/pets/legacy');
 ```
 
-- The test fails when the request (or response) matches the spec, and, for `expectInvalidResponse()`, when its validation is skipped.
+- The test fails when the request (or response) matches the spec, and, for `expectInvalidResponse()`, when its validation is skipped. The failure carries the code [`GSO003`](failure-codes.md#gso003).
 - It runs whether or not `auto_validate_request` (or `auto_assert`) is on. `expectInvalidRequest()` ignores `skip_request_validation_response_codes`, so a documented 4xx does not hide the violation.
 - Like `withoutValidation()`, it covers exactly one HTTP call. The other side of that call is validated as usual.
 
