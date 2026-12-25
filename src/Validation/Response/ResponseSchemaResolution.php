@@ -314,12 +314,9 @@ final readonly class ResponseSchemaResolution
      * it rejects (unsupported dialect, malformed discriminator, ...) — the
      * caller decides whether that is a test failure or a fatal error.
      *
-     * `$forGeneration` refuses a recursive schema, for which no cases are
-     * generated.
-     *
      * @return array<string, mixed>
      */
-    public function convertedSchema(bool $forGeneration = false): array
+    public function convertedSchema(): array
     {
         if (($this->outcome !== ResponseSchemaResolutionOutcome::Resolved &&
                 $this->outcome !== ResponseSchemaResolutionOutcome::FormSchema) ||
@@ -332,7 +329,7 @@ final readonly class ResponseSchemaResolution
             ));
         }
 
-        return $this->convert($this->schema, $forGeneration);
+        return $this->convert($this->schema);
     }
 
     /**
@@ -343,7 +340,7 @@ final readonly class ResponseSchemaResolution
      *
      * @return array<string, mixed>
      */
-    public function convert(array $schema, bool $forGeneration = false): array
+    public function convert(array $schema): array
     {
         if ($this->version === null) {
             throw new LogicException(sprintf('convert() needs a resolution that carries a schema context; got %s.', $this->outcome->name));
@@ -355,7 +352,6 @@ final readonly class ResponseSchemaResolution
             SchemaContext::Response,
             $this->discriminatorContext,
             $this->jsonSchemaDialect,
-            $forGeneration,
         );
     }
 

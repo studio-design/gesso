@@ -73,7 +73,13 @@ final class OpenApiRefResolver
      */
     public const IMPLICIT_SCHEMA_NAME_EXTENSION = 'x-studio-gesso-implicit-schema-name';
 
-    /** Beside the `$ref` to a schema that leads back to itself: its {@see RecursiveSchema}. */
+    /**
+     * Beside the `$ref` to a schema that leads back to itself: its
+     * {@see RecursiveSchema}. In a schema the fuzz generators wrote out, `true`
+     * on an object below the first recursive schema: its members vary with the
+     * case, but no case per alternative is asked for there, because how deep
+     * a recursive schema goes has no end.
+     */
     public const RECURSIVE_SCHEMA_EXTENSION = 'x-studio-gesso-recursive-schema';
 
     /**

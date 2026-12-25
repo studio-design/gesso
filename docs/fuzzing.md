@@ -464,7 +464,20 @@ are outside the subset, and such a pattern still fails with the `supported
 synthesis subset` diagnostic. A pattern beside a Faker-backed `format` is not
 synthesized this way.
 
-Arbitrary regex synthesis, recursive schemas, `contains`,
+A recursive schema is written out once before generation. The first recursive
+schema on the way down is complete, with its optional members and all
+alternatives of each member. Where a member or an item leads back to a recursive
+schema, only the required members of that one are generated. Every case is
+checked against the recursive schema itself.
+
+No case is generated for a recursive schema in three situations: no finite value
+satisfies it, because a required member leads back to it at every depth; it is
+too large once written out; or it is outside what the generators support, as any
+other schema can be. A whole-document run lists the operation or response as a
+skip and goes on. A single call throws with a message that starts with
+`RecursiveSchema:`.
+
+Arbitrary regex synthesis, `contains`,
 `patternProperties`, `dependentSchemas`, and `unevaluated*` generation are not
 currently strategies. Those keywords remain validator features; an operation
 whose valid value cannot be synthesized fails locally with a supported-subset
@@ -473,7 +486,10 @@ diagnostic or is an explicit whole-spec skip carrying that reason.
 Branch-complete response enumeration is bounded to 32 nested property/item
 levels, 256 collected choice points, and 10,000 visited schema nodes across all
 branch contexts. Exceeding any limit fails locally with a supported-subset
-diagnostic; Gesso never returns partial branch coverage.
+diagnostic; Gesso never returns partial branch coverage. A recursive schema has
+no last level, so there the guarantee ends with the members of the first
+recursive schema on the way down: what the objects in them hold varies from case
+to case, without a case for each alternative.
 
 - Request cases alternate optional object properties between included and omitted. Response payload exploration pins both presence branches for every reachable optional property.
 - Required keys are always emitted.
@@ -696,10 +712,6 @@ input that is rejected, another user's object that is served. The opt-in
 ## Remaining gaps
 
 - Arbitrary ECMA-262 regex synthesis.
-- Recursive schemas are skipped for now: a whole-document run lists the
-  operation or response as a skip and goes on, and a single call, or a link
-  followed to such an operation, fails with
-  `RecursiveSchema: cases for <file>#<pointer> are not generated.`
 - `parameters[].content` fuzz generation.
 - Cookies a name → value map cannot carry: an exploded array of two or more
   items, and `style: cookie` values with reserved characters (they would need

@@ -18,7 +18,6 @@ use Studio\Gesso\Fuzz\GeneratedResponseCases;
 use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
-use Studio\Gesso\Spec\RecursiveSchemaNotGenerated;
 
 use function array_filter;
 use function array_keys;
@@ -290,15 +289,6 @@ class OpenApiResponseExplorerTest extends TestCase
             'IntrospectResponse',
             extraCases: -1,
         );
-    }
-
-    #[Test]
-    public function rejects_recursive_component_schemas_loudly(): void
-    {
-        $this->expectException(RecursiveSchemaNotGenerated::class);
-        $this->expectExceptionMessage('RecursiveSchema: cases for refs-circular.json#/components/schemas/');
-
-        OpenApiResponseExplorer::exploreComponent('refs-circular', 'Node');
     }
 
     #[Test]

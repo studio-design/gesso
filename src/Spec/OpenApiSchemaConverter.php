@@ -164,8 +164,7 @@ final class OpenApiSchemaConverter
      * which describes both directions) forbids neither. See `SchemaContext`
      * for the motivating OpenAPI semantics.
      *
-     * A recursive schema is returned with `$defs`; with `$forGeneration` it
-     * throws {@see RecursiveSchemaNotGenerated} instead.
+     * A recursive schema is returned with `$defs`.
      *
      * `$discriminator` carries the resolved root + enforce gate for
      * `discriminator.mapping` / 3.2 `defaultMapping` lowering (Issues #262
@@ -184,7 +183,6 @@ final class OpenApiSchemaConverter
         ?SchemaContext $context = SchemaContext::Response,
         ?DiscriminatorContext $discriminator = null,
         ?string $jsonSchemaDialect = null,
-        bool $forGeneration = false,
     ): array {
         $hasDeclaredDialect = array_key_exists('$schema', $schema);
         $declaredDialect = $hasDeclaredDialect ? $schema['$schema'] : null;
@@ -210,10 +208,7 @@ final class OpenApiSchemaConverter
 
         try {
             self::convertInPlace($schema, $version, $context, $discriminator ?? DiscriminatorContext::disabled(), $dialect);
-        } catch (RecursiveSchemaNotGenerated $e) {
-            if ($forGeneration) {
-                throw $e;
-            }
+        } catch (RecursiveSchemaReached) {
             // Start over with every referenced schema a shared definition.
             $schema = $source;
             unset($schema['$anchor']);
@@ -277,7 +272,7 @@ final class OpenApiSchemaConverter
 
         if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION]) && $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] instanceof RecursiveSchema) {
             if (self::$definitionDepth === 0) {
-                throw new RecursiveSchemaNotGenerated($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION]->ref);
+                throw new RecursiveSchemaReached();
             }
             $recursive = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION];
             $definitionDialect = is_string($schema['$schema'] ?? null) ? $schema['$schema'] : $dialect;
@@ -338,6 +333,7 @@ final class OpenApiSchemaConverter
             $schema['examples'],
             $schema['deprecated'],
             $schema[OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION],
+            $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION],
         );
         // Enforce readOnly/writeOnly on this object's own `properties` before
         // recursing: the recursive call's 3.0 key scrub will strip the child's

@@ -69,11 +69,8 @@ OpenApiResponseExplorer::exploreComponent(
 Component schemas use the spec's OpenAPI version, JSON Schema dialect,
 response-side read/write semantics, and discriminator context. The returned
 cases have `null` `status` and `contentType`, while `replaySnippet()` records an
-`exploreComponent()` call. Unknown, malformed, recursive, and otherwise
+`exploreComponent()` call. Unknown, malformed, and otherwise
 unsupported component schemas throw instead of producing an empty green run.
-No cases are generated for a recursive schema yet: `explore()`,
-`exploreComponent()` and `OpenApiFakeResponse::for()` throw, and a whole-spec
-run lists the response as a skip and goes on.
 
 ## Exercise every mapped response in a spec
 
@@ -218,6 +215,9 @@ for every branch of every reachable supported choice point:
 - nullable branches;
 - presence and omission of optional object properties, including choice points
   nested beneath those properties.
+
+A recursive schema has no last level: see
+[where the guarantee ends](fuzzing.md#generation-behaviour).
 
 The number of cases is therefore derived from the schema. `extraCases` defaults
 to `0` and appends deterministic rotation-only cases when you want more values;
