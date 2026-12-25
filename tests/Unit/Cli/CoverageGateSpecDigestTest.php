@@ -177,6 +177,17 @@ final class CoverageGateSpecDigestTest extends TestCase
     }
 
     #[Test]
+    public function binary_example_data_does_not_take_the_digest_away(): void
+    {
+        $digest = static fn(string $type, string $bytes): ?string => CoverageGateCommand::specDigest(self::apiSpec(['type' => $type, 'example' => $bytes]));
+
+        $this->assertNotNull($digest('string', "\xff"));
+        $this->assertSame($digest('string', "\xff"), $digest('string', "\xff"));
+        $this->assertNotSame($digest('string', "\xff"), $digest('integer', "\xff"));
+        $this->assertNotSame($digest('string', "\xff"), $digest('string', "\xfe"));
+    }
+
+    #[Test]
     public function a_spec_digest_is_pinned(): void
     {
         // A change here changes the digest of every unchanged spec, so every

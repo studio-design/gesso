@@ -56,7 +56,7 @@ final class GessoRulesCommand extends Command
         {--domain=* : Only include routes registered for these exact domains}
         {--exclude-route=* : Exclude route names; * wildcards are supported}
         {--format=text : Output format: text or json}';
-    protected $description = 'Compare FormRequest validation rules with OpenAPI request schemas';
+    protected $description = 'Compare FormRequest validation rules with OpenAPI request schemas (experimental)';
 
     public function handle(Application $application, Router $router, LaravelRuleParityAnalyzer $analyzer): int
     {

@@ -125,7 +125,9 @@ is left out of the comparison with a warning on stderr. See
 
 The gate joins each in-scope `(method, path, status, content-type)` tuple
 against the coverage document at the same granularity coverage is measured at.
-A tuple passes only when its `response_state` is `validated`. A `skipped`
+A tuple passes only when its `response_state` is `validated`. A `violated`
+response was checked and never passed; it is rendered as `VIOLATED` and fails
+the gate. A `skipped`
 response is rendered as `SKIPPED` and fails the gate — a skip is a deliberate
 hole, and a change is exactly the moment to revisit it. A tuple missing from
 the coverage document entirely counts as `UNCOVERED`.
@@ -228,7 +230,7 @@ The test run computes the digest once per spec at the end of the run, from the s
 | Code | Meaning |
 |---|---|
 | `0` | Every changed operation is covered, including "nothing changed". |
-| `1` | A changed operation has a response no test validated, or a `--require-*` check failed. |
+| `1` | A changed operation has a response no test validated successfully, or a `--require-*` check failed. |
 | `2` | Command-line usage is invalid, a spec / coverage file cannot be read, or `--output-file` cannot be written. |
 
 Shared conventions: [CLI reference](cli.md#exit-codes).
