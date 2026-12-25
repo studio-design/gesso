@@ -193,7 +193,7 @@ final class CoverageGateSpecDigestTest extends TestCase
         // A change here changes the digest of every unchanged spec, so every
         // stored report reads as collected against another spec: bump
         // SpecDigest::VERSION with it.
-        $this->assertSame('73ed45a6c3519bb9bf27e70dbbb14859', CoverageGateCommand::specDigest(self::apiSpec(self::PET_INTEGER)));
+        $this->assertSame('8650638376dc13d7ea6c6687cd2f6eb1', CoverageGateCommand::specDigest(self::apiSpec(self::PET_INTEGER)));
     }
 
     #[Test]
@@ -229,11 +229,11 @@ final class CoverageGateSpecDigestTest extends TestCase
 
         $head = CoverageGateCommand::specDigest(self::apiSpec(self::PET_INTEGER));
         foreach ([
-            'another version' => ['version' => 2, 'digests' => [$head], 'workers_missing' => 0],
-            'a worker without a digest' => ['version' => 1, 'digests' => [$head], 'workers_missing' => 1],
-            'digests not a list' => ['version' => 1, 'digests' => ['a' => $head], 'workers_missing' => 0],
-            'a digest not a string' => ['version' => 1, 'digests' => [1], 'workers_missing' => 0],
-            'no worker count' => ['version' => 1, 'digests' => [$head]],
+            'another version' => ['version' => 3, 'digests' => [$head], 'workers_missing' => 0],
+            'a worker without a digest' => ['version' => 2, 'digests' => [$head], 'workers_missing' => 1],
+            'digests not a list' => ['version' => 2, 'digests' => ['a' => $head], 'workers_missing' => 0],
+            'a digest not a string' => ['version' => 2, 'digests' => [1], 'workers_missing' => 0],
+            'no worker count' => ['version' => 2, 'digests' => [$head]],
             'not an object' => 'x',
         ] as $case => $block) {
             $report['specs']['api']['spec_digest'] = $block;
@@ -274,7 +274,7 @@ final class CoverageGateSpecDigestTest extends TestCase
         ], mergeFrom: 'head');
 
         $this->assertSame(
-            ['version' => 1, 'digests' => [CoverageGateCommand::specDigest(self::apiSpec(self::PET_INTEGER))], 'workers_missing' => 1],
+            ['version' => 2, 'digests' => [CoverageGateCommand::specDigest(self::apiSpec(self::PET_INTEGER))], 'workers_missing' => 1],
             $this->readJson('coverage.json')['specs']['api']['spec_digest'],
         );
         [$exit, $json] = $this->gate(requireSpecDigest: true, format: 'json');
@@ -304,9 +304,9 @@ final class CoverageGateSpecDigestTest extends TestCase
         $this->writeSplitSpec('head', self::PET_INTEGER);
         $worker = [['head', ['spec' => 'api', 'path' => '/pets', 'json' => '42'], true]];
         foreach ([
-            'digests not an object' => ['version' => 1, 'digests' => 'x'],
-            'a digest not a string' => ['version' => 1, 'digests' => ['api' => 1]],
-            'another version' => ['version' => 2, 'digests' => ['api' => 'from-a-later-algorithm']],
+            'digests not an object' => ['version' => 2, 'digests' => 'x'],
+            'a digest not a string' => ['version' => 2, 'digests' => ['api' => 1]],
+            'another version' => ['version' => 3, 'digests' => ['api' => 'from-a-later-algorithm']],
         ] as $half) {
             $this->collectInWorkers($worker, mergeFrom: 'head', editSidecar: static fn(array $sidecar): array => ['specDigests' => $half] + $sidecar, mergeExit: CoverageMergeCommand::EXIT_FAILURE);
             foreach (glob($this->dir . '/sidecars/*') ?: [] as $file) {
@@ -323,7 +323,7 @@ final class CoverageGateSpecDigestTest extends TestCase
         $this->writeJson('head/other.json', self::apiSpec(self::PET_INTEGER));
         $this->collectInWorkers([['head', ['spec' => 'api', 'path' => '/pets', 'json' => '42'], true]], mergeFrom: 'head', specs: ['api', 'other']);
 
-        $this->assertSame(['version' => 1, 'digests' => [], 'workers_missing' => 0], $this->readJson('coverage.json')['specs']['other']['spec_digest']);
+        $this->assertSame(['version' => 2, 'digests' => [], 'workers_missing' => 0], $this->readJson('coverage.json')['specs']['other']['spec_digest']);
         [$exit, $json] = $this->gate(requireSpecDigest: true, format: 'json', spec: 'other', base: 'head');
         $this->assertSame(CoverageGateCommand::EXIT_OK, $exit);
         $this->assertSame('unobserved', self::assertMatchesPublishedSchema('coverage-gate', $json)['report']['spec_digest']['status']);
@@ -347,7 +347,7 @@ final class CoverageGateSpecDigestTest extends TestCase
         $this->assertSame('match', self::assertMatchesPublishedSchema('coverage-gate', $json)['report']['spec_digest']['status'], 'sequential');
 
         $this->collectInWorkers([['head', null, true]], mergeFrom: 'head', sdkOnly: 'api');
-        $this->assertSame(['version' => 1, 'digests' => [], 'workers_missing' => 0], $this->readJson('coverage.json')['specs']['api']['spec_digest']);
+        $this->assertSame(['version' => 2, 'digests' => [], 'workers_missing' => 0], $this->readJson('coverage.json')['specs']['api']['spec_digest']);
         [$exit, $json] = $this->gate(requireSpecDigest: true, format: 'json', base: 'head');
         $this->assertSame(CoverageGateCommand::EXIT_OK, $exit, 'merge');
         $this->assertSame('unobserved', self::assertMatchesPublishedSchema('coverage-gate', $json)['report']['spec_digest']['status'], 'merge');

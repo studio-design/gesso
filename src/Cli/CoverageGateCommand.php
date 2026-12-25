@@ -803,14 +803,24 @@ final class CoverageGateCommand
             return $node;
         }
 
-        // Where a schema was declared does not change what it accepts.
-        unset($node[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION]);
-        $canonical = array_map(fn(mixed $child): mixed => $this->canonicalize($child), $node);
-        if (!array_is_list($canonical)) {
-            ksort($canonical);
+        // Where a schema was declared does not change what it accepts. Nor does
+        // the component name of a `oneOf` / `anyOf` entry, unless it is also a
+        // value of a `discriminator` beside it.
+        if (isset($node['discriminator'])) {
+            $node['discriminator'] = [$node['discriminator'], array_map(
+                static fn(mixed $entry): mixed => $entry[OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION] ?? null,
+                [...(array) ($node['oneOf'] ?? []), ...(array) ($node['anyOf'] ?? [])],
+            )];
+        }
+        unset($node[OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION], $node[OpenApiRefResolver::IMPLICIT_SCHEMA_NAME_EXTENSION]);
+        if (!array_is_list($node)) {
+            ksort($node);
+        }
+        foreach ($node as $key => $child) {
+            $node[$key] = $this->canonicalize($child);
         }
 
-        return $canonical;
+        return $node;
     }
 
     /**

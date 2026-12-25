@@ -38,7 +38,7 @@ use function sprintf;
  *   "baseline":                   { "baseline_version": 1, "violations": [ ], "separateProcess": null },
  *   "baselineHits":               { "version": 1, "baselineDigest": "…", "hits": { }, "...": null },
  *   "schemaBranches":             { "version": 2, "kinds": [ ], "observations": { } },
- *   "specDigests":                { "version": 1, "digests": { "<spec>": "<xxh128>" } }
+ *   "specDigests":                { "version": 2, "digests": { "<spec>": "<xxh128>" } }
  *   "testIndex":                  { "version": 1, "specs": { } }
  * }
  * ```
