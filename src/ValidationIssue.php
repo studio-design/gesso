@@ -26,10 +26,11 @@ use Studio\Gesso\Internal\FailureCatalogue;
  * for body issues and for errors not attributable to a single named object.
  *
  * `schemaPointer`, `actual`, and `expected` are set on schema violations
- * only: an RFC 6901 pointer into the schema the value was validated against
- * (the operation's resolved schema for the body, parameter, or header, after
- * `$ref` inlining), ending at the failing keyword, and short JSON excerpts of
- * the failing value and of that keyword's value. `actual` is null for
+ * only: an RFC 6901 pointer into the schema the validator ran (built from the
+ * operation's schema for the body, parameter, or header), ending at the failing
+ * keyword, and short JSON excerpts of the failing value and of that keyword's
+ * value. The pointer may run through `/$defs/<name>`, whose names are not part
+ * of the contract; `schemaOrigin` is the stable location. `actual` is null for
  * objects and arrays and `<redacted>` for `validation.redact_names` matches
  * and `format: password` values; `expected`
  * is null when the keyword's value is a subschema. All three are null for

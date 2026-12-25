@@ -110,8 +110,10 @@ category `unknown` when none fits.
 (`GSO212` for a `response.body` `type` violation), derived from `category`
 and `keyword`; `vendor/bin/gesso explain <code>` explains it.
 Schema violations also carry `schemaPointer`, an RFC 6901 pointer into the
-resolved schema that ends at the failing keyword (`/properties/name/type`),
-and `actual` / `expected`, short JSON excerpts of the failing value and of
+schema the validator ran that ends at the failing keyword
+(`/properties/name/type`). It may run through `/$defs/<name>`, whose names are
+not part of the contract; `schemaOrigin` is the stable location. They also
+carry `actual` / `expected`, short JSON excerpts of the failing value and of
 that keyword's value. `schemaOrigin` (a `Studio\Gesso\SchemaOrigin` with
 `file` and `pointer`) names where the failing schema node was declared before
 `$ref` inlining (`front.json`, `/components/schemas/Pet`); it is `null`
