@@ -23,8 +23,10 @@ A sample document is committed in the repository at [`docs/samples/coverage.html
   CSS class so styling can be customised without changing the renderer.
   Endpoint-level classes mirror `EndpointCoverageState`: `state-all-covered`,
   `state-partial`, `state-uncovered`, `state-request-only`. Response-row
-  classes mirror `ResponseCoverageState`: `state-validated`, `state-skipped`,
-  `state-uncovered`. Only `state-uncovered` is shared between the two enums.
+  classes mirror `ResponseCoverageState`: `state-validated`, `state-violated`,
+  `state-skipped`, `state-uncovered`. Only `state-uncovered` is shared between
+  the two enums. The `state-violated` style rule and the `N violated` summary
+  text appear only when a row is violated.
   An [unconstrained](coverage.md#unconstrained-responses) response row also carries the
   `unconstrained` class (dashed border) and reads `validated (unconstrained)`; the summary
   adds `, N unconstrained` when any row is.

@@ -16,6 +16,10 @@ the end of the run (or by `gesso coverage:merge`). The
 [Laravel rule baseline](laravel-rule-parity.md#baseline) is separate: only
 `GESSO_BASELINE_GENERATE=1 php artisan gesso:rules` writes it.
 
+A baselined violation passes the test, but it does not cover the response: a
+response with no passing observation is `violated` in the
+[coverage report](coverage.md).
+
 ## Quick start
 
 1. Point the PHPUnit extension at a baseline file in the root `gesso.php`

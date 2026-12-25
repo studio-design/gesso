@@ -48,7 +48,8 @@ today's gaps, fail on new ones by name, and let the ratchet show up as a diff.
 is configured too, one command regenerates each of them. The enum binding
 baseline is written at bootstrap, the other two at the end of the run (or by
 `gesso coverage:merge`). Configuring only `baseline['coverage']` is fine — the
-others stay uninvolved.
+others stay uninvolved. When you meant to regenerate only the coverage
+baseline, restore the other files from version control before committing.
 
 The file is deterministic — fully sorted, no timestamps — so regenerating an
 unchanged suite produces a byte-identical file. Its format is a versioned
@@ -57,8 +58,8 @@ compatibility surface; see
 
 ## What an entry is
 
-One entry per response the run did not validate, at the same granularity
-coverage is measured at:
+One entry per response the run did not validate successfully, at the same
+granularity coverage is measured at:
 
 ```json
 {
@@ -76,6 +77,10 @@ block (204-style). Fixed HTTP methods normalize to uppercase; OpenAPI 3.2
 custom `additionalOperations` methods stay case-sensitive. A webhook or
 callback response has its address as `path` (`#/webhooks/newPet`); see
 [Webhooks and callbacks](webhooks-and-callbacks.md#coverage).
+
+**Violated responses are baselined too.** A response that was checked and
+never passed validation is not covered, also when the
+[violation baseline](baseline.md) accepts its failures.
 
 **Skipped responses are baselined too.** A response matched by
 `skip_response_codes`, or one whose content type has no schema engine, counts

@@ -253,6 +253,9 @@ changing a sidecar shape or filename pattern.
 
 ## Memory per worker
 
+> **Experimental.** The effect, range, and default of `validation.schema_cache_kb` may change in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
+
 Request and response validation keep the schemas they have parsed, so a test
 that validates against a schema an earlier test used does not parse it again.
 `validation.schema_cache_kb` in [`gesso.php`](configuration.md) bounds them,

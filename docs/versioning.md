@@ -12,8 +12,11 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
 
 ## What's covered by SemVer
 
+The [experimental surfaces](#experimental-surfaces) are outside this list.
+
 - Public class names and namespaces (anything not marked `@internal`)
-- Public method signatures (parameters, return types, visibility)
+- Public method signatures (parameters, return types, visibility), except the
+  constructors listed under [What's NOT covered](#whats-not-covered-by-semver)
 - Public constants and their values
 - `OpenApiCoverageTracker::current()` (2.12.0+) and the tracker's public
   instance methods, such as `recordRequestOn()` and `computeCoverageOn()`
@@ -42,9 +45,9 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   each code's meaning, which validator issue category and keyword, doctor
   category, gate verdict, parity finding, or configuration, file or spec error it
   identifies, the `ValidationIssue::code()` method, the `code` / `docs_url`
-  fields of the validation, doctor, gate, traffic check, and route and rule parity
-  JSON documents, and the `gesso explain` command (arguments, `--format`,
-  exit codes, JSON shape). A code is never reused or renumbered. Adding a
+  fields of the validation, doctor, gate, and route parity JSON documents, and
+  the `gesso explain` command (arguments, `--format`, exit codes, JSON shape).
+  A code is never reused or renumbered. Adding a
   code is minor — including a more specific code for a `category` /
   `keyword` pair that used to fall back to its category's code; changing a
   code's meaning or removing it is major. The prose of an entry (causes,
@@ -109,8 +112,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   `--baseline="coverage=…"` / `--baseline-stale="coverage=…"` merge flags, and
   the shared `GESSO_BASELINE_GENERATE` generation switch are covered too.
   The enforcement semantics are part of the contract: responses that were not
-  validated — including responses skipped by `validation.skip_response_codes` — are
-  baselined, an uncovered response absent from the file fails the run, and
+  validated, or violated — including responses skipped by
+  `validation.skip_response_codes` — are baselined, an uncovered response absent from the file fails the run, and
   entries that are covered now are reported per the stale mode. Unknown
   `coverage_baseline_version` values are rejected.
 - The enum binding baseline file (`enum_binding_baseline_version` 1): the
@@ -124,11 +127,6 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   from the file is reported per the stale mode (GSO409). Unknown
   `enum_binding_baseline_version` values, top-level keys, and entry fields are
   rejected.
-- The Laravel rule baseline file (`rule_baseline_version` 1): the `mismatches`
-  entry fields (`spec`, `method`, `openapi_path`, `location`, `field`,
-  `keyword`), the `baseline.rules` / `baseline_stale.rules` `gesso.php` keys
-  (same values as `baseline_stale.violations`), and `GESSO_BASELINE_GENERATE`
-  on `gesso:rules` writing it. Unknown versions, keys and fields are rejected.
 - Named contract checks (`Studio\Gesso\Contract\`; the pre-2.7
   `Studio\Gesso\Fuzz\` spellings are deprecated aliases removed in v3.0):
   `ContractCheck` names and default expected statuses and status classes, the
@@ -144,21 +142,10 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
     subcommands of `bin/gesso`; the legacy standalone binaries are not shipped
   - v3.x: adds `config:migrate` (its flags, exit codes, and `schema_version` JSON)
   - v3.x: adds the `explain` subcommand
-  - v3.x: adds `fuzz:export` (its flags, exit codes, and `schema_version` JSON)
   - v3.x: adds `baseline:diff` (its flags, exit codes, and `schema_version` JSON)
   - v3.x: adds `coverage:gate --require-direct-validation` (GSO411), reading the
     coverage JSON response-row `directly_validated` flag
-  - v3.x: adds `phpstan:aliases` (its flags, exit codes, and alias names; a
-    minor release does not widen an alias)
-  - v3.x: adds `traffic:check` (its flags, exit codes, and `schema_version` JSON);
-    the recorded traffic files it reads are internal and may change between
-    releases
-  - v3.x: adds `suggest` (its flags, exit codes, and the `x-gesso` objects of the
-    Overlay it writes, versioned by `x-gesso.schema_version`). Which findings
-    become actions may grow in a minor release
 - The Laravel `gesso:routes`, `gesso:stubs`, and `gesso:config-migrate` command surfaces (flags, exit codes, and versioned JSON output)
-  - v3.x: adds `gesso:rules` (its flags, exit codes, and `schema_version` JSON).
-    Which rules it compares may grow in a minor release
 - The Symfony `gesso:routes` console command surface (flags, exit codes, and versioned JSON output) and the `GessoBundle` that registers it
 - The [JSON Schemas](cli.md#json-schemas) of those versioned JSON documents
   (`docs/schemas/<document>.v<schema_version>.schema.json`) and their `$id`
@@ -175,6 +162,7 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   Laravel `gesso` config namespace, which mirrors the `gesso.php` key paths
   (see [Configuration](configuration.md)). The v2 extension parameters and
   flat Laravel keys were removed in 3.0 and fail loudly when still set.
+  A few keys are [experimental](#experimental-surfaces).
 - The Laravel `ValidatesOpenApiSchema` trait's public methods
 - The category prefixes used in `E_USER_WARNING` messages (`[security]`, `[OpenAPI Schema]`, and the `[OpenAPI 3.2 ...]` categories) and in `E_USER_DEPRECATED` messages (`[Gesso deprecation]`). Adding a category is a minor change; renaming or removing one is major.
   The STDERR channel prefixes (`[OpenAPI Coverage]`, `[OpenAPI Enum Drift]`,
@@ -184,6 +172,34 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   emission between channels (3.0 moved `ConsoleOutput`'s invalid-value
   warnings to `[Gesso]`, issue #524) but no v2 identity-neutral channel may
   disappear.
+
+### Experimental surfaces
+
+An experimental surface is one that no stable release shipped before 3.0 and
+whose shape is expected to change with use. It is outside the promise above and
+the [Deprecation policy](#deprecation-policy): a 3.x minor release may change or
+remove it; a patch release does not. Each change has a CHANGELOG entry and an
+`UPGRADING.md` line that says how to adapt. A surface leaves this list in a
+minor release, by becoming stable or by being removed. A later feature is
+experimental only if the release that adds it says so here. By 4.0 every entry
+is stable or gone.
+
+A command is listed with its flags, exit codes, and output.
+
+- `gesso traffic:check`, its JSON document, the `coverage.traffic_dir` key,
+  GSO418 and GSO419. The recorded traffic files are internal and may change in
+  any release
+- `gesso suggest` and the `x-gesso` objects of its Overlay
+- `gesso phpstan:aliases`, its alias names, and GSO631
+- `php artisan gesso:rules`, its JSON document, the rule baseline file, the
+  `baseline.rules` and `baseline_stale.rules` keys, GSO420 and GSO621
+- `gesso fuzz:export` and its JSON document
+- the effect, range, and default of the `fuzz.cache_memory_mb` and
+  `validation.schema_cache_kb` keys; the keys themselves stay
+
+What still holds for them: a key, flag, or failure code is never reused for
+another meaning; `gesso explain` explains a code for as long as it exists; a
+published JSON Schema file stays published.
 
 ### Versioned sidecar compatibility
 
@@ -333,8 +349,23 @@ written by `json_output` has its own `schema_version` contract documented in
 
 ## What's NOT covered by SemVer
 
-- Anything marked `@internal` — including the `Internal\` and `Validation\Support\` namespaces, the per-validator helpers under `Validation\Request\` / `Validation\Response\`, `Spec\OpenApiSchemaConverter` / `Spec\OpenApiPathMatcher` / `Spec\OpenApiRefResolver` / `Spec\OpenApiPathSuggester`, the PHPUnit `CoverageReportSubscriber`, `Cli\DoctorCommand`, `Cli\CoverageGateCommand`, `Cli\StubsCommand`, `Cli\ConfigMigrateCommand`, `Cli\FuzzExportCommand`, `Cli\BaselineDiffCommand`, `Cli\TrafficCheckCommand`, `Config\ConfigMigrator`, the `Stubs\` namespace, `Coverage\CoverageMergeCommand` (the `gesso doctor`, `gesso coverage:gate`, `gesso coverage:merge`, `gesso stubs`, `gesso config:migrate`, `gesso fuzz:export`, `gesso baseline:diff`, and `gesso traffic:check` CLI surfaces remain covered — these classes are their implementation details), and test seams (`*::resetWarningStateForTesting()`, `OpenApiSpecLoader::reset()`).
+- Anything marked `@internal` — including the `Internal\` and `Validation\Support\` namespaces, the per-validator helpers under `Validation\Request\` / `Validation\Response\`, `Spec\OpenApiSchemaConverter` / `Spec\OpenApiPathMatcher` / `Spec\OpenApiRefResolver` / `Spec\OpenApiPathSuggester`, the PHPUnit `CoverageReportSubscriber`, `Cli\DoctorCommand`, `Cli\CoverageGateCommand`, `Cli\StubsCommand`, `Cli\ConfigMigrateCommand`, `Cli\FuzzExportCommand`, `Cli\BaselineDiffCommand`, `Cli\TrafficCheckCommand`, `Config\ConfigMigrator`, the `Stubs\` namespace, `Coverage\CoverageMergeCommand` (the `gesso doctor`, `gesso coverage:gate`, `gesso coverage:merge`, `gesso stubs`, `gesso config:migrate`, and `gesso baseline:diff` CLI surfaces remain covered, and `gesso fuzz:export` and `gesso traffic:check` are [experimental](#experimental-surfaces) — these classes are their implementation details), and test seams (`*::resetWarningStateForTesting()`, `OpenApiSpecLoader::reset()`).
 - Validator error message wording (we may improve them; assert on presence/category, not on exact strings).
+- Constructors of objects Gesso creates and hands to you. Their public
+  properties and methods are covered; `new` is not, and a minor release may
+  change the parameters. These are: `ContractCheckFailure`,
+  `ContractCheckSkip`, `ContractCheckSummary`, `ContractCheckPlan`,
+  `ExplorationCases`, `ExplorationSkip`, `ExploredCase`, `ExploredOperation`,
+  `GeneratedResponseCase`, `GeneratedResponseCases`, `OpenApiSpecExploration`,
+  `OpenApiResponseSpecExploration`, `SpecExplorationSummary`,
+  `ResponseSpecExplorationSummary`, `ResponseSpecExplorationFailure`,
+  `ResponseSpecExplorationSkip`, `OpenApiPsr7ValidationResult`,
+  `EnumDriftReport`, `StrictRequiredReport`, `IssueProperties`, `SchemaOrigin`,
+  and the exceptions `EnumDriftException`, `InvalidOpenApiSpecException`,
+  `SpecFileNotFoundException`, `StrictRequiredDriftException`. Constructors you
+  are meant to call stay covered: the validators, the attributes,
+  `RemoteSpecSource`, `UploadedPart`, the trackers, `ValidationIssue`,
+  `EnumBindingException`, and every public static factory.
 - The text-mode assertion failure layout — the header line, the error list,
   and the trailing `Reproduce:` curl line (including its redaction details).
   Machine consumers should select the json output mode, whose failure shape
@@ -385,6 +416,9 @@ command cannot tell whether the script that reads its JSON uses a key). Their
 separately: search your code, scripts, and CI steps for the listed names, or run
 a static analyser that reports `@deprecated` symbols, and compare your platform
 with the listed floors.
+
+The guarantee is about removals and renames. A changed default or meaning raises
+no notice; Gesso 3.0 has some, and `UPGRADING.md` describes each one.
 
 For the v2 → v3 transition, the deprecation-carrying release is v2.9.0. The
 `2.x` maintenance branch is cut from its tag, and only then does `main` take
