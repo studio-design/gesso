@@ -282,14 +282,14 @@ final class CoverageMergeCommand
               --github-step-summary=<path>  Append Markdown report to this file (also
                                             consults GITHUB_STEP_SUMMARY env var).
               --console-report=<mode>       default | all | uncovered_only | active_only | summary.
-              --min-coverage="endpoint=<pct>,response=<pct>,sdk_exercise=<pct>,constrained_response=<pct>,strict"
+              --min-coverage="endpoint=<pct>,response=<pct>,sdk_exercise=<pct>,constrained_response=<pct>,strict=<bool>"
                                             Coverage thresholds (0-100): fully-covered
                                             endpoints, (method, path, status, content-type)
                                             responses, response schemas exercised by an SDK
                                             decoder callback, and validated responses whose
-                                            schema is not unconstrained. A miss warns; with
-                                            `strict` it exits non-zero. Name only the members
-                                            you need.
+                                            schema is not unconstrained. A miss exits
+                                            non-zero; strict=false only warns. Name only
+                                            the members you need.
               --strict-required="run=<mode>"
                                             off | warn | fail. Aggregate worker observations
                                             and assert no schema under-description drift
@@ -736,7 +736,7 @@ final class CoverageMergeCommand
             : (getenv('GITHUB_STEP_SUMMARY') ?: null);
         $consoleOutput = ConsoleOutput::resolve($options['console_output'] ?? null);
         $cleanup = $options['cleanup'] ?? true;
-        $minStrict = $options['min_coverage_strict'] ?? false;
+        $minStrict = $options['min_coverage_strict'] ?? true;
         $endpointResolution = $this->resolveThreshold('min_endpoint_coverage', $options['min_endpoint_coverage'] ?? null, $minStrict);
         $responseResolution = $this->resolveThreshold('min_response_coverage', $options['min_response_coverage'] ?? null, $minStrict);
         $sdkResolution = $this->resolveThreshold('min_sdk_exercise_coverage', $options['min_sdk_exercise_coverage'] ?? null, $minStrict);
@@ -971,7 +971,7 @@ final class CoverageMergeCommand
 
             // Strict-mode gate must fail-fast even before sidecars exist —
             // otherwise a misconfigured paratest dir or zero workers would
-            // silently pass an opt-in CI gate (issue #135 review C2).
+            // silently pass a CI gate (issue #135 review C2).
             if ($minStrict && ($minEndpointPct !== null || $minResponsePct !== null || $minSdkExercisePct !== null || $minConstrainedResponsePct !== null)) {
                 $this->writeStderr(sprintf(
                     '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO406') . " no contract test coverage was recorded; configured threshold cannot be evaluated. (no sidecars in %s)\n",
@@ -2004,7 +2004,7 @@ final class CoverageMergeCommand
      *
      * Severity follows `min_coverage_strict`:
      *  - non-strict: invalid values become a WARNING and the gate is dropped
-     *    — opt-in mode tolerates misconfiguration.
+     *    — warn-only mode tolerates misconfiguration.
      *  - strict:     invalid values become a FATAL exit-2 — a CI that opted
      *    into fail-fast must not silently lose its gate to a typo
      *    (issue #135 review C1).

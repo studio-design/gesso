@@ -426,7 +426,7 @@ final class StubGenerator
      * @param null|array<string, string> $states
      * @param array<string, null|int> $wireStatuses
      *
-     * @return null|StubTuple null when the tuple is already validated
+     * @return null|StubTuple null when a test already validated or violated the tuple
      */
     private function tuple(
         string $endpoint,
@@ -437,7 +437,8 @@ final class StubGenerator
         ?array $states,
         array $wireStatuses,
     ): ?array {
-        if ($states !== null && ($states[$endpoint . "\x1f" . $status . "\x1f" . $contentType] ?? 'uncovered') === 'validated') {
+        $state = $states[$endpoint . "\x1f" . $status . "\x1f" . $contentType] ?? 'uncovered';
+        if ($state === 'validated' || $state === 'violated') {
             return null;
         }
 

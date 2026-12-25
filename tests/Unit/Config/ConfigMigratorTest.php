@@ -362,6 +362,55 @@ final class ConfigMigratorTest extends TestCase
     }
 
     #[Test]
+    public function a_v2_threshold_without_strict_keeps_warn_only(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="min_response_coverage" value="60"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['response' => 60, 'strict' => false], $result['config']['coverage']['min_coverage'] ?? null);
+        $this->assertStringContainsString('coverage.min_coverage.strict: Gesso 3.0 fails the run on a missed threshold by default', implode("\n", $result['warnings']));
+    }
+
+    /** v2 read `<parameter name="…"/>` and an empty value as on. */
+    #[Test]
+    public function a_v2_strict_flag_without_a_value_stays_on(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="min_response_coverage" value="60"/><parameter name="min_coverage_strict" value=""/></bootstrap></extensions></phpunit>');
+
+        $this->assertSame(['response' => 60, 'strict' => true], ConfigMigrator::scan($this->dir)['config']['coverage']['min_coverage'] ?? null);
+    }
+
+    #[Test]
+    public function an_explicit_v2_strict_true_wins_over_gesso_php_false(): void
+    {
+        file_put_contents($this->dir . '/gesso.php', "<?php return ['coverage' => ['min_coverage' => ['endpoint' => 80, 'strict' => false]]];");
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="min_coverage_strict" value="true"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertTrue($result['config']['coverage']['min_coverage']['strict'] ?? null);
+    }
+
+    #[Test]
+    public function a_removed_threshold_flag_without_strict_says_a_miss_now_exits_one(): void
+    {
+        file_put_contents($this->dir . '/Makefile', "a:\n\tgesso coverage:merge --min-endpoint-coverage=80\nb:\n\tgesso coverage:merge --min-response-coverage=80 --min-coverage-strict\nc:\n\tgesso coverage:merge --min-endpoint-coverage=80 --min-coverage-strict=false\n");
+
+        $actions = array_column(ConfigMigrator::scan($this->dir)['findings'], 'action');
+
+        $this->assertCount(5, $actions);
+        $this->assertStringContainsString('; a miss now exits 1, add strict=false to keep the warning', $actions[0]);
+        $this->assertStringNotContainsString('a miss now exits 1', $actions[1] . $actions[2]);
+        // An explicit false moves with its own flag, so the threshold needs no advice.
+        $this->assertStringNotContainsString('a miss now exits 1', $actions[3]);
+        $this->assertSame('use --min-coverage="strict=false"', $actions[4]);
+    }
+
+    #[Test]
     public function an_existing_gesso_php_alone_is_nothing_to_migrate(): void
     {
         file_put_contents($this->dir . '/gesso.php', "<?php return ['spec' => ['default' => 'front']];");

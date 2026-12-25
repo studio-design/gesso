@@ -142,10 +142,9 @@ final class OpenApiResponseValidator
         // them (PSR-7) call validateWithoutRecording() and record their final
         // result themselves; everything else records here.
         // Recording follows the result, not the outcome: any result whose
-        // path matched the spec is an observation, including failures
-        // (schemaValidated means "the body was actually checked", which a
-        // schema-violating response still satisfies). The literal wire status
-        // stands in when status resolution never produced a spec key.
+        // path matched the spec is an observation, including failures, which
+        // are recorded as violated and do not cover the response. The literal
+        // wire status stands in when status resolution never produced a spec key.
         $matchedPath = $result->matchedPath();
         if ($matchedPath !== null) {
             OpenApiCoverageTracker::current()->recordResponseOn(
@@ -156,6 +155,7 @@ final class OpenApiResponseValidator
                 $result->matchedContentType(),
                 schemaValidated: !$result->isSkipped(),
                 skipReason: $result->skipReason(),
+                violated: !$result->isValid(),
             );
             // Issue #779: webhooks and callbacks have no path to replay against another spec.
             if ($target === null) {

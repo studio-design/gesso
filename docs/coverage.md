@@ -8,9 +8,19 @@ Coverage is tracked at **`(method, path, statusCode, contentType)` granularity**
 |--------|---------|
 | `✓` / `:white_check_mark:` | All declared `(status, content-type)` pairs validated |
 | `◐` / `:large_orange_diamond:` | Some pairs validated, others uncovered |
+| `!` / `:exclamation:` | Pair is violated: no observation passed validation and at least one failed. It does not count as covered (rows only; the endpoint reads partial) |
 | `⚠` / `:warning:` | Pair was skipped (e.g. `5XX` matched a `skip_response_codes` pattern) |
 | `✗` / `:x:` | No pair validated for this endpoint |
 | `·` / `:information_source:` | Endpoint reached via request-validation but no response asserted |
+
+A response counts as covered when at least one observation of it passed
+validation. A response that was checked and only ever failed is `violated`: it
+stays out of the response rate, the thresholds and the covered rows of the
+[coverage baseline](coverage-baseline.md). The violation
+[baseline](baseline.md) does not change this. A failure that selects no media
+type, such as a response with an undeclared `Content-Type`, marks every row of
+that status that has no passing observation. The console, Markdown and HTML
+reports mention violated responses only when there is one.
 
 Specification extensions (`x-` keys) on a Responses Object are not responses and are excluded from the declared set.
 
@@ -99,7 +109,7 @@ To turn that list into pre-written tests, feed the same run's JSON output to
 
 ### `active_only` mode
 
-Useful for the local TDD loop with a multi-spec setup (e.g. `spec.names` = `['front', 'store', 'admin']`). Specs that no test in this run touched are collapsed to a single line, so a focused single-test run no longer has to scroll past hundreds of `✗ uncovered` rows for unrelated specs. Specs with at least one validated, skipped, or request-only observation render the same one-line-per-endpoint view as `default`:
+Useful for the local TDD loop with a multi-spec setup (e.g. `spec.names` = `['front', 'store', 'admin']`). Specs that no test in this run touched are collapsed to a single line, so a focused single-test run no longer has to scroll past hundreds of `✗ uncovered` rows for unrelated specs. Specs with at least one validated, violated, skipped, or request-only observation render the same one-line-per-endpoint view as `default`:
 
 ```
 [front] no test activity (373 endpoints, 894 responses in spec)
@@ -125,6 +135,8 @@ place of the endpoint and response totals:
 ```
 Gesso coverage: endpoints 12/45 (26.7%, 25 uncovered), responses 38/120 (31.7%, 78 uncovered, 4 skipped), gate passed
 ```
+
+With violated responses the line reads `…, 4 skipped, 3 violated)`.
 
 When a `#[SkipOpenApi]` test suppressed automatic validation, the line adds
 `, N requests skipped by #[SkipOpenApi]` before the gate. It counts HTTP
@@ -245,12 +257,12 @@ To fix an unconstrained row, declare the response's shape in the spec. The
 [coverage baseline](baseline.md) ignores the flag: it lists only responses the
 run did not validate. To fail CI on an unconstrained row, set the
 `constrained_response` member of the
-[threshold gate](#coverage-threshold-gate) to `100` and turn on `strict`;
-without `strict` the gate only warns and the run still exits 0.
+[threshold gate](#coverage-threshold-gate) to `100`; with `strict` set to
+`false` the gate only warns and the run still exits 0.
 
 ## Direct validation
 
-A response is covered when any validated observation matches its row, so one
+A response is covered when any passing observation matches its row, so one
 `200` response marks the `200`, `2XX`, and `default` rows of the same content
 type as covered. The validator checked only one of those schemas: the
 declaration it selected, an explicit status before a range and a range before
@@ -488,10 +500,10 @@ With the setting off the slot stays empty, and the validator adds one null check
 
 ## Coverage threshold gate
 
-Optional CI gate that fails the run when contract or SDK exercise coverage drops below a configured percentage — the contract-testing analogue of PHPUnit's own `--coverage-threshold`. All metrics are aggregated across every spec listed in `spec.names`. The thresholds are the members of `coverage.min_coverage` in `gesso.php`:
+Optional CI gate that fails the run when contract or SDK exercise coverage drops below a configured percentage, like [Pest's `--min`](https://pestphp.com/docs/test-coverage#content-minimum-threshold-enforcement) does for code coverage. All metrics are aggregated across every spec listed in `spec.names`. The thresholds are the members of `coverage.min_coverage` in `gesso.php`:
 
 - `endpoint` — percentage of endpoints with **all** declared `(status, content-type)` pairs validated.
-- `response` — percentage of `(method, path, status, content-type)` rows validated (the same rate the report calls "responses covered").
+- `response` — percentage of `(method, path, status, content-type)` rows validated (the same rate the report calls "responses covered"). Violated rows do not count; a miss then says how many there are.
 - `sdk_exercise` — percentage of eligible JSON response schemas for which an SDK decoder callback was attempted.
 - `constrained_response` — percentage of validated response rows that are not
   [unconstrained](#unconstrained-responses). `100` fails on any unconstrained
@@ -509,7 +521,7 @@ with a schema. It excludes no-content responses, non-JSON media types, missing
 or non-JSON schemas, and OpenAPI 3.2 `itemSchema` streaming responses. A
 configured SDK gate fails as unevaluable when that denominator is empty.
 
-Default is **warn-only**: a miss prints `[OpenAPI Coverage] WARN: …` to stderr but the run exits 0. Set `'strict' => true` to make a miss fail the run with exit 1. The exit comes after PHPUnit has printed its own result, so the summary can read `OK` while the run exits 1.
+Setting a threshold is enough: a miss fails the run with exit 1. Set `'strict' => false` to only warn: a miss then prints `[OpenAPI Coverage] WARN: …` to stderr and the run exits 0. The exit comes after PHPUnit has printed its own result, so the summary can read `OK` while the run exits 1.
 
 > To stop coverage from *regressing*, prefer the
 > [coverage baseline](coverage-baseline.md): it gates the set of uncovered
@@ -529,7 +541,7 @@ return [
             'response' => 60,      // percent, optional
             'sdk_exercise' => 100, // percent, optional
             'constrained_response' => 100, // percent, optional
-            'strict' => true,      // default false → warn-only
+            'strict' => true,      // the default; false → warn-only
         ],
     ],
 ];
@@ -544,7 +556,7 @@ Failure looks like:
                          [GSO402] SDK exercise coverage 83.3% < threshold 100%.
 ```
 
-Out-of-range or non-numeric values produce a `WARNING` to stderr and skip that gate (rather than silently treating the misconfiguration as `0%`).
+A value in `gesso.php` that is out of range or not a number stops the run (`GSO901`). So does such a value in `coverage:merge --min-coverage`, unless `strict=false`: the merge then prints a `WARNING` and skips that gate.
 
 On a partial run (`--filter`, `--testsuite`, path args, …) the gate is skipped with a one-line NOTE instead of evaluating — a subset cannot prove a suite-wide coverage rate. See [Partial test runs](ci.md#partial-test-runs-filter-testsuite-path-args) for details.
 
@@ -554,8 +566,13 @@ For paratest / `pest --parallel`, the merge CLI accepts the same options as flag
 vendor/bin/gesso coverage:merge \
     --spec-base-path=openapi/bundled \
     --spec-name=front,admin \
-    --min-coverage="endpoint=80,response=60,sdk_exercise=100,constrained_response=100,strict"
+    --min-coverage="endpoint=80,response=60,sdk_exercise=100,constrained_response=100"
 ```
+
+A miss exits 1 here too; add `strict=false` to only warn. The merge cannot
+tell that the workers ran a subset of the suite, so it evaluates the thresholds
+after a filtered parallel run as well: pass `--min-coverage="strict=false"`
+there.
 
 The parallel strict SDK gate also requires every worker sidecar to contain SDK
 exercise state. A mixed old/new worker fleet is incomplete evidence and fails;

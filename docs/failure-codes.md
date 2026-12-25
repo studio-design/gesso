@@ -896,7 +896,7 @@ Do not delete a component a backed enum still binds to without removing the bind
 
 ### GSO401
 
-**Changed operation is not covered.** `coverage:gate` found a response whose operation changed against the base spec, and no test validated it in this run.
+**Changed operation is not covered.** `coverage:gate` found a response whose operation changed against the base spec, and no test validated it successfully in this run.
 
 Emitted by `gesso coverage:gate`.
 
@@ -914,7 +914,7 @@ Do not exclude the operation or point `--base-spec` at the changed spec to pass 
 
 ### GSO402
 
-**Coverage is below the threshold.** Endpoint, response, or SDK exercise coverage is below the configured `coverage.min_coverage` threshold.
+**Coverage is below the threshold.** Endpoint, response, or SDK exercise coverage is below the configured `coverage.min_coverage` threshold. The run exits 1 unless `coverage.min_coverage.strict` is false.
 
 Emitted by the coverage threshold gate (PHPUnit extension and `gesso coverage:merge`).
 
@@ -922,17 +922,19 @@ Common causes:
 
 - New operations without tests.
 - A partial test run.
+- Responses with no passing observation and at least one failing one (marked `!` in the report). They have a test; common with a violation baseline.
 
 How to fix:
 
 - Add tests for the uncovered responses the report lists.
 - Run the full suite before gating.
+- Violated responses: fix the violation so that one observation passes.
 
 Do not lower the threshold to the current number; consider a coverage baseline, which fails on new gaps by name.
 
 ### GSO403
 
-**Response is uncovered and not in the coverage baseline.** A declared response was not validated in this run and is not listed in the coverage baseline file.
+**Response is not covered and not in the coverage baseline.** A declared response was not validated in this run and is not listed in the coverage baseline file.
 
 Emitted by the coverage baseline (PHPUnit extension and `gesso coverage:merge`).
 
@@ -940,6 +942,7 @@ Common causes:
 
 - A new response in the spec without a test.
 - A test that used to cover it was removed or skipped.
+- No observation of the response passed validation and at least one failed (a violated row). The failure may be for a Content-Type the spec does not declare.
 
 How to fix:
 
@@ -985,7 +988,7 @@ Do not delete the failure markers or drop `--expect-sidecars` to make the merge 
 
 ### GSO406
 
-**No coverage was recorded.** The run validated no response, so no coverage gate can be evaluated. It fails the run when a strict coverage threshold or the coverage baseline is configured, and is a warning otherwise.
+**No coverage was recorded.** The run validated no response, so no coverage gate can be evaluated. It fails the run when a coverage threshold is configured (unless `coverage.min_coverage.strict` is false) or the coverage baseline is configured, and is a warning otherwise.
 
 Emitted by the coverage threshold gate and the coverage baseline (PHPUnit extension and `gesso coverage:merge`).
 
@@ -999,7 +1002,7 @@ How to fix:
 
 - Register the extension and check `coverage.sidecar_dir`.
 
-Do not turn off `coverage.min_coverage.strict` to make this pass.
+Do not set `coverage.min_coverage.strict` to false to make this pass.
 
 ### GSO407
 
@@ -1186,7 +1189,7 @@ Do not write the baseline file by hand from a partial run: later runs fail on ev
 
 ### GSO417
 
-**Worker sidecars lack the data a gate needs.** `coverage:merge` was asked to evaluate a strict gate or the SDK exercise threshold, but some or all workers recorded nothing for it. A strict gate set to `warn`, or a threshold that is not strict, only gets a warning.
+**Worker sidecars lack the data a gate needs.** `coverage:merge` was asked to evaluate a strict gate or the SDK exercise threshold, but some or all workers recorded nothing for it. A strict gate set to `warn`, or a threshold with `coverage.min_coverage.strict` set to false, only gets a warning.
 
 Emitted by `gesso coverage:merge`.
 
@@ -1434,7 +1437,7 @@ Do not edit the alias file by hand: the next run overwrites it.
 
 ### GSO901
 
-**Setting is missing, invalid, or contradicts another.** A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it; a `gesso.php` that cannot be read at all is `GSO010`. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.
+**Setting is missing, invalid, or contradicts another.** A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it; a `gesso.php` that cannot be read at all is `GSO010`. It stops the run, except for a bad `coverage:merge --min-coverage` value with `strict=false`, which is a warning and turns that threshold off.
 
 Emitted by the PHPUnit extension (at bootstrap) and the `gesso` and `gesso:*` commands that read `gesso.php`.
 

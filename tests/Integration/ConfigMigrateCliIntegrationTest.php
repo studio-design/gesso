@@ -64,7 +64,7 @@ final class ConfigMigrateCliIntegrationTest extends TestCase
             'spec' => ['base_path' => 'openapi', 'names' => ['front', 'admin'], 'strip_prefixes' => ['/api']],
             'validation' => ['max_errors' => 5, 'enforce_discriminator' => false, 'skip_response_codes' => ['5\d\d', '429']],
             'strict' => ['required' => ['run' => 'warn']],
-            'coverage' => ['min_coverage' => ['endpoint' => 80], 'report_output' => ['json' => 'build/coverage.json']],
+            'coverage' => ['min_coverage' => ['endpoint' => 80, 'strict' => false], 'report_output' => ['json' => 'build/coverage.json']],
         ], ['artisan-command', 'cli-flag', 'env-var', 'phpunit-parameter', 'test-runner'], 'composer require --dev "phpunit/phpunit:^12.5" --with-all-dependencies'];
         yield 'legacy Laravel config/gesso.php' => ['legacy-laravel', [
             'spec' => ['base_path' => 'openapi', 'default' => 'front', 'strip_prefixes' => ['/api']],
