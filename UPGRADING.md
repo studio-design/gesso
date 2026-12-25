@@ -103,6 +103,19 @@ without a `maxErrors` argument and to Laravel's `OpenApiHttpFake`, which used a
 fixed cap of 20 whatever it was set to (#883). Only the number of listed issues
 changes; no verdict moves. With the key unset the cap stays 20.
 
+### The PSR-7 validator reads the configured skip lists
+
+An `OpenApiPsr7Validator` built without the matching argument now follows
+`validation.skip_response_codes` and
+`validation.skip_request_validation_response_codes`, as the core validators do
+(#1137). A status it skipped silently can now fail, and the reverse. This needs
+the PHPUnit extension, which is what reads `gesso.php`.
+
+To keep the old behaviour, pass the old patterns as the `skipResponseCodes`
+(`5\d\d`) and `skipRequestValidationResponseCodes` (`422`, `400`) arguments.
+With the keys unset no verdict changes, and `gesso config:migrate` writes
+nothing for this.
+
 ### CLI flags and exit codes
 
 Each removed spelling is now a usage error (exit `2`) whose message names the
@@ -967,7 +980,8 @@ and the PHPUnit extension prints a single end-of-run STDERR line:
 needs no changes for any surface that announces its deprecation at runtime**
 (configuration keys you set, CLI flags, environment variables, Artisan commands,
 PHP symbols that raise a notice, and wire formats). Work through the table below
-until it does.
+until it does. A changed default or meaning raises no notice and is outside that
+guarantee; each has its own section above.
 
 Rows whose Surface starts with *static only* are outside that guarantee: enum
 cases and Composer constraints cannot raise a notice, because referencing an

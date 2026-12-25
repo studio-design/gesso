@@ -381,6 +381,9 @@ separately: search your code, scripts, and CI steps for the listed names, or run
 a static analyser that reports `@deprecated` symbols, and compare your platform
 with the listed floors.
 
+The guarantee is about removals and renames. A changed default or meaning raises
+no notice; Gesso 3.0 has some, and `UPGRADING.md` describes each one.
+
 For the v2 → v3 transition, the deprecation-carrying release is v2.9.0. The
 `2.x` maintenance branch is cut from its tag, and only then does `main` take
 its first breaking commit (as a v3 prerelease). A deprecation found later ships

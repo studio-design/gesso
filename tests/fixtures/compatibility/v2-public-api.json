@@ -10757,31 +10757,20 @@
                     },
                     {
                         "name": "skipResponseCodes",
-                        "type": "array",
+                        "type": "?array",
                         "optional": true,
                         "variadic": false,
                         "by_reference": false,
-                        "default": {
-                            "constant": "Studio\\Gesso\\OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES",
-                            "value": [
-                                "5\\d\\d"
-                            ]
-                        },
+                        "default": null,
                         "attributes": []
                     },
                     {
                         "name": "skipRequestValidationResponseCodes",
-                        "type": "array",
+                        "type": "?array",
                         "optional": true,
                         "variadic": false,
                         "by_reference": false,
-                        "default": {
-                            "constant": "Studio\\Gesso\\OpenApiRequestValidator::DEFAULT_SKIP_REQUEST_VALIDATION_RESPONSE_CODES",
-                            "value": [
-                                "422",
-                                "400"
-                            ]
-                        },
+                        "default": null,
                         "attributes": []
                     }
                 ]
