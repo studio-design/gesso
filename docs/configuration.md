@@ -147,7 +147,7 @@ require both Bearer and an API key.
 | `validation.skip_response_codes` | Status patterns whose bodies are not validated |
 | `validation.skip_request_validation_response_codes` | Documented statuses that downgrade request failures |
 | `validation.redact_names` | [Field names whose values are redacted](#redacted-values) |
-| `validation.schema_cache_kb` | [Parsed schemas kept between validations](parallel.md#memory-per-worker), in KiB of serialized schema (default `512`, about 14 MB of memory when full). Per process |
+| `validation.schema_cache_kb` | [Parsed schemas kept between validations](parallel.md#memory-per-worker), in KiB of serialized schema (default `512`, about 14 MB of memory when full). Per process ([experimental](versioning.md#experimental-surfaces)) |
 | `strict.required.run` / `.per_call` | [Strict required](strict-required.md) gates |
 | `strict.additional_properties.run` / `.per_call` | [Strict additional properties](strict-additional-properties.md) gates |
 | `coverage.min_coverage.endpoint` / `.response` / `.sdk_exercise` / `.constrained_response` / `.strict` | [Coverage thresholds](coverage.md#coverage-threshold-gate) |
@@ -156,12 +156,12 @@ require both Bearer and an API key.
 | `coverage.sidecar_dir` | [Parallel](parallel.md) sidecar directory |
 | `coverage.schema_branches` | [Schema branches](coverage.md#schema-branches): list nullable locations, arrays, optional properties, `enum` values and `oneOf` / `anyOf` branches with an outcome no response showed (default `false`) |
 | `coverage.spec_digest` | Record in the JSON report which spec the run validated against, for [`coverage:gate --require-spec-digest`](coverage-gate.md#reports-collected-against-another-spec) (default `false`) |
-| `coverage.traffic_dir` | [Recorded traffic](#recorded-traffic) directory (default `null`, nothing is recorded) |
+| `coverage.traffic_dir` | [Recorded traffic](#recorded-traffic) directory (default `null`, nothing is recorded) ([experimental](versioning.md#experimental-surfaces)) |
 | `coverage.test_index` | [Test index](coverage.md#test-index): record which test methods validated each response in the JSON report (default `false`) |
-| `baseline.violations` / `baseline.coverage` / `baseline.enum_bindings` / `baseline.rules` | [Baseline](baseline.md) files ([enum bindings](enum-drift.md#binding-baseline), [Laravel rules](laravel-rule-parity.md#baseline)) |
-| `baseline_stale.violations` / `baseline_stale.coverage` / `baseline_stale.enum_bindings` / `baseline_stale.rules` | Stale-entry handling |
+| `baseline.violations` / `baseline.coverage` / `baseline.enum_bindings` / `baseline.rules` | [Baseline](baseline.md) files ([enum bindings](enum-drift.md#binding-baseline), [Laravel rules](laravel-rule-parity.md#baseline)). `baseline.rules` is [experimental](versioning.md#experimental-surfaces) |
+| `baseline_stale.violations` / `baseline_stale.coverage` / `baseline_stale.enum_bindings` / `baseline_stale.rules` | Stale-entry handling. `baseline_stale.rules` is [experimental](versioning.md#experimental-surfaces) |
 | `enum_drift.enabled` / `.scan_namespaces` / `.fail_on_drift` | [Enum drift](enum-drift.md) |
-| `fuzz.cache_memory_mb` | [Memory the explorers keep parsed schemas in](fuzzing.md#memory-for-large-schemas), in megabytes (default `16`) |
+| `fuzz.cache_memory_mb` | [Memory the explorers keep parsed schemas in](fuzzing.md#memory-for-large-schemas), in megabytes (default `16`) ([experimental](versioning.md#experimental-surfaces)) |
 | `phpunit.default_testsuite_as_full` | [Partial-run opt-in](ci.md#default_testsuite_as_full-opt-in) |
 | `laravel.auto_assert` / `laravel.auto_validate_request` | Laravel automatic validation |
 | `laravel.auto_inject_dummy_credentials` | `false`, `true`, or `'bearer'` |

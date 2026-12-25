@@ -35,6 +35,7 @@ use Studio\Gesso\Validation\Support\MalformedSpecNode;
 use Throwable;
 
 use function array_filter;
+use function array_intersect;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
@@ -344,7 +345,7 @@ final class CoverageGateCommand
                 $digests !== [] => 'match',
                 // No worker loaded the spec, so no test touched it and the
                 // report holds nothing to reuse.
-                !in_array('validated', $states, true) && !in_array('skipped', $states, true) => 'unobserved',
+                array_intersect(['validated', 'violated', 'skipped'], $states) === [] => 'unobserved',
                 default => 'missing',
             };
         }
@@ -970,6 +971,7 @@ final class CoverageGateCommand
     {
         return match ($response['state']) {
             'validated' => $response['code'] === self::CODE_NOT_DIRECT ? 'covered, NOT DIRECT' : 'covered',
+            'violated' => 'VIOLATED',
             'skipped' => 'SKIPPED',
             'removed' => 'removed (not testable)',
             default => 'UNCOVERED',

@@ -148,7 +148,7 @@ POST #/paths/~1subscribe/post/callbacks/onData/{$request.query.callbackUrl}~1dat
 ```
 
 The rows follow the same rules as the `paths` rows. A response is covered when
-a test validates it against the target, so a receiving-side test (Laravel
+a test validates it successfully against the target, so a receiving-side test (Laravel
 `withOpenApiTarget()`, Symfony and PSR-7 `target:`) covers it. A sending-side
 fake (`OpenApiHttpFake` with a target) validates the outgoing request only:
 the row shows as request-only (`·`) and its responses stay uncovered, as they

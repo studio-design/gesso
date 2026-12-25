@@ -30,11 +30,12 @@ The following HTTP-validation fields are used at the top level and in
 | `endpoint_total` | `integer` | Total declared `(method, path)` endpoints in the spec(s), webhook and callback operations included. |
 | `endpoint_fully_covered` | `integer` | Endpoints where every declared `(status, content-type)` response pair was validated. |
 | `endpoint_partial` | `integer` | Endpoints where at least one response was validated and at least one was not. |
-| `endpoint_uncovered` | `integer` | Endpoints with no validated responses and no skipped responses. |
+| `endpoint_uncovered` | `integer` | Endpoints with no validated, violated or skipped responses. |
 | `endpoint_request_only` | `integer` | Endpoints where a request reached the endpoint but no response definitions matched (request-only observations). |
 | `response_total` | `integer` | Total declared `(status, content-type)` pairs. |
 | `response_covered` | `integer` | Pairs validated by at least one test. |
 | `response_skipped` | `integer` | Pairs reconciled to a skip (e.g. a status matched a configured skip pattern). |
+| `response_violated` | `integer` | Pairs checked by at least one test and passed by none. Not part of `response_covered`. |
 | `response_uncovered` | `integer` | Pairs with no observation. |
 | `response_unconstrained` | `integer` | Covered pairs validated only against a body schema that accepts every JSON value. A subset of `response_covered`. See [Unconstrained responses](coverage.md#unconstrained-responses). |
 | `attribute_skipped_requests` | `integer` | HTTP calls whose automatic validation [`#[SkipOpenApi]`](coverage.md#skipopenapi-in-the-report) suppressed, matched to an operation or not. Not a coverage observation: no response count above includes them. |
@@ -59,6 +60,7 @@ Each entry in `specs.<name>.endpoints` has this shape:
 | `responses` | `array` | Per `(status, content-type)` rows. See [Response row](#response-row). |
 | `covered_response_count` | `integer` | Convenience count: how many of `responses` reached state `"validated"`. |
 | `skipped_response_count` | `integer` | How many of `responses` reached state `"skipped"`. |
+| `violated_response_count` | `integer` | How many of `responses` reached state `"violated"`. |
 | `unconstrained_response_count` | `integer` | How many of `responses` have `unconstrained: true`. |
 | `total_response_count` | `integer` | Length of `responses` — included for ergonomics so consumers do not have to count. |
 | `unexpected_observations` | `array` | Observations whose `(status, content-type)` pair is not declared in the spec. See [Unexpected observation](#unexpected-observation). |
@@ -77,7 +79,7 @@ response it would have hit is unknown.
 |-------|------|-------------|
 | `status_key` | `string` | Literal HTTP status (`"200"`) or spec range key (`"5XX"`, `"default"`). |
 | `content_type_key` | `string` | The spec's original-cased media-type key (e.g. `"application/json"`), or the wildcard sentinel `"*"` for "any / no content-type". |
-| `response_state` | `string` | One of `"validated"`, `"skipped"`, `"uncovered"`. Namespaced as above. |
+| `response_state` | `string` | One of `"validated"` (at least one observation passed), `"violated"` (none passed, at least one failed), `"skipped"`, `"uncovered"`. Namespaced as above. |
 | `hits` | `integer` | Monotonic count of observations recorded for this pair across the run. |
 | `skip_reason` | `string \| null` | Latest non-null skip reason, when `response_state` is `"skipped"`. |
 | `unconstrained` | `boolean` | `true` when the row is `"validated"` and its declared body schema accepts every JSON value (see [Unconstrained responses](coverage.md#unconstrained-responses)). Always `false` for other states. |
@@ -242,6 +244,9 @@ Each `entries` row has:
   structures. All version 2 HTTP fields retain their names, types, and
   meanings. Version 2 had previously changed only the fixed `tool.name` from
   `studio-design/openapi-contract-testing` to `studio-design/gesso`.
+- The `response_state` value `"violated"`, `response_violated` and
+  `violated_response_count` were added within version 3; reports written before
+  have none of them.
 - `response_unconstrained`, `unconstrained_response_count`, and the response-row
   `unconstrained` flag are additive within version 3; they are always present.
 - The response-row `directly_validated` flag is additive within version 3. The

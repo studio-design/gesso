@@ -1,5 +1,8 @@
 # Suggested spec fixes (`gesso suggest`)
 
+> **Experimental.** `gesso suggest` may change or be removed in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
+
 `gesso suggest` turns what the strict checks found in a test run into an
 [OpenAPI Overlay 1.0.0](https://spec.openapis.org/overlay/v1.0.0.html). Each
 action is one edit to the spec, with the tests that back it. Gesso only writes

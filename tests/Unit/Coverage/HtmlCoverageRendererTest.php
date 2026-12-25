@@ -337,7 +337,10 @@ class HtmlCoverageRendererTest extends TestCase
     #[Test]
     public function every_response_enum_case_has_a_matching_state_css_rule(): void
     {
-        $html = $this->renderOneValidated();
+        // The violated rule is emitted only for a report that has such a row.
+        $html = $this->renderOne('front', self::endpoint('GET /a', 'partial', responses: [
+            self::row('200', 'application/json', 'violated', hits: 1),
+        ], totalResponseCount: 1), responseViolated: 1);
 
         foreach (ResponseCoverageState::cases() as $case) {
             $this->assertStringContainsString(
@@ -514,6 +517,7 @@ class HtmlCoverageRendererTest extends TestCase
         int $responseCovered = 0,
         int $responseSkipped = 0,
         int $responseUncovered = 0,
+        int $responseViolated = 0,
     ): array {
         return [
             'endpoints' => $endpoints,
@@ -525,6 +529,7 @@ class HtmlCoverageRendererTest extends TestCase
             'responseTotal' => $responseTotal,
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
+            'responseViolated' => $responseViolated,
             'responseUncovered' => $responseUncovered,
             'responseUnconstrained' => 0,
             'unmatchedAttributeSkips' => [],
@@ -561,6 +566,7 @@ class HtmlCoverageRendererTest extends TestCase
             'responses' => $responses,
             'coveredResponseCount' => $coveredResponseCount,
             'skippedResponseCount' => $skippedResponseCount,
+            'violatedResponseCount' => 0,
             'unconstrainedResponseCount' => 0,
             'totalResponseCount' => $totalResponseCount,
             'unexpectedObservations' => $unexpectedObservations,
@@ -605,6 +611,7 @@ class HtmlCoverageRendererTest extends TestCase
         int $responseCovered = 0,
         int $responseSkipped = 0,
         int $responseUncovered = 0,
+        int $responseViolated = 0,
     ): string {
         $results = [
             $specName => self::coverage(
@@ -618,6 +625,7 @@ class HtmlCoverageRendererTest extends TestCase
                 responseCovered: $responseCovered,
                 responseSkipped: $responseSkipped,
                 responseUncovered: $responseUncovered,
+                responseViolated: $responseViolated,
             ),
         ];
 
