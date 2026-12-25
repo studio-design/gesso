@@ -200,7 +200,7 @@ trait OpenApiAssertions
 
     /**
      * Defaults to `validation.skip_response_codes` from gesso.php (or
-     * `skip_response_codes`), else 5xx.
+     * `skip_response_codes`), else nothing.
      *
      * @return string[]
      */

@@ -142,6 +142,11 @@ it('honours the skipResponseCodes argument for per-call skip', function (): void
     expect($response)->toMatchOpenApiResponse(skipResponseCodes: ['503']);
 });
 
+it('fails an undocumented 500 by default', function (): void {
+    expect(fn() => expect($this->get('/v1/health'))->toMatchOpenApiResponse())
+        ->toThrow(AssertionFailedError::class, 'Status code 503 not defined');
+});
+
 it('validates a matching request via toMatchOpenApiRequest', function (): void {
     $this->postJson('/v1/pets', ['name' => 'Buddy']);
 

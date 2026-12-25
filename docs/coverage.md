@@ -9,7 +9,7 @@ Coverage is tracked at **`(method, path, statusCode, contentType)` granularity**
 | `✓` / `:white_check_mark:` | All declared `(status, content-type)` pairs validated |
 | `◐` / `:large_orange_diamond:` | Some pairs validated, others uncovered |
 | `!` / `:exclamation:` | Pair is violated: no observation passed validation and at least one failed. It does not count as covered (rows only; the endpoint reads partial) |
-| `⚠` / `:warning:` | Pair was skipped (e.g. `5XX` matched the default skip pattern) |
+| `⚠` / `:warning:` | Pair was skipped (e.g. `5XX` matched a `skip_response_codes` pattern) |
 | `✗` / `:x:` | No pair validated for this endpoint |
 | `·` / `:information_source:` | Endpoint reached via request-validation but no response asserted |
 
@@ -68,7 +68,7 @@ Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only 
 
 ### `all` mode
 
-Shows endpoint summaries with per-response sub-rows. Sub-row whitespace is illustrative — the renderer pads `statusKey` to 5 chars and `contentTypeKey` to 32 chars:
+Shows endpoint summaries with per-response sub-rows. Sub-row whitespace is illustrative — the renderer pads `statusKey` to 5 chars and `contentTypeKey` to 32 chars. The `5XX` row is skipped because this project sets `validation.skip_response_codes` to `['5\d\d']`:
 
 ```
 [front] endpoints: 12/45 fully covered (26.7%), 8 partial, 25 uncovered

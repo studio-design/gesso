@@ -647,7 +647,7 @@ What it asserts depends on why the case failed:
 | Failure | Assertion |
 |---|---|
 | An exception with failure codes (`[GSO212]`), such as `auto_assert` | the OpenAPI response assertion, which fails with the same codes |
-| A status the case did not expect: anything but 2xx, or for a negative case a class outside `expectedStatusClasses` | `assertNotSame(<status>, …)` or `assertContains(intdiv(…, 100), [4])`, then the OpenAPI assertion (5xx are skipped by it by default) |
+| A status the case did not expect: anything but 2xx, or for a negative case a class outside `expectedStatusClasses` | `assertNotSame(<status>, …)` or `assertContains(intdiv(…, 100), [4])`, then the OpenAPI assertion |
 | Another exception thrown while dispatching | the OpenAPI assertion; sending the request throws again |
 
 A valid case's JSON body is first reduced with `FailureReducer`: the case is

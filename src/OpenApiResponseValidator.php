@@ -46,10 +46,10 @@ final class OpenApiResponseValidator
 {
     /**
      * Regex patterns (without delimiters or anchors) that match response status
-     * codes which should skip body validation. The default of `5\d\d` reflects
-     * the common convention of not documenting production 5xx in specs.
+     * codes which should skip body validation. Empty by default, so a 5xx is
+     * validated like any other status and a crash does not pass.
      */
-    public const DEFAULT_SKIP_RESPONSE_CODES = ['5\d\d'];
+    public const DEFAULT_SKIP_RESPONSE_CODES = [];
     private readonly ResponseSchemaResolver $schemaResolver;
     private readonly ResponseBodyValidator $bodyValidator;
     private readonly ResponseHeaderValidator $headerValidator;

@@ -184,7 +184,7 @@ $responseResult = $exchange->responseResult();
 
 An omitted `maxErrors` constructor argument reads `validation.max_errors`
 (else `20`), as on the core validators. Omitted skip-code arguments read
-`validation.skip_response_codes` (else `5\d\d`) and
+`validation.skip_response_codes` (else none) and
 `validation.skip_request_validation_response_codes` (else `422` and `400`).
 `gesso.php` reaches these arguments only when the PHPUnit extension is
 registered.

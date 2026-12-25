@@ -214,10 +214,10 @@ class ValidatesOpenApiSchemaDefaultSpecTest extends TestCase
     // ========================================
 
     #[Test]
-    public function default_skip_response_codes_config_skips_5xx_responses(): void
+    public function a_skip_response_codes_config_skips_5xx_responses(): void
     {
-        // With no explicit config, the default from config.php (['5\d\d']) must
-        // apply: a 503 that is not in the spec must NOT fail the assertion.
+        // A 503 that is not in the spec must NOT fail the assertion.
+        $GLOBALS['__openapi_testing_config']['gesso.validation.skip_response_codes'] = ['5\d\d'];
         $GLOBALS['__openapi_testing_config']['gesso.spec.default'] = 'petstore-3.0';
 
         $body = (string) json_encode(['error' => 'service unavailable'], JSON_THROW_ON_ERROR);

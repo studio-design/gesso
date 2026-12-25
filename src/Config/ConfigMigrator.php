@@ -22,6 +22,7 @@ use Studio\Gesso\Laravel\LaravelConfig;
 use Studio\Gesso\PHPUnit\ExtensionParameters;
 use Throwable;
 
+use function array_diff_key;
 use function array_filter;
 use function array_is_list;
 use function array_key_exists;
@@ -46,12 +47,14 @@ use function is_string;
 use function json_decode;
 use function ltrim;
 use function pathinfo;
+use function php_strip_whitespace;
 use function preg_match;
 use function preg_quote;
 use function realpath;
 use function rtrim;
 use function sort;
 use function sprintf;
+use function str_contains;
 use function str_ends_with;
 use function str_repeat;
 use function str_replace;
@@ -141,6 +144,9 @@ final class ConfigMigrator
         ],
     ];
 
+    /** v2 defaults that v3 changed. A v2 source keeps such a value as a line instead of dropping it. */
+    private const V2_DEFAULTS = ['validation.skip_response_codes' => ['5\d\d']];
+
     /** @var list<Finding> */
     private array $findings = [];
 
@@ -154,6 +160,9 @@ final class ConfigMigrator
      */
     private array $layers = [];
     private bool $existing = false;
+
+    /** Whether a v2 Gesso setting was read; a 3.0 project has none. */
+    private bool $fromV2 = false;
 
     private function __construct(private readonly string $root) {}
 
@@ -266,7 +275,10 @@ final class ConfigMigrator
                 }
                 $node = &$node[$segment];
             }
-            $node = $value;
+            // Already an array: an empty section must not drop the keys merged into it.
+            if ($value !== []) {
+                $node = $value;
+            }
             unset($node);
         }
 
@@ -387,8 +399,9 @@ final class ConfigMigrator
                 $source[$key] = $layer['source'];
             }
         }
+        $filled = $this->fromV2 && $this->keepV2Behaviour($flat);
         // An existing gesso.php alone is nothing to migrate.
-        if ($flat === [] || array_keys($this->layers) === [GessoConfig::FILENAME]) {
+        if ($flat === [] || (!$filled && array_keys($this->layers) === [GessoConfig::FILENAME])) {
             return null;
         }
 
@@ -403,10 +416,34 @@ final class ConfigMigrator
         return $config;
     }
 
+    /**
+     * Writes the v2 value of a changed default that no source set, so an
+     * upgrade does not change verdicts without a visible line.
+     *
+     * @param array<string, mixed> $flat
+     *
+     * @return bool whether a key was added
+     */
+    private function keepV2Behaviour(array &$flat): bool
+    {
+        $key = 'validation.skip_response_codes';
+        $filled = !array_key_exists($key, $flat);
+        $flat[$key] ??= self::V2_DEFAULTS[$key];
+        if ($flat[$key] === self::V2_DEFAULTS[$key]) {
+            $this->warnings[] = $key . ': Gesso 3.0 validates 5xx responses by default; the proposal keeps the v2 value '
+                . "['5\\d\\d']. Delete the line to validate them.";
+        }
+
+        return $filled;
+    }
+
     /** @param array<string, mixed> $values */
     private function addLayer(string $source, array $values, bool $dropDefaults = true): void
     {
         $defaults = self::dotted(GessoConfig::defaults()->toArray());
+        if ($source === 'phpunit.xml' || $source === 'config/gesso.php') {
+            $defaults = array_diff_key($defaults, self::V2_DEFAULTS);
+        }
         foreach ($dropDefaults ? $values : [] as $key => $value) {
             // A published v2 config carries every default; restating them is noise.
             if ($value === '' || $value === null || (array_key_exists($key, $defaults) && $defaults[$key] === $value)) {
@@ -567,7 +604,8 @@ final class ConfigMigrator
         } elseif (is_file($this->root . '/openapi.yaml')) {
             $specPath = $this->root . '/openapi.yaml';
         }
-        $values = ['laravel.auto_assert' => true, 'laravel.auto_validate_request' => true];
+        // The package skipped 5xx responses, which Gesso validates by default.
+        $values = ['laravel.auto_assert' => true, 'laravel.auto_validate_request' => true, 'validation.skip_response_codes' => ['5\d\d']];
         if (is_string($specPath) && $specPath !== '') {
             $values += $this->specLocation($specPath);
         }
@@ -675,6 +713,17 @@ final class ConfigMigrator
             return;
         }
 
+        $this->fromV2 = true;
+        // The published v2 file names the default through a constant that is [] in v3.
+        // Stripped source, so a commented-out line does not count.
+        $code = php_strip_whitespace($path);
+        if (preg_match('/[\'"]skip_response_codes[\'"]\s*=>\s*\\\\?(?:[\w\\\\]+\\\\)?OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES\s*[,\])]/', $code) === 1) {
+            $config['skip_response_codes'] = self::V2_DEFAULTS['validation.skip_response_codes'];
+        } elseif (str_contains($code, '::DEFAULT_SKIP_RESPONSE_CODES')) {
+            $this->warnings[] = 'validation.skip_response_codes: config/gesso.php builds the list from OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES, '
+                . "which is [] in Gesso 3.0 and was ['5\\d\\d']. Add '5\\d\\d' to the proposal to keep skipping 5xx responses.";
+        }
+
         $values = [];
         foreach (LaravelConfig::REMOVED as $key => $replacement) {
             if (!array_key_exists($key, $config)) {
@@ -772,9 +821,11 @@ final class ConfigMigrator
             $line = $parameter->getLineNo();
             if (isset(ConfigurationBridge::PHPUNIT[$name])) {
                 [$key, $type] = ConfigurationBridge::PHPUNIT[$name];
+                $this->fromV2 = true;
                 $this->finding('phpunit-parameter', $file, $line, sprintf('<parameter name="%s"> was removed in Gesso 3.0.', $name), sprintf('delete it; the value moves to %s in gesso.php', $key));
                 $values[$key] = self::typed($raw, $type, $key, $file);
             } elseif (isset(ExtensionParameters::REMOVED_WITHOUT_SUCCESSOR[$name])) {
+                $this->fromV2 = true;
                 $this->finding('phpunit-parameter', $file, $line, sprintf('<parameter name="%s"> was removed in Gesso 3.0.', $name), ExtensionParameters::REMOVED_WITHOUT_SUCCESSOR[$name]);
             }
         }

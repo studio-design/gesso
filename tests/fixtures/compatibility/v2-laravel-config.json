@@ -21,9 +21,7 @@
             "password",
             "passwd"
         ],
-        "skip_response_codes": [
-            "5\\d\\d"
-        ],
+        "skip_response_codes": [],
         "skip_request_validation_response_codes": [
             "422",
             "400"

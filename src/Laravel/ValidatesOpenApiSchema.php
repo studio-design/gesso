@@ -51,6 +51,7 @@ use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 use WeakMap;
 
 use function array_key_first;
@@ -846,10 +847,12 @@ trait ValidatesOpenApiSchema
             ? $this->buildOneOffValidator($extraSkipResponseCodes)
             : $this->getOrCreateValidator();
         $header = "OpenAPI schema validation failed for {$resolvedMethod} {$label} (spec: {$specName})";
+        $statusCode = $response->getStatusCode();
+        $cause = $statusCode >= 500 ? $this->describeOpenApiApplicationException($response) : null;
         $reproduceCommand = fn(): string => $this->responseReproduceCommand($resolvedMethod, $resolvedPath);
         $decodeFailureDemoted = false;
         $decodedBody = $this->extractOrRecordBaselineViolation(
-            fn(): DecodedBody => $this->decodeOpenApiBody(fn(): DecodedBody => $this->extractJsonBody($content, $contentType), $specName, $resolvedMethod, 'response.body', $header, $reproduceCommand),
+            fn(): DecodedBody => $this->decodeOpenApiBody(fn(): DecodedBody => $this->extractJsonBody($content, $contentType), $specName, $resolvedMethod, 'response.body', $header, $reproduceCommand, $cause),
             $specName,
             $resolvedMethod,
             $label,
@@ -867,7 +870,7 @@ trait ValidatesOpenApiSchema
             $specName,
             $resolvedMethod,
             $resolvedPath,
-            $response->getStatusCode(),
+            $statusCode,
             $decodedBody,
             $contentType !== '' ? $contentType : null,
             // HeaderNormalizer is idempotent; HeaderBag's already-lower-cased
@@ -889,7 +892,33 @@ trait ValidatesOpenApiSchema
             $header,
             $reproduceCommand,
             $decodeFailureDemoted ? 'response.body' : null,
+            $cause,
         );
+    }
+
+    /**
+     * What the application threw while handling the request, so a 5xx failure
+     * leads to its cause.
+     *
+     * @internal message building for the response assertion.
+     */
+    private function describeOpenApiApplicationException(TestResponse $response): ?string
+    {
+        $exception = $response->baseResponse->exception ?? null;
+        if (!$exception instanceof Throwable) {
+            return null;
+        }
+        // Laravel's assertions print the message of the last reported exception
+        // only; an unreported one may hold what the application keeps private.
+        $message = $response->exceptions->last() === $exception ? $exception->getMessage() : '';
+
+        return preg_replace('/\s+/', ' ', sprintf(
+            'the application threw %s%s at %s:%d',
+            get_debug_type($exception),
+            $message === '' ? '' : ': ' . $message,
+            $exception->getFile(),
+            $exception->getLine(),
+        ));
     }
 
     /**
@@ -1646,13 +1675,14 @@ trait ValidatesOpenApiSchema
         string $header,
         Closure $reproduceCommand,
         ?string $recordExcludeCategory = null,
+        ?string $cause = null,
     ): void {
         if ($this->invalidExpectation !== null) {
             $this->invalidExpectation = [$result, "{$method} {$path} (spec: {$specName})"];
 
             return;
         }
-        $this->assertOpenApiResult($result, $specName, $method, $path, $header, $reproduceCommand, $recordExcludeCategory);
+        $this->assertOpenApiResult($result, $specName, $method, $path, $header, $reproduceCommand, $recordExcludeCategory, $cause);
     }
 
     /**

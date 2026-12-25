@@ -463,13 +463,15 @@ Common causes:
 
 - An error path returns a status the spec does not list (often 401, 403, 404, 422).
 - The application returns the wrong status.
+- An unhandled exception returned 500; under Laravel the message names it.
 
 How to fix:
 
 - Spec wrong: document the response.
 - Implementation wrong: return the documented status.
+- A 5xx from a crash: fix the exception. To keep the 2.x behaviour for server errors, set `validation.skip_response_codes` to `['5\d\d']`.
 
-Do not list the status in `validation.skip_response_codes` to hide an undocumented response.
+Do not list a status the application returns on purpose in `validation.skip_response_codes` to hide an undocumented response.
 
 ### GSO204
 

@@ -68,6 +68,7 @@ final class ConfigMigrateCliIntegrationTest extends TestCase
         ], ['artisan-command', 'cli-flag', 'env-var', 'phpunit-parameter', 'test-runner'], 'composer require --dev "phpunit/phpunit:^12.5" --with-all-dependencies'];
         yield 'legacy Laravel config/gesso.php' => ['legacy-laravel', [
             'spec' => ['base_path' => 'openapi', 'default' => 'front', 'strip_prefixes' => ['/api']],
+            'validation' => ['skip_response_codes' => ['5\d\d']],
             'laravel' => [
                 'auto_assert' => true,
                 'auto_inject_dummy_credentials' => 'bearer',
@@ -82,6 +83,7 @@ final class ConfigMigrateCliIntegrationTest extends TestCase
         ], ['competitor-config', 'competitor-package', 'competitor-usage'], ConfigMigrator::GUIDE_URL . '#spectator'];
         yield 'kirschbaum' => ['kirschbaum', [
             'spec' => ['base_path' => 'openapi', 'default' => 'api'],
+            'validation' => ['skip_response_codes' => ['5\d\d']],
             'laravel' => ['auto_assert' => true, 'auto_validate_request' => true],
         ], ['competitor-config', 'competitor-package', 'competitor-usage'], 'replace with use ValidatesOpenApiSchema;'];
         yield 'osteel' => ['osteel', [

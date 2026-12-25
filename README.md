@@ -45,7 +45,7 @@ PHP API under `Studio\Gesso\`. Follow the
 - **Enum drift detection** — Static comparison between PHP backed enums and their `enum:` spec arrays, with PHPUnit-extension auto-discovery
 - **Schema under-description detection** — Optional strict mode that flags response fields the implementation always returns but the spec marks as optional, catching the spec gaps that conformance checks alone can't. See [`docs/strict-required.md`](docs/strict-required.md) for current scope and limitations.
 - **Undocumented response-property detection** — Optional strict mode that names returned fields absent from `properties` / `patternProperties` when a schema silently defaults open. See [`docs/strict-additional-properties.md`](docs/strict-additional-properties.md).
-- **Skip-by-status-code** — Configurable regex list of status codes whose bodies are not validated (default: every `5xx`); per-request via `skipResponseCode()`
+- **Skip-by-status-code** — Configurable regex list of status codes whose bodies are not validated (default: none, so 5xx responses are validated); per-request via `skipResponseCode()`
 - **PSR-7, Laravel, Symfony & Pest adapters** — First-class PSR-7 request/response/exchange validation, auto-assert / auto-validate-request integration for Laravel, HttpFoundation assertions for Symfony, and Pest expectations
 - **Consumer-side fakes** — `Http::fake()` / `MockHttpClient` responders built from the provider's OpenAPI document, with every outgoing request validated. See [`docs/consumer-side-contract-testing.md`](docs/consumer-side-contract-testing.md).
 - **Parallel-runner safe** — Coordinated sidecar+merge workflow for paratest / `pest --parallel`
