@@ -21,6 +21,7 @@ use function round;
  * @phpstan-type MarkerPalette array{
  *     allCovered: string,
  *     partial: string,
+ *     violated: string,
  *     skipped: string,
  *     uncovered: string,
  *     requestOnly: string,
@@ -34,6 +35,7 @@ use function round;
  *     responseTotal: int,
  *     responseCovered: int,
  *     responseSkipped: int,
+ *     responseViolated: int,
  *     responseUncovered: int,
  *     responseUnconstrained: int,
  *     attributeSkippedRequests: int,
@@ -61,6 +63,7 @@ final class CoverageTotals
             EndpointCoverageState::AllCovered, ResponseCoverageState::Validated => $palette['allCovered'],
             EndpointCoverageState::Partial => $palette['partial'],
             EndpointCoverageState::RequestOnly => $palette['requestOnly'],
+            ResponseCoverageState::Violated => $palette['violated'],
             ResponseCoverageState::Skipped => $palette['skipped'],
             EndpointCoverageState::Uncovered, ResponseCoverageState::Uncovered => $palette['uncovered'],
         };
@@ -82,6 +85,7 @@ final class CoverageTotals
             'responseTotal' => 0,
             'responseCovered' => 0,
             'responseSkipped' => 0,
+            'responseViolated' => 0,
             'responseUncovered' => 0,
             'responseUnconstrained' => 0,
             'attributeSkippedRequests' => 0,

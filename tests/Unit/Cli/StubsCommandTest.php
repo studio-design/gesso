@@ -312,6 +312,26 @@ class StubsCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_violated_row_gets_no_stub(): void
+    {
+        $spec = $this->writeSpec();
+        $coverage = $this->writeCoverage([
+            'GET /pets' => [['200', 'application/json', 'validated']],
+            'POST /pets' => [['201', 'application/json', 'violated']],
+        ]);
+
+        $exit = $this->command()->run(StubsCommand::parseArgv([
+            '--spec=' . $spec,
+            '--coverage=' . $coverage,
+            '--output-dir=' . $this->workDir . '/out',
+        ]));
+
+        $this->assertSame(StubsCommand::EXIT_OK, $exit);
+        $this->assertStringContainsString('nothing to stub', $this->stdout);
+        $this->assertDirectoryDoesNotExist($this->workDir . '/out');
+    }
+
+    #[Test]
     public function never_overwrites_an_existing_file(): void
     {
         $spec = $this->writeSpec();

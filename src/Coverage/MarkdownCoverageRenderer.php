@@ -29,6 +29,7 @@ final class MarkdownCoverageRenderer
     private const MARKERS = [
         'allCovered' => ':white_check_mark:',
         'partial' => ':large_orange_diamond:',
+        'violated' => ':exclamation:',
         'skipped' => ':warning:',
         'uncovered' => ':x:',
         'requestOnly' => ':information_source:',
@@ -65,12 +66,13 @@ final class MarkdownCoverageRenderer
                 );
                 $lines[] = '';
                 $lines[] = sprintf(
-                    '_responses: %d/%d covered (%s%%) — %d skipped, %d uncovered, %s%d partial endpoints, %d uncovered endpoints_',
+                    '_responses: %d/%d covered (%s%%) — %d skipped, %d uncovered, %s%s%d partial endpoints, %d uncovered endpoints_',
                     $result['responseCovered'],
                     $result['responseTotal'],
                     $responsePct,
                     $result['responseSkipped'],
                     $result['responseUncovered'],
+                    $result['responseViolated'] > 0 ? sprintf('%d violated, ', $result['responseViolated']) : '',
                     // Issue #776: only when a validated row checked nothing.
                     $result['responseUnconstrained'] > 0 ? sprintf('%d unconstrained, ', $result['responseUnconstrained']) : '',
                     $result['endpointPartial'],
@@ -263,9 +265,13 @@ final class MarkdownCoverageRenderer
         if ($endpoint['skippedResponseCount'] > 0) {
             $extras[] = sprintf('%d skipped', $endpoint['skippedResponseCount']);
         }
+        if ($endpoint['violatedResponseCount'] > 0) {
+            $extras[] = sprintf('%d violated', $endpoint['violatedResponseCount']);
+        }
         $uncovered = $endpoint['totalResponseCount']
             - $endpoint['coveredResponseCount']
-            - $endpoint['skippedResponseCount'];
+            - $endpoint['skippedResponseCount']
+            - $endpoint['violatedResponseCount'];
         if ($uncovered > 0) {
             $extras[] = sprintf('%d uncovered', $uncovered);
         }
@@ -283,6 +289,7 @@ final class MarkdownCoverageRenderer
     {
         return match ($row['state']) {
             ResponseCoverageState::Validated => sprintf($row['unconstrained'] ? 'validated (%d hits, unconstrained)' : 'validated (%d hits)', $row['hits']),
+            ResponseCoverageState::Violated => sprintf('violated (%d hits)', $row['hits']),
             ResponseCoverageState::Skipped => $row['skipReason'] !== null
                 ? sprintf('skipped (%s)', $row['skipReason'])
                 : 'skipped',
