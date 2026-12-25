@@ -18,6 +18,7 @@ use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DeferredBodyPresence;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
@@ -296,10 +297,11 @@ final class TrafficRecorder
      *
      * @param array<array-key, mixed> $node
      * @param array<string, true> $names
+     * @param array<string, true> $seen recursive schemas already read
      *
      * @return array<string, true>
      */
-    private static function passwordNames(array $node, array $names = []): array
+    private static function passwordNames(array $node, array $names = [], array &$seen = []): array
     {
         if (is_array($node['properties'] ?? null)) {
             foreach ($node['properties'] as $name => $schema) {
@@ -313,7 +315,10 @@ final class TrafficRecorder
         }
         foreach ($node as $child) {
             if (is_array($child)) {
-                $names = self::passwordNames($child, $names);
+                $names = self::passwordNames($child, $names, $seen);
+            } elseif ($child instanceof RecursiveSchema && !isset($seen[$child->name])) {
+                $seen[$child->name] = true;
+                $names = self::passwordNames($child->schema(), $names, $seen);
             }
         }
 
@@ -325,12 +330,13 @@ final class TrafficRecorder
         if (!is_array($schema)) {
             return false;
         }
+        $schema = RecursiveSchema::unfold($schema);
         if (($schema['format'] ?? null) === 'password') {
             return true;
         }
         foreach (['allOf', 'anyOf', 'oneOf'] as $keyword) {
             foreach (is_array($schema[$keyword] ?? null) ? $schema[$keyword] : [] as $member) {
-                if (is_array($member) && ($member['format'] ?? null) === 'password') {
+                if (is_array($member) && (RecursiveSchema::unfold($member)['format'] ?? null) === 'password') {
                     return true;
                 }
             }

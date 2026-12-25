@@ -104,7 +104,8 @@ comparison happens after reference resolution, moving a schema into
 `components` and pointing a `$ref` at it is *not* a change. Neither is renaming
 a schema in `components`, unless a `discriminator` selects by its name: through
 its `mapping`, or because the schema is an entry of the `oneOf` or `anyOf`
-beside it.
+beside it. Inside a recursive schema, moving a part that leads back to it into a
+component of its own, or the other way round, is reported as a change.
 
 ## Which operations are gated
 
@@ -199,7 +200,7 @@ The text and Markdown reports name the failure in one line above the summary; th
 
 The digest is a hash of exactly what this gate compares: the fingerprint of every operation's effective request contract and of every response tuple, after `$ref` resolution, together with the OpenAPI family and the default schema dialect. Two specs therefore share a digest exactly when the gate would see no change between them. That means:
 
-- a split spec and the same spec inlined into one file have the same digest, and so do two checkouts in different directories;
+- a split spec and the same spec inlined into one file have the same digest, and so do two checkouts in different directories (with the same exception inside a recursive schema);
 - a change in any referenced file, an inline change, an OpenAPI family change or a `jsonSchemaDialect` change gives a new digest;
 - file paths, file contents outside the resolved operations (unused `components`, `info`), and timestamps play no part.
 

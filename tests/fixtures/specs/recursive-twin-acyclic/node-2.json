@@ -1,0 +1,25 @@
+{
+    "type": "object",
+    "properties": {
+        "age": {
+            "type": "integer",
+            "maximum": 200
+        },
+        "pin": {
+            "type": "string",
+            "format": "password"
+        },
+        "sku": {
+            "type": "string",
+            "format": "x-sku"
+        },
+        "next": {
+            "$ref": "node-3.json"
+        }
+    },
+    "example": {
+        "next": {
+            "age": "old"
+        }
+    }
+}

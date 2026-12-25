@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Studio\Gesso\Spec;
 
 use const JSON_PARTIAL_OUTPUT_ON_ERROR;
+use const PHP_INT_MAX;
 use const SORT_STRING;
 
 use Opis\JsonSchema\Uri;
@@ -17,6 +18,7 @@ use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Internal\ExternalRefLoader;
 use Studio\Gesso\Internal\HttpRefLoader;
 use Studio\Gesso\Internal\JsonPointer;
+use Studio\Gesso\Internal\OpenApiDocumentShapeNormalizer;
 use Studio\Gesso\Internal\RemoteAuthorization;
 use Studio\Gesso\Internal\SchemaCount;
 use Studio\Gesso\OpenApiVersion;
@@ -70,6 +72,9 @@ final class OpenApiRefResolver
      * component name needed for OpenAPI discriminator implicit mappings.
      */
     public const IMPLICIT_SCHEMA_NAME_EXTENSION = 'x-studio-gesso-implicit-schema-name';
+
+    /** Beside the `$ref` to a schema that leads back to itself: its {@see RecursiveSchema}. */
+    public const RECURSIVE_SCHEMA_EXTENSION = 'x-studio-gesso-recursive-schema';
 
     /**
      * Internal provenance attached to a substituted `$ref` target and to each
@@ -260,6 +265,38 @@ final class OpenApiRefResolver
     private static array $walkMemo = [];
 
     /**
+     * Schema targets being walked, by memo key, with how many targets enclose
+     * each: a `$ref` to one of them leads back to itself. This, `$reached` and
+     * `$open` are Tarjan's strongly connected components, run on the walk.
+     * Scoped to one {@see self::resolve()} call.
+     *
+     * @var array<string, int>
+     */
+    private static array $walking = [];
+
+    /** The outermost target being walked that the current one led back to. */
+    private static int $reached = PHP_INT_MAX;
+
+    /**
+     * Walked targets that lead back to one still being walked, by memo key,
+     * with the depth of that one. Empty in a document without a cycle.
+     *
+     * @var array<string, int>
+     */
+    private static array $open = [];
+
+    /**
+     * Targets a `$ref` led back to, by memo key. Scoped to one
+     * {@see self::resolve()} call.
+     *
+     * @var array<string, RecursiveSchema>
+     */
+    private static array $recursive = [];
+
+    /** @var array<string, true> names taken by {@see self::$recursive} */
+    private static array $recursiveNames = [];
+
+    /**
      * Embedded schema resources of each document of the resolution in
      * progress, keyed by source file: `ids` maps a resource's `$id` URI to its
      * pointer, `bases` the reverse. Scoped to one {@see self::resolve()} call.
@@ -411,10 +448,20 @@ final class OpenApiRefResolver
         // Saved and restored so a re-entrant resolve() cannot see or clobber
         // the outer resolution's memo.
         $outerMemo = self::$walkMemo;
+        $outerWalking = self::$walking;
+        $outerRecursive = self::$recursive;
+        $outerRecursiveNames = self::$recursiveNames;
+        $outerReached = self::$reached;
+        $outerOpen = self::$open;
         $outerIndexes = self::$resourceIndexes;
         $outerOriginFiles = self::$originFiles;
         $outerOriginMarkers = self::$originMarkers;
         self::$walkMemo = [];
+        self::$walking = [];
+        self::$recursive = [];
+        self::$recursiveNames = [];
+        self::$reached = PHP_INT_MAX;
+        self::$open = [];
         self::$resourceIndexes = [];
         self::$originFiles = [];
         self::$originMarkers = [];
@@ -422,8 +469,21 @@ final class OpenApiRefResolver
         try {
             self::walk($spec, $root, [], false, $context, $documentCache);
             self::markComponentSchemas($spec, $context);
+            $checked = [];
+            foreach (self::$recursive as $recursive) {
+                // Unnamed below an `x-` field, which no validator reads.
+                if ($recursive->name !== '') {
+                    $recursive->assertReachesAnotherValue($checked);
+                    $recursive->resolveTo(OpenApiDocumentShapeNormalizer::normalizeSchema($recursive->schema()));
+                }
+            }
         } finally {
             self::$walkMemo = $outerMemo;
+            self::$walking = $outerWalking;
+            self::$recursive = $outerRecursive;
+            self::$recursiveNames = $outerRecursiveNames;
+            self::$reached = $outerReached;
+            self::$open = $outerOpen;
             self::$resourceIndexes = $outerIndexes;
             self::$originFiles = $outerOriginFiles;
             self::$originMarkers = $outerOriginMarkers;
@@ -573,6 +633,108 @@ final class OpenApiRefResolver
         }
 
         return [false, false];
+    }
+
+    /**
+     * Fold a resolved `$ref` target and the siblings that accompanied the
+     * `$ref` into one Schema Object.
+     *
+     * A schema object ANDs its keywords, so every target keyword the siblings
+     * do not also declare merges in flat. That matters well beyond tidiness:
+     * `type`, `items`, and `properties` are read at the top level by parameter
+     * coercion, query-style splitting, and form decoding, and `readOnly` /
+     * `writeOnly` are enforced from the property schema's own top level.
+     * Burying them under an `allOf` silently disables all of it.
+     *
+     * A keyword both sides declare is merged by its own semantics — property
+     * maps merge per name, `required` unions, bounds tighten, and an identical
+     * declaration collapses to one. It cannot simply be lifted out into a
+     * branch of its own: keywords in a schema object work on each other, so
+     * moving a lone `if` away from its `then`, or a lone
+     * `unevaluatedProperties` away from the `properties` it reads, changes what
+     * the schema means. When a collision has no meaning-preserving merge, the
+     * two sides are separated by `allOf`. A referring unevaluated keyword
+     * must remain outside that branch to read annotations from the target.
+     *
+     * Some disjoint keywords interact too. A side that constrains
+     * additional properties reaches across to
+     * the property names *only the other side* declares. See
+     * {@see self::closesOverTheOthersProperties()}.
+     *
+     * A target declaring its own `$schema` is a schema resource with a dialect
+     * of its own. Merging would put the *siblings* under that dialect, so
+     * unless it is the same dialect the referring schema is read under, the
+     * target is applied whole as a branch — `TypeCoercer` reads through
+     * `allOf`, so the parameter coercion that depends on its `type` still
+     * works.
+     *
+     * @param array<int|string, mixed> $target
+     * @param array<int|string, mixed> $siblings
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function mergeRefSiblings(array $target, array $siblings, ?string $dialect): array
+    {
+        if (
+            !self::isJsonObject($target) ||
+            !self::isJsonObject($siblings) ||
+            self::hasMalformedAllOf($target) ||
+            self::hasMalformedAllOf($siblings) ||
+            self::declaresForeignDialect($target, $dialect)
+        ) {
+            // Also the malformed-`allOf` route: it must stay exactly where the
+            // author wrote it so the validator still rejects it loudly instead
+            // of being folded into a merged branch list.
+            return self::applyAsBranch($target, $siblings);
+        }
+
+        // Only the referring schema reads annotations from both sides.
+        // A target's unevaluated keyword cannot see outside its resource.
+        if (
+            self::wouldExtendEvaluatedMembers($target, $siblings) ||
+            (
+                (self::readsEvaluatedMembers($target) || self::readsEvaluatedMembers($siblings)) &&
+                (self::joinsAdjacentKeywords($target, $siblings) || self::joinsAdjacentKeywords($siblings, $target))
+            )
+        ) {
+            return self::applyAsBranch($target, $siblings);
+        }
+
+        if (
+            self::closesOverTheOthersProperties($target, $siblings) ||
+            self::closesOverTheOthersProperties($siblings, $target)
+        ) {
+            return self::applySiblingsAsBranch($target, $siblings);
+        }
+
+        // A flat merge mixes both sides, here and in every member merged
+        // below it. Applied as a branch above, the target stays intact and
+        // keeps its origin.
+        unset($target[self::SCHEMA_ORIGIN_EXTENSION], $siblings[self::SCHEMA_ORIGIN_EXTENSION]);
+
+        // Disjoint keys, so `+` is a plain union.
+        $merged = $target + array_diff_key($siblings, $target);
+
+        foreach (array_intersect_key($siblings, $target) as $keyword => $siblingValue) {
+            if ($keyword === 'allOf') {
+                // Branch lists are independent applicators; concatenated below.
+                continue;
+            }
+
+            [$mergeable, $value] = self::mergeKeyword((string) $keyword, $target[$keyword], $siblingValue, $dialect);
+            if (!$mergeable) {
+                return self::applySiblingsAsBranch($target, $siblings);
+            }
+
+            $merged[$keyword] = $value;
+        }
+
+        $branches = [...self::allOfBranches($target), ...self::allOfBranches($siblings)];
+        if ($branches !== []) {
+            $merged['allOf'] = $branches;
+        }
+
+        return $merged;
     }
 
     /**
@@ -882,108 +1044,6 @@ final class OpenApiRefResolver
         }
 
         return null;
-    }
-
-    /**
-     * Fold a resolved `$ref` target and the siblings that accompanied the
-     * `$ref` into one Schema Object.
-     *
-     * A schema object ANDs its keywords, so every target keyword the siblings
-     * do not also declare merges in flat. That matters well beyond tidiness:
-     * `type`, `items`, and `properties` are read at the top level by parameter
-     * coercion, query-style splitting, and form decoding, and `readOnly` /
-     * `writeOnly` are enforced from the property schema's own top level.
-     * Burying them under an `allOf` silently disables all of it.
-     *
-     * A keyword both sides declare is merged by its own semantics — property
-     * maps merge per name, `required` unions, bounds tighten, and an identical
-     * declaration collapses to one. It cannot simply be lifted out into a
-     * branch of its own: keywords in a schema object work on each other, so
-     * moving a lone `if` away from its `then`, or a lone
-     * `unevaluatedProperties` away from the `properties` it reads, changes what
-     * the schema means. When a collision has no meaning-preserving merge, the
-     * two sides are separated by `allOf`. A referring unevaluated keyword
-     * must remain outside that branch to read annotations from the target.
-     *
-     * Some disjoint keywords interact too. A side that constrains
-     * additional properties reaches across to
-     * the property names *only the other side* declares. See
-     * {@see self::closesOverTheOthersProperties()}.
-     *
-     * A target declaring its own `$schema` is a schema resource with a dialect
-     * of its own. Merging would put the *siblings* under that dialect, so
-     * unless it is the same dialect the referring schema is read under, the
-     * target is applied whole as a branch — `TypeCoercer` reads through
-     * `allOf`, so the parameter coercion that depends on its `type` still
-     * works.
-     *
-     * @param array<int|string, mixed> $target
-     * @param array<int|string, mixed> $siblings
-     *
-     * @return array<int|string, mixed>
-     */
-    private static function mergeRefSiblings(array $target, array $siblings, ?string $dialect): array
-    {
-        if (
-            !self::isJsonObject($target) ||
-            !self::isJsonObject($siblings) ||
-            self::hasMalformedAllOf($target) ||
-            self::hasMalformedAllOf($siblings) ||
-            self::declaresForeignDialect($target, $dialect)
-        ) {
-            // Also the malformed-`allOf` route: it must stay exactly where the
-            // author wrote it so the validator still rejects it loudly instead
-            // of being folded into a merged branch list.
-            return self::applyAsBranch($target, $siblings);
-        }
-
-        // Only the referring schema reads annotations from both sides.
-        // A target's unevaluated keyword cannot see outside its resource.
-        if (
-            self::wouldExtendEvaluatedMembers($target, $siblings) ||
-            (
-                (self::readsEvaluatedMembers($target) || self::readsEvaluatedMembers($siblings)) &&
-                (self::joinsAdjacentKeywords($target, $siblings) || self::joinsAdjacentKeywords($siblings, $target))
-            )
-        ) {
-            return self::applyAsBranch($target, $siblings);
-        }
-
-        if (
-            self::closesOverTheOthersProperties($target, $siblings) ||
-            self::closesOverTheOthersProperties($siblings, $target)
-        ) {
-            return self::applySiblingsAsBranch($target, $siblings);
-        }
-
-        // A flat merge mixes both sides, here and in every member merged
-        // below it. Applied as a branch above, the target stays intact and
-        // keeps its origin.
-        unset($target[self::SCHEMA_ORIGIN_EXTENSION], $siblings[self::SCHEMA_ORIGIN_EXTENSION]);
-
-        // Disjoint keys, so `+` is a plain union.
-        $merged = $target + array_diff_key($siblings, $target);
-
-        foreach (array_intersect_key($siblings, $target) as $keyword => $siblingValue) {
-            if ($keyword === 'allOf') {
-                // Branch lists are independent applicators; concatenated below.
-                continue;
-            }
-
-            [$mergeable, $value] = self::mergeKeyword((string) $keyword, $target[$keyword], $siblingValue, $dialect);
-            if (!$mergeable) {
-                return self::applySiblingsAsBranch($target, $siblings);
-            }
-
-            $merged[$keyword] = $value;
-        }
-
-        $branches = [...self::allOfBranches($target), ...self::allOfBranches($siblings)];
-        if ($branches !== []) {
-            $merged['allOf'] = $branches;
-        }
-
-        return $merged;
     }
 
     /**
@@ -1457,7 +1517,7 @@ final class OpenApiRefResolver
 
         if (!$insideUserNamedMap && array_key_exists('$ref', $node)) {
             $ref = self::assertStringRef($node['$ref']);
-            $siblings = self::refSiblingsToApply($node, $isSchema && $context->appliesRefSiblings());
+            $siblings = $isSchema && $context->appliesRefSiblings() ? self::refSiblingsToApply($node, true) : null;
             // Siblings narrow how the alternative validates; they do not change
             // *which* component it names, so the implicit discriminator mapping
             // has to survive them — dropping it would shrink the lowered
@@ -1543,7 +1603,7 @@ final class OpenApiRefResolver
                 if (in_array($key, ['oneOf', 'anyOf'], true) && array_is_list($child)) {
                     foreach ($child as &$alternative) {
                         if (is_array($alternative)) {
-                            self::walk($alternative, $root, $chain, false, $context, $documentCache, true, true);
+                            self::walk($alternative, $root, $chain, false, $context, $documentCache, true, true, mediaPosition: $mediaPosition === MediaPosition::Extension ? $mediaPosition : MediaPosition::Other);
                         }
                     }
                     unset($alternative);
@@ -1563,13 +1623,18 @@ final class OpenApiRefResolver
                 : MediaPosition::Other;
             $childInsideUserNamedMap = $position === MediaPosition::MediaMap ||
                 (!$insideUserNamedMap && in_array($key, self::USER_NAMED_MAP_KEYS, true));
-            [$childIsSchema, $childEntriesAreSchemas] = self::childSchemaPosition(
-                $key,
-                $child,
-                $insideUserNamedMap,
-                $isSchema,
-                $entriesAreSchemas,
-            );
+            if ($entriesAreSchemas) {
+                // Most of a document; it needs no call.
+                $childIsSchema = true;
+                $childEntriesAreSchemas = false;
+            } elseif ($isSchema && !$insideUserNamedMap) {
+                [$childIsSchema, $childEntriesAreSchemas] = self::subschemaPosition($key, $child);
+                if (!$childIsSchema && !$childEntriesAreSchemas && str_starts_with((string) $key, 'x-')) {
+                    $position = MediaPosition::Extension;
+                }
+            } else {
+                [$childIsSchema, $childEntriesAreSchemas] = self::childSchemaPosition($key, $child, $insideUserNamedMap, false, false);
+            }
             self::walk(
                 $child,
                 $root,
@@ -1743,18 +1808,6 @@ final class OpenApiRefResolver
             );
         }
 
-        if ($ref === '#/' || $ref === '#') {
-            // A bare root pointer substitutes the entire spec in place,
-            // which triggers unbounded recursion before cycle detection
-            // can help. Reject with a specific message so the author
-            // doesn't chase a confusing "Circular" error.
-            throw new InvalidOpenApiSpecException(
-                InvalidOpenApiSpecReason::RootPointerRef,
-                'Invalid $ref: root pointer "' . $ref . '" is not a reference to a definition',
-                ref: $ref,
-            );
-        }
-
         if (str_starts_with($ref, 'file://')) {
             // Reject `file://` separately from ordinary path refs so a
             // visual scan of the spec doesn't gloss over it. Ordinary local
@@ -1789,6 +1842,26 @@ final class OpenApiRefResolver
             );
 
             return;
+        }
+
+        if ($ref === '#' && $targetIsSchema && $context->sourceFile !== null && !array_key_exists('openapi', $root)) {
+            // A JSON Schema file that calls itself by its root, as the
+            // reference that led here called it by its name.
+            self::descendIntoLoadedDocument($node, $ref, '', $chain, $context->sourceFile, $root, $context->withSourceFile($context->sourceFile), $documentCache, true, $mediaPosition);
+
+            return;
+        }
+
+        if ($ref === '#/' || $ref === '#') {
+            // A bare root pointer substitutes the entire spec in place,
+            // which triggers unbounded recursion before cycle detection
+            // can help. Reject with a specific message so the author
+            // doesn't chase a confusing "Circular" error.
+            throw new InvalidOpenApiSpecException(
+                InvalidOpenApiSpecReason::RootPointerRef,
+                'Invalid $ref: root pointer "' . $ref . '" is not a reference to a definition',
+                ref: $ref,
+            );
         }
 
         if (str_starts_with($ref, 'http://') || str_starts_with($ref, 'https://')) {
@@ -1914,7 +1987,7 @@ final class OpenApiRefResolver
         bool $targetIsSchema,
         MediaPosition $mediaPosition,
     ): void {
-        if (in_array($chainKey, $chain, true)) {
+        if (!$targetIsSchema && $mediaPosition !== MediaPosition::Extension && in_array($chainKey, $chain, true)) {
             throw new InvalidOpenApiSpecException(
                 InvalidOpenApiSpecReason::CircularRef,
                 sprintf('Circular $ref detected: %s', self::diagnosticRefChain([...$chain, $chainKey])),
@@ -1931,7 +2004,9 @@ final class OpenApiRefResolver
             );
         }
 
-        $target = self::normalizeEmptyObjectRefTarget($target);
+        if (!is_array($target)) {
+            $target = self::normalizeEmptyObjectRefTarget($target);
+        }
         if (is_bool($target) && $targetIsSchema && $mediaPosition->allowsBooleanTarget($context->version)) {
             $target = OpenApiSchemaConverter::booleanSchema($target);
         }
@@ -1952,30 +2027,28 @@ final class OpenApiRefResolver
         // The target's references resolve against the base where it was
         // written, not the referring site's. Derived from the pointer alone,
         // so the memo key needs no part for it.
-        $targetContext = $targetContext->forRefTarget(self::baseUriAt($root, $internalRef, $lookupContext));
+        $targetContext = $targetContext->forRefTarget(
+            self::resourceIndex($root, $lookupContext)['bases'] === [] ? null : self::baseUriAt($root, $internalRef, $lookupContext),
+        );
         $memoKey = self::walkMemoKey($chainKey, $targetIsSchema, $targetContext, $mediaPosition);
-        if (isset(self::$walkMemo[$memoKey])) {
+        if (self::$recursive === [] && isset(self::$walkMemo[$memoKey])) {
             $target = self::$walkMemo[$memoKey];
         } else {
-            self::walk(
+            $target = self::walkTarget(
                 $target,
                 $root,
-                [...$chain, $chainKey],
-                false,
+                $chain,
+                $chainKey,
+                $memoKey,
                 $targetContext,
                 $documentCache,
-                isSchema: $targetIsSchema,
-                mediaPosition: $mediaPosition,
+                $targetIsSchema,
+                $mediaPosition,
+                $lookupContext,
+                $internalRef,
             );
-            // Before the memo, so every site shares the marked target. `??=`
-            // keeps the end of an alias chain. `{}` stays `[]`: callers test
-            // for the empty schema by identity.
-            if ($targetIsSchema && $target !== [] && !array_is_list($target)) {
-                $target[self::SCHEMA_ORIGIN_EXTENSION] ??= self::originMarker(self::originFile($lookupContext), self::originPointer($internalRef));
-            }
-            self::$walkMemo[$memoKey] = $target;
         }
-        $node = self::preserveResourceDialect($target, $declaration, $context, $targetIsSchema);
+        $node = $declaration === [] ? $target : self::preserveResourceDialect($target, $declaration, $context, $targetIsSchema);
     }
 
     /**
@@ -2204,7 +2277,7 @@ final class OpenApiRefResolver
         // the document root replaces the node, and walking continues against
         // that root.
         $chainKey = $absoluteUri;
-        if (in_array($chainKey, $chain, true)) {
+        if (!$targetIsSchema && $mediaPosition !== MediaPosition::Extension && in_array($chainKey, $chain, true)) {
             throw new InvalidOpenApiSpecException(
                 InvalidOpenApiSpecReason::CircularRef,
                 sprintf('Circular $ref detected: %s', self::diagnosticRefChain([...$chain, $chainKey])),
@@ -2215,26 +2288,155 @@ final class OpenApiRefResolver
         // The leading NUL keeps a document apart from any pointer into one:
         // those keys start with the chain key, which never contains a NUL.
         $memoKey = self::walkMemoKey("\0" . $chainKey, $targetIsSchema, $documentContext, $mediaPosition);
-        if (isset(self::$walkMemo[$memoKey])) {
+        if (self::$recursive === [] && isset(self::$walkMemo[$memoKey])) {
             $target = self::$walkMemo[$memoKey];
         } else {
-            $target = $newRoot;
-            self::walk(
-                $target,
+            $target = self::walkTarget(
                 $newRoot,
-                [...$chain, $chainKey],
-                false,
+                $newRoot,
+                $chain,
+                $chainKey,
+                $memoKey,
                 $documentContext->forRefTarget(null),
                 $documentCache,
-                isSchema: $targetIsSchema,
-                mediaPosition: $mediaPosition,
+                $targetIsSchema,
+                $mediaPosition,
+                $context,
+                '',
             );
-            if ($targetIsSchema && $target !== [] && !array_is_list($target)) {
-                $target[self::SCHEMA_ORIGIN_EXTENSION] ??= self::originMarker(self::originFile($context), '');
-            }
-            self::$walkMemo[$memoKey] = $target;
         }
-        $node = self::preserveResourceDialect($target, $documentDeclaration, $context, $targetIsSchema);
+        $node = $documentDeclaration === [] ? $target : self::preserveResourceDialect($target, $documentDeclaration, $context, $targetIsSchema);
+    }
+
+    /**
+     * Walk a `$ref` target once and share the result between its sites. A
+     * schema target that is already being walked is left as a reference to a
+     * {@see RecursiveSchema}, filled in when that walk ends.
+     *
+     * @param array<array-key, mixed> $target
+     * @param array<string, mixed> $root
+     * @param list<string> $chain
+     * @param array<string, array<string, mixed>|bool> $documentCache
+     * @param string $internalRef the `#/...` pointer in the document of `$originContext`, or `''` for all of it
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function walkTarget(
+        array $target,
+        array $root,
+        array $chain,
+        #[SensitiveParameter]
+        string $chainKey,
+        #[SensitiveParameter]
+        string $memoKey,
+        RefResolutionContext $context,
+        array &$documentCache,
+        bool $targetIsSchema,
+        MediaPosition $mediaPosition,
+        RefResolutionContext $originContext,
+        string $internalRef,
+    ): array {
+        if (isset(self::$walkMemo[$memoKey])) {
+            if (isset(self::$open[$memoKey])) {
+                self::$reached = min(self::$reached, self::$open[$memoKey]);
+            }
+
+            return self::atSite(self::$walkMemo[$memoKey], $memoKey);
+        }
+        if (isset(self::$walking[$memoKey])) {
+            self::$reached = min(self::$reached, self::$walking[$memoKey]);
+
+            return self::recursive($memoKey, $originContext, $internalRef, $mediaPosition)->reference();
+        }
+
+        $tracked = $targetIsSchema || $mediaPosition === MediaPosition::Extension;
+        $depth = count($chain);
+        $outerReached = self::$reached;
+        self::$reached = PHP_INT_MAX;
+        if ($tracked) {
+            self::$walking[$memoKey] = $depth;
+        }
+        self::walk(
+            $target,
+            $root,
+            [...$chain, $chainKey],
+            false,
+            $context,
+            $documentCache,
+            isSchema: $targetIsSchema,
+            mediaPosition: $mediaPosition,
+        );
+        unset(self::$walking[$memoKey]);
+        // Before the memo, so every site shares the marked target. `??=`
+        // keeps the end of an alias chain. `{}` stays `[]`: callers test
+        // for the empty schema by identity.
+        if ($targetIsSchema && $target !== [] && !array_is_list($target)) {
+            $target[self::SCHEMA_ORIGIN_EXTENSION] ??= self::originMarker(self::originFile($originContext), self::originPointer($internalRef));
+        }
+        self::$walkMemo[$memoKey] = $target;
+        $reached = self::$reached;
+        if ($reached <= $depth) {
+            // It leads back to itself, or to a target that led here.
+            self::closeCycle($depth);
+            if ($tracked) {
+                self::recursive($memoKey, $originContext, $internalRef, $mediaPosition)->resolveTo($target);
+                if ($reached < $depth) {
+                    self::$open[$memoKey] = $reached;
+                }
+            }
+        }
+        self::$reached = $reached < $depth ? min($outerReached, $reached) : $outerReached;
+
+        return self::$recursive === [] ? $target : self::atSite($target, $memoKey);
+    }
+
+    /**
+     * A walked target as its `$ref` site holds it. Only a site outside every
+     * target gets a copy of a recursive one: copying each schema of a cycle
+     * into the others grows exponentially with their number.
+     *
+     * @param array<array-key, mixed> $target
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function atSite(array $target, #[SensitiveParameter] string $memoKey): array
+    {
+        if (self::$walking !== []) {
+            return isset(self::$recursive[$memoKey]) ? self::$recursive[$memoKey]->reference() : $target;
+        }
+
+        // Outside every target a schema is never a bare reference: an alias of
+        // a recursive schema is that schema, as an alias of any other is.
+        return RecursiveSchema::unfold($target);
+    }
+
+    /**
+     * After the target at `$depth` is walked: a target that led to it now
+     * leads as far as it does, and to none being walked if it leads nowhere
+     * further up.
+     */
+    private static function closeCycle(int $depth): void
+    {
+        foreach (self::$open as $key => $reached) {
+            if ($reached < $depth) {
+                continue;
+            }
+            if (self::$reached < $depth) {
+                self::$open[$key] = self::$reached;
+            } else {
+                unset(self::$open[$key]);
+            }
+        }
+    }
+
+    private static function recursive(#[SensitiveParameter] string $memoKey, RefResolutionContext $context, string $internalRef, MediaPosition $mediaPosition): RecursiveSchema
+    {
+        return self::$recursive[$memoKey] ??= RecursiveSchema::at(
+            (string) self::originFile($context),
+            self::originPointer($internalRef),
+            $mediaPosition !== MediaPosition::Extension,
+            self::$recursiveNames,
+        );
     }
 
     /**
@@ -2252,7 +2454,7 @@ final class OpenApiRefResolver
         return $target
             . "\0" . ($targetIsSchema ? '1' : '0')
             . "\0" . $mediaPosition->name
-            . "\0" . serialize($context->schemaDeclaration)
+            . "\0" . ($context->schemaDeclaration === [] ? '' : serialize($context->schemaDeclaration))
             . "\0" . ($context->sourceFile ?? '');
     }
 
@@ -2514,6 +2716,6 @@ final class OpenApiRefResolver
      */
     private static function decodePointerSegment(string $segment): string
     {
-        return self::unescapePointerSegment(rawurldecode($segment));
+        return strpbrk($segment, '%~') === false ? $segment : self::unescapePointerSegment(rawurldecode($segment));
     }
 }

@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Strict;
 
+use function str_starts_with;
+use function strlen;
+use function substr;
+
 /**
  * Result of {@see StrictRequiredSchemaWalker::analyse()}: the parallel
  * (walked-required, disjunctions, maps) triple produced by descending an
- * OpenAPI response schema once.
+ * OpenAPI response schema once, and the recursive schemas it stopped at.
  *
  * All fields are filled together by a single descent and consumed
- * together by the asserter and the per-call checker. Wrapping the triple
+ * together by the asserter and the per-call checker. Wrapping them
  * in this object enforces the "check covering stop-nodes first, then look
  * up required" rule structurally — callers go through {@see self::lookup()}
  * which returns a tagged array: `disjunction` (caller must skip / NOTE —
@@ -25,15 +29,20 @@ namespace Studio\Gesso\Validation\Strict;
  */
 final class StrictRequiredSchemaAnalysis
 {
+    /** @var array<string, self> what is below each of `$recursive`, once a pointer led there */
+    private array $below = [];
+
     /**
      * @param array<string, list<string>> $walked
      * @param list<array{pointer: string, reason: string}> $disjunctions
      * @param list<string> $maps
+     * @param array<string, array<string, mixed>> $recursive
      */
     public function __construct(
         private readonly array $walked,
         private readonly array $disjunctions,
         private readonly array $maps = [],
+        private readonly array $recursive = [],
     ) {}
 
     /**
@@ -47,6 +56,19 @@ final class StrictRequiredSchemaAnalysis
      */
     public function lookup(string $pointer): array
     {
+        foreach ($this->recursive as $at => $schema) {
+            $rest = str_starts_with($pointer, $at) ? substr($pointer, strlen($at)) : null;
+            if ($rest === null || ($rest !== '' && $rest[0] !== '/' && $rest[0] !== '[')) {
+                continue;
+            }
+            $lookup = ($this->below[$at] ??= StrictRequiredSchemaWalker::analyse($schema))->lookup($rest === '' ? '/' : $rest);
+            if (isset($lookup['coveringPointer'])) {
+                $lookup['coveringPointer'] = $at . ($lookup['coveringPointer'] === '/' ? '' : $lookup['coveringPointer']);
+            }
+
+            return $lookup;
+        }
+
         $covering = StrictRequiredSchemaWalker::findCoveringDisjunction($pointer, $this->disjunctions);
         if ($covering !== null) {
             return ['kind' => 'disjunction', 'coveringPointer' => $covering['pointer'], 'reason' => $covering['reason']];

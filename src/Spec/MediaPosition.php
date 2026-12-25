@@ -25,7 +25,7 @@ enum MediaPosition
 
     public function allowsBooleanTarget(OpenApiVersion $version): bool
     {
-        return $version !== OpenApiVersion::V3_0 && $this !== self::ObjectOnly && $this !== self::Extension;
+        return $version !== OpenApiVersion::V3_0 && $this !== self::ObjectOnly;
     }
 
     public function acceptsBoolean(int|string $key, OpenApiVersion $version): bool

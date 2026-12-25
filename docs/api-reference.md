@@ -311,7 +311,7 @@ Named components are converted with the spec's OpenAPI version and JSON Schema
 dialect, response-side read/write semantics, and discriminator context. Their
 cases have `null` `status` and `contentType` because no operation was selected;
 `replaySnippet()` renders the corresponding `exploreComponent()` call.
-Unknown, malformed, recursive, and otherwise unsupported schemas throw loudly
+Unknown, malformed, recursive (no cases are generated for them yet), and otherwise unsupported schemas throw loudly
 instead of returning an empty collection.
 
 The collection is `Countable` and `IteratorAggregate`. Each readonly case
@@ -450,6 +450,9 @@ OpenApiSpecLoader::configure('/path/to/bundled/specs', ['/api']);
 $spec = OpenApiSpecLoader::load('front');
 OpenApiSpecLoader::reset(); // For testing
 ```
+
+`load()` returns the document with every `$ref` resolved, except recursive
+ones; see [versioning](versioning.md#whats-covered-by-semver).
 
 ## `OpenApiCoverageTracker`
 

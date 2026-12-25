@@ -156,7 +156,7 @@ final readonly class OpenApiFakeResponse
             // The response explorer's first case, generated directly: the
             // explorer would record SDK exercise coverage when iterated, and
             // building a fake exercises nothing.
-            $body = BranchCompleteCaseGenerator::generate($resolution->convertedSchema(), 0)[0]->value;
+            $body = BranchCompleteCaseGenerator::generate($resolution->convertedSchema(true), 0)[0]->value;
         }
 
         $headers = self::declaredHeaders($responseSpec, $version, $dialect, $method, $matchedPath);
@@ -348,7 +348,7 @@ final readonly class OpenApiFakeResponse
                 try {
                     /** @var array<string, mixed> $schema */
                     $value = SchemaDataGenerator::generate(
-                        OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Response, null, $dialect),
+                        OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Response, null, $dialect, true),
                         1,
                         0,
                     )[0];

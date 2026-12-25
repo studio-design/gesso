@@ -71,6 +71,9 @@ response-side read/write semantics, and discriminator context. The returned
 cases have `null` `status` and `contentType`, while `replaySnippet()` records an
 `exploreComponent()` call. Unknown, malformed, recursive, and otherwise
 unsupported component schemas throw instead of producing an empty green run.
+No cases are generated for a recursive schema yet: `explore()`,
+`exploreComponent()` and `OpenApiFakeResponse::for()` throw, and a whole-spec
+run lists the response as a skip and goes on.
 
 ## Exercise every mapped response in a spec
 

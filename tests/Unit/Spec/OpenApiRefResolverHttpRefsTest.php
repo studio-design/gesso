@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Spec;
 
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
+
 use GuzzleHttp\Psr7\HttpFactory;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,6 +22,7 @@ use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
 
 use function file_put_contents;
 use function ini_set;
+use function json_encode;
 use function mkdir;
 use function str_replace;
 use function sys_get_temp_dir;
@@ -52,8 +56,7 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
         yield 'missing fragment' => ['{"components":{"schemas":{}}}', '#/components/schemas/Missing', InvalidOpenApiSpecReason::UnresolvableRef];
         yield 'non-object target' => ['{"components":{"schemas":{"Leaf":1}}}', '#/components/schemas/Leaf', InvalidOpenApiSpecReason::NonObjectRefTarget];
         yield 'circular fragment' => [
-            '{"components":{"schemas":{"Node":{"type":"object","properties":'
-            . '{"children":{"type":"array","items":{"$ref":"#/components/schemas/Node"}}}}}}}',
+            '{"components":{"schemas":{"Node":{"type":"object","allOf":[{"$ref":"#/components/schemas/Node"}]}}}}',
             '#/components/schemas/Node',
             InvalidOpenApiSpecReason::CircularRef,
         ];
@@ -617,8 +620,7 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
         $url = 'https://alice:secret@example.com/front.json?token=query-secret';
         $client = new FakeHttpClient([
             $url => FakeHttpClient::jsonResponse(
-                '{"components":{"schemas":{"Node":{"type":"object","properties":'
-                . '{"children":{"type":"array","items":{"$ref":"#/components/schemas/Node"}}}}}}}',
+                '{"components":{"schemas":{"Node":{"type":"object","allOf":[{"$ref":"#/components/schemas/Node"}]}}}}',
             ),
         ]);
         $spec = ['components' => ['schemas' => ['Tree' => ['$ref' => $url . '#/components/schemas/Node']]]];
@@ -638,6 +640,30 @@ class OpenApiRefResolverHttpRefsTest extends TestCase
             $this->assertStringNotContainsString('alice:secret', $e->getMessage() . $e->ref);
             $this->assertStringNotContainsString('query-secret', $e->getMessage() . $e->ref);
         }
+    }
+
+    #[Test]
+    public function a_recursive_remote_reference_holds_no_credentials(): void
+    {
+        $url = 'https://alice:secret@example.com/front.json?token=query-secret';
+        $client = new FakeHttpClient([
+            $url => FakeHttpClient::jsonResponse(
+                '{"components":{"schemas":{"Node":{"type":"object","properties":{"next":{"$ref":"#/components/schemas/Node"}}}}}}',
+            ),
+        ]);
+
+        $resolved = OpenApiRefResolver::resolve(
+            ['components' => ['schemas' => ['Tree' => ['$ref' => $url . '#/components/schemas/Node']]]],
+            httpClient: $client,
+            requestFactory: $this->factory,
+            allowRemoteRefs: true,
+            allowedRemoteRefHosts: ['example.com'],
+        );
+
+        $encoded = json_encode($resolved, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('https://example.com/front.json?token=[redacted]#/components/schemas/Node', $encoded);
+        $this->assertStringNotContainsString('alice:secret', $encoded);
+        $this->assertStringNotContainsString('query-secret', $encoded);
     }
 
     #[Test]

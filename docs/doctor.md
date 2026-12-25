@@ -109,6 +109,9 @@ In YAML, an unquoted date or date-time is read as a string in canonical form
 (`2024-01-01`, `2024-01-01T12:00:00Z`). Quote a value whose exact spelling
 matters: `example: 2024-01-01 12:00:00` is read as `2024-01-01T12:00:00`.
 
+A recursive schema is read once: a finding inside it is reported once, not
+once per level.
+
 ## Enum components no operation references
 
 [Enum drift](enum-drift.md) binds a backed enum to any `components.schemas`

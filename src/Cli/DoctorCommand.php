@@ -46,6 +46,7 @@ use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Request\SchemeKind;
 use Studio\Gesso\Validation\Request\SecurityValidator;
@@ -486,6 +487,41 @@ final class DoctorCommand
             }
             self::schemaNodes($value, is_string($key) ? $key : null, [...$path, $key], $found);
         }
+    }
+
+    /**
+     * The schema with each recursive reference left out, and what it refers to
+     * added to `$nodes` the first time: converted as it stands, a schema
+     * brings along all the schemas of the cycle.
+     *
+     * @param array<array-key, mixed> $schema
+     * @param list<int|string> $path
+     * @param null|string $dialect the `$schema` declared nearest above
+     * @param list<array{list<int|string>, array<array-key, mixed>}> $nodes
+     * @param array<string, true> $recursive names of the schemas added
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function withoutRecursiveReferences(array $schema, array $path, ?string $dialect, array &$nodes, array &$recursive): array
+    {
+        $dialect = is_string($schema['$schema'] ?? null) ? $schema['$schema'] : $dialect;
+        $target = $schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION] ?? null;
+        if ($target instanceof RecursiveSchema) {
+            if (!isset($recursive[$target->name])) {
+                $recursive[$target->name] = true;
+                $nodes[] = [$path, $target->schema() + ($dialect === null ? [] : ['$schema' => $dialect])];
+            }
+            unset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION], $schema['$ref']);
+            // Always true, and not empty: opis refuses two empty schemas in one `oneOf`.
+            $schema += ['minProperties' => 0];
+        }
+        foreach ($schema as $key => $child) {
+            if (is_array($child)) {
+                $schema[$key] = self::withoutRecursiveReferences($child, [...$path, $key], $dialect, $nodes, $recursive);
+            }
+        }
+
+        return $schema;
     }
 
     /**
@@ -1079,7 +1115,8 @@ final class DoctorCommand
      * Convert every schema as runtime validation does, and report one opis
      * cannot parse: runtime fails every body that reaches it. The loader
      * copies a `$ref` target into each place that uses it, and a copy
-     * converts and parses as its first instance did, so it is skipped.
+     * converts and parses as its first instance did, so it is skipped. A
+     * recursive schema, which it cannot copy, is one more schema to convert.
      * {@see UnparsableSchemaScreen} leaves out the schemas opis surely
      * parses, so a spec with none loads no opis parser.
      *
@@ -1097,7 +1134,12 @@ final class DoctorCommand
         $seen = [];
         $nodes = [];
         self::schemaNodes($spec, null, [], $nodes);
-        foreach ($nodes as [$path, $schema]) {
+        $recursive = RecursiveSchema::in($spec) === null ? null : [];
+        for ($i = 0; isset($nodes[$i]); $i++) {
+            [$path, $schema] = $nodes[$i];
+            if ($recursive !== null) {
+                $schema = self::withoutRecursiveReferences($schema, $path, null, $nodes, $recursive);
+            }
             $key = hash('xxh128', serialize($schema));
             if (isset($seen[$key])) {
                 continue;

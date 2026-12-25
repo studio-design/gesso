@@ -9,6 +9,7 @@ use const JSON_UNESCAPED_UNICODE;
 use const SORT_STRING;
 
 use Studio\Gesso\OpenApiVersion;
+use Studio\Gesso\Spec\RecursiveSchema;
 
 use function array_diff;
 use function array_filter;
@@ -253,7 +254,7 @@ final class ConstraintComparator
             $verdicts[] = in_array(null, $schema['enum'], true);
         }
         foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $branch) {
-            $verdict = is_array($branch) ? self::acceptsNull($branch, $version) : null;
+            $verdict = is_array($branch) ? self::acceptsNull(RecursiveSchema::unfold($branch), $version) : null;
             if ($verdict !== null) {
                 $verdicts[] = $verdict;
             }
@@ -265,7 +266,7 @@ final class ConstraintComparator
             $accepted = false;
             foreach ($schema[$keyword] as $branch) {
                 // A branch that says nothing about null accepts it.
-                $accepted = $accepted || (is_array($branch) && self::acceptsNull($branch, $version) !== false);
+                $accepted = $accepted || (is_array($branch) && self::acceptsNull(RecursiveSchema::unfold($branch), $version) !== false);
             }
             $verdicts[] = $accepted;
         }

@@ -194,11 +194,20 @@ object, array and null values and checks for schema violations on invalid
 data. A skip or a malformed spec cannot stand in for an expected rejection.
 
 The pinned files contain 200 cases. The test runs the 152 standalone cases
-and 37 with local references rebased into `components.schemas`. It excludes
-the four `$dynamicRef` cases described above and seven from
-`unevaluatedProperties + single cyclic ref`. The OpenAPI loader rejects that
-cycle before validation. These 11 cases are outside this HTTP comparison.
-The converter comparison still exercises the seven cyclic cases directly.
+and 44 with local references rebased into `components.schemas`, the recursive
+`#` of `unevaluatedProperties + single cyclic ref` among them. It excludes the
+four `$dynamicRef` cases described above.
+
+## Recursive schemas
+
+The upstream suite says little about recursion through OpenAPI components, so
+`tests/Unit/Spec/RecursiveSchemaComparisonTest.php` draws random recursive
+documents from fixed seeds and compares Gesso's verdicts with two references:
+opis reading the original document with its `$ref`s in place, and the same
+document written out to a fixed depth, validated through the public validators.
+Each comparison also runs against a converted schema damaged on purpose, to show
+that it notices. It runs with the unit tests; a failure prints the seed and the
+document.
 
 ## Running it
 

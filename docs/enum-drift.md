@@ -39,7 +39,7 @@ enum NotificationCode: string
 ```
 
 - An `Enum` suffix on either side is ignored: `NotificationCodeEnum` matches `NotificationCode` and vice versa. An exact name wins over the suffixed one.
-- Every spec you pass (`spec.names` in `gesso.php`, or `specNames:` on the asserter) is searched. The documents come from `OpenApiSpecLoader::load()`, so `$ref`s are already resolved.
+- Every spec you pass (`spec.names` in `gesso.php`, or `specNames:` on the asserter) is searched. The documents come from `OpenApiSpecLoader::load()`, so `$ref`s are already resolved, except recursive ones.
 - When the component is named differently from the class, bind it explicitly with `#[BoundToOpenApiEnum('Name')]` (the argument is named `component`):
 
   ```php

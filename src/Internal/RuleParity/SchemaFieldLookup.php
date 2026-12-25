@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal\RuleParity;
 
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Validation\Strict\StrictRequiredSchemaWalker;
 
 use function array_diff;
@@ -96,7 +97,7 @@ final class SchemaFieldLookup
             return self::stop('schema_disjunction');
         }
 
-        return ['schema' => $node, 'required' => $required, 'stop' => null];
+        return ['schema' => RecursiveSchema::unfold($node), 'required' => $required, 'stop' => null];
     }
 
     /**
@@ -109,7 +110,7 @@ final class SchemaFieldLookup
      */
     public static function conjuncts(array $schema): array
     {
-        $schema = StrictRequiredSchemaWalker::foldNullableUnions($schema);
+        $schema = StrictRequiredSchemaWalker::foldNullableUnions(RecursiveSchema::unfold($schema));
         $out = [$schema];
         foreach (is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [] as $branch) {
             if (is_array($branch)) {

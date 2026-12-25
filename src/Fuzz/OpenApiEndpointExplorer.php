@@ -534,7 +534,7 @@ final class OpenApiEndpointExplorer
                 'in' => $parameter['in'],
                 'name' => $parameter['name'],
                 'required' => ($parameter['required'] ?? false) === true || $parameter['in'] === 'path',
-                'schema' => $converted[$index] ?? OpenApiSchemaConverter::convert($parameter['schema'], $version, SchemaContext::Request, null, $jsonSchemaDialect),
+                'schema' => $converted[$index] ?? OpenApiSchemaConverter::convert($parameter['schema'], $version, SchemaContext::Request, null, $jsonSchemaDialect, true),
             ];
         }
 
@@ -632,7 +632,7 @@ final class OpenApiEndpointExplorer
                 'in' => $parameter['in'],
                 'name' => $parameter['name'],
                 'required' => ($parameter['required'] ?? false) === true || $parameter['in'] === 'path',
-                'schema' => OpenApiSchemaConverter::convert($parameter['schema'], $version, SchemaContext::Request, null, $dialect),
+                'schema' => OpenApiSchemaConverter::convert($parameter['schema'], $version, SchemaContext::Request, null, $dialect, true),
             ];
         }
 
@@ -793,6 +793,7 @@ final class OpenApiEndpointExplorer
                 SchemaContext::Request,
                 new DiscriminatorContext($spec, true),
                 $jsonSchemaDialect,
+                true,
             ),
             $picked[0],
         ];
@@ -876,7 +877,7 @@ final class OpenApiEndpointExplorer
             if ($schema === null) {
                 continue;
             }
-            $converted[$index] ??= OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Request, null, $jsonSchemaDialect);
+            $converted[$index] ??= OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Request, null, $jsonSchemaDialect, true);
 
             try {
                 $values[$name] = SchemaDataGenerator::generateValid($converted[$index], $faker, $iteration);

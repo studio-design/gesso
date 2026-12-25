@@ -695,7 +695,11 @@ input that is rejected, another user's object that is served. The opt-in
 
 ## Remaining gaps
 
-- Arbitrary ECMA-262 regex synthesis and recursive/reference-cycle generation.
+- Arbitrary ECMA-262 regex synthesis.
+- Recursive schemas are skipped for now: a whole-document run lists the
+  operation or response as a skip and goes on, and a single call, or a link
+  followed to such an operation, fails with
+  `RecursiveSchema: cases for <file>#<pointer> are not generated.`
 - `parameters[].content` fuzz generation.
 - Cookies a name → value map cannot carry: an exploded array of two or more
   items, and `style: cookie` values with reserved characters (they would need

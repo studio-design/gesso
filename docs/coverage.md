@@ -381,6 +381,11 @@ answer the whole schema gave:
   a validation, and in OpenAPI 3.1 / 3.2 a branch is validated in the
   `$schema` dialect declared nearest above it.
 
+In a recursive schema, branches are recorded down to the first reference back
+to a schema already on the way; what is below it has no rows of its own. A
+`$ref` to such a schema is the only one left in a loaded spec, so a union with
+one anywhere inside a branch is not recorded.
+
 An instance that matches several branches, or none, records nothing; so does
 the `null` that OpenAPI 3.0 accepts through `nullable: true` on a union node
 without a `type`. A branch is listed as unseen only when the first instance in

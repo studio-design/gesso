@@ -40,6 +40,7 @@ use function array_filter;
 use function array_key_first;
 use function array_map;
 use function array_pop;
+use function array_values;
 use function count;
 use function hash;
 use function implode;
@@ -247,6 +248,12 @@ final class SchemaValidatorRunner
         $draft = $this->draftOf($loader, $jsonSchema, $loader->parser()->defaultDraftVersion());
         if ($this->firstCompile($jsonSchema, $draft)) {
             $this->compileOne($loader, $jsonSchema, $draft);
+            foreach (self::referredDefinitions($jsonSchema) as $definition) {
+                $definitionDraft = $this->draftOf($loader, $definition, $draft);
+                if ($this->firstCompile($definition, $definitionDraft)) {
+                    $this->compileOne($loader, $definition, $definitionDraft);
+                }
+            }
         }
     }
 
@@ -378,6 +385,21 @@ final class SchemaValidatorRunner
         }
 
         return $violated;
+    }
+
+    /**
+     * The `$defs` the converter added for recursive schemas. Told from the
+     * author's, which nothing refers to once the resolver is done, by the origin.
+     *
+     * @return list<object>
+     */
+    private static function referredDefinitions(object $jsonSchema): array
+    {
+        $definitions = $jsonSchema->{'$defs'} ?? null;
+
+        return is_object($definitions)
+            ? array_values(array_filter((array) $definitions, static fn(mixed $definition): bool => is_object($definition) && isset($definition->{OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION})))
+            : [];
     }
 
     /**

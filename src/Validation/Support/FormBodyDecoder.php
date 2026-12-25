@@ -8,6 +8,7 @@ use const JSON_THROW_ON_ERROR;
 
 use JsonException;
 use Studio\Gesso\OpenApiVersion;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\UploadedPart;
 
 use function array_fill_keys;
@@ -371,8 +372,9 @@ final class FormBodyDecoder
      * `contentEncoding` such as `base64` are text on the wire as well.
      *
      * @param null|array<string, mixed> $propertySchema
+     * @param list<array<string, mixed>> $within the `items` schemas this one was reached through
      */
-    private static function expectsFileParts(?array $propertySchema): bool
+    private static function expectsFileParts(?array $propertySchema, array $within = []): bool
     {
         if ($propertySchema === null) {
             return false;
@@ -381,6 +383,7 @@ final class FormBodyDecoder
         if ($propertySchema === []) {
             return true;
         }
+        $propertySchema = RecursiveSchema::unfold($propertySchema);
 
         $type = $propertySchema['type'] ?? null;
         if (is_array($type)) {
@@ -390,7 +393,8 @@ final class FormBodyDecoder
         if ($type === 'array') {
             $items = $propertySchema['items'] ?? null;
 
-            return is_array($items) && self::expectsFileParts($items);
+            // An array of itself never says what it holds.
+            return is_array($items) && !in_array($items, $within, true) && self::expectsFileParts($items, [...$within, $items]);
         }
 
         if (isset($propertySchema['contentEncoding'])) {
@@ -478,14 +482,16 @@ final class FormBodyDecoder
      * against a file part's own Content-Type.
      *
      * @param null|array<string, mixed> $propertySchema
+     * @param list<array<string, mixed>> $within as in {@see self::expectsFileParts()}
      *
      * @return list<string>
      */
-    private static function defaultContentTypes(?array $propertySchema): array
+    private static function defaultContentTypes(?array $propertySchema, array $within = []): array
     {
         if ($propertySchema === null) {
             return [];
         }
+        $propertySchema = RecursiveSchema::unfold($propertySchema);
 
         $type = $propertySchema['type'] ?? null;
         if (is_array($type)) {
@@ -495,7 +501,7 @@ final class FormBodyDecoder
         if ($type === 'array') {
             $items = $propertySchema['items'] ?? null;
 
-            return is_array($items) ? self::defaultContentTypes($items) : [];
+            return is_array($items) && !in_array($items, $within, true) ? self::defaultContentTypes($items, [...$within, $items]) : [];
         }
 
         if ($type === 'object') {

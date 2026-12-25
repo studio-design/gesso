@@ -10,6 +10,7 @@ use RuntimeException;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\RecursiveSchemaNotGenerated;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolution;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolutionOutcome;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolver;
@@ -129,15 +130,21 @@ final class OpenApiResponseSpecExploration
                 continue;
             }
 
-            $cases = OpenApiResponseExplorer::explore(
-                $this->specName,
-                $operation->method,
-                $operation->path,
-                $wireStatus,
-                $contentType,
-                $operation->seed,
-                $this->extraCases,
-            );
+            try {
+                $cases = OpenApiResponseExplorer::explore(
+                    $this->specName,
+                    $operation->method,
+                    $operation->path,
+                    $wireStatus,
+                    $contentType,
+                    $operation->seed,
+                    $this->extraCases,
+                );
+            } catch (RecursiveSchemaNotGenerated $e) {
+                $skips[] = new ResponseSpecExplorationSkip($operation, $selector, $resolution->contentType, $e->getMessage());
+
+                continue;
+            }
 
             $cases->each(static function (GeneratedResponseCase $case) use (
                 $mapping,
@@ -224,7 +231,7 @@ final class OpenApiResponseSpecExploration
                 continue;
             }
 
-            [$operation, , $wireStatus, $contentType, $resolution, $declaredStatus] = $target;
+            [$operation, $selector, $wireStatus, $contentType, $resolution, $declaredStatus] = $target;
 
             try {
                 $generated = OpenApiResponseExplorer::explore(
@@ -236,6 +243,10 @@ final class OpenApiResponseSpecExploration
                     $operation->seed,
                     $this->extraCases,
                 );
+            } catch (RecursiveSchemaNotGenerated $e) {
+                yield new ResponseSpecExplorationSkip($operation, $selector, $resolution->contentType, $e->getMessage());
+
+                continue;
             } catch (Throwable $e) {
                 throw new RuntimeException($this->generationFailureMessage($operation, $wireStatus, $declaredStatus, $resolution, $e), 0, $e);
             }

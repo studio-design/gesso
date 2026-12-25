@@ -7,6 +7,8 @@ namespace Studio\Gesso\Validation\Support;
 use const FILTER_VALIDATE_INT;
 
 use Opis\JsonSchema\Helper;
+use Studio\Gesso\Spec\OpenApiRefResolver;
+use Studio\Gesso\Spec\RecursiveSchema;
 
 use function array_filter;
 use function array_key_exists;
@@ -129,31 +131,39 @@ final class TypeCoercer
      * entry, or `additionalProperties` for an undeclared name.
      *
      * @param array<string, mixed> $schema
+     * @param list<array<string, mixed>> $wrappedFor the array schemas a scalar became a list for on the way here
      */
-    public static function coerce(mixed $value, array $schema): mixed
+    public static function coerce(mixed $value, array $schema, array $wrappedFor = []): mixed
     {
         $type = self::effectiveType($schema);
 
         if ($type === 'array') {
-            $value = is_array($value) ? array_values($value) : [$value];
+            if (is_array($value)) {
+                $value = array_values($value);
+                $wrappedFor = [];
+            } elseif (in_array($schema, $wrappedFor, true)) {
+                // An array of itself: no list around the value would be the last one.
+                return $value;
+            } else {
+                $value = [$value];
+                $wrappedFor[] = $schema;
+            }
 
             $itemSchemas = self::itemSchemas($schema);
             if ($itemSchemas === []) {
                 return $value;
             }
 
-            // Every one of them constrains the same elements, so hand the
-            // conjunction down and let the recursion intersect it.
-            $itemSchema = count($itemSchemas) === 1 ? $itemSchemas[0] : ['allOf' => $itemSchemas];
+            $itemSchema = self::conjunction($itemSchemas);
 
-            return array_map(static fn(mixed $item): mixed => self::coerce($item, $itemSchema), $value);
+            return array_map(static fn(mixed $item): mixed => self::coerce($item, $itemSchema, $wrappedFor), $value);
         }
 
         if ($type === 'object' && is_array($value)) {
             foreach ($value as $name => $item) {
                 $propertySchemas = self::propertySchemas($schema, (string) $name);
                 if ($propertySchemas !== []) {
-                    $value[$name] = self::coerce($item, count($propertySchemas) === 1 ? $propertySchemas[0] : ['allOf' => $propertySchemas]);
+                    $value[$name] = self::coerce($item, self::conjunction($propertySchemas));
                 }
             }
 
@@ -202,6 +212,9 @@ final class TypeCoercer
      */
     public static function typeCandidates(array $schema): ?array
     {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
         $candidates = array_key_exists('type', $schema) ? self::typeNames($schema['type']) : null;
 
         $branches = $schema['allOf'] ?? null;
@@ -238,6 +251,9 @@ final class TypeCoercer
      */
     public static function declaredProperty(array $schema, string $name): ?array
     {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
         $properties = $schema['properties'] ?? null;
         $own = is_array($properties) ? $properties[$name] ?? null : null;
         $branches = $schema['allOf'] ?? null;
@@ -248,7 +264,13 @@ final class TypeCoercer
         $field = is_array($own) ? $own : null;
         $scoped = isset($schema['unevaluatedProperties']) || isset($schema['unevaluatedItems']);
         foreach ($branches as $branch) {
-            if (!is_array($branch) || (!$scoped && !isset($branch['unevaluatedProperties']) && !isset($branch['unevaluatedItems']))) {
+            if (!is_array($branch)) {
+                continue;
+            }
+            if (isset($branch[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
+                $branch = RecursiveSchema::unfold($branch);
+            }
+            if (!$scoped && !isset($branch['unevaluatedProperties']) && !isset($branch['unevaluatedItems'])) {
                 continue;
             }
             $fields = $branch['properties'] ?? null;
@@ -287,6 +309,12 @@ final class TypeCoercer
      */
     private static function effectiveType(array $schema): ?string
     {
+        // Most schemas declare one type, and nothing narrows it.
+        $type = $schema['type'] ?? null;
+        if (is_string($type) && $type !== 'null' && !isset($schema['allOf']) && !isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
+            return $type;
+        }
+
         $candidates = self::typeCandidates($schema);
 
         return $candidates === null ? null : self::firstPrimitiveType($candidates);
@@ -376,6 +404,9 @@ final class TypeCoercer
      */
     private static function itemSchemas(array $schema): array
     {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
         $schemas = is_array($schema['items'] ?? null) ? [$schema['items']] : [];
 
         $branches = $schema['allOf'] ?? null;
@@ -393,6 +424,27 @@ final class TypeCoercer
     }
 
     /**
+     * Every one of them constrains the same value, so hand the conjunction
+     * down and let the recursion intersect it. Each is in it once: a schema
+     * that says itself twice would double on every level.
+     *
+     * @param non-empty-list<array<string, mixed>> $schemas
+     *
+     * @return array<string, mixed>
+     */
+    private static function conjunction(array $schemas): array
+    {
+        $distinct = [];
+        foreach ($schemas as $schema) {
+            if (!in_array($schema, $distinct, true)) {
+                $distinct[] = $schema;
+            }
+        }
+
+        return count($distinct) === 1 ? $distinct[0] : ['allOf' => $distinct];
+    }
+
+    /**
      * Every schema that applies to the named property — its `properties`
      * entry and every matching `patternProperties` entry (matched with the
      * regex conversion opis applies), or `additionalProperties` when neither
@@ -405,6 +457,9 @@ final class TypeCoercer
      */
     private static function propertySchemas(array $schema, string $name): array
     {
+        if (isset($schema[OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION])) {
+            $schema = RecursiveSchema::unfold($schema);
+        }
         $properties = $schema['properties'] ?? null;
         $own = is_array($properties) && array_key_exists($name, $properties) ? [$properties[$name]] : [];
 

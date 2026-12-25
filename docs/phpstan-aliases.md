@@ -92,8 +92,8 @@ does.
 Exit `0` means the file was written, or `--check` found it up to date, even
 when some schemas were not generated. `1` means `--check` found the file
 missing or out of date. `2` is a usage error, a spec that cannot be read or
-loaded (a circular `$ref` included), or an output file that cannot be written
-or read.
+loaded (a circular `$ref` that never reaches another value included), or an
+output file that cannot be written or read.
 
 ## Names
 
@@ -165,8 +165,8 @@ and an alias that references it is not generated either. The listed cases are:
 - a response whose schemas are all on non-JSON media types (`not-json`), or
   whose JSON media types declare different schemas (`multiple-json-schemas`).
 
-A circular `$ref` cannot be written as an alias; the spec does not load and
-the command exits `2`.
+A recursive schema cannot be written as an alias: it is listed as not generated
+with `recursive schema at <file>#<pointer>`.
 
 ## What stays unproven
 

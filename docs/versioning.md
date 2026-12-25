@@ -41,6 +41,14 @@ The [experimental surfaces](#experimental-surfaces) are outside this list.
   but unusable credential); both are `null` for structural and
   spec-malformation errors. New `keyword` values may appear in minor
   releases. `message` remains explicitly outside the contract (see below).
+- `OpenApiSpecLoader::load()` returns the resolved document. Every `$ref` is
+  replaced by its target, except a reference to a recursive schema from inside
+  another referenced schema: it stays a `$ref`, with a string that names the
+  target as `<file>#<pointer>`. Keys that start with `x-studio-gesso-` are
+  internal. They may hold objects, and their names and values can change in any
+  release. To tell whether two specs differ, compare their source files. On a
+  loaded recursive document `==` fails, `===` is false for two loads, and
+  `json_encode()` does not show a change behind a reference that stays.
 - The `GSO` failure codes listed in [failure-codes.md](failure-codes.md):
   each code's meaning, which validator issue category and keyword, doctor
   category, gate verdict, parity finding, or configuration, file or spec error it

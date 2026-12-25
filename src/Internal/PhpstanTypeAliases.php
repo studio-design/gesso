@@ -12,6 +12,7 @@ use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
+use Studio\Gesso\Spec\RecursiveSchema;
 use Studio\Gesso\Stubs\StubGenerator;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
@@ -104,6 +105,13 @@ final class PhpstanTypeAliases
             }
             if (!is_array($schema)) {
                 return ['schema' => null, 'reason' => 'not a schema'];
+            }
+
+            // Converting a recursive schema only to reject it costs a copy of
+            // every definition it reaches.
+            $recursive = RecursiveSchema::in($schema);
+            if ($recursive !== null) {
+                return ['schema' => null, 'reason' => 'recursive schema at ' . $recursive];
             }
 
             try {
