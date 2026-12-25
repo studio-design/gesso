@@ -925,7 +925,8 @@ and the PHPUnit extension prints a single end-of-run STDERR line:
 needs no changes for any surface that announces its deprecation at runtime**
 (configuration keys you set, CLI flags, environment variables, Artisan commands,
 PHP symbols that raise a notice, and wire formats). Work through the table below
-until it does.
+until it does. A changed default or meaning raises no notice and is outside that
+guarantee; each has its own section above.
 
 Rows whose Surface starts with *static only* are outside that guarantee: enum
 cases and Composer constraints cannot raise a notice, because referencing an
