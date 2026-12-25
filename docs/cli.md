@@ -117,7 +117,7 @@ in scope: `response` when the response itself was added, changed, or removed,
 and `request` when its own definition is unchanged but the operation's
 effective request contract changed (see
 [What counts as a change](coverage-gate.md#what-counts-as-a-change)). `state` is `validated`,
-`skipped`, `uncovered`, or `removed`. A response that is not covered carries
+`violated`, `skipped`, `uncovered`, or `removed`. A response that is not covered carries
 the failure code [`GSO401`](failure-codes.md#gso401) in `code` and its page in
 `docs_url`; both are `null` otherwise. Under `--require-direct-validation`, a
 covered response that was validated only through another declaration carries

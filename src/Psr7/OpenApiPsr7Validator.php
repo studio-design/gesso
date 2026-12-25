@@ -228,6 +228,7 @@ final class OpenApiPsr7Validator
                 $result->matchedContentType(),
                 schemaValidated: !$result->isSkipped(),
                 skipReason: $result->skipReason(),
+                violated: !$result->isValid(),
             );
             // Issue #1015: null unless the test index is on.
             if ($this->testIndexTracker !== null) {

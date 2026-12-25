@@ -28,6 +28,7 @@ use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\JUnitCoverageRenderer;
 use Studio\Gesso\Coverage\MarkdownCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\ResponseCoverageState;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\EnumBindingException;
 use Studio\Gesso\Exception\EnumBindingReason;
@@ -2239,6 +2240,11 @@ final class PublicApiBaselineTest extends TestCase
         // #865: PHPUnit 13.4+ also bootstraps the extension in the child
         // process of a process-isolated test (captured on PHPUnit 13.4+).
         $expected[OpenApiCoverageExtension::class]['interfaces'] = [self::CHILD_PROCESS_EXTENSION, Extension::class];
+
+        // #1141: a response that only violated its schema is its own state,
+        // and a manual record can say so through a trailing optional flag.
+        $expected[ResponseCoverageState::class]['cases'] = $actual[ResponseCoverageState::class]['cases'];
+        $expected[OpenApiCoverageTracker::class]['methods']['recordResponseOn']['parameters'][] = $optional('violated', 'bool', false);
 
         ksort($expected);
 

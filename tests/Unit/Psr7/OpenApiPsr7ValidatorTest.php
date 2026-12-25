@@ -368,7 +368,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
         $this->assertFalse($result->isSkipped());
         $state = OpenApiCoverageTracker::current()->exportStateOn();
         $this->assertSame(
-            ['state' => 'validated', 'hits' => 1, 'skipReason' => null],
+            ['state' => 'violated', 'hits' => 1, 'skipReason' => null],
             $state['specs']['psr7']['GET /body/scalar']['responses']['500:*'] ?? null,
         );
     }

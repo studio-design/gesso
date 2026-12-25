@@ -470,6 +470,7 @@ $tracker->recordResponseOn(
     contentTypeKey: 'application/json',// spec key (case preserved); null → "*"
     schemaValidated: true,             // false → state=skipped
     skipReason: null,
+    violated: false,                   // true → state=violated (failed validation)
 );
 
 $coverage = $tracker->computeCoverageOn('front');

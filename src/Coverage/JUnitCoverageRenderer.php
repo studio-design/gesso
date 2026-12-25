@@ -21,6 +21,7 @@ use function strval;
  *
  * Mapping from coverage state to JUnit elements:
  *  - {@see ResponseCoverageState::Validated}: `<testcase>` with no child element (CI green)
+ *  - {@see ResponseCoverageState::Violated}:  `<testcase>` with `<failure type="ViolatedResponse">` (CI red)
  *  - {@see ResponseCoverageState::Skipped}:   `<testcase>` with `<skipped>` (CI yellow)
  *  - {@see ResponseCoverageState::Uncovered}: `<testcase>` with `<failure type="UncoveredResponse">` (CI red)
  *  - Unexpected observation (status / content-type not in spec): `<testcase>` with `<failure type="UnexpectedObservation">`
@@ -279,6 +280,18 @@ final class JUnitCoverageRenderer
         switch ($row['state']) {
             case ResponseCoverageState::Validated:
                 // green — no child element
+                break;
+            case ResponseCoverageState::Violated:
+                $failEl = $doc->createElement('failure');
+                $failEl->setAttribute('type', 'ViolatedResponse');
+                $failEl->setAttribute('message', sprintf(
+                    'Response %s %s on %s: no observation passed validation and at least one failed (possibly for a Content-Type the spec does not declare)',
+                    $row['statusKey'],
+                    $row['contentTypeKey'],
+                    $endpoint['endpoint'],
+                ));
+                $tc->appendChild($failEl);
+                $isFailure = true;
                 break;
             case ResponseCoverageState::Skipped:
                 $skipEl = $doc->createElement('skipped');

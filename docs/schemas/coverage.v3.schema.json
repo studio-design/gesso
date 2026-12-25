@@ -20,6 +20,7 @@
         "response_total": { "type": "integer" },
         "response_covered": { "type": "integer" },
         "response_skipped": { "type": "integer" },
+        "response_violated": { "type": "integer" },
         "response_uncovered": { "type": "integer" },
         "response_unconstrained": { "type": "integer" },
         "attribute_skipped_requests": { "type": "integer" },
@@ -66,6 +67,7 @@
         "response_total": { "type": "integer" },
         "response_covered": { "type": "integer" },
         "response_skipped": { "type": "integer" },
+        "response_violated": { "type": "integer" },
         "response_uncovered": { "type": "integer" },
         "response_unconstrained": { "type": "integer" },
         "attribute_skipped_requests": { "type": "integer" }
@@ -121,6 +123,7 @@
         "responses": { "type": "array", "items": { "$ref": "#/$defs/response" } },
         "covered_response_count": { "type": "integer" },
         "skipped_response_count": { "type": "integer" },
+        "violated_response_count": { "type": "integer" },
         "unconstrained_response_count": { "type": "integer" },
         "total_response_count": { "type": "integer" },
         "unexpected_observations": { "type": "array", "items": { "$ref": "#/$defs/unexpectedObservation" } },
@@ -148,7 +151,7 @@
         "content_type_key": { "type": "string" },
         "response_state": {
           "type": "string",
-          "description": "Currently \"validated\", \"skipped\" or \"uncovered\". New values may appear within version 3."
+          "description": "Currently \"validated\", \"violated\", \"skipped\" or \"uncovered\". New values may appear within version 3."
         },
         "hits": { "type": "integer" },
         "skip_reason": { "type": ["string", "null"] },

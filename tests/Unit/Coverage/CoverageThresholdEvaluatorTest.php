@@ -488,6 +488,7 @@ class CoverageThresholdEvaluatorTest extends TestCase
             'responseTotal' => $responseTotal,
             'responseCovered' => $responseCovered,
             'responseSkipped' => 0,
+            'responseViolated' => 0,
             'responseUncovered' => 0,
             'responseUnconstrained' => $responseUnconstrained,
             'unmatchedAttributeSkips' => [],
