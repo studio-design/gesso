@@ -896,7 +896,7 @@ Do not delete a component a backed enum still binds to without removing the bind
 
 ### GSO401
 
-**Changed operation is not covered.** `coverage:gate` found a response whose operation changed against the base spec, and no test validated it in this run.
+**Changed operation is not covered.** `coverage:gate` found a response whose operation changed against the base spec, and no test validated it successfully in this run.
 
 Emitted by `gesso coverage:gate`.
 
@@ -922,17 +922,19 @@ Common causes:
 
 - New operations without tests.
 - A partial test run.
+- Responses with no passing observation and at least one failing one (marked `!` in the report). They have a test; common with a violation baseline.
 
 How to fix:
 
 - Add tests for the uncovered responses the report lists.
 - Run the full suite before gating.
+- Violated responses: fix the violation so that one observation passes.
 
 Do not lower the threshold to the current number; consider a coverage baseline, which fails on new gaps by name.
 
 ### GSO403
 
-**Response is uncovered and not in the coverage baseline.** A declared response was not validated in this run and is not listed in the coverage baseline file.
+**Response is not covered and not in the coverage baseline.** A declared response was not validated in this run and is not listed in the coverage baseline file.
 
 Emitted by the coverage baseline (PHPUnit extension and `gesso coverage:merge`).
 
@@ -940,6 +942,7 @@ Common causes:
 
 - A new response in the spec without a test.
 - A test that used to cover it was removed or skipped.
+- No observation of the response passed validation and at least one failed (a violated row). The failure may be for a Content-Type the spec does not declare.
 
 How to fix:
 

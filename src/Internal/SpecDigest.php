@@ -24,11 +24,11 @@ use function sort;
 final class SpecDigest
 {
     /** Bump when a change to the gate's fingerprint changes the digest of an unchanged spec. */
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     private function __construct() {}
 
-    /** Null when the spec does not load or holds a node the gate cannot fingerprint. */
+    /** Null when the spec does not load or {@see CoverageGateCommand::specDigest()} has none for it. */
     public static function forLoaded(string $specName): ?string
     {
         try {

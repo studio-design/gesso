@@ -207,9 +207,10 @@ and its shard name).
 The merge reader accepts `envelopeVersion: 10` only. A sidecar with any other
 envelope version, or a bare coverage state with no `envelopeVersion` (both
 written by Gesso 2.x and earlier), fails the merge with an error naming
-the writing release and envelope 10. Sidecars are per-run artifacts: run the workers and the merge step
-on the same Gesso version, and re-run the suite after an upgrade instead of
-merging sidecars left by the old one. A missing half is reported, not treated as
+the writing release and envelope 10. Sidecars are per-run artifacts. Run every
+worker and the merge step on the same Gesso version; reading another version's
+sidecars is not promised. Re-run the suite after an upgrade instead of merging
+sidecars left by the old one. A missing half is reported, not treated as
 empty: a strict SDK exercise threshold requires every worker to carry SDK
 exercise state (warn-only mode reports the missing workers and evaluates the
 available observations), `--baseline="violations=…"` requires every worker to carry
@@ -246,12 +247,14 @@ anyOf, enum, oneOf; those locations are reported as incomplete.`
 
 Unknown envelope or tracker versions fail the merge rather than being guessed.
 Strict-required state `version: 1` is also rejected because merging it with the
-current nested-pointer shape would silently lose information. Keep workers on
-one version when using the strict-required gate. See the complete
+current nested-pointer shape would silently lose information. See the complete
 [versioning policy](versioning.md#versioned-sidecar-compatibility) before
 changing a sidecar shape or filename pattern.
 
 ## Memory per worker
+
+> **Experimental.** The effect, range, and default of `validation.schema_cache_kb` may change in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
 
 Request and response validation keep the schemas they have parsed, so a test
 that validates against a schema an earlier test used does not parse it again.

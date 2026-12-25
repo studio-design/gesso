@@ -1,5 +1,8 @@
 # Recorded traffic check
 
+> **Experimental.** `gesso traffic:check` may change or be removed in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
+
 `gesso traffic:check` replays the requests and responses your test suite
 validated against two versions of the spec: the base branch's and this
 branch's. It fails when an exchange that the base spec accepted no longer

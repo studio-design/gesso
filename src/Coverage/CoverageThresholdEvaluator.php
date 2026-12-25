@@ -16,6 +16,7 @@ use function round;
 use function sprintf;
 use function str_repeat;
 use function strlen;
+use function substr;
 
 /**
  * Pure evaluator that gates a CI run on coverage thresholds. Mirrors PHPUnit's
@@ -89,11 +90,13 @@ final class CoverageThresholdEvaluator
         $endpointTotal = 0;
         $responseCovered = 0;
         $responseTotal = 0;
+        $responseViolated = 0;
         foreach ($results as $result) {
             $endpointCovered += $result['endpointFullyCovered'];
             $endpointTotal += $result['endpointTotal'];
             $responseCovered += $result['responseCovered'];
             $responseTotal += $result['responseTotal'];
+            $responseViolated += $result['responseViolated'];
         }
 
         $sdkExercised = 0;
@@ -131,7 +134,7 @@ final class CoverageThresholdEvaluator
 
         $message = '';
         if (!$passed) {
-            $message = self::renderMessage($endpoint, $response, $constrainedResponse, $sdkExercise, $strict);
+            $message = self::renderMessage($endpoint, $response, $constrainedResponse, $sdkExercise, $strict, $responseViolated);
         }
 
         return [
@@ -220,6 +223,7 @@ final class CoverageThresholdEvaluator
         ?array $constrainedResponse,
         ?array $sdkExercise,
         bool $strict,
+        int $responseViolated,
     ): string {
         $prefix = sprintf('[OpenAPI Coverage] %s: ', $strict ? 'FAIL' : 'WARN');
         $indent = str_repeat(' ', strlen($prefix));
@@ -229,7 +233,11 @@ final class CoverageThresholdEvaluator
         }
         if ($response !== null) {
             $lead = $lines === [] ? $prefix : $indent;
-            $lines[] = $lead . self::renderLine('response', $response);
+            $line = self::renderLine('response', $response);
+            if (!$response['ok'] && $responseViolated > 0) {
+                $line = sprintf('%s; %d violated response(s) do not count.', substr($line, 0, -1), $responseViolated);
+            }
+            $lines[] = $lead . $line;
         }
         if ($constrainedResponse !== null) {
             $lead = $lines === [] ? $prefix : $indent;

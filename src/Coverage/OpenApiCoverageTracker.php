@@ -76,6 +76,7 @@ use function usort;
  *     responses: list<ResponseRow>,
  *     coveredResponseCount: int,
  *     skippedResponseCount: int,
+ *     violatedResponseCount: int,
  *     unconstrainedResponseCount: int,
  *     totalResponseCount: int,
  *     unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>,
@@ -95,6 +96,7 @@ use function usort;
  *     responseTotal: int,
  *     responseCovered: int,
  *     responseSkipped: int,
+ *     responseViolated: int,
  *     responseUncovered: int,
  *     responseUnconstrained: int,
  *     unmatchedAttributeSkips: list<AttributeSkipEntry>,
@@ -284,8 +286,10 @@ final class OpenApiCoverageTracker
      * a content lookup happened, or null for skipped / 204 / non-JSON-only
      * responses — stored under {@see self::ANY_CONTENT_TYPE}.
      *
-     * `validated` states win over `skipped` for the same (status, content)
-     * pair across multiple recordings; `hits` accumulates.
+     * Across multiple recordings of the same (status, content) pair,
+     * `validated` wins over `violated`, which wins over `skipped`; `hits`
+     * accumulates. `violated` marks an observation that failed validation and
+     * overrides `schemaValidated`.
      *
      * Every call counts one observation. The tuple carries no exchange
      * identity, so the tracker never infers that a manual record refers to
@@ -301,6 +305,7 @@ final class OpenApiCoverageTracker
         ?string $contentTypeKey,
         bool $schemaValidated,
         ?string $skipReason = null,
+        bool $violated = false,
     ): void {
         $endpointKey = self::endpointKey($method, $path);
         $contentKey = $contentTypeKey ?? self::ANY_CONTENT_TYPE;
@@ -309,7 +314,11 @@ final class OpenApiCoverageTracker
         $this->covered[$specName][$endpointKey] ??= ['requestReached' => false, 'requestSkipReason' => null, 'responses' => []];
         $this->covered[$specName][$endpointKey]['responses'][$responseKey] = self::reconcileResponse(
             $this->covered[$specName][$endpointKey]['responses'][$responseKey] ?? null,
-            $schemaValidated ? ResponseCoverageState::Validated : ResponseCoverageState::Skipped,
+            match (true) {
+                $violated => ResponseCoverageState::Violated,
+                $schemaValidated => ResponseCoverageState::Validated,
+                default => ResponseCoverageState::Skipped,
+            },
             1,
             $skipReason,
         );
@@ -450,8 +459,8 @@ final class OpenApiCoverageTracker
      *
      * - `requestReached` is OR-merged.
      * - For each `(statusKey, contentTypeKey)` pair, hits accumulate.
-     * - `validated` wins over `skipped`. Once an existing entry is
-     *   validated, an incoming `skipped` does not demote it.
+     * - `validated` wins over `violated`, which wins over `skipped`. An
+     *   incoming entry never demotes an existing one.
      * - When both sides are `skipped`, the incoming `skipReason` wins
      *   when non-null (latest-record-wins).
      *
@@ -588,6 +597,7 @@ final class OpenApiCoverageTracker
         $responseTotal = 0;
         $responseCovered = 0;
         $responseSkipped = 0;
+        $responseViolated = 0;
         $responseUnconstrained = 0;
 
         $declaredEndpoints = self::collectDeclaredEndpoints($specName, $spec);
@@ -605,6 +615,7 @@ final class OpenApiCoverageTracker
 
             $coveredCount = 0;
             $skippedCount = 0;
+            $violatedCount = 0;
             $unconstrainedCount = 0;
             foreach ($rows as $row) {
                 if ($row['state'] === ResponseCoverageState::Validated) {
@@ -614,6 +625,8 @@ final class OpenApiCoverageTracker
                     }
                 } elseif ($row['state'] === ResponseCoverageState::Skipped) {
                     $skippedCount++;
+                } elseif ($row['state'] === ResponseCoverageState::Violated) {
+                    $violatedCount++;
                 }
             }
             $totalCount = count($rows);
@@ -623,7 +636,7 @@ final class OpenApiCoverageTracker
             $state = self::deriveEndpointState(
                 totalDeclared: $totalCount,
                 covered: $coveredCount,
-                skipped: $skippedCount,
+                skipped: $skippedCount + $violatedCount,
                 requestReached: $requestReached,
                 hasAnyResponseObservation: $hasAnyResponseObservation,
             );
@@ -638,6 +651,7 @@ final class OpenApiCoverageTracker
             $responseTotal += $totalCount;
             $responseCovered += $coveredCount;
             $responseSkipped += $skippedCount;
+            $responseViolated += $violatedCount;
             $responseUnconstrained += $unconstrainedCount;
 
             $attributeSkips = self::sortAttributeSkips($skipBucket['operations'][$endpointKey] ?? []);
@@ -655,6 +669,7 @@ final class OpenApiCoverageTracker
                 'responses' => $rows,
                 'coveredResponseCount' => $coveredCount,
                 'skippedResponseCount' => $skippedCount,
+                'violatedResponseCount' => $violatedCount,
                 'unconstrainedResponseCount' => $unconstrainedCount,
                 'totalResponseCount' => $totalCount,
                 'unexpectedObservations' => $unexpected,
@@ -682,7 +697,8 @@ final class OpenApiCoverageTracker
             'responseTotal' => $responseTotal,
             'responseCovered' => $responseCovered,
             'responseSkipped' => $responseSkipped,
-            'responseUncovered' => $responseTotal - $responseCovered - $responseSkipped,
+            'responseViolated' => $responseViolated,
+            'responseUncovered' => $responseTotal - $responseCovered - $responseSkipped - $responseViolated,
             'responseUnconstrained' => $responseUnconstrained,
             'unmatchedAttributeSkips' => $unmatched,
             'attributeSkippedRequests' => $attributeSkippedRequests,
@@ -800,9 +816,10 @@ final class OpenApiCoverageTracker
      * path used by {@see self::importStateOn()} so the two cannot drift.
      *
      * Rules:
-     * - new entry: store as-is, with `skipReason` cleared on Validated;
+     * - new entry: store as-is, with `skipReason` kept only on Skipped;
      * - hits accumulate;
-     * - Validated wins over Skipped and clears `skipReason`;
+     * - Validated wins over Violated, which wins over Skipped; both clear
+     *   `skipReason`;
      * - Skipped + Skipped: latest non-null `skipReason` wins.
      *
      * @param null|RecordedResponseCoverage $existing
@@ -819,7 +836,7 @@ final class OpenApiCoverageTracker
             return [
                 'state' => $incomingState,
                 'hits' => $incomingHits,
-                'skipReason' => $incomingState === ResponseCoverageState::Validated ? null : $incomingSkipReason,
+                'skipReason' => $incomingState === ResponseCoverageState::Skipped ? $incomingSkipReason : null,
             ];
         }
 
@@ -827,6 +844,9 @@ final class OpenApiCoverageTracker
         if ($incomingState === ResponseCoverageState::Validated) {
             // Promote skipped → validated; once validated, stay validated.
             $existing['state'] = ResponseCoverageState::Validated;
+            $existing['skipReason'] = null;
+        } elseif ($incomingState === ResponseCoverageState::Violated && $existing['state'] === ResponseCoverageState::Skipped) {
+            $existing['state'] = ResponseCoverageState::Violated;
             $existing['skipReason'] = null;
         } elseif (
             $existing['state'] === ResponseCoverageState::Skipped &&
@@ -1083,7 +1103,9 @@ final class OpenApiCoverageTracker
     /**
      * For each declared (statusKey, contentTypeKey) pair on an endpoint,
      * compute the resolved state by reconciling against any recordings.
-     * Validated wins over skipped; skipped wins over uncovered.
+     * Validated wins over violated, violated over skipped, skipped over
+     * uncovered. `hits` of a validated or violated row counts every checked
+     * (not skipped) observation.
      *
      * Reconciliation pairs each recorded status to declared statuses via
      * exact match first, then via range matching (`5XX`/`5xx`/`default`).
@@ -1123,17 +1145,21 @@ final class OpenApiCoverageTracker
                     continue;
                 }
 
-                if ($entry['state'] === ResponseCoverageState::Validated) {
-                    if ($bestState !== ResponseCoverageState::Validated) {
+                if ($entry['state'] !== ResponseCoverageState::Skipped) {
+                    if ($bestState === ResponseCoverageState::Uncovered || $bestState === ResponseCoverageState::Skipped) {
                         // Promotion from uncovered/skipped → drop any hits
                         // accumulated from skipped recordings so the
                         // displayed `hits` number reflects validations only.
                         $hits = $entry['hits'];
+                        $bestState = $entry['state'];
                     } else {
                         $hits += $entry['hits'];
                     }
-                    $bestState = ResponseCoverageState::Validated;
                     $skipReason = null;
+                    if ($entry['state'] !== ResponseCoverageState::Validated) {
+                        continue;
+                    }
+                    $bestState = ResponseCoverageState::Validated;
                     // Exact, unlike the matching above: the validator records the
                     // spec keys it selected verbatim, so `application/json` and
                     // `Application/JSON` declared side by side stay apart.

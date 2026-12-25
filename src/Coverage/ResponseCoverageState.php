@@ -9,7 +9,9 @@ namespace Studio\Gesso\Coverage;
  * pair on an endpoint — exposed on `CoverageResult.endpoints[].responses[].state`.
  *
  * - {@see self::Validated}: at least one recording reconciled to this pair
- *   AND the validator ran (skipped recordings never promote to Validated).
+ *   passed validation.
+ * - {@see self::Violated}: the validator ran and no reconciled recording
+ *   passed; at least one failed.
  * - {@see self::Skipped}: at least one recording reconciled to this pair
  *   but every reconciled recording was skipped (e.g. the status matched
  *   a `skip_response_codes` pattern, or the validator had no schema
@@ -19,6 +21,7 @@ namespace Studio\Gesso\Coverage;
 enum ResponseCoverageState: string
 {
     case Validated = 'validated';
+    case Violated = 'violated';
     case Skipped = 'skipped';
     case Uncovered = 'uncovered';
 }
