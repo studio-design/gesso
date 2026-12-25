@@ -481,6 +481,9 @@ diagnostic; Gesso never returns partial branch coverage.
 
 ## Memory for large schemas
 
+> **Experimental.** The effect, range, and default of `fuzz.cache_memory_mb` may change in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
+
 The explorers check every value they generate against its schema, and keep
 the schemas they have checked against parsed so the next check does not parse
 them again. `fuzz.cache_memory_mb` in [`gesso.php`](configuration.md) is how

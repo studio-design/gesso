@@ -11,13 +11,13 @@ subcommands share. Each command's own page has its full option list.
 | `gesso coverage:merge` | Combine parallel-runner sidecars into one coverage report. | [Parallel runners](parallel.md) |
 | `gesso coverage:gate` | Fail when a spec change touches an operation that no test covers. | [Coverage gate](coverage-gate.md) |
 | `gesso baseline:diff` | Fail when a baseline file gained entries against the base branch. | [Violation baseline](baseline.md#stopping-the-baseline-from-growing), [coverage baseline](coverage-baseline.md#stopping-the-baseline-from-growing) |
-| `gesso traffic:check` | Fail when an exchange the suite recorded and the base spec accepted no longer holds. | [Recorded traffic check](traffic-check.md) |
+| `gesso traffic:check` ([experimental](versioning.md#experimental-surfaces)) | Fail when an exchange the suite recorded and the base spec accepted no longer holds. | [Recorded traffic check](traffic-check.md) |
 | `gesso stubs` | Write test stubs for the responses that no test covers. | [Stubs](stubs.md) |
-| `gesso suggest` | Write the spec fixes a test run found evidence for as an OpenAPI Overlay. | [Suggested spec fixes](suggest.md) |
+| `gesso suggest` ([experimental](versioning.md#experimental-surfaces)) | Write the spec fixes a test run found evidence for as an OpenAPI Overlay. | [Suggested spec fixes](suggest.md) |
 | `gesso config:migrate` | Move a v2 or competitor validator setup to `gesso.php`. | [below](#migrate-a-configuration-configmigrate) |
 | `gesso explain` | Explain a failure code such as `GSO212`. | [Failure codes](failure-codes.md) |
-| `gesso fuzz:export` | Export generated request and response cases as JSON for non-PHP clients. | [SDK round trips](sdk-roundtrip.md#non-php-clients-export-the-cases) |
-| `gesso phpstan:aliases` | Write PHPStan type aliases for a spec's schemas. | [PHPStan type aliases](phpstan-aliases.md) |
+| `gesso fuzz:export` ([experimental](versioning.md#experimental-surfaces)) | Export generated request and response cases as JSON for non-PHP clients. | [SDK round trips](sdk-roundtrip.md#non-php-clients-export-the-cases) |
+| `gesso phpstan:aliases` ([experimental](versioning.md#experimental-surfaces)) | Write PHPStan type aliases for a spec's schemas. | [PHPStan type aliases](phpstan-aliases.md) |
 
 `gesso --help` lists the commands, and `gesso --version` prints the installed
 version. `--help` on a subcommand prints that command's usage, including its exit codes.
@@ -231,7 +231,8 @@ In these documents, `tool` follows the same `unknown` rule as the
 [coverage](coverage-json-schema.md) JSON. Each document has its own
 `schema_version`: `2` for gate and stubs, `1` for `baseline:diff`, `traffic:check`, explain,
 `config:migrate` and `fuzz:export`. Additive changes keep it. Removals, renames and type
-changes increase it.
+changes increase it. For the [experimental](versioning.md#experimental-surfaces)
+commands, a 3.x minor release may also change or remove them.
 
 ### JSON Schemas
 
@@ -247,14 +248,14 @@ schema's `$id`. The file name carries the `schema_version` it describes.
 | Doctor | [`doctor.v2.schema.json`](schemas/doctor.v2.schema.json) | `doctor --format=json` |
 | Gate | [`coverage-gate.v2.schema.json`](schemas/coverage-gate.v2.schema.json) | `coverage:gate --format=json` |
 | Baseline diff | [`baseline-diff.v1.schema.json`](schemas/baseline-diff.v1.schema.json) | `baseline:diff --format=json` |
-| Traffic check | [`traffic-check.v1.schema.json`](schemas/traffic-check.v1.schema.json) | `traffic:check --format=json` |
+| Traffic check (experimental) | [`traffic-check.v1.schema.json`](schemas/traffic-check.v1.schema.json) | `traffic:check --format=json` |
 | Stubs | [`stubs.v2.schema.json`](schemas/stubs.v2.schema.json) | `stubs --format=json` |
-| Suggested spec fixes | [`suggest.v1.schema.json`](schemas/suggest.v1.schema.json) | `suggest`; `schema_version` is in the Overlay's `x-gesso` |
+| Suggested spec fixes (experimental) | [`suggest.v1.schema.json`](schemas/suggest.v1.schema.json) | `suggest`; `schema_version` is in the Overlay's `x-gesso` |
 | Explain | [`explain.v1.schema.json`](schemas/explain.v1.schema.json) | `explain [<code>] --format=json` |
 | Config migration | [`config-migrate.v1.schema.json`](schemas/config-migrate.v1.schema.json) | `config:migrate --format=json`, `php artisan gesso:config-migrate --format=json` |
-| Fuzz export | [`fuzz-export.v1.schema.json`](schemas/fuzz-export.v1.schema.json) | `fuzz:export` |
+| Fuzz export (experimental) | [`fuzz-export.v1.schema.json`](schemas/fuzz-export.v1.schema.json) | `fuzz:export` |
 | Laravel route parity | [`laravel-routes.v2.schema.json`](schemas/laravel-routes.v2.schema.json) | `php artisan gesso:routes --format=json` |
-| Laravel rule parity | [`laravel-rules.v1.schema.json`](schemas/laravel-rules.v1.schema.json) | `php artisan gesso:rules --format=json` |
+| Laravel rule parity (experimental) | [`laravel-rules.v1.schema.json`](schemas/laravel-rules.v1.schema.json) | `php artisan gesso:rules --format=json` |
 | Symfony route parity | [`symfony-routes.v2.schema.json`](schemas/symfony-routes.v2.schema.json) | `bin/console gesso:routes --format=json` |
 
 The schemas are open: an object accepts fields it does not declare, so a
