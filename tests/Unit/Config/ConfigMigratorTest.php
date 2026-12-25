@@ -238,7 +238,7 @@ final class ConfigMigratorTest extends TestCase
         $result = ConfigMigrator::scan($this->dir);
 
         $this->assertTrue($result['existing']);
-        $this->assertSame(['spec' => ['base_path' => 'specs', 'default' => 'front'], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
+        $this->assertSame(['spec' => ['base_path' => 'specs', 'default' => 'front', 'names' => ['front']], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
         $this->assertStringContainsString('spec.default: phpunit.xml overrides the value from gesso.php', $result['warnings'][0]);
     }
 
@@ -250,8 +250,8 @@ final class ConfigMigratorTest extends TestCase
 
         $result = ConfigMigrator::scan($this->dir);
 
-        $this->assertSame(['spec' => ['default' => 'front'], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
-        $this->assertStringContainsString("validation.skip_response_codes: Gesso 3.0 validates 5xx responses by default; the proposal keeps the v2 value ['5\\d\\d']", $result['warnings'][0]);
+        $this->assertSame(['spec' => ['default' => 'front', 'names' => ['front']], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
+        $this->assertStringContainsString("validation.skip_response_codes: Gesso 3.0 validates 5xx responses by default; the proposal keeps the v2 value ['5\\d\\d']", implode("\n", $result['warnings']));
     }
 
     /** The published v2 file spells the default through the constant, whose value v3 changed. */
@@ -294,8 +294,8 @@ final class ConfigMigratorTest extends TestCase
 
         $result = ConfigMigrator::scan($this->dir);
 
-        $this->assertSame(['validation' => ['skip_response_codes' => []]], $result['config']);
-        $this->assertSame([], $result['warnings']);
+        $this->assertSame(['spec' => ['names' => ['front']], 'validation' => ['skip_response_codes' => []]], $result['config']);
+        $this->assertSame(["spec.names: Gesso 3.0 has no built-in spec name; the proposal keeps the v2 default ['front']."], $result['warnings']);
     }
 
     /** A v2 value equal to the v2 default still beats an existing gesso.php, as it did at runtime. */
@@ -308,7 +308,7 @@ final class ConfigMigratorTest extends TestCase
 
         $result = ConfigMigrator::scan($this->dir);
 
-        $this->assertSame(['validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
+        $this->assertSame(['spec' => ['names' => ['front']], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
     }
 
     /** An empty section holds no value, so it must not drop what migrates into it. */
@@ -321,19 +321,19 @@ final class ConfigMigratorTest extends TestCase
 
         $result = ConfigMigrator::scan($this->dir);
 
-        $this->assertSame(['validation' => ['max_errors' => 5, 'skip_response_codes' => ['5\d\d']]], $result['config']);
+        $this->assertSame(['spec' => ['names' => ['front']], 'validation' => ['max_errors' => 5, 'skip_response_codes' => ['5\d\d']]], $result['config']);
     }
 
     /** Only a v2 project sets a removed parameter, also one that moves nowhere. */
     #[Test]
-    public function a_removed_parameter_without_a_successor_keeps_the_5xx_skip(): void
+    public function a_removed_parameter_without_a_successor_keeps_the_v2_defaults(): void
     {
         file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
             . '<parameter name="enum_spec_base_path" value="openapi"/></bootstrap></extensions></phpunit>');
 
         $result = ConfigMigrator::scan($this->dir);
 
-        $this->assertSame(['validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
+        $this->assertSame(['spec' => ['names' => ['front']], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
     }
 
     #[Test]
@@ -454,6 +454,27 @@ final class ConfigMigratorTest extends TestCase
 
         $this->assertStringStartsWith("<?php\n\ndeclare(strict_types=1);\n", $source);
         $this->assertSame(['spec' => ['names' => ['a', "b'c"]], 'validation' => ['max_errors' => 0]], self::evaluate($source, $this->dir));
+    }
+
+    #[Test]
+    public function a_v2_extension_without_specs_keeps_front(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="spec_base_path" value="openapi"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['front'], $result['config']['spec']['names']);
+        $this->assertStringContainsString("spec.names: Gesso 3.0 has no built-in spec name; the proposal keeps the v2 default ['front'].", implode("\n", $result['warnings']));
+    }
+
+    #[Test]
+    public function declared_names_are_not_replaced_by_front(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="specs" value="api"/></bootstrap></extensions></phpunit>');
+
+        $this->assertSame(['api'], ConfigMigrator::scan($this->dir)['config']['spec']['names']);
     }
 
     /** @return array<string, mixed> */

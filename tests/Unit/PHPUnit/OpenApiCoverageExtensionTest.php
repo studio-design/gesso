@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Coverage\InvalidCoverageOutputPathException;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\Exception\EnumBindingException;
@@ -1216,6 +1217,35 @@ class OpenApiCoverageExtensionTest extends TestCase
 
         $this->assertTrue(StrictAdditionalPropertiesPerCallChecker::isEnabled());
         $this->assertSame(0, StrictAdditionalPropertiesTracker::current()->evaluationsOn());
+    }
+
+    #[Test]
+    public function no_selected_spec_is_fatal_and_lists_documents(): void
+    {
+        $parameters = FlatExtensionSettings::parameters(['spec_base_path' => __DIR__ . '/../../fixtures/specs']);
+
+        try {
+            (new OpenApiCoverageExtension())->setupExtension(null, $parameters, null);
+            $this->fail('expected InvalidGessoConfigurationException');
+        } catch (InvalidGessoConfigurationException) {
+        }
+
+        $stderr = $this->readStderr();
+        $this->assertStringContainsString('FATAL: [GSO901] no OpenAPI spec selected: neither spec.names nor spec.default is set. Documents in ', $stderr);
+        $this->assertStringContainsString("Action: set 'spec' => ['default' => '<name>'] in gesso.php.", $stderr);
+    }
+
+    #[Test]
+    public function names_derive_from_default(): void
+    {
+        $parameters = FlatExtensionSettings::parameters([
+            'spec_base_path' => __DIR__ . '/../../fixtures/specs',
+            'default_spec' => 'refs-valid',
+        ]);
+
+        (new OpenApiCoverageExtension())->setupExtension(null, $parameters, null);
+
+        $this->assertSame('', $this->readStderr());
     }
 
     private function readStderr(): string

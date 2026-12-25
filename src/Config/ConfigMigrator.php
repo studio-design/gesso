@@ -165,6 +165,9 @@ final class ConfigMigrator
     /** Whether a v2 Gesso setting was read; a 3.0 project has none. */
     private bool $fromV2 = false;
 
+    /** Whether phpunit.xml registers the Gesso extension, which in v2 loaded `front` without `specs`. */
+    private bool $gessoExtensionRegistered = false;
+
     private function __construct(private readonly string $root) {}
 
     /**
@@ -428,8 +431,15 @@ final class ConfigMigrator
      */
     private function keepV2Behaviour(array &$flat): bool
     {
+        // Not in V2_DEFAULTS: the built-in name applied only where the extension ran.
+        $unnamed = $this->gessoExtensionRegistered && ($flat['spec.names'] ?? []) === [];
+        if ($unnamed) {
+            $flat['spec.names'] = ['front'];
+            $this->warnings[] = "spec.names: Gesso 3.0 has no built-in spec name; the proposal keeps the v2 default ['front'].";
+        }
+
         $key = 'validation.skip_response_codes';
-        $filled = !array_key_exists($key, $flat);
+        $filled = $unnamed || !array_key_exists($key, $flat);
         $flat[$key] ??= self::V2_DEFAULTS[$key];
         if ($flat[$key] === self::V2_DEFAULTS[$key]) {
             $this->warnings[] = $key . ': Gesso 3.0 validates 5xx responses by default; the proposal keeps the v2 value '
@@ -825,6 +835,7 @@ final class ConfigMigrator
     /** @return array<string, mixed> */
     private function translateGessoExtension(string $file, DOMElement $bootstrap): array
     {
+        $this->gessoExtensionRegistered = true;
         $values = [];
         foreach ($bootstrap->getElementsByTagName('parameter') as $parameter) {
             $name = $parameter->getAttribute('name');

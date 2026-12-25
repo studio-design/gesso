@@ -279,7 +279,8 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
             ValidationPolicyDefaults::skipResponseCodes(),
         );
         $this->assertSame([], ValidationPolicyDefaults::skipRequestValidationResponseCodes());
-        $this->assertSame('', ValidationPolicyDefaults::defaultSpec());
+        // The single name in spec.names is the default.
+        $this->assertSame('refs-valid', ValidationPolicyDefaults::defaultSpec());
     }
 
     private static function sharedSchemaBudget(): int

@@ -9,12 +9,14 @@ declare(strict_types=1);
 // resolve against this file's directory. Full key list: docs/configuration.md.
 return [
     'spec' => [
-        // Directory containing the named spec files (front.json, front.yaml, …).
+        // Directory containing the named spec files (api.json, api.yaml, …).
         'base_path' => 'openapi',
         // Spec used when no #[OpenApiSpec] attribute or openApiSpec() override picks one.
-        // 'default' => 'front',
+        // Set this or 'names'; an omitted one is derived from the other.
+        // 'default' => 'api',
         // Specs PHPUnit loads and reports coverage for; also what gesso:routes compares.
-        // 'names' => ['front'],
+        // With several names, set 'default' too.
+        // 'names' => ['api', 'admin'],
         // Request-path prefixes stripped before matching OpenAPI paths.
         // 'strip_prefixes' => ['/api'],
     ],

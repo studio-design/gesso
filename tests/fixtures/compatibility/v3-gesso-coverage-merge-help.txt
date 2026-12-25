@@ -6,7 +6,8 @@ Usage:
 Options:
   --spec-base-path=<path>       Path to bundled spec directory (required).
   --spec-name=<name>            Spec name; repeatable or comma-separated. Defaults
-                                to "front".
+                                to spec.names, else spec.default, from
+                                gesso.php.
   --strip-prefix=<prefix>       Request-path prefix to strip; repeatable or
                                 comma-separated.
   --sidecar-dir=<path>          Worker sidecar directory. Defaults to

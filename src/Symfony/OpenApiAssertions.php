@@ -59,7 +59,7 @@ use function var_export;
  * use Studio\Gesso\Attribute\OpenApiSpec;
  * use Studio\Gesso\Symfony\OpenApiAssertions;
  *
- * #[OpenApiSpec('front')]
+ * #[OpenApiSpec('api')]
  * final class PetsTest extends WebTestCase
  * {
  *     use OpenApiAssertions;

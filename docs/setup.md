@@ -106,8 +106,8 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `config` (phpunit.xml parameter) | No | Beside the selected PHPUnit XML file | Path to shared `gesso.php`; see [discovery and relative paths](configuration.md#discovery-and-relative-paths) |
 | `spec.base_path` | Yes* | — | Path to bundled spec directory |
 | `spec.strip_prefixes` | No | `[]` | Prefixes to strip from request paths (e.g., `['/api']`). Not needed for a base path the spec declares in `servers`; setting it turns those off — see [Server base paths](#server-base-paths) |
-| `spec.names` | No | `['front']` | Spec names to load and track coverage for |
-| `spec.default` | No | — | Spec name used when neither an `#[OpenApiSpec]` attribute nor an `openApiSpec()` override supplies one, including by the PSR-7, Symfony, and Laravel adapters |
+| `spec.names` | Yes** | `[spec.default]` | Spec names to load and track coverage for |
+| `spec.default` | Yes** | The only name in `spec.names` | Spec name used when neither an `#[OpenApiSpec]` attribute nor an `openApiSpec()` override supplies one, including by the PSR-7, Symfony, and Laravel adapters |
 | `coverage.report_output.markdown` | No | — | File path to write Markdown coverage report. Skipped on partial runs — see [Partial test runs](ci.md#partial-test-runs-filter-testsuite-path-args) |
 | `coverage.report_output.junit` | No | — | File path to write JUnit XML coverage report (for CI dashboards — GitLab CI, Jenkins, SonarQube, Bitrise). A missing parent directory is created automatically at bootstrap (applies to every report output); a failed creation or an unwritable parent directory is FATAL at bootstrap. See [Coverage output formats](ci.md#coverage-output-formats) |
 | `coverage.report_output.json` | No | — | File path to write machine-readable JSON coverage report (custom dashboards, analytics, scripted gating). Schema: [`coverage-json-schema.md`](coverage-json-schema.md) |
@@ -132,6 +132,9 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `validation.acknowledged_unvalidatable_schemes` | No | `[]` | `components.securitySchemes` names acknowledged as unvalidatable. Suppresses the one-shot `[security]` silent-pass warning for exactly those schemes; every other unvalidatable scheme keeps warning. See [Acknowledging an unvalidatable security scheme](#acknowledging-an-unvalidatable-security-scheme) |
 
 *Not required if you call `OpenApiSpecLoader::configure()` manually.
+
+**Set at least one of the two; an omitted one is derived from the other. There
+is no built-in spec name.
 
 ### Server base paths
 
@@ -293,7 +296,7 @@ class AllLayersPriorityTest extends TestCase
 }
 ```
 
-If every layer is absent (no attributes, `openApiSpec()` not overridden, and `spec.default` empty), the assertion fails with a message that points at each opt-in location:
+If every layer is absent (no attributes, `openApiSpec()` not overridden, `spec.default` empty, and `spec.names` not naming exactly one spec), the assertion fails with a message that points at each opt-in location:
 
 ```
 openApiSpec() must return a non-empty spec name, but an empty string was returned.
