@@ -54,6 +54,7 @@ use function ksort;
 use function max;
 use function pathinfo;
 use function rtrim;
+use function serialize;
 use function sprintf;
 use function str_pad;
 use function str_replace;
@@ -163,8 +164,8 @@ final class CoverageGateCommand
 
     /**
      * The digest of what this gate compares: two specs share it exactly when
-     * the gate sees no change between them. Null when a node cannot be
-     * fingerprinted, since such a node never compares equal.
+     * the gate sees no change between them. Null when a path or media type is
+     * not valid UTF-8.
      *
      * @param array<string, mixed> $spec resolved by {@see OpenApiSpecLoader}
      */
@@ -278,22 +279,13 @@ final class CoverageGateCommand
     {
         $operations = [];
         foreach ($index as $endpoint => $operation) {
-            $hashes = [$operation['shape']];
-            $responses = [];
-            foreach ($operation['responses'] as $key => $response) {
-                $responses[$key] = $hashes[] = $response['hash'];
-            }
-            foreach ($hashes as $hash) {
-                if (str_starts_with($hash, 'unencodable:')) {
-                    return null;
-                }
-            }
+            $responses = array_map(static fn(array $response): string => $response['hash'], $operation['responses']);
             ksort($responses, SORT_STRING);
             $operations[$endpoint] = [$operation['shape'], $responses];
         }
         ksort($operations, SORT_STRING);
 
-        // A path or media type that is not valid UTF-8 cannot be encoded either.
+        // A path or media type that is not valid UTF-8 cannot be encoded.
         $encoded = json_encode([SpecDigest::VERSION, $operations], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         return $encoded === false ? null : hash('xxh128', $encoded);
@@ -790,16 +782,16 @@ final class CoverageGateCommand
      */
     private function fingerprint(mixed $node): string
     {
+        $canonical = $this->canonicalize($node);
+
         try {
             $encoded = json_encode(
-                $this->canonicalize($node),
+                $canonical,
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
             );
         } catch (JsonException) {
-            // Unencodable node (e.g. an invalid UTF-8 byte sequence surviving
-            // the loader): treat it as always-changed rather than silently
-            // equal, so the gate errs toward asking for coverage.
-            return 'unencodable:' . hash('xxh128', (string) json_encode(null));
+            // Bytes that are not valid UTF-8, such as a YAML `!!binary` example.
+            $encoded = serialize($canonical);
         }
 
         return hash('xxh128', $encoded);
