@@ -101,7 +101,8 @@ final class BooleanMediaSchemaTest extends TestCase
             }
         }
         $report = $this->coverage->computeCoverageOn('spec');
-        $this->assertSame(1, $report['responseCovered']);
+        $this->assertSame($schema ? 1 : 0, $report['responseCovered']);
+        $this->assertSame($schema ? 0 : 1, $report['responseViolated']);
         $this->assertSame($schema ? 1 : 0, $report['responseUnconstrained']);
 
         $absent = (new OpenApiRequestValidator())->validateWithoutRecording('spec', 'POST', '/pets', [], [], DecodedBody::absent(), 'application/json');

@@ -252,3 +252,58 @@ spec generation: nothing is derived into the spec. Three conditions keep it
 inside the criterion: a schema with no exact type is listed as not generated,
 never widened; PHPStan stays a development dependency; Gesso never runs
 PHPStan.
+
+### 2026-12-25 — changes that could only be made before GA
+
+The owner decided on 2026-12-25 that nothing found in the review of 3.0 before
+GA is held for v4: waiting has no value, because each item changes a default, a
+meaning or a promise and would otherwise need a major. Each sub-issue of
+[#874](https://github.com/studio-design/gesso/issues/874) in the beta.7
+milestone holds its evidence, prior art and design. Recursive schemas (#1142,
+#1143, #1144) are in the same milestone; they are an addition under rule 1 and
+need no amendment.
+
+1. **Within rule 2.** `validation.skip_response_codes` defaults to `[]`: an
+   undocumented 5xx fails like any undocumented status and a documented one is
+   validated. `OpenApiPsr7Validator` reads the two configured skip lists.
+2. **Beyond rule 2, authorized by this amendment.**
+   - A missed `coverage.min_coverage` fails the run unless `strict` is `false`.
+   - `spec.names` and `spec.default` derive from each other; the built-in name
+     `front` is gone, and selecting no spec is an error. The derivation changes
+     how configured values are normalised, which the 2026-12-07 amendment did
+     not authorize; this amendment does, for these two keys.
+   - A response with no passing observation and at least one failing one has the
+     coverage state `violated` and does not count as covered.
+3. **Promises narrowed.** None of these removes a surface, so rule 3 does not
+   apply.
+   - `docs/versioning.md` gains an experimental tier for `traffic:check`,
+     `suggest`, `phpstan:aliases`, `gesso:rules`, `fuzz:export` and their keys,
+     files and codes, and for `fuzz.cache_memory_mb` and
+     `validation.schema_cache_kb`. No stable release shipped them.
+   - Constructors of the result, report and plan objects Gesso creates are no
+     longer covered. No constructor changes in 3.0 because of this.
+   - Sidecars stop being a compatibility surface: the merge is promised to read
+     only sidecars written by its own version. 3.0 adds no cutoff and still
+     reads every envelope-10 sidecar, so rule 3(a) and the zero-notice guarantee
+     are untouched.
+   - `schema_pointer` may run through `/$defs/<name>`; `schema_origin` is the
+     stable location of the declaring schema.
+4. **The zero-notice guarantee.** Items 1 and 2 change behaviour that no v2
+   release announced. A changed default or meaning is neither a removal nor a
+   rename, so the guarantee in
+   [docs/versioning.md](../versioning.md#deprecation-policy) never covered it;
+   that page now says so. Each has an `UPGRADING.md` section, and
+   `gesso config:migrate` writes the v2 value (`strict => false`,
+   `skip_response_codes => ['5\d\d']`, `names => ['front']`) where it can detect
+   a v2 source. It cannot detect a project already on `gesso.php` or on a 3.0
+   beta; those read `UPGRADING.md`.
+5. **Release window.** GA waits for these changes; they merge before
+   3.0.0-beta.7. For these items only, this supersedes the scope rule under
+   [Release window](#release-window) ("an item not ready when the gates hold
+   moves to v3.1 or v4.0; it does not extend the window"). The rule stands for
+   everything else.
+6. **Still out.** ADR 0005 names do not change. The accepted v2 spellings
+   ([#523](https://github.com/studio-design/gesso/issues/523)) stay until 4.0.
+   The built-in request-downgrade defaults stay different per entry point
+   (2026-12-07). A package split, and an `opis/json-schema` major without
+   evidence, stay unauthorized.

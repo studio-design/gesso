@@ -213,6 +213,9 @@ restored from an earlier CI run), and re-run the parallel suite. Old sidecars
 cannot be converted. See
 [versioned sidecar compatibility](docs/versioning.md#versioned-sidecar-compatibility).
 
+Run every worker and the merge step on the same Gesso version; reading another
+version's sidecars is not promised.
+
 A parallel worker no longer records strict observations when its own
 `strict.required` / `strict.additional_properties` settings are all `off`
 (#725); in 2.x every worker recorded them for the merge step. If you enable a
@@ -227,6 +230,48 @@ observations under `anyOf` / `oneOf` nodes, as the sequential run already did
 those observations out of drift detection without saying so. A log check that
 expects no `[OpenAPI Strict Required] NOTE` from the merge step may need
 updating.
+
+### A response that only violated its schema is not covered
+
+A response counted as covered as soon as the validator ran on it, whatever the
+verdict. It now needs one passing observation
+([#1141](https://github.com/studio-design/gesso/issues/1141)). A response that
+was checked and only ever failed has the coverage state `violated`. It is left
+out of the response rate and therefore of `coverage.min_coverage.response`; its
+endpoint is not fully covered for `coverage.min_coverage.endpoint`, and
+`coverage.min_coverage.constrained_response` no longer counts it among the
+validated rows. The coverage baseline reports it as `GSO403` unless
+the file lists it, `coverage:gate` fails a changed one, and `gesso stubs` writes
+no stub for it.
+
+A suite in which every violation fails a test sees no change in a green run.
+The numbers move when failures do not fail the run: a violation baseline, a
+validation whose result is not asserted, or an expected failure. A response
+that fails without selecting a media type, such as one with a `Content-Type`
+the spec does not declare, marks every row of its status that nothing passed.
+
+No setting restores the old count, and `gesso config:migrate` writes nothing.
+To handle the change:
+
+1. Run the suite **without** `GESSO_BASELINE_GENERATE` and fix any new
+   failures first.
+2. For each violated row, fix the violation so that one test passes validation.
+3. To accept violated rows in the coverage baseline instead, run
+   `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`. That also rewrites the
+   violation baseline and the enum binding baseline, so restore those two from
+   version control, commit only the coverage baseline, and check it with
+   `vendor/bin/gesso baseline:diff`.
+4. While you work through them, `coverage.min_coverage.strict` set to `false`
+   keeps a missed threshold a warning. The `--min-coverage` flag of
+   `coverage:merge` takes `strict=false` for the same.
+
+Code that reads the results changes as follows. An exhaustive `match` on
+`ResponseCoverageState` needs a `Violated` arm. A manual
+`recordResponseOn()` call records a failed observation with `violated: true`;
+without it the call behaves as before. Run every paratest worker and the merge
+step on the same Gesso version: an older merge rejects a sidecar with a
+violated row, and a newer merge counts an older worker's failures as
+validated.
 
 ### Enum binding
 
@@ -978,7 +1023,8 @@ and the PHPUnit extension prints a single end-of-run STDERR line:
 needs no changes for any surface that announces its deprecation at runtime**
 (configuration keys you set, CLI flags, environment variables, Artisan commands,
 PHP symbols that raise a notice, and wire formats). Work through the table below
-until it does.
+until it does. A changed default or meaning raises no notice and is outside that
+guarantee; each has its own section above.
 
 Rows whose Surface starts with *static only* are outside that guarantee: enum
 cases and Composer constraints cannot raise a notice, because referencing an

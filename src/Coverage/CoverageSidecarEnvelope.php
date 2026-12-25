@@ -38,7 +38,7 @@ use function sprintf;
  *   "baseline":                   { "baseline_version": 1, "violations": [ ], "separateProcess": null },
  *   "baselineHits":               { "version": 1, "baselineDigest": "…", "hits": { }, "...": null },
  *   "schemaBranches":             { "version": 2, "kinds": [ ], "observations": { } },
- *   "specDigests":                { "version": 1, "digests": { "<spec>": "<xxh128>" } }
+ *   "specDigests":                { "version": 2, "digests": { "<spec>": "<xxh128>" } }
  *   "testIndex":                  { "version": 1, "specs": { } }
  * }
  * ```
@@ -57,8 +57,9 @@ use function sprintf;
  * bare v1 coverage state are rejected. Sidecars are per-run artifacts, so the
  * fix is to re-run the suite with the same Gesso version as the merge step.
  *
- * @internal Used by the PHPUnit extension and merge CLI. The accepted wire
- *           formats remain versioned compatibility inputs.
+ * @internal Used by the PHPUnit extension and merge CLI. The wire formats are
+ *           versioned, but the merge is promised to read only sidecars written
+ *           by its own version (docs/versioning.md).
  *
  * @phpstan-import-type CoverageStatePayload from OpenApiCoverageTracker
  * @phpstan-import-type StrictRequiredStatePayload from StrictRequiredTracker

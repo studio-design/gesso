@@ -8,9 +8,19 @@ Coverage is tracked at **`(method, path, statusCode, contentType)` granularity**
 |--------|---------|
 | `✓` / `:white_check_mark:` | All declared `(status, content-type)` pairs validated |
 | `◐` / `:large_orange_diamond:` | Some pairs validated, others uncovered |
+| `!` / `:exclamation:` | Pair is violated: no observation passed validation and at least one failed. It does not count as covered (rows only; the endpoint reads partial) |
 | `⚠` / `:warning:` | Pair was skipped (e.g. `5XX` matched a `skip_response_codes` pattern) |
 | `✗` / `:x:` | No pair validated for this endpoint |
 | `·` / `:information_source:` | Endpoint reached via request-validation but no response asserted |
+
+A response counts as covered when at least one observation of it passed
+validation. A response that was checked and only ever failed is `violated`: it
+stays out of the response rate, the thresholds and the covered rows of the
+[coverage baseline](coverage-baseline.md). The violation
+[baseline](baseline.md) does not change this. A failure that selects no media
+type, such as a response with an undeclared `Content-Type`, marks every row of
+that status that has no passing observation. The console, Markdown and HTML
+reports mention violated responses only when there is one.
 
 Specification extensions (`x-` keys) on a Responses Object are not responses and are excluded from the declared set.
 
@@ -99,7 +109,7 @@ To turn that list into pre-written tests, feed the same run's JSON output to
 
 ### `active_only` mode
 
-Useful for the local TDD loop with a multi-spec setup (e.g. `spec.names` = `['front', 'store', 'admin']`). Specs that no test in this run touched are collapsed to a single line, so a focused single-test run no longer has to scroll past hundreds of `✗ uncovered` rows for unrelated specs. Specs with at least one validated, skipped, or request-only observation render the same one-line-per-endpoint view as `default`:
+Useful for the local TDD loop with a multi-spec setup (e.g. `spec.names` = `['front', 'store', 'admin']`). Specs that no test in this run touched are collapsed to a single line, so a focused single-test run no longer has to scroll past hundreds of `✗ uncovered` rows for unrelated specs. Specs with at least one validated, violated, skipped, or request-only observation render the same one-line-per-endpoint view as `default`:
 
 ```
 [front] no test activity (373 endpoints, 894 responses in spec)
@@ -125,6 +135,8 @@ place of the endpoint and response totals:
 ```
 Gesso coverage: endpoints 12/45 (26.7%, 25 uncovered), responses 38/120 (31.7%, 78 uncovered, 4 skipped), gate passed
 ```
+
+With violated responses the line reads `…, 4 skipped, 3 violated)`.
 
 When a `#[SkipOpenApi]` test suppressed automatic validation, the line adds
 `, N requests skipped by #[SkipOpenApi]` before the gate. It counts HTTP
@@ -250,7 +262,7 @@ run did not validate. To fail CI on an unconstrained row, set the
 
 ## Direct validation
 
-A response is covered when any validated observation matches its row, so one
+A response is covered when any passing observation matches its row, so one
 `200` response marks the `200`, `2XX`, and `default` rows of the same content
 type as covered. The validator checked only one of those schemas: the
 declaration it selected, an explicit status before a range and a range before
@@ -491,7 +503,7 @@ With the setting off the slot stays empty, and the validator adds one null check
 Optional CI gate that fails the run when contract or SDK exercise coverage drops below a configured percentage, like [Pest's `--min`](https://pestphp.com/docs/test-coverage#content-minimum-threshold-enforcement) does for code coverage. All metrics are aggregated across every spec listed in `spec.names`. The thresholds are the members of `coverage.min_coverage` in `gesso.php`:
 
 - `endpoint` — percentage of endpoints with **all** declared `(status, content-type)` pairs validated.
-- `response` — percentage of `(method, path, status, content-type)` rows validated (the same rate the report calls "responses covered").
+- `response` — percentage of `(method, path, status, content-type)` rows validated (the same rate the report calls "responses covered"). Violated rows do not count; a miss then says how many there are.
 - `sdk_exercise` — percentage of eligible JSON response schemas for which an SDK decoder callback was attempted.
 - `constrained_response` — percentage of validated response rows that are not
   [unconstrained](#unconstrained-responses). `100` fails on any unconstrained

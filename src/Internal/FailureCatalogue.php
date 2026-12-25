@@ -545,7 +545,7 @@ final class FailureCatalogue
         ],
         'GSO401' => [
             'title' => 'Changed operation is not covered',
-            'summary' => '`coverage:gate` found a response whose operation changed against the base spec, and no test validated it in this run.',
+            'summary' => '`coverage:gate` found a response whose operation changed against the base spec, and no test validated it successfully in this run.',
             'causes' => ['The pull request changed an operation and added no test for it.', 'The coverage document is from another run or another spec (`--spec-name`).'],
             'fix' => ['Add a test that validates the listed response.', 'Check that `--coverage` comes from this run.'],
             'do_not' => 'Do not exclude the operation or point `--base-spec` at the changed spec to pass the gate.',
@@ -553,14 +553,14 @@ final class FailureCatalogue
         'GSO402' => [
             'title' => 'Coverage is below the threshold',
             'summary' => 'Endpoint, response, or SDK exercise coverage is below the configured `coverage.min_coverage` threshold. The run exits 1 unless `coverage.min_coverage.strict` is false.',
-            'causes' => ['New operations without tests.', 'A partial test run.'],
-            'fix' => ['Add tests for the uncovered responses the report lists.', 'Run the full suite before gating.'],
+            'causes' => ['New operations without tests.', 'A partial test run.', 'Responses with no passing observation and at least one failing one (marked `!` in the report). They have a test; common with a violation baseline.'],
+            'fix' => ['Add tests for the uncovered responses the report lists.', 'Run the full suite before gating.', 'Violated responses: fix the violation so that one observation passes.'],
             'do_not' => 'Do not lower the threshold to the current number; consider a coverage baseline, which fails on new gaps by name.',
         ],
         'GSO403' => [
-            'title' => 'Response is uncovered and not in the coverage baseline',
+            'title' => 'Response is not covered and not in the coverage baseline',
             'summary' => 'A declared response was not validated in this run and is not listed in the coverage baseline file.',
-            'causes' => ['A new response in the spec without a test.', 'A test that used to cover it was removed or skipped.'],
+            'causes' => ['A new response in the spec without a test.', 'A test that used to cover it was removed or skipped.', 'No observation of the response passed validation and at least one failed (a violated row). The failure may be for a Content-Type the spec does not declare.'],
             'fix' => ['Add a test that validates the response.'],
             'do_not' => 'Do not regenerate the coverage baseline (`GESSO_BASELINE_GENERATE=1`) only to accept the gap.',
         ],
