@@ -15,7 +15,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
 The [experimental surfaces](#experimental-surfaces) are outside this list.
 
 - Public class names and namespaces (anything not marked `@internal`)
-- Public method signatures (parameters, return types, visibility)
+- Public method signatures (parameters, return types, visibility), except the
+  constructors listed under [What's NOT covered](#whats-not-covered-by-semver)
 - Public constants and their values
 - `OpenApiCoverageTracker::current()` (2.12.0+) and the tracker's public
   instance methods, such as `recordRequestOn()` and `computeCoverageOn()`
@@ -346,6 +347,21 @@ written by `json_output` has its own `schema_version` contract documented in
 
 - Anything marked `@internal` — including the `Internal\` and `Validation\Support\` namespaces, the per-validator helpers under `Validation\Request\` / `Validation\Response\`, `Spec\OpenApiSchemaConverter` / `Spec\OpenApiPathMatcher` / `Spec\OpenApiRefResolver` / `Spec\OpenApiPathSuggester`, the PHPUnit `CoverageReportSubscriber`, `Cli\DoctorCommand`, `Cli\CoverageGateCommand`, `Cli\StubsCommand`, `Cli\ConfigMigrateCommand`, `Cli\FuzzExportCommand`, `Cli\BaselineDiffCommand`, `Cli\TrafficCheckCommand`, `Config\ConfigMigrator`, the `Stubs\` namespace, `Coverage\CoverageMergeCommand` (the `gesso doctor`, `gesso coverage:gate`, `gesso coverage:merge`, `gesso stubs`, `gesso config:migrate`, and `gesso baseline:diff` CLI surfaces remain covered, and `gesso fuzz:export` and `gesso traffic:check` are [experimental](#experimental-surfaces) — these classes are their implementation details), and test seams (`*::resetWarningStateForTesting()`, `OpenApiSpecLoader::reset()`).
 - Validator error message wording (we may improve them; assert on presence/category, not on exact strings).
+- Constructors of objects Gesso creates and hands to you. Their public
+  properties and methods are covered; `new` is not, and a minor release may
+  change the parameters. These are: `ContractCheckFailure`,
+  `ContractCheckSkip`, `ContractCheckSummary`, `ContractCheckPlan`,
+  `ExplorationCases`, `ExplorationSkip`, `ExploredCase`, `ExploredOperation`,
+  `GeneratedResponseCase`, `GeneratedResponseCases`, `OpenApiSpecExploration`,
+  `OpenApiResponseSpecExploration`, `SpecExplorationSummary`,
+  `ResponseSpecExplorationSummary`, `ResponseSpecExplorationFailure`,
+  `ResponseSpecExplorationSkip`, `OpenApiPsr7ValidationResult`,
+  `EnumDriftReport`, `StrictRequiredReport`, `IssueProperties`, `SchemaOrigin`,
+  and the exceptions `EnumDriftException`, `InvalidOpenApiSpecException`,
+  `SpecFileNotFoundException`, `StrictRequiredDriftException`. Constructors you
+  are meant to call stay covered: the validators, the attributes,
+  `RemoteSpecSource`, `UploadedPart`, the trackers, `ValidationIssue`,
+  `EnumBindingException`, and every public static factory.
 - The text-mode assertion failure layout — the header line, the error list,
   and the trailing `Reproduce:` curl line (including its redaction details).
   Machine consumers should select the json output mode, whose failure shape
