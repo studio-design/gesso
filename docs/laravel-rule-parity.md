@@ -1,5 +1,8 @@
 # Laravel rule parity
 
+> **Experimental.** `gesso:rules` may change or be removed in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
+
 `gesso:rules` compares the validation rules of your FormRequests with the
 request schemas in one or more OpenAPI specs, without sending a request. It
 finds two kinds of drift that tests rarely reach:

@@ -51,13 +51,13 @@ $usage = <<<'USAGE'
       coverage:merge   Combine parallel-worker coverage sidecars.
       coverage:gate    Fail when a spec change touches an uncovered operation.
       baseline:diff    Fail when a baseline file gained entries against a base.
-      traffic:check    Fail when recorded traffic the base spec accepted breaks.
+      traffic:check    Fail when recorded traffic the base spec accepted breaks. (experimental)
       stubs            Write test stubs for the responses no test covers.
-      suggest          Write spec fixes a test run backs as an OpenAPI Overlay.
+      suggest          Write spec fixes a test run backs as an OpenAPI Overlay. (experimental)
       config:migrate   Move v2 or competitor validator settings to gesso.php.
       explain          Explain a failure code such as GSO212.
-      fuzz:export      Export generated cases as JSON for non-PHP clients.
-      phpstan:aliases  Write PHPStan type aliases for a spec's schemas.
+      fuzz:export      Export generated cases as JSON for non-PHP clients. (experimental)
+      phpstan:aliases  Write PHPStan type aliases for a spec's schemas. (experimental)
 
     Global options:
       --version        Print the installed Gesso version and exit.

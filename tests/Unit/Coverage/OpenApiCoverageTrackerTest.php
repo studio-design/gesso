@@ -906,6 +906,7 @@ class OpenApiCoverageTrackerTest extends TestCase
      *     responses: list<array{statusKey: string, contentTypeKey: string, state: ResponseCoverageState, hits: int, skipReason: ?string, unconstrained: bool, directlyValidated: bool}>,
      *     coveredResponseCount: int,
      *     skippedResponseCount: int,
+     *     violatedResponseCount: int,
      *     unconstrainedResponseCount: int,
      *     totalResponseCount: int,
      *     unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>,
