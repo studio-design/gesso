@@ -50,6 +50,7 @@ final class ConsoleCoverageRenderer
     private const MARKERS = [
         'allCovered' => '✓',
         'partial' => '◐',
+        'violated' => '!',
         'skipped' => '⚠',
         'uncovered' => '✗',
         'requestOnly' => '·',
@@ -114,12 +115,13 @@ final class ConsoleCoverageRenderer
                     $result['endpointUncovered'],
                 );
                 $output .= sprintf(
-                    "        responses: %d/%d covered (%s%%), %d skipped, %d uncovered%s\n",
+                    "        responses: %d/%d covered (%s%%), %d skipped, %d uncovered%s%s\n",
                     $result['responseCovered'],
                     $result['responseTotal'],
                     $responsePct,
                     $result['responseSkipped'],
                     $result['responseUncovered'],
+                    self::violatedSuffix($result['responseViolated']),
                     self::unconstrainedSuffix($result['responseUnconstrained']),
                 );
             }
@@ -135,7 +137,8 @@ final class ConsoleCoverageRenderer
                 );
             }
             $output .= str_repeat('-', 50) . "\n";
-            $output .= "Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only  *=any/no content-type\n";
+            $output .= 'Legend: ✓=validated  ⚠=skipped  ✗=uncovered  ◐=partial  ·=request-only  *=any/no content-type'
+                . (($result['responseViolated'] ?? 0) > 0 ? '  !=violated' : '') . "\n";
 
             if ($result !== null) {
                 $output .= self::renderEndpoints($result['endpoints'], $consoleOutput);
@@ -277,6 +280,7 @@ final class ConsoleCoverageRenderer
         return ($result !== null && (
             $result['responseCovered'] > 0 ||
             $result['responseSkipped'] > 0 ||
+            $result['responseViolated'] > 0 ||
             $result['endpointRequestOnly'] > 0 ||
             $result['attributeSkippedRequests'] > 0
         )) || ($sdkResult !== null && (
@@ -297,7 +301,7 @@ final class ConsoleCoverageRenderer
     {
         $t = CoverageTotals::sum($results);
         $line = $results === [] ? 'Gesso coverage: HTTP not recorded' : sprintf(
-            'Gesso coverage: endpoints %d/%d (%s%%, %d uncovered), responses %d/%d (%s%%, %d uncovered, %d skipped%s)',
+            'Gesso coverage: endpoints %d/%d (%s%%, %d uncovered), responses %d/%d (%s%%, %d uncovered, %d skipped%s%s)',
             $t['endpointFullyCovered'],
             $t['endpointTotal'],
             CoverageTotals::percentage($t['endpointFullyCovered'], $t['endpointTotal']),
@@ -307,6 +311,7 @@ final class ConsoleCoverageRenderer
             CoverageTotals::percentage($t['responseCovered'], $t['responseTotal']),
             $t['responseUncovered'],
             $t['responseSkipped'],
+            self::violatedSuffix($t['responseViolated']),
             self::unconstrainedSuffix($t['responseUnconstrained']),
         );
         if ($sdkResults !== []) {
@@ -460,12 +465,19 @@ final class ConsoleCoverageRenderer
         if ($endpoint['skippedResponseCount'] > 0) {
             $tail .= sprintf(', %d skipped', $endpoint['skippedResponseCount']);
         }
+        $tail .= self::violatedSuffix($endpoint['violatedResponseCount']);
         $tail .= self::unconstrainedSuffix($endpoint['unconstrainedResponseCount']);
         if ($skips !== null) {
             $tail .= ', ' . $skips;
         }
 
         return $tail . ')';
+    }
+
+    /** Printed only when a row is violated, so a clean report reads as before. */
+    private static function violatedSuffix(int $count): string
+    {
+        return $count > 0 ? sprintf(', %d violated', $count) : '';
     }
 
     /**
@@ -485,6 +497,7 @@ final class ConsoleCoverageRenderer
     {
         return match ($row['state']) {
             ResponseCoverageState::Validated => sprintf($row['unconstrained'] ? '[%d] unconstrained' : '[%d]', $row['hits']),
+            ResponseCoverageState::Violated => sprintf('violated [%d]', $row['hits']),
             ResponseCoverageState::Skipped => $row['skipReason'] !== null
                 ? sprintf('skipped: %s', $row['skipReason'])
                 : 'skipped',

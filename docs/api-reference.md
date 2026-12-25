@@ -110,8 +110,10 @@ category `unknown` when none fits.
 (`GSO212` for a `response.body` `type` violation), derived from `category`
 and `keyword`; `vendor/bin/gesso explain <code>` explains it.
 Schema violations also carry `schemaPointer`, an RFC 6901 pointer into the
-resolved schema that ends at the failing keyword (`/properties/name/type`),
-and `actual` / `expected`, short JSON excerpts of the failing value and of
+schema the validator ran that ends at the failing keyword
+(`/properties/name/type`). It may run through `/$defs/<name>`, whose names are
+not part of the contract; `schemaOrigin` is the stable location. They also
+carry `actual` / `expected`, short JSON excerpts of the failing value and of
 that keyword's value. `schemaOrigin` (a `Studio\Gesso\SchemaOrigin` with
 `file` and `pointer`) names where the failing schema node was declared before
 `$ref` inlining (`front.json`, `/components/schemas/Pet`); it is `null`
@@ -181,8 +183,11 @@ $responseResult = $exchange->responseResult();
 ```
 
 An omitted `maxErrors` constructor argument reads `validation.max_errors`
-(else `20`), as on the core validators. The skip-code arguments default to the
-built-in patterns, not to `validation.skip_*`.
+(else `20`), as on the core validators. Omitted skip-code arguments read
+`validation.skip_response_codes` (else `5\d\d`) and
+`validation.skip_request_validation_response_codes` (else `422` and `400`).
+`gesso.php` reaches these arguments only when the PHPUnit extension is
+registered.
 
 Use `validateRequest()`, `validateResponse()`, or
 `validateResponseForOperation()` when only one side is available. See the
@@ -467,6 +472,7 @@ $tracker->recordResponseOn(
     contentTypeKey: 'application/json',// spec key (case preserved); null → "*"
     schemaValidated: true,             // false → state=skipped
     skipReason: null,
+    violated: false,                   // true → state=violated (failed validation)
 );
 
 $coverage = $tracker->computeCoverageOn('front');
