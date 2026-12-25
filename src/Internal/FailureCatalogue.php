@@ -552,7 +552,7 @@ final class FailureCatalogue
         ],
         'GSO402' => [
             'title' => 'Coverage is below the threshold',
-            'summary' => 'Endpoint, response, or SDK exercise coverage is below the configured `coverage.min_coverage` threshold.',
+            'summary' => 'Endpoint, response, or SDK exercise coverage is below the configured `coverage.min_coverage` threshold. The run exits 1 unless `coverage.min_coverage.strict` is false.',
             'causes' => ['New operations without tests.', 'A partial test run.', 'Responses with no passing observation and at least one failing one (marked `!` in the report). They have a test; common with a violation baseline.'],
             'fix' => ['Add tests for the uncovered responses the report lists.', 'Run the full suite before gating.', 'Violated responses: fix the violation so that one observation passes.'],
             'do_not' => 'Do not lower the threshold to the current number; consider a coverage baseline, which fails on new gaps by name.',
@@ -580,10 +580,10 @@ final class FailureCatalogue
         ],
         'GSO406' => [
             'title' => 'No coverage was recorded',
-            'summary' => 'The run validated no response, so no coverage gate can be evaluated. It fails the run when a strict coverage threshold or the coverage baseline is configured, and is a warning otherwise.',
+            'summary' => 'The run validated no response, so no coverage gate can be evaluated. It fails the run when a coverage threshold is configured (unless `coverage.min_coverage.strict` is false) or the coverage baseline is configured, and is a warning otherwise.',
             'causes' => ['The PHPUnit extension is not registered.', 'The workers wrote no sidecars, or the merge reads the wrong directory.', 'No test calls an assertion.'],
             'fix' => ['Register the extension and check `coverage.sidecar_dir`.'],
-            'do_not' => 'Do not turn off `coverage.min_coverage.strict` to make this pass.',
+            'do_not' => 'Do not set `coverage.min_coverage.strict` to false to make this pass.',
         ],
         'GSO407' => [
             'title' => 'Baseline gained entries',
@@ -679,7 +679,7 @@ final class FailureCatalogue
         ],
         'GSO417' => [
             'title' => 'Worker sidecars lack the data a gate needs',
-            'summary' => '`coverage:merge` was asked to evaluate a strict gate or the SDK exercise threshold, but some or all workers recorded nothing for it. A strict gate set to `warn`, or a threshold that is not strict, only gets a warning.',
+            'summary' => '`coverage:merge` was asked to evaluate a strict gate or the SDK exercise threshold, but some or all workers recorded nothing for it. A strict gate set to `warn`, or a threshold with `coverage.min_coverage.strict` set to false, only gets a warning.',
             'causes' => [
                 'The workers loaded a `gesso.php` in which the setting is `off`.',
                 'A worker ran another Gesso version than the merge.',
@@ -842,7 +842,7 @@ final class FailureCatalogue
         ],
         'GSO901' => [
             'title' => 'Setting is missing, invalid, or contradicts another',
-            'summary' => 'A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it; a `gesso.php` that cannot be read at all is `GSO010`. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.',
+            'summary' => 'A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it; a `gesso.php` that cannot be read at all is `GSO010`. It stops the run, except for a bad `coverage:merge --min-coverage` value with `strict=false`, which is a warning and turns that threshold off.',
             'causes' => [
                 'A key Gesso does not know, or a value of the wrong type or outside the accepted ones.',
                 'A setting that needs another one, such as `baseline_stale.violations` without `baseline.violations`.',

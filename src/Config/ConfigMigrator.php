@@ -48,6 +48,7 @@ use function json_decode;
 use function ltrim;
 use function pathinfo;
 use function php_strip_whitespace;
+use function preg_grep;
 use function preg_match;
 use function preg_quote;
 use function realpath;
@@ -145,7 +146,7 @@ final class ConfigMigrator
     ];
 
     /** v2 defaults that v3 changed. A v2 source keeps such a value as a line instead of dropping it. */
-    private const V2_DEFAULTS = ['validation.skip_response_codes' => ['5\d\d']];
+    private const V2_DEFAULTS = ['coverage.min_coverage.strict' => false, 'validation.skip_response_codes' => ['5\d\d']];
 
     /** @var list<Finding> */
     private array $findings = [];
@@ -329,7 +330,8 @@ final class ConfigMigrator
         return match ($type) {
             'bool' => (static function () use ($raw, $key, $file): bool|string {
                 try {
-                    return GessoConfig::parseBool($raw, $key, $file);
+                    // v2 read a flag without a value as on.
+                    return $raw === '' || GessoConfig::parseBool($raw, $key, $file);
                 } catch (InvalidGessoConfigurationException) {
                     return $raw;
                 }
@@ -432,6 +434,15 @@ final class ConfigMigrator
         if ($flat[$key] === self::V2_DEFAULTS[$key]) {
             $this->warnings[] = $key . ': Gesso 3.0 validates 5xx responses by default; the proposal keeps the v2 value '
                 . "['5\\d\\d']. Delete the line to validate them.";
+        }
+
+        $strict = 'coverage.min_coverage.strict';
+        $thresholds = preg_grep('/^coverage\.min_coverage\./', array_keys($flat));
+        if ($thresholds !== [] && !array_key_exists($strict, $flat)) {
+            $filled = true;
+            $flat[$strict] = self::V2_DEFAULTS[$strict];
+            $this->warnings[] = $strict . ': Gesso 3.0 fails the run on a missed threshold by default; the proposal keeps the v2 '
+                . 'behaviour (false). Delete the line to fail on a miss.';
         }
 
         return $filled;
@@ -891,7 +902,15 @@ final class ConfigMigrator
                 };
                 foreach ($context === null ? [] : $flags[$context] as [$pattern, $flag, $replacement]) {
                     if (preg_match($pattern, $line) === 1) {
-                        $this->finding('cli-flag', $file, $index + 1, sprintf('%s %s was removed in Gesso 3.0.', $context, $flag), 'use ' . $replacement);
+                        if (preg_match('/--min-coverage-strict=[\'"]?(?:false|0|no)\b/', $line) === 1) {
+                            $replacement = str_replace('"strict"', '"strict=false"', $replacement);
+                        }
+                        $action = 'use ' . $replacement;
+                        // v2 only warned on a miss unless the line said strict.
+                        if (preg_match('/^--min-.+-coverage$/', $flag) === 1 && preg_match('/--min-coverage-strict\b|--min-coverage=[\'"]?[^\s\'"]*\bstrict\b/', $line) !== 1) {
+                            $action .= '; a miss now exits 1, add strict=false to keep the warning';
+                        }
+                        $this->finding('cli-flag', $file, $index + 1, sprintf('%s %s was removed in Gesso 3.0.', $context, $flag), $action);
                     }
                 }
                 foreach (LegacyIdentity::ENV_NAMES as $old => $new) {

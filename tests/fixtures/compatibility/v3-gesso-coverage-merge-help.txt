@@ -22,14 +22,14 @@ Options:
   --github-step-summary=<path>  Append Markdown report to this file (also
                                 consults GITHUB_STEP_SUMMARY env var).
   --console-report=<mode>       default | all | uncovered_only | active_only | summary.
-  --min-coverage="endpoint=<pct>,response=<pct>,sdk_exercise=<pct>,constrained_response=<pct>,strict"
+  --min-coverage="endpoint=<pct>,response=<pct>,sdk_exercise=<pct>,constrained_response=<pct>,strict=<bool>"
                                 Coverage thresholds (0-100): fully-covered
                                 endpoints, (method, path, status, content-type)
                                 responses, response schemas exercised by an SDK
                                 decoder callback, and validated responses whose
-                                schema is not unconstrained. A miss warns; with
-                                `strict` it exits non-zero. Name only the members
-                                you need.
+                                schema is not unconstrained. A miss exits
+                                non-zero; strict=false only warns. Name only
+                                the members you need.
   --strict-required="run=<mode>"
                                 off | warn | fail. Aggregate worker observations
                                 and assert no schema under-description drift

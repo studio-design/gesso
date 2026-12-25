@@ -542,7 +542,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
 
         // Resolve strict first so threshold validation can promote bad values
         // to FATAL when the user opted in to fail-fast (issue #135 review C1).
-        $minCoverageStrict = self::resolveBooleanFlag($parameters, 'min_coverage_strict', false);
+        $minCoverageStrict = self::resolveBooleanFlag($parameters, 'min_coverage_strict', true);
         $minEndpointCoverage = self::resolveThresholdParameter($parameters, 'min_endpoint_coverage', $minCoverageStrict);
         $minResponseCoverage = self::resolveThresholdParameter($parameters, 'min_response_coverage', $minCoverageStrict);
         $minSdkExerciseCoverage = self::resolveThresholdParameter($parameters, 'min_sdk_exercise_coverage', $minCoverageStrict);
@@ -1349,7 +1349,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
      * resolveThreshold():
      *  - non-strict (warn-only): bad values become a `WARNING` and the gate
      *    is dropped so a misconfigured XML attribute surfaces in the log
-     *    without breaking opt-in users.
+     *    without breaking warn-only users.
      *  - strict:                 bad values become a `FATAL` and we throw
      *    {@see InvalidThresholdConfigurationException}, which `bootstrap()`
      *    catches and converts to `exit(1)`. A CI that opted into fail-fast

@@ -124,7 +124,7 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `coverage.min_coverage.response` | No | — | Minimum validated response-row percentage (`0`–`100`) |
 | `coverage.min_coverage.sdk_exercise` | No | — | Minimum eligible response-schema percentage attempted by SDK decoder callbacks (`0`–`100`) |
 | `coverage.min_coverage.constrained_response` | No | — | Minimum percentage of validated response rows that are not [unconstrained](coverage.md#unconstrained-responses) (`0`–`100`, rounded down); `100` fails on any unconstrained row (`GSO410`) |
-| `coverage.min_coverage.strict` | No | `false` | When true, any configured coverage-threshold miss exits non-zero; otherwise misses warn only |
+| `coverage.min_coverage.strict` | No | `true` | When true, any configured coverage-threshold miss exits non-zero; `false` only warns |
 | `strict.additional_properties.run` | No | `off` | Undocumented response-property gate: `off`, `warn`, or `fail`. See [`strict-additional-properties.md`](strict-additional-properties.md) |
 | `strict.additional_properties.per_call` | No | `off` | Immediate undocumented response-property warning: `off` or `warn`. Pair with PHPUnit `failOnWarning="true"` for per-test failure. |
 | `phpunit.default_testsuite_as_full` | No | `false` | Opt-in. When `true` and PHPUnit's `includeTestSuites` resolves exactly to the configured `defaultTestSuite`, treat the run as full instead of partial (so `strict_required` and coverage outputs aren't suppressed). See [default_testsuite_as_full opt-in](ci.md#default_testsuite_as_full-opt-in) for trade-offs |
