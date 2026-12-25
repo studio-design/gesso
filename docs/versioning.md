@@ -205,9 +205,14 @@ published JSON Schema file stays published.
 
 The PHP methods that produce and consume sidecar state (`exportState()` and
 `importState()`) are `@internal`; their signatures are not a public PHP API.
-The persisted payloads accepted by the released merge CLI are nevertheless a
-compatibility surface because workers and the merge step can run different
-installed versions during an upgrade.
+The persisted payloads are **not** a compatibility surface. The merge is
+promised to read only sidecars written by the same Gesso version: install
+workers and the merge step from one `composer.lock`. The shapes below describe
+what this release writes and may change in any release. An incompatible change
+bumps a version field, and the merge rejects what it cannot read with an error;
+it never guesses. Gesso 3.0 itself still reads every `envelopeVersion: 10`
+sidecar that 2.7 to 2.12 wrote, so the upgrade guarantee under
+[Deprecation policy](#deprecation-policy) is unaffected.
 
 The reader recognises `part-*.json` sidecars and `failed-*.json` failure
 markers. Since issue #596 the writer appends `.<run-id>` before `.json` when a
@@ -321,8 +326,8 @@ are never guessed or partially imported.
 
 The compatibility rules are:
 
-- A newer merge reader keeps support for the explicitly documented older
-  payloads within the same major line.
+- The merge reads sidecars written by its own version. Reading another
+  version's sidecar is not promised, within a major or across one.
 - A format owner bumps its version for an incompatible shape change. Envelope,
   coverage state, strict-required state, strict-additional-properties state,
   and SDK exercise state versions evolve independently.
@@ -335,9 +340,8 @@ The compatibility rules are:
   `version: 2`.
 
 The v2 merge reader retained the v1.9 inputs, and Gesso 3.0 cut them off as
-described above, in its upgrade guide. Any later major-version cutoff must
-likewise be called out in that version's upgrade guide; it must not appear as
-an unversioned shape change.
+described above, in its upgrade guide. From 3.0 on, a sidecar format change
+needs no deprecation and no upgrade-guide entry.
 
 These rules apply to the worker-to-merge protocol only. The coverage report
 written by `json_output` has its own `schema_version` contract documented in
@@ -399,9 +403,10 @@ channels](supported-features.md#diagnostic-channels-e_user_warning-and-e_user_de
 **If a run on the final minor of a major reports zero Gesso deprecations,
 upgrading to the next major requires no changes for any surface that announces
 its deprecation at runtime** — configuration keys, CLI flags, environment
-variables, Artisan commands, PHP symbols that raise a notice, and wire formats.
-For those, the deprecation report, not the upgrade guide, is the authoritative
-answer to "am I ready?".
+variables, Artisan commands, PHP symbols that raise a notice, and wire formats
+(up to 3.0, which takes [sidecars](#versioned-sidecar-compatibility) out of this
+policy). For those, the deprecation report, not the upgrade guide, is the
+authoritative answer to "am I ready?".
 
 Three kinds of surface cannot raise a notice and are outside that guarantee:
 **enum cases** (referencing a case runs no Gesso code), **Composer
