@@ -21,9 +21,7 @@
             "password",
             "passwd"
         ],
-        "skip_response_codes": [
-            "5\\d\\d"
-        ],
+        "skip_response_codes": [],
         "skip_request_validation_response_codes": [
             "422",
             "400"
@@ -46,7 +44,7 @@
             "response": null,
             "sdk_exercise": null,
             "constrained_response": null,
-            "strict": false
+            "strict": true
         },
         "report_output": {
             "markdown": null,

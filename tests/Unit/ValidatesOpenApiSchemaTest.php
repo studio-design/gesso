@@ -6,10 +6,14 @@ namespace Studio\Gesso\Tests\Unit;
 
 use const JSON_THROW_ON_ERROR;
 
+use Illuminate\Http\Response as LaravelResponse;
+use Illuminate\Support\Collection;
+use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Studio\Gesso\Attribute\OpenApiSpec;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\HttpMethod;
@@ -17,8 +21,12 @@ use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\BodyBoundaryCases;
 use Studio\Gesso\Tests\Helpers\CreatesTestResponse;
+use Studio\Gesso\ValidationOutput;
+use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpFoundation\Request;
+use Throwable;
 
+use function explode;
 use function json_encode;
 
 require_once __DIR__ . '/../Helpers/LaravelConfigMock.php';
@@ -439,8 +447,82 @@ class ValidatesOpenApiSchemaTest extends TestCase
         $this->runOpenApiRequestAssertion($request, null, HttpMethod::POST, '/opaque');
     }
 
+    #[Test]
+    public function a_500_failure_names_the_application_exception(): void
+    {
+        $response = $this->makeCrashedResponse(503, new RuntimeException("boom\n  at the database"), reported: true);
+
+        try {
+            $this->assertOpenApiResponse($response, HttpMethod::GET, '/v1/pets');
+            $this->fail('Expected the response assertion to fail.');
+        } catch (AssertionFailedError $e) {
+            $this->assertStringStartsWith(
+                'OpenAPI schema validation failed for GET /v1/pets (spec: petstore-3.0); the application threw RuntimeException: boom at the database at ' . __FILE__ . ':',
+                explode("\n", $e->getMessage())[0],
+            );
+        }
+    }
+
+    #[Test]
+    public function a_500_failure_names_the_exception_on_the_first_line_in_agent_output(): void
+    {
+        ValidationOutput::use(ValidationOutputFormat::Agent);
+        $response = $this->makeCrashedResponse(503, new RuntimeException('boom'), reported: true);
+
+        try {
+            $this->assertOpenApiResponse($response, HttpMethod::GET, '/v1/pets');
+            $this->fail('Expected the response assertion to fail.');
+        } catch (AssertionFailedError $e) {
+            $lines = explode("\n", $e->getMessage());
+
+            $this->assertStringStartsWith('[GSO203] ', $lines[0]);
+            $this->assertStringContainsString('; the application threw RuntimeException: boom at ', $lines[0]);
+            $this->assertSame('Context: OpenAPI schema validation failed for GET /v1/pets (spec: petstore-3.0)', $lines[1]);
+        } finally {
+            ValidationOutput::reset();
+        }
+    }
+
+    /** Laravel's own assertions print the message of a reported exception only. */
+    #[Test]
+    public function a_500_failure_omits_the_message_of_an_unreported_exception(): void
+    {
+        $response = $this->makeCrashedResponse(503, new RuntimeException('secret'), reported: false);
+
+        try {
+            $this->assertOpenApiResponse($response, HttpMethod::GET, '/v1/pets');
+            $this->fail('Expected the response assertion to fail.');
+        } catch (AssertionFailedError $e) {
+            $this->assertStringContainsString('the application threw RuntimeException at ' . __FILE__ . ':', $e->getMessage());
+            $this->assertStringNotContainsString('secret', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function a_failure_below_500_does_not_name_the_exception(): void
+    {
+        $response = $this->makeCrashedResponse(418, new RuntimeException('boom'), reported: true);
+
+        try {
+            $this->assertOpenApiResponse($response, HttpMethod::GET, '/v1/pets');
+            $this->fail('Expected the response assertion to fail.');
+        } catch (AssertionFailedError $e) {
+            $this->assertStringNotContainsString('the application threw', $e->getMessage());
+        }
+    }
+
     protected function openApiSpec(): string
     {
         return 'petstore-3.0';
+    }
+
+    /** @return TestResponse<LaravelResponse> */
+    private function makeCrashedResponse(int $status, Throwable $exception, bool $reported): TestResponse
+    {
+        $response = new LaravelResponse('{}', $status, ['Content-Type' => 'application/json']);
+        $response->withException($exception);
+        $testResponse = new TestResponse($response);
+
+        return $reported ? $testResponse->withExceptions(new Collection([$exception])) : $testResponse;
     }
 }

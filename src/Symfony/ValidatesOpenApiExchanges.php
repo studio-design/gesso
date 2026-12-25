@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
  * {@see OpenApiAssertions} methods always run.
  *
  * ```php
- * #[OpenApiSpec('front')]
+ * #[OpenApiSpec('api')]
  * final class PetsTest extends WebTestCase
  * {
  *     use ValidatesOpenApiExchanges;

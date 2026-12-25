@@ -211,10 +211,10 @@ final class FailureCatalogue
         ],
         'GSO011' => [
             'title' => 'Spec cannot be loaded',
-            'summary' => 'An OpenAPI spec named in `spec.names` or on the command line was not found, could not be parsed, or was rejected by the loader, so nothing can be checked against it.',
+            'summary' => 'An OpenAPI spec named in `spec.names` or `spec.default` or on the command line was not found, could not be parsed, or was rejected by the loader, so nothing can be checked against it.',
             'causes' => [
                 'The path, `spec.base_path`, or the name in `spec.names` is wrong.',
-                'The bundle was not built before the command ran.',
+                'The document was not generated before the command ran.',
                 'The document is not valid JSON or YAML, has a `$ref` that does not resolve, or declares an unsupported OpenAPI version or schema dialect.',
             ],
             'fix' => [
@@ -364,9 +364,9 @@ final class FailureCatalogue
         'GSO203' => [
             'title' => 'Response status is not documented',
             'summary' => 'The operation declares no response for this status code, no matching range (`4XX`), and no `default`.',
-            'causes' => ['An error path returns a status the spec does not list (often 401, 403, 404, 422).', 'The application returns the wrong status.'],
-            'fix' => ['Spec wrong: document the response.', 'Implementation wrong: return the documented status.'],
-            'do_not' => 'Do not list the status in `validation.skip_response_codes` to hide an undocumented response.',
+            'causes' => ['An error path returns a status the spec does not list (often 401, 403, 404, 422).', 'The application returns the wrong status.', 'An unhandled exception returned 500; under Laravel the message names it.'],
+            'fix' => ['Spec wrong: document the response.', 'Implementation wrong: return the documented status.', 'A 5xx from a crash: fix the exception. To keep the 2.x behaviour for server errors, set `validation.skip_response_codes` to `[\'5\\d\\d\']`.'],
+            'do_not' => 'Do not list a status the application returns on purpose in `validation.skip_response_codes` to hide an undocumented response.',
         ],
         'GSO204' => [
             'title' => 'Response header is missing or does not match its schema',
@@ -556,22 +556,22 @@ final class FailureCatalogue
         ],
         'GSO401' => [
             'title' => 'Changed operation is not covered',
-            'summary' => '`coverage:gate` found a response whose operation changed against the base spec, and no test validated it in this run.',
+            'summary' => '`coverage:gate` found a response whose operation changed against the base spec, and no test validated it successfully in this run.',
             'causes' => ['The pull request changed an operation and added no test for it.', 'The coverage document is from another run or another spec (`--spec-name`).'],
             'fix' => ['Add a test that validates the listed response.', 'Check that `--coverage` comes from this run.'],
             'do_not' => 'Do not exclude the operation or point `--base-spec` at the changed spec to pass the gate.',
         ],
         'GSO402' => [
             'title' => 'Coverage is below the threshold',
-            'summary' => 'Endpoint, response, or SDK exercise coverage is below the configured `coverage.min_coverage` threshold.',
-            'causes' => ['New operations without tests.', 'A partial test run.'],
-            'fix' => ['Add tests for the uncovered responses the report lists.', 'Run the full suite before gating.'],
+            'summary' => 'Endpoint, response, or SDK exercise coverage is below the configured `coverage.min_coverage` threshold. The run exits 1 unless `coverage.min_coverage.strict` is false.',
+            'causes' => ['New operations without tests.', 'A partial test run.', 'Responses with no passing observation and at least one failing one (marked `!` in the report). They have a test; common with a violation baseline.'],
+            'fix' => ['Add tests for the uncovered responses the report lists.', 'Run the full suite before gating.', 'Violated responses: fix the violation so that one observation passes.'],
             'do_not' => 'Do not lower the threshold to the current number; consider a coverage baseline, which fails on new gaps by name.',
         ],
         'GSO403' => [
-            'title' => 'Response is uncovered and not in the coverage baseline',
+            'title' => 'Response is not covered and not in the coverage baseline',
             'summary' => 'A declared response was not validated in this run and is not listed in the coverage baseline file.',
-            'causes' => ['A new response in the spec without a test.', 'A test that used to cover it was removed or skipped.'],
+            'causes' => ['A new response in the spec without a test.', 'A test that used to cover it was removed or skipped.', 'No observation of the response passed validation and at least one failed (a violated row). The failure may be for a Content-Type the spec does not declare.'],
             'fix' => ['Add a test that validates the response.'],
             'do_not' => 'Do not regenerate the coverage baseline (`GESSO_BASELINE_GENERATE=1`) only to accept the gap.',
         ],
@@ -591,10 +591,10 @@ final class FailureCatalogue
         ],
         'GSO406' => [
             'title' => 'No coverage was recorded',
-            'summary' => 'The run validated no response, so no coverage gate can be evaluated. It fails the run when a strict coverage threshold or the coverage baseline is configured, and is a warning otherwise.',
+            'summary' => 'The run validated no response, so no coverage gate can be evaluated. It fails the run when a coverage threshold is configured (unless `coverage.min_coverage.strict` is false) or the coverage baseline is configured, and is a warning otherwise.',
             'causes' => ['The PHPUnit extension is not registered.', 'The workers wrote no sidecars, or the merge reads the wrong directory.', 'No test calls an assertion.'],
             'fix' => ['Register the extension and check `coverage.sidecar_dir`.'],
-            'do_not' => 'Do not turn off `coverage.min_coverage.strict` to make this pass.',
+            'do_not' => 'Do not set `coverage.min_coverage.strict` to false to make this pass.',
         ],
         'GSO407' => [
             'title' => 'Baseline gained entries',
@@ -690,7 +690,7 @@ final class FailureCatalogue
         ],
         'GSO417' => [
             'title' => 'Worker sidecars lack the data a gate needs',
-            'summary' => '`coverage:merge` was asked to evaluate a strict gate or the SDK exercise threshold, but some or all workers recorded nothing for it. A strict gate set to `warn`, or a threshold that is not strict, only gets a warning.',
+            'summary' => '`coverage:merge` was asked to evaluate a strict gate or the SDK exercise threshold, but some or all workers recorded nothing for it. A strict gate set to `warn`, or a threshold with `coverage.min_coverage.strict` set to false, only gets a warning.',
             'causes' => [
                 'The workers loaded a `gesso.php` in which the setting is `off`.',
                 'A worker ran another Gesso version than the merge.',
@@ -853,7 +853,7 @@ final class FailureCatalogue
         ],
         'GSO901' => [
             'title' => 'Setting is missing, invalid, or contradicts another',
-            'summary' => 'A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it; a `gesso.php` that cannot be read at all is `GSO010`. It stops the run, except for a bad coverage threshold without `coverage.min_coverage.strict`, which is a warning and turns that threshold off.',
+            'summary' => 'A setting in `gesso.php`, the PHPUnit `config` parameter, or a `coverage:merge` flag cannot be used as written. The message names it; a `gesso.php` that cannot be read at all is `GSO010`. It stops the run, except for a bad `coverage:merge --min-coverage` value with `strict=false`, which is a warning and turns that threshold off.',
             'causes' => [
                 'A key Gesso does not know, or a value of the wrong type or outside the accepted ones.',
                 'A setting that needs another one, such as `baseline_stale.violations` without `baseline.violations`.',

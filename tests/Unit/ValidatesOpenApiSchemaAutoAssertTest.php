@@ -216,23 +216,17 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
     }
 
     #[Test]
-    public function auto_assert_does_not_fail_on_undocumented_5xx(): void
+    public function auto_assert_fails_on_undocumented_5xx_by_default(): void
     {
-        // End-to-end guard for the 5xx default skip under auto_assert: a
-        // production-style 503 that the spec does not document must pass
-        // through the full createTestResponse → maybeAutoAssert → validator
-        // chain without raising AssertionFailedError, and the endpoint must
-        // still be recorded as covered.
         $GLOBALS['__openapi_testing_config']['gesso.laravel.auto_assert'] = true;
 
         $body = (string) json_encode(['error' => 'service unavailable'], JSON_THROW_ON_ERROR);
         $response = $this->makeTestResponse($body, 503);
 
-        $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('Status code 503 not defined');
 
-        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
-        $this->assertArrayHasKey('petstore-3.0', $covered);
-        $this->assertArrayHasKey('GET /v1/pets', $covered['petstore-3.0']);
+        $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
     }
 
     #[Test]

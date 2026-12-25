@@ -79,6 +79,19 @@ class CoverageGateCommandTest extends TestCase
         yield 'a changed range selected by an unlisted status' => ['2XX', 201, ['id' => 3], true];
     }
 
+    /** @return iterable<string, array{list<array<string, mixed>>, array<string, mixed>, bool}> the entries of the union and the discriminator beside it */
+    public static function provideThe_component_name_of_a_union_entry_counts_only_beside_a_discriminatorCases(): iterable
+    {
+        $cat = ['type' => 'object', 'required' => ['kind', 'lives'], 'properties' => ['kind' => ['type' => 'string'], 'lives' => ['type' => 'integer']]];
+        $feline = ['$ref' => '#/components/schemas/Feline'];
+
+        yield 'renamed' => [[$feline, ['$ref' => '#/components/schemas/Dog']], [], false];
+        yield 'moved out of components' => [[$cat, ['$ref' => '#/components/schemas/Dog']], [], false];
+        yield 'another schema' => [[['type' => 'object'], ['$ref' => '#/components/schemas/Dog']], [], true];
+        yield 'renamed beside a discriminator' => [[$feline, ['$ref' => '#/components/schemas/Dog']], ['discriminator' => ['propertyName' => 'kind']], true];
+        yield 'moved out beside a discriminator' => [[$cat, ['$ref' => '#/components/schemas/Dog']], ['discriminator' => ['propertyName' => 'kind']], true];
+    }
+
     #[Test]
     public function parses_every_supported_flag(): void
     {
@@ -132,6 +145,49 @@ class CoverageGateCommandTest extends TestCase
 
         $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
         $this->assertSame("[Gesso] No operation changed against the base spec.\n", $this->stdout);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $entries
+     * @param array<string, mixed> $discriminator
+     */
+    #[Test]
+    #[DataProvider('provideThe_component_name_of_a_union_entry_counts_only_beside_a_discriminatorCases')]
+    public function the_component_name_of_a_union_entry_counts_only_beside_a_discriminator(array $entries, array $discriminator, bool $changed): void
+    {
+        $cat = ['type' => 'object', 'required' => ['kind', 'lives'], 'properties' => ['kind' => ['type' => 'string'], 'lives' => ['type' => 'integer']]];
+        $schemas = ['Cat' => $cat, 'Feline' => $cat, 'Dog' => ['type' => 'object', 'required' => ['kind', 'bark']]];
+        foreach (['oneOf', 'anyOf'] as $keyword) {
+            $spec = $this->baseSpec();
+            $spec['components'] = ['schemas' => $schemas];
+            $schema = &$spec['paths']['/pets/{id}']['put']['responses']['200']['content']['application/json']['schema'];
+            $schema = [$keyword => [['$ref' => '#/components/schemas/Cat'], ['$ref' => '#/components/schemas/Dog']]] + $discriminator;
+            $this->writeSpec('base.json', $spec);
+            $schema = [$keyword => $entries] + $discriminator;
+            $this->writeSpec('openapi.json', $spec);
+            unset($schema);
+            $this->writeCoverage([]);
+
+            $this->assertSame($changed ? CoverageGateCommand::EXIT_UNCOVERED_CHANGE : CoverageGateCommand::EXIT_OK, $this->gate(), $keyword . ' ' . $this->stdout);
+        }
+    }
+
+    #[Test]
+    public function a_component_name_that_moves_to_another_union_entry_is_a_change_beside_a_discriminator(): void
+    {
+        $cat = ['type' => 'object', 'required' => ['lives']];
+        $dog = ['type' => 'object', 'required' => ['bark']];
+        $pet = ['$ref' => '#/components/schemas/Pet'];
+        foreach (['base.json' => [$cat, [$pet, $dog]], 'openapi.json' => [$dog, [$cat, $pet]]] as $file => [$named, $entries]) {
+            $spec = $this->baseSpec();
+            $spec['components'] = ['schemas' => ['Pet' => $named]];
+            $spec['paths']['/pets/{id}']['put']['responses']['200']['content']['application/json']['schema']
+                = ['oneOf' => $entries, 'discriminator' => ['propertyName' => 'kind']];
+            $this->writeSpec($file, $spec);
+        }
+        $this->writeCoverage([]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(), $this->stdout);
     }
 
     #[Test]
@@ -226,6 +282,35 @@ class CoverageGateCommandTest extends TestCase
 
         $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
         $this->assertSame("[Gesso] No operation changed against the base spec.\n", $this->stdout);
+    }
+
+    #[Test]
+    public function a_change_beside_binary_example_data_is_reported(): void
+    {
+        $spec = static fn(string $type): string => <<<YAML
+            openapi: 3.0.3
+            info: {title: t, version: '1'}
+            paths:
+              /files:
+                get:
+                  responses:
+                    '200':
+                      description: ok
+                      content:
+                        application/json:
+                          schema: {type: {$type}}
+                          example: !!binary /w==
+            YAML;
+        $gate = fn(): int => $this->gate(spec: $this->workDir . '/openapi.yaml', baseSpec: $this->workDir . '/base.yaml');
+        file_put_contents($this->workDir . '/base.yaml', $spec('string'));
+        file_put_contents($this->workDir . '/openapi.yaml', $spec('string'));
+        $this->writeCoverage([]);
+        $this->assertSame(CoverageGateCommand::EXIT_OK, $gate());
+
+        file_put_contents($this->workDir . '/openapi.yaml', $spec('integer'));
+        OpenApiSpecLoader::reset();
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $gate());
+        $this->assertStringContainsString('200 application/json    UNCOVERED', $this->stdout);
     }
 
     #[Test]
@@ -716,35 +801,45 @@ class CoverageGateCommandTest extends TestCase
     }
 
     #[Test]
-    public function a_missing_body_still_selects_the_declaration(): void
+    public function a_violated_response_fails_the_gate(): void
+    {
+        $this->writeFallbackSpecs('200');
+        $this->writeValidatedCoverage([[200, DecodedBody::present('not an integer'), 'application/json']]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+        $this->assertStringContainsString('200 application/json    VIOLATED [GSO401]', $this->stdout);
+    }
+
+    #[Test]
+    public function a_missing_body_is_a_violation(): void
     {
         $this->writeFallbackSpecs('200');
         $this->writeValidatedCoverage([[200, DecodedBody::absent(), 'application/json']]);
 
-        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate(requireDirect: true));
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('200 application/json    VIOLATED [GSO401]', $this->stdout);
     }
 
     #[Test]
-    public function an_undeclared_content_type_selects_no_media_type(): void
+    public function an_undeclared_content_type_alone_does_not_cover_the_response(): void
     {
         $this->writeFallbackSpecs('200');
         $this->writeValidatedCoverage([[200, DecodedBody::present('<p>hi</p>'), 'text/html']]);
 
-        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
-        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
-        $this->assertStringContainsString('200 application/json    covered, NOT DIRECT [GSO411]', $this->stdout);
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+        $this->assertStringContainsString('200 application/json    VIOLATED [GSO401]', $this->stdout);
     }
 
     #[Test]
     public function a_skip_alone_stays_uncovered_and_a_validation_elsewhere_is_not_direct(): void
     {
         $this->writeFallbackSpecs('default');
-        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json']]);
+        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json']], ['5\d\d']);
 
         $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
         $this->assertStringContainsString('default application/json    SKIPPED [GSO401]', $this->stdout);
 
-        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json'], [200, DecodedBody::present(1), 'application/json']]);
+        $this->writeValidatedCoverage([[503, DecodedBody::present('down'), 'application/json'], [200, DecodedBody::present(1), 'application/json']], ['5\d\d']);
         $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
         $this->assertStringContainsString('default application/json    covered, NOT DIRECT [GSO411]', $this->stdout);
     }
@@ -1287,13 +1382,14 @@ class CoverageGateCommandTest extends TestCase
      * went through the real response validator against `openapi.json`.
      *
      * @param list<array{int, DecodedBody, ?string}> $observations status, body, Content-Type
+     * @param list<string> $skip
      */
-    private function writeValidatedCoverage(array $observations): void
+    private function writeValidatedCoverage(array $observations, array $skip = []): void
     {
-        $this->writeGeneratedCoverage(static function (OpenApiCoverageTracker $tracker) use ($observations): void {
+        $this->writeGeneratedCoverage(static function (OpenApiCoverageTracker $tracker) use ($observations, $skip): void {
             OpenApiCoverageTracker::resetCurrent();
             OpenApiCoverageTracker::setCurrent($tracker);
-            $validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker());
+            $validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: $skip);
             foreach ($observations as [$status, $body, $contentType]) {
                 $validator->validate('openapi', 'GET', '/pets', $status, $body, $contentType);
             }

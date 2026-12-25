@@ -12,6 +12,9 @@ return [
         'default' => 'golden',
         'names' => ['front', 'admin'],
     ],
+    'validation' => [
+        'skip_response_codes' => ['5\\d\\d'],
+    ],
     'strict' => [
         'required' => [
             'run' => 'fail',
@@ -20,6 +23,7 @@ return [
     'coverage' => [
         'min_coverage' => [
             'endpoint' => 80,
+            'strict' => false,
         ],
         'report_output' => [
             'markdown' => 'build/coverage.md',
@@ -46,4 +50,6 @@ Warnings:
   - spec.base_path: phpunit.xml overrides the value from gesso.php (openapi replaces <repo>/tests/fixtures/golden).
   - spec.names: phpunit.xml overrides the value from gesso.php ([front, admin] replaces [golden]).
   - strict.required.run: phpunit.xml overrides the value from gesso.php (fail replaces warn).
+  - validation.skip_response_codes: Gesso 3.0 validates 5xx responses by default; the proposal keeps the v2 value ['5\d\d']. Delete the line to validate them.
+  - coverage.min_coverage.strict: Gesso 3.0 fails the run on a missed threshold by default; the proposal keeps the v2 behaviour (false). Delete the line to fail on a miss.
 

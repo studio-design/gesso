@@ -59,7 +59,7 @@ use function var_export;
  * use Studio\Gesso\Attribute\OpenApiSpec;
  * use Studio\Gesso\Symfony\OpenApiAssertions;
  *
- * #[OpenApiSpec('front')]
+ * #[OpenApiSpec('api')]
  * final class PetsTest extends WebTestCase
  * {
  *     use OpenApiAssertions;
@@ -332,7 +332,7 @@ trait OpenApiAssertions
     /**
      * Status-code patterns whose response bodies are not validated. Override
      * to pin a per-suite set; the default follows `skip_response_codes` from
-     * gesso.php, else 5xx.
+     * gesso.php, else nothing.
      *
      * @return string[]
      */

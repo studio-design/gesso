@@ -497,6 +497,9 @@ to case, without a case for each alternative.
 
 ## Memory for large schemas
 
+> **Experimental.** The effect, range, and default of `fuzz.cache_memory_mb` may change in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
+
 The explorers check every value they generate against its schema, and keep
 the schemas they have checked against parsed so the next check does not parse
 them again. `fuzz.cache_memory_mb` in [`gesso.php`](configuration.md) is how
@@ -660,7 +663,7 @@ What it asserts depends on why the case failed:
 | Failure | Assertion |
 |---|---|
 | An exception with failure codes (`[GSO212]`), such as `auto_assert` | the OpenAPI response assertion, which fails with the same codes |
-| A status the case did not expect: anything but 2xx, or for a negative case a class outside `expectedStatusClasses` | `assertNotSame(<status>, …)` or `assertContains(intdiv(…, 100), [4])`, then the OpenAPI assertion (5xx are skipped by it by default) |
+| A status the case did not expect: anything but 2xx, or for a negative case a class outside `expectedStatusClasses` | `assertNotSame(<status>, …)` or `assertContains(intdiv(…, 100), [4])`, then the OpenAPI assertion |
 | Another exception thrown while dispatching | the OpenAPI assertion; sending the request throws again |
 
 A valid case's JSON body is first reduced with `FailureReducer`: the case is

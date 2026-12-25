@@ -67,6 +67,15 @@ final class OpenApiAssertionsTest extends TestCase
     }
 
     #[Test]
+    public function an_undocumented_500_fails_by_default(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('Status code 503 not defined');
+
+        $this->assertOpenApiResponse(new Response(503), method: 'POST', path: '/widgets/42');
+    }
+
+    #[Test]
     public function assertion_failure_includes_the_operation_and_spec(): void
     {
         $request = new Request('GET', 'https://example.test/body/scalar');

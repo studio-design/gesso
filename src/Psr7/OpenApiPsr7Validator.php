@@ -31,6 +31,7 @@ use Studio\Gesso\Validation\Support\DeferredBodyPresence;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\ParameterStyleDeserializer;
 use Studio\Gesso\Validation\Support\SequentialBodyDecoder;
+use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 use Studio\Gesso\ValidationIssue;
 use Throwable;
 
@@ -58,18 +59,21 @@ final class OpenApiPsr7Validator
 
     /**
      * @param null|int $maxErrors errors reported per request/response (0 = unlimited); `null` reads `validation.max_errors`, else 20
-     * @param string[] $skipResponseCodes
-     * @param string[] $skipRequestValidationResponseCodes
+     * @param null|string[] $skipResponseCodes `null` reads `validation.skip_response_codes`, else none
+     * @param null|string[] $skipRequestValidationResponseCodes `null` reads `validation.skip_request_validation_response_codes`, else 422 and 400
      */
     public function __construct(
         private readonly string $specName,
         ?int $maxErrors = null,
-        array $skipResponseCodes = OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES,
-        array $skipRequestValidationResponseCodes = OpenApiRequestValidator::DEFAULT_SKIP_REQUEST_VALIDATION_RESPONSE_CODES,
+        ?array $skipResponseCodes = null,
+        ?array $skipRequestValidationResponseCodes = null,
     ) {
         $this->requestValidator = new OpenApiRequestValidator(
             maxErrors: $maxErrors,
-            skipRequestValidationResponseCodes: $skipRequestValidationResponseCodes,
+            skipRequestValidationResponseCodes: $skipRequestValidationResponseCodes
+                ?? ValidationPolicyDefaults::skipRequestValidationResponseCodes(
+                    OpenApiRequestValidator::DEFAULT_SKIP_REQUEST_VALIDATION_RESPONSE_CODES,
+                ),
         );
         $this->responseValidator = new OpenApiResponseValidator(
             strictRequiredTracker: StrictRequiredTracker::current(),
@@ -224,6 +228,7 @@ final class OpenApiPsr7Validator
                 $result->matchedContentType(),
                 schemaValidated: !$result->isSkipped(),
                 skipReason: $result->skipReason(),
+                violated: !$result->isValid(),
             );
             // Issue #1015: null unless the test index is on.
             if ($this->testIndexTracker !== null) {

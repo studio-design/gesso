@@ -9,12 +9,14 @@ declare(strict_types=1);
 // resolve against this file's directory. Full key list: docs/configuration.md.
 return [
     'spec' => [
-        // Directory containing the named spec files (front.json, front.yaml, …).
+        // Directory containing the named spec files (api.json, api.yaml, …).
         'base_path' => 'openapi',
         // Spec used when no #[OpenApiSpec] attribute or openApiSpec() override picks one.
-        // 'default' => 'front',
+        // Set this or 'names'; an omitted one is derived from the other.
+        // 'default' => 'api',
         // Specs PHPUnit loads and reports coverage for; also what gesso:routes compares.
-        // 'names' => ['front'],
+        // With several names, set 'default' too.
+        // 'names' => ['api', 'admin'],
         // Request-path prefixes stripped before matching OpenAPI paths.
         // 'strip_prefixes' => ['/api'],
     ],
@@ -22,7 +24,7 @@ return [
     // 'validation' => [
     //     'max_errors' => 20,
     //     'enforce_discriminator' => true,
-    //     'skip_response_codes' => ['5\d\d'],
+    //     'skip_response_codes' => [], // e.g. ['5\d\d'] to skip server errors
     //     'skip_request_validation_response_codes' => ['422', '400'],
     //     'redact_names' => ['authorization', 'cookie', 'api_key', 'token', 'secret', 'password'],
     //     // Kibibytes of parsed schemas each worker keeps between validations.

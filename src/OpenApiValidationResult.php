@@ -158,7 +158,7 @@ final readonly class OpenApiValidationResult
 
     /**
      * Represents a response whose body was intentionally not validated (e.g. a
-     * 5xx production error that the spec does not document). isValid() stays
+     * status listed in `skip_response_codes`). isValid() stays
      * true so callers that gate on it (e.g. PHPUnit assertions) treat the
      * result as non-failing; isSkipped() / outcome() distinguish it from a
      * genuine successful schema match.

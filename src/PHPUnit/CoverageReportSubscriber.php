@@ -101,7 +101,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      * @param null|float $minSdkExerciseCoverage Gate SDK decoder exercise at eligible response-schema granularity.
      * @param null|float $minConstrainedResponseCoverage Issue #856: gate the share of validated responses whose
      *                                                   schema is not unconstrained (`100` = none unconstrained).
-     * @param bool $minCoverageStrict Treat threshold misses as exit non-zero (default warn-only).
+     * @param bool $minCoverageStrict Treat threshold misses as exit non-zero (the default); false only warns.
      * @param null|Closure(int): void $exitHandler Test seam for the strict-miss exit. Defaults to `exit(1)`
      *                                             deferred to shutdown, after PHPUnit has finished.
      * @param null|string $baselineGeneratePath Issue #402: destination of a violation-baseline generation run
@@ -157,7 +157,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
         private ?float $minEndpointCoverage = null,
         private ?float $minResponseCoverage = null,
         private ?float $minSdkExerciseCoverage = null,
-        private bool $minCoverageStrict = false,
+        private bool $minCoverageStrict = true,
         private ?Closure $exitHandler = null,
         private ?string $junitOutput = null,
         private ?string $jsonOutput = null,

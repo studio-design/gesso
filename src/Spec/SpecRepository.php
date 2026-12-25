@@ -212,8 +212,7 @@ final class SpecRepository
             $basePath,
             sprintf(
                 'OpenAPI bundled spec not found: %s/%s (tried extensions: %s). '
-                . "Run 'cd openapi && npm run bundle' to generate a JSON bundle, "
-                . 'or place a .yaml / .yml source file alongside.',
+                . 'Check spec.base_path and the spec name; Gesso reads the document at that path and does not build it.',
                 $basePath,
                 $specName,
                 '.' . implode(', .', self::SEARCH_EXTENSIONS),
@@ -407,7 +406,7 @@ final class SpecRepository
         $basePath = $this->requireBasePath();
 
         // Spec names may include trusted nested directories (for example,
-        // `bundled/front`) but must never select a parent or an absolute
+        // `bundled/api`) but must never select a parent or an absolute
         // filesystem location. Reject these shapes before checking existence
         // so callers cannot use the exception category as an existence probe.
         if (SpecPath::escapesBase($specName)) {

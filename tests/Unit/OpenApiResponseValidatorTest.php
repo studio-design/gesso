@@ -57,7 +57,7 @@ class OpenApiResponseValidatorTest extends TestCase
      */
     public static function provideSkip_boundary_casesCases(): iterable
     {
-        // Pin the exact 5xx boundary so that a future tweak to the default
+        // Pin the exact 5xx boundary so that a future tweak to the documented
         // pattern (e.g. accidental `5\d+` instead of `5\d\d`) cannot silently
         // widen or narrow the skip window.
         yield '499 is not skipped' => [499, false];
@@ -729,11 +729,10 @@ class OpenApiResponseValidatorTest extends TestCase
     // ========================================
 
     #[Test]
-    public function v30_500_response_is_skipped_by_default(): void
+    public function v30_500_response_is_validated_by_default(): void
     {
-        // petstore-3.0 defines 500 with an empty schema. The default skip
-        // pattern must short-circuit even when the status code is defined,
-        // so tests exercising production-only error paths stay green.
+        // petstore-3.0 defines 500 with an empty schema, so there is nothing
+        // to violate, but the response is validated, not skipped.
         $result = $this->validator->validate(
             'petstore-3.0',
             'GET',
@@ -743,16 +742,14 @@ class OpenApiResponseValidatorTest extends TestCase
         );
 
         $this->assertTrue($result->isValid());
-        $this->assertTrue($result->isSkipped());
+        $this->assertFalse($result->isSkipped());
         $this->assertSame('/v1/pets', $result->matchedPath());
     }
 
     #[Test]
-    public function v30_503_response_is_skipped_by_default(): void
+    public function v30_503_response_is_not_skipped_by_default(): void
     {
-        // petstore-3.0 does NOT define 503. The default skip pattern must
-        // suppress the normal "Status code 503 not defined" failure so that
-        // unexpected 5xx in test environments doesn't produce extra noise.
+        // petstore-3.0 does NOT define 503: a crash must not pass.
         $result = $this->validator->validate(
             'petstore-3.0',
             'GET',
@@ -761,8 +758,9 @@ class OpenApiResponseValidatorTest extends TestCase
             DecodedBody::present(['error' => 'service unavailable']),
         );
 
-        $this->assertTrue($result->isValid());
-        $this->assertTrue($result->isSkipped());
+        $this->assertFalse($result->isValid());
+        $this->assertFalse($result->isSkipped());
+        $this->assertStringContainsString('Status code 503 not defined', $result->errors()[0]);
         $this->assertSame('/v1/pets', $result->matchedPath());
     }
 
@@ -863,7 +861,7 @@ class OpenApiResponseValidatorTest extends TestCase
     #[DataProvider('provideSkip_boundary_casesCases')]
     public function skip_boundary_cases(int $statusCode, bool $expectSkipped): void
     {
-        $result = $this->validator->validate(
+        $result = (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']))->validate(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -875,11 +873,9 @@ class OpenApiResponseValidatorTest extends TestCase
     }
 
     #[Test]
-    public function v31_5xx_response_is_skipped_by_default(): void
+    public function v31_5xx_response_is_not_skipped_by_default(): void
     {
-        // petstore-3.1 does NOT define 503; skip must still fire under OAS 3.1
-        // so a future move of the skip check past version-specific schema
-        // conversion doesn't silently regress.
+        // petstore-3.1 does NOT define 503.
         $result = $this->validator->validate(
             'petstore-3.1',
             'GET',
@@ -888,8 +884,9 @@ class OpenApiResponseValidatorTest extends TestCase
             DecodedBody::present(['error' => 'service unavailable']),
         );
 
-        $this->assertTrue($result->isValid());
-        $this->assertTrue($result->isSkipped());
+        $this->assertFalse($result->isValid());
+        $this->assertFalse($result->isSkipped());
+        $this->assertStringContainsString('Status code 503 not defined', $result->errors()[0]);
         $this->assertSame('/v1/pets', $result->matchedPath());
     }
 
@@ -1918,11 +1915,11 @@ class OpenApiResponseValidatorTest extends TestCase
     #[Test]
     public function skip_by_status_code_short_circuits_header_validation(): void
     {
-        // The default 5xx skip suppresses both body and header checks —
+        // A 5xx skip suppresses both body and header checks —
         // covered endpoints that only ever return 5xx in tests should
         // not accumulate `[response-header]` errors against required-header
         // declarations.
-        $result = $this->validator->validate(
+        $result = (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']))->validate(
             'response-headers-edge',
             'GET',
             '/items/never-thrown',
@@ -2274,9 +2271,9 @@ class OpenApiResponseValidatorTest extends TestCase
     {
         // Pin the order of operations: skip-by-status-code must run BEFORE
         // resolveResponseKey. A spec declaring only `default` + a 503
-        // response with the default 5\d\d skip pattern enabled must yield
+        // response with a 5\d\d skip pattern must yield
         // isSkipped() — NOT validated against `default`.
-        $validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker()); // default skip = ['5\d\d']
+        $validator = new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']);
 
         $result = $validator->validate(
             'spec-fallback',
@@ -2381,7 +2378,7 @@ class OpenApiResponseValidatorTest extends TestCase
     #[DataProvider('provideEvery_outcome_carries_the_spec_name_and_the_method_as_passedCases')]
     public function every_outcome_carries_the_spec_name_and_the_method_as_passed(string $path, int $status, OpenApiValidationOutcome $outcome): void
     {
-        $result = $this->validator->validate(
+        $result = (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']))->validate(
             'petstore-3.0',
             'get',
             $path,
@@ -2439,7 +2436,7 @@ class OpenApiResponseValidatorTest extends TestCase
         // Skip happens before the spec response map is consulted — coverage
         // tracking reconciles literal status against any 5XX/default key
         // declared in the spec at compute time (see OpenApiCoverageTracker).
-        $result = $this->validator->validate(
+        $result = (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']))->validate(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -3265,6 +3262,27 @@ class OpenApiResponseValidatorTest extends TestCase
         $result = $this->validator->validate($spec, 'GET', $path, 200, DecodedBody::fromLegacy($body), 'application/json');
 
         $this->assertSame($valid, $result->isValid(), $result->errorMessage());
+    }
+
+    #[Test]
+    public function an_undocumented_500_fails_by_default(): void
+    {
+        $result = $this->validator->validate('petstore-3.0', 'GET', '/v1/pets', 503, DecodedBody::present(['error' => 'boom']));
+
+        $this->assertFalse($result->isValid());
+        $this->assertStringContainsString('Status code 503 not defined', $result->errors()[0]);
+    }
+
+    #[Test]
+    public function a_documented_500_is_validated_by_default(): void
+    {
+        $invalid = $this->validator->validate('range-keys', 'GET', '/widgets', 500, DecodedBody::present((object) ['error' => 5]), 'application/json');
+        $valid = $this->validator->validate('range-keys', 'GET', '/widgets', 500, DecodedBody::present((object) ['error' => 'boom']), 'application/json');
+
+        $this->assertFalse($invalid->isValid());
+        $this->assertFalse($invalid->isSkipped());
+        $this->assertTrue($valid->isValid());
+        $this->assertFalse($valid->isSkipped());
     }
 
     private function validateForm(string $path, mixed $body, string $spec = 'form-response'): OpenApiValidationResult

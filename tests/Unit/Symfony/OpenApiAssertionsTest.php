@@ -214,14 +214,14 @@ final class OpenApiAssertionsTest extends TestCase
     }
 
     #[Test]
-    public function skipped_5xx_response_passes_validation(): void
+    public function a_500_response_fails_by_default(): void
     {
         $request = Request::create('/v1/pets', 'GET');
-        $response = new JsonResponse(['anything' => true], 500);
 
-        // 5xx matches the default skip pattern: body validation is skipped and
-        // the result stays valid even though the body is off-schema.
-        $this->assertOpenApiResponse($response, $request);
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('Status code 503 not defined');
+
+        $this->assertOpenApiResponse(new JsonResponse(['anything' => true], 503), $request);
     }
 
     #[Test]

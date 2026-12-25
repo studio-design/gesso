@@ -80,7 +80,7 @@ final class HtmlCoverageRenderer
             '<meta charset="UTF-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
             '<title>OpenAPI Contract Test Coverage</title>',
-            '<style>' . self::stylesheet() . '</style>',
+            '<style>' . self::stylesheet($totals['responseViolated'] > 0) . '</style>',
             '</head>',
             '<body>',
             '<header class="page-header">',
@@ -114,7 +114,7 @@ final class HtmlCoverageRenderer
             '<div class="aggregate">'
             . '<p class="metric"><strong>%d / %d</strong> endpoints fully covered (%s%%)</p>'
             . '<p class="metric"><strong>%d / %d</strong> responses covered (%s%%)</p>'
-            . '<p class="meta">%d skipped, %d uncovered, %d partial endpoints, %d uncovered endpoints, %d request-only%s</p>'
+            . '<p class="meta">%d skipped, %d uncovered, %s%d partial endpoints, %d uncovered endpoints, %d request-only%s</p>'
             . '</div>',
             $totals['endpointFullyCovered'],
             $totals['endpointTotal'],
@@ -124,6 +124,7 @@ final class HtmlCoverageRenderer
             $responsePct,
             $totals['responseSkipped'],
             $totals['responseUncovered'],
+            $totals['responseViolated'] > 0 ? sprintf('%d violated, ', $totals['responseViolated']) : '',
             $totals['endpointPartial'],
             $totals['endpointUncovered'],
             $totals['endpointRequestOnly'],
@@ -344,7 +345,7 @@ final class HtmlCoverageRenderer
         return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
-    private static function stylesheet(): string
+    private static function stylesheet(bool $anyViolated): string
     {
         // Kept terse intentionally — the goal is readable CI output, not a
         // design system. The `.state-<value>` selectors below must mirror
@@ -370,6 +371,8 @@ final class HtmlCoverageRenderer
             '.state-uncovered{border-left:4px solid #d73a49;padding-left:0.5rem;}',
             '.state-request-only{border-left:4px solid #6f42c1;padding-left:0.5rem;}',
             '.state-skipped{border-left:4px solid #aaa;padding-left:0.5rem;}',
+            // Only with a violated row, so a clean report reads as before.
+            $anyViolated ? '.state-violated{border-left:4px solid #b60205;border-left-style:double;padding-left:0.5rem;}' : '',
             '.unconstrained{border-left-style:dashed;}',
             '.endpoint{margin:0.5rem 0;padding:0.5rem;border:1px solid #eee;border-radius:4px;}',
             '.endpoint summary{cursor:pointer;}',

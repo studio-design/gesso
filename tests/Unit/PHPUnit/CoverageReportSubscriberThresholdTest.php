@@ -130,6 +130,43 @@ class CoverageReportSubscriberThresholdTest extends TestCase
     }
 
     #[Test]
+    public function a_threshold_miss_exits_when_strict_is_omitted(): void
+    {
+        OpenApiCoverageTracker::current()->recordResponseOn(
+            'petstore-3.0',
+            'GET',
+            '/v1/pets',
+            '200',
+            'application/json',
+            schemaValidated: true,
+        );
+
+        $exitCode = null;
+        $stderr = '';
+        $subscriber = new CoverageReportSubscriber(
+            specs: ['petstore-3.0'],
+            outputFile: null,
+            consoleOutput: ConsoleOutput::DEFAULT,
+            githubSummaryPath: null,
+            stderrWriter: static function (string $msg) use (&$stderr): void {
+                $stderr .= $msg;
+            },
+            sidecarDir: $this->tmpDir,
+            minEndpointCoverage: 80.0,
+            exitHandler: static function (int $code) use (&$exitCode): void {
+                $exitCode = $code;
+            },
+        );
+
+        ob_start();
+        $subscriber->notify($this->fakeExecutionFinished());
+        ob_get_clean();
+
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('[OpenAPI Coverage] FAIL:', $stderr);
+    }
+
+    #[Test]
     public function non_strict_threshold_miss_only_warns(): void
     {
         OpenApiCoverageTracker::current()->recordResponseOn(
@@ -260,7 +297,7 @@ class CoverageReportSubscriberThresholdTest extends TestCase
             },
             sidecarDir: $this->tmpDir,
             minEndpointCoverage: 80.0,
-            // strict omitted → warn-only
+            minCoverageStrict: false,
             exitHandler: static function (int $code) use (&$exitCode): void {
                 $exitCode = $code;
             },

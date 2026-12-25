@@ -276,7 +276,8 @@ final class TestIndexTrackerTest extends TestCase
         $tracker = self::recordingTracker();
         $tracker->enterTest('App\Tests\ATest', 'test_a', false);
 
-        $this->assertTrue($this->validate('/pets', 503, null)->isSkipped());
+        $skipping = new OpenApiResponseValidator(skipResponseCodes: ['5\d\d']);
+        $this->assertTrue($skipping->validate(self::SPEC, 'GET', '/pets', 503, DecodedBody::present(null), 'application/json')->isSkipped());
         $this->assertNull($this->validate('/cats', 404, ['id' => 1])->matchedStatusCode());
         $this->assertFalse($this->validate('/pets', 200, ['id' => 'not an integer'])->isValid());
 

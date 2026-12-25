@@ -109,7 +109,7 @@ use function var_export;
 /**
  * Pre-test compatibility diagnostics for one or more OpenAPI documents.
  *
- * @phpstan-type DoctorOptions array{specs?: list<string>, strip_prefixes?: list<string>, remote_ref_hosts?: list<string>, acknowledged_unvalidatable_schemes?: list<string>, remote_ref_max_bytes?: int|string, local_ref_root?: string, config_ref_root?: string, config_specs?: list<string>, config_escaping_names?: list<string>, config?: string, format?: string, output_file?: string, allow_remote_refs?: bool, phpunit_snippet?: bool, emit_config?: bool, help?: bool, invalid_options?: list<string>}
+ * @phpstan-type DoctorOptions array{specs?: list<string>, strip_prefixes?: list<string>, remote_ref_hosts?: list<string>, acknowledged_unvalidatable_schemes?: list<string>, remote_ref_max_bytes?: int|string, local_ref_root?: string, config_base_path?: string, config_ref_root?: string, config_specs?: list<string>, config_escaping_names?: list<string>, config?: string, format?: string, output_file?: string, allow_remote_refs?: bool, phpunit_snippet?: bool, emit_config?: bool, help?: bool, invalid_options?: list<string>}
  * @phpstan-type DoctorIssue array{severity: 'error'|'warning'|'skipped', category: string, spec: ?string, message: string, suggestion: ?string, code: ?string, docs_url: ?string, pointer?: string, schema_pointer?: ?string}
  * @phpstan-type SpecResult array{path: string, name: string, openapi: string, dialect: string, operations: int, responses: int}
  *
@@ -227,7 +227,12 @@ final class DoctorCommand
             }
         }
         if (($options['specs'] ?? []) === [] && ($options['config_escaping_names'] ?? []) === []) {
-            return $this->usageError('At least one --spec is required.', self::USAGE_PREFIX);
+            $basePath = $options['config_base_path'] ?? null;
+            $message = $basePath === null
+                ? 'At least one --spec is required.'
+                : 'At least one --spec is required, or set spec.default in gesso.php. ' . ConfigurationBridge::specDocumentsSentence($basePath);
+
+            return $this->usageError($message, self::USAGE_PREFIX);
         }
         if (!in_array($format, ['text', 'json'], true)) {
             return $this->usageError("Unsupported --format={$format}.", self::USAGE_PREFIX);
@@ -365,9 +370,9 @@ final class DoctorCommand
     /**
      * Issue #660: default the options the PHPUnit extension also reads from
      * `gesso.php`, so the doctor checks the bundle the suite enforces. The spec
-     * list follows `spec.base_path` + `spec.names` (`front` when names are
-     * absent, as in the extension), with the base path as the local-ref root
-     * the runtime loader confines refs to. Explicit flags win.
+     * list follows `spec.base_path` + `spec.names` (else `spec.default`, as in
+     * the extension), with the base path as the local-ref root the runtime
+     * loader confines refs to. Explicit flags win.
      *
      * @param DoctorOptions $options
      * @param array<string, bool|float|int|list<string>|string> $shared
@@ -380,14 +385,15 @@ final class DoctorCommand
         if (is_string($basePath)) {
             $basePath = realpath($basePath) ?: $basePath;
             if (($options['specs'] ?? []) === []) {
-                $names = $shared['specs'] ?? ['front'];
-                $names = is_array($names) ? $names : ['front'];
+                $names = $shared['specs'] ?? [];
+                $names = is_array($names) ? $names : [];
                 $options['config_escaping_names'] = array_values(array_filter($names, SpecPath::escapesBase(...)));
                 $options['specs'] = array_map(
                     static fn(string $name): string => self::cwdRelative(self::entryDocument($basePath, $name)),
                     array_values(array_filter($names, static fn(string $name): bool => !SpecPath::escapesBase($name))),
                 );
                 $options['config_specs'] = $options['specs'];
+                $options['config_base_path'] = $basePath;
             }
             if (is_dir($basePath)) {
                 $options['config_ref_root'] = $basePath;
