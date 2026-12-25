@@ -103,6 +103,19 @@ without a `maxErrors` argument and to Laravel's `OpenApiHttpFake`, which used a
 fixed cap of 20 whatever it was set to (#883). Only the number of listed issues
 changes; no verdict moves. With the key unset the cap stays 20.
 
+### The PSR-7 validator reads the configured skip lists
+
+An `OpenApiPsr7Validator` built without the matching argument now follows
+`validation.skip_response_codes` and
+`validation.skip_request_validation_response_codes`, as the core validators do
+(#1137). A status it skipped silently can now fail, and the reverse. This needs
+the PHPUnit extension, which is what reads `gesso.php`.
+
+To keep the old behaviour, pass the old patterns as the `skipResponseCodes`
+(`5\d\d`) and `skipRequestValidationResponseCodes` (`422`, `400`) arguments.
+With the keys unset no verdict changes, and `gesso config:migrate` writes
+nothing for this.
+
 ### CLI flags and exit codes
 
 Each removed spelling is now a usage error (exit `2`) whose message names the
