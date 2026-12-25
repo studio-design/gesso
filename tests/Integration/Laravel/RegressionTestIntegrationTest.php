@@ -70,11 +70,12 @@ class RegressionTestIntegrationTest extends RegressionLaravelTestCase
     {
         [$message] = $this->failingExploration('createItem');
         $file = $this->file($message);
-        $this->assertStringContainsString('self::assertNotSame(500, $response->getStatusCode());', (string) file_get_contents($file));
+        // auto_assert fails the 500 itself, so the file asserts the contract.
+        $this->assertStringContainsString('$this->assertOpenApiResponse($response);', (string) file_get_contents($file));
 
         [$exit, $output] = $this->runWritten($file, fixed: false);
         $this->assertNotSame(0, $exit, $output);
-        $this->assertStringContainsString('500 is not identical to 500', $output);
+        $this->assertStringContainsString('[GSO203] Status code 500 not defined', $output);
 
         [$exit, $output] = $this->runWritten($file, fixed: true);
         $this->assertSame(0, $exit, $output);

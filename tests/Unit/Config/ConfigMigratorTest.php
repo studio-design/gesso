@@ -27,6 +27,7 @@ use function dirname;
 use function file_get_contents;
 use function file_put_contents;
 use function htmlspecialchars;
+use function implode;
 use function is_dir;
 use function json_decode;
 use function ksort;
@@ -181,6 +182,8 @@ final class ConfigMigratorTest extends TestCase
             'validation' => [
                 'enforce_discriminator' => false,
                 'acknowledged_unvalidatable_schemes' => ['oauth'],
+                // The v2 default, which v3 changed, is kept.
+                'skip_response_codes' => ['5\d\d'],
                 'skip_request_validation_response_codes' => ['400'],
             ],
             'laravel' => [
@@ -235,8 +238,176 @@ final class ConfigMigratorTest extends TestCase
         $result = ConfigMigrator::scan($this->dir);
 
         $this->assertTrue($result['existing']);
-        $this->assertSame(['spec' => ['base_path' => 'specs', 'default' => 'front']], $result['config']);
+        $this->assertSame(['spec' => ['base_path' => 'specs', 'default' => 'front', 'names' => ['front']], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
         $this->assertStringContainsString('spec.default: phpunit.xml overrides the value from gesso.php', $result['warnings'][0]);
+    }
+
+    #[Test]
+    public function a_v2_source_keeps_the_5xx_skip(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="default_spec" value="front"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['spec' => ['default' => 'front', 'names' => ['front']], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
+        $this->assertStringContainsString("validation.skip_response_codes: Gesso 3.0 validates 5xx responses by default; the proposal keeps the v2 value ['5\\d\\d']", implode("\n", $result['warnings']));
+    }
+
+    /** The published v2 file spells the default through the constant, whose value v3 changed. */
+    #[Test]
+    public function a_published_v2_laravel_config_keeps_the_5xx_skip(): void
+    {
+        file_put_contents($this->dir . '/config/gesso.php', <<<'PHP'
+            <?php
+            use Studio\Gesso\OpenApiResponseValidator;
+
+            return [
+                'default_spec' => 'front',
+                // 'skip_response_codes' => [],
+                'skip_response_codes' => OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES,
+            ];
+            PHP);
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['5\d\d'], $result['config']['validation']['skip_response_codes'] ?? null);
+    }
+
+    /** v2 let the published Laravel config win over gesso.php, so its default must too. */
+    #[Test]
+    public function a_published_v2_default_overrides_gesso_php(): void
+    {
+        file_put_contents($this->dir . '/gesso.php', "<?php return ['validation' => ['skip_response_codes' => []]];");
+        file_put_contents($this->dir . '/config/gesso.php', '<?php return ["skip_response_codes" => \Studio\Gesso\OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES];');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['5\d\d'], $result['config']['validation']['skip_response_codes'] ?? null);
+    }
+
+    #[Test]
+    public function an_explicit_empty_v2_skip_list_stays_empty(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="skip_response_codes" value=""/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['spec' => ['names' => ['front']], 'validation' => ['skip_response_codes' => []]], $result['config']);
+        $this->assertSame(["spec.names: Gesso 3.0 has no built-in spec name; the proposal keeps the v2 default ['front']."], $result['warnings']);
+    }
+
+    /** A v2 value equal to the v2 default still beats an existing gesso.php, as it did at runtime. */
+    #[Test]
+    public function an_explicit_v2_default_skip_list_overrides_gesso_php(): void
+    {
+        file_put_contents($this->dir . '/gesso.php', "<?php return ['validation' => ['skip_response_codes' => []]];");
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="skip_response_codes" value="5\d\d"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['spec' => ['names' => ['front']], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
+    }
+
+    /** An empty section holds no value, so it must not drop what migrates into it. */
+    #[Test]
+    public function an_empty_gesso_php_section_keeps_the_migrated_keys(): void
+    {
+        file_put_contents($this->dir . '/gesso.php', "<?php return ['validation' => []];");
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="max_errors" value="5"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['spec' => ['names' => ['front']], 'validation' => ['max_errors' => 5, 'skip_response_codes' => ['5\d\d']]], $result['config']);
+    }
+
+    /** Only a v2 project sets a removed parameter, also one that moves nowhere. */
+    #[Test]
+    public function a_removed_parameter_without_a_successor_keeps_the_v2_defaults(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="enum_spec_base_path" value="openapi"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['spec' => ['names' => ['front']], 'validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
+    }
+
+    #[Test]
+    public function a_v2_list_built_from_the_changed_constant_is_reported(): void
+    {
+        file_put_contents($this->dir . '/config/gesso.php', <<<'PHP'
+            <?php
+            use Studio\Gesso\OpenApiResponseValidator;
+
+            return ['skip_response_codes' => [...OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES, '404']];
+            PHP);
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['404'], $result['config']['validation']['skip_response_codes'] ?? null);
+        $this->assertStringContainsString('DEFAULT_SKIP_RESPONSE_CODES', $result['warnings'][0] ?? '');
+    }
+
+    #[Test]
+    public function a_project_already_on_gesso_php_gets_no_skip_list(): void
+    {
+        file_put_contents($this->dir . '/gesso.php', "<?php return ['spec' => ['default' => 'front']];");
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension"/></extensions></phpunit>');
+
+        $this->assertNull(ConfigMigrator::scan($this->dir)['config']);
+    }
+
+    #[Test]
+    public function a_v2_threshold_without_strict_keeps_warn_only(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="min_response_coverage" value="60"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['response' => 60, 'strict' => false], $result['config']['coverage']['min_coverage'] ?? null);
+        $this->assertStringContainsString('coverage.min_coverage.strict: Gesso 3.0 fails the run on a missed threshold by default', implode("\n", $result['warnings']));
+    }
+
+    /** v2 read `<parameter name="…"/>` and an empty value as on. */
+    #[Test]
+    public function a_v2_strict_flag_without_a_value_stays_on(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="min_response_coverage" value="60"/><parameter name="min_coverage_strict" value=""/></bootstrap></extensions></phpunit>');
+
+        $this->assertSame(['response' => 60, 'strict' => true], ConfigMigrator::scan($this->dir)['config']['coverage']['min_coverage'] ?? null);
+    }
+
+    #[Test]
+    public function an_explicit_v2_strict_true_wins_over_gesso_php_false(): void
+    {
+        file_put_contents($this->dir . '/gesso.php', "<?php return ['coverage' => ['min_coverage' => ['endpoint' => 80, 'strict' => false]]];");
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="min_coverage_strict" value="true"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertTrue($result['config']['coverage']['min_coverage']['strict'] ?? null);
+    }
+
+    #[Test]
+    public function a_removed_threshold_flag_without_strict_says_a_miss_now_exits_one(): void
+    {
+        file_put_contents($this->dir . '/Makefile', "a:\n\tgesso coverage:merge --min-endpoint-coverage=80\nb:\n\tgesso coverage:merge --min-response-coverage=80 --min-coverage-strict\nc:\n\tgesso coverage:merge --min-endpoint-coverage=80 --min-coverage-strict=false\n");
+
+        $actions = array_column(ConfigMigrator::scan($this->dir)['findings'], 'action');
+
+        $this->assertCount(5, $actions);
+        $this->assertStringContainsString('; a miss now exits 1, add strict=false to keep the warning', $actions[0]);
+        $this->assertStringNotContainsString('a miss now exits 1', $actions[1] . $actions[2]);
+        // An explicit false moves with its own flag, so the threshold needs no advice.
+        $this->assertStringNotContainsString('a miss now exits 1', $actions[3]);
+        $this->assertSame('use --min-coverage="strict=false"', $actions[4]);
     }
 
     #[Test]
@@ -283,6 +454,27 @@ final class ConfigMigratorTest extends TestCase
 
         $this->assertStringStartsWith("<?php\n\ndeclare(strict_types=1);\n", $source);
         $this->assertSame(['spec' => ['names' => ['a', "b'c"]], 'validation' => ['max_errors' => 0]], self::evaluate($source, $this->dir));
+    }
+
+    #[Test]
+    public function a_v2_extension_without_specs_keeps_front(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="spec_base_path" value="openapi"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['front'], $result['config']['spec']['names']);
+        $this->assertStringContainsString("spec.names: Gesso 3.0 has no built-in spec name; the proposal keeps the v2 default ['front'].", implode("\n", $result['warnings']));
+    }
+
+    #[Test]
+    public function declared_names_are_not_replaced_by_front(): void
+    {
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="specs" value="api"/></bootstrap></extensions></phpunit>');
+
+        $this->assertSame(['api'], ConfigMigrator::scan($this->dir)['config']['spec']['names']);
     }
 
     /** @return array<string, mixed> */

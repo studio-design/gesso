@@ -24,8 +24,9 @@ vendor/bin/gesso stubs \
 ```
 
 Without `--coverage` the whole spec is scaffolded. With it, a response the
-document reports as `validated` is skipped; `uncovered` and `skipped` responses
-both get a stub, because a skipped response is untested too.
+document reports as `validated` or `violated` gets no stub, because a test
+already calls it; `uncovered` and `skipped` responses both get one, because a
+skipped response is untested too.
 
 Laravel users can run the same thing through Artisan, which takes the spec from
 `spec.default` / `spec.base_path` in the root `gesso.php`:

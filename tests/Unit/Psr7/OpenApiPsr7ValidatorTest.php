@@ -368,7 +368,7 @@ final class OpenApiPsr7ValidatorTest extends TestCase
         $this->assertFalse($result->isSkipped());
         $state = OpenApiCoverageTracker::current()->exportStateOn();
         $this->assertSame(
-            ['state' => 'validated', 'hits' => 1, 'skipReason' => null],
+            ['state' => 'violated', 'hits' => 1, 'skipReason' => null],
             $state['specs']['psr7']['GET /body/scalar']['responses']['500:*'] ?? null,
         );
     }
@@ -1001,5 +1001,77 @@ final class OpenApiPsr7ValidatorTest extends TestCase
         } finally {
             ValidationPolicyDefaults::reset();
         }
+    }
+
+    #[Test]
+    public function null_skip_lists_read_the_configured_policy(): void
+    {
+        try {
+            ValidationPolicyDefaults::configure(skipResponseCodes: [], skipRequestValidationResponseCodes: []);
+
+            $this->assertSame(
+                [
+                    400 => ['failed', 'failed'],
+                    422 => ['failed', 'failed'],
+                    500 => ['failed', 'failed'],
+                ],
+                self::skipListVerdicts(new OpenApiPsr7Validator('psr7-skip-lists')),
+            );
+
+            // An explicit array still wins.
+            $this->assertSame(
+                [
+                    400 => ['skipped', 'failed'],
+                    422 => ['failed', 'failed'],
+                    500 => ['failed', 'skipped'],
+                ],
+                self::skipListVerdicts(new OpenApiPsr7Validator(
+                    'psr7-skip-lists',
+                    skipResponseCodes: ['500'],
+                    skipRequestValidationResponseCodes: ['400'],
+                )),
+            );
+        } finally {
+            ValidationPolicyDefaults::reset();
+        }
+    }
+
+    #[Test]
+    public function unconfigured_skip_lists_are_422_400_on_requests_and_empty_on_responses(): void
+    {
+        ValidationPolicyDefaults::reset();
+
+        $this->assertSame(
+            [
+                400 => ['skipped', 'failed'],
+                422 => ['skipped', 'failed'],
+                500 => ['failed', 'failed'],
+            ],
+            self::skipListVerdicts(new OpenApiPsr7Validator('psr7-skip-lists')),
+        );
+    }
+
+    /**
+     * An invalid request and an invalid response per status.
+     *
+     * @return array<int, array{string, string}> status => [request verdict, response verdict]
+     */
+    private static function skipListVerdicts(OpenApiPsr7Validator $validator): array
+    {
+        $headers = ['Content-Type' => 'application/json'];
+        $request = new Request('POST', '/notes', $headers, '{}');
+        $verdicts = [];
+        foreach ([400, 422, 500] as $status) {
+            $results = [
+                $validator->validateRequest($request, $status),
+                $validator->validateResponse($request, new Response($status, $headers, '{}')),
+            ];
+            $verdicts[$status] = array_map(
+                static fn($result): string => $result->isSkipped() ? 'skipped' : ($result->isValid() ? 'passed' : 'failed'),
+                $results,
+            );
+        }
+
+        return $verdicts;
     }
 }

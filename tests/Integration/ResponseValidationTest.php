@@ -205,7 +205,7 @@ class ResponseValidationTest extends TestCase
     #[Test]
     public function response_500_marks_skipped_response_with_range_reconciliation(): void
     {
-        $result = $this->validator->validate(
+        $result = (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']))->validate(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -246,7 +246,7 @@ class ResponseValidationTest extends TestCase
         );
         $this->recordResult('petstore-3.0', 'GET', $ok);
 
-        $skip = $this->validator->validate(
+        $skip = (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']))->validate(
             'petstore-3.0',
             'GET',
             '/v1/pets',
@@ -270,7 +270,7 @@ class ResponseValidationTest extends TestCase
     #[Test]
     public function response_500_then_200_keeps_pair_validated_independently(): void
     {
-        $skip = $this->validator->validate(
+        $skip = (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']))->validate(
             'petstore-3.0',
             'GET',
             '/v1/pets',

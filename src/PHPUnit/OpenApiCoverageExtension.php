@@ -335,9 +335,16 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         $child['basePath'] = $basePath;
         $child['stripPrefixes'] = $stripPrefixes;
 
-        $specs = ['front'];
-        if ($parameters->has('specs')) {
-            $specs = $parameters->strings('specs');
+        $specs = $parameters->has('specs') ? $parameters->strings('specs') : [];
+        if ($specs === []) {
+            $message = 'no OpenAPI spec selected: neither spec.names nor spec.default is set.';
+            $documents = ConfigurationBridge::specDocumentsSentence($basePath);
+            Diagnostics::stderr(
+                '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . ' ' . rtrim("{$message} {$documents}") . "\n"
+                . "  Action: set 'spec' => ['default' => '<name>'] in gesso.php.\n",
+            );
+
+            throw new InvalidGessoConfigurationException($message);
         }
 
         // Eager-load every registered spec so structural problems surface at
@@ -353,8 +360,8 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 OpenApiSpecLoader::load($spec);
             } catch (SpecFileNotFoundException $e) {
                 Diagnostics::stderr(
-                    '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " spec '{$spec}' configured in `spec.names` is not loadable: {$e->getMessage()}\n"
-                    . "  Action: regenerate the bundle (e.g. `cd openapi && npm run bundle`) or remove '{$spec}' from `spec.names` in gesso.php.\n",
+                    '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " spec '{$spec}' from gesso.php (spec.names or spec.default) is not loadable: {$e->getMessage()}\n"
+                    . "  Action: put {$spec}.json, .yaml or .yml under spec.base_path, or correct the name in gesso.php.\n",
                 );
                 Diagnostics::appendGithubStepSummaryFatalSpecBlock($githubSummaryPath, $spec, FailureCatalogue::tag('GSO011') . ' ' . $e->getMessage());
 
@@ -542,7 +549,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
 
         // Resolve strict first so threshold validation can promote bad values
         // to FATAL when the user opted in to fail-fast (issue #135 review C1).
-        $minCoverageStrict = self::resolveBooleanFlag($parameters, 'min_coverage_strict', false);
+        $minCoverageStrict = self::resolveBooleanFlag($parameters, 'min_coverage_strict', true);
         $minEndpointCoverage = self::resolveThresholdParameter($parameters, 'min_endpoint_coverage', $minCoverageStrict);
         $minResponseCoverage = self::resolveThresholdParameter($parameters, 'min_response_coverage', $minCoverageStrict);
         $minSdkExerciseCoverage = self::resolveThresholdParameter($parameters, 'min_sdk_exercise_coverage', $minCoverageStrict);
@@ -1349,7 +1356,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
      * resolveThreshold():
      *  - non-strict (warn-only): bad values become a `WARNING` and the gate
      *    is dropped so a misconfigured XML attribute surfaces in the log
-     *    without breaking opt-in users.
+     *    without breaking warn-only users.
      *  - strict:                 bad values become a `FATAL` and we throw
      *    {@see InvalidThresholdConfigurationException}, which `bootstrap()`
      *    catches and converts to `exit(1)`. A CI that opted into fail-fast

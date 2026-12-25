@@ -203,7 +203,7 @@ stage selections that bypass the `TestSuite\Filtered` event):
 Skipped artifacts: `output_file`, `junit_output`, `json_output`,
 `html_output`, and `GITHUB_STEP_SUMMARY`. Console rendering still prints
 (it's transient, scoped to your terminal). The optional coverage threshold
-gate (`min_endpoint_coverage` / `min_response_coverage`) is also skipped —
+gate (`coverage.min_coverage`) is also skipped —
 a subset cannot prove a suite-wide coverage rate, so evaluating it would
 fail every suite-selecting run (issue #438). A one-line NOTE names the
 selection signal, mirroring the `strict_required` skip:

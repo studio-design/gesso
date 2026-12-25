@@ -458,12 +458,13 @@ final class SchemaValidatorRunner
      * expected values as short JSON excerpts (v3 vision item A3).
      *
      * `schema_pointer` is an RFC 6901 pointer into the schema the validator
-     * ran — the operation's resolved schema, after `$ref` inlining and OpenAPI
-     * 3.0 conversion — ending at the failing keyword when that keyword is
-     * present there. `actual` is the JSON encoding of a scalar failing value;
-     * objects and arrays are left out (`null`), and a value under a
-     * credential-like property name or a `format: password` schema is
-     * replaced by `<redacted>`. `expected` is the JSON encoding of the
+     * ran (built from the operation's schema by `$ref` inlining and OpenAPI
+     * 3.0 conversion), ending at the failing keyword when that keyword is
+     * present there. It may run through `/$defs/<name>`, whose names are not
+     * part of the contract; `origin` is the stable location. `actual` is the
+     * JSON encoding of a scalar failing value; objects and arrays are left out
+     * (`null`), and a value under a credential-like property name or a
+     * `format: password` schema is replaced by `<redacted>`. `expected` is the JSON encoding of the
      * keyword's value when that value is a scalar or a list of scalars; a
      * subschema (`oneOf`, `items`, ...) is left out. `origin` is
      * {@see self::origin()} from `$root`, the validated schema, and

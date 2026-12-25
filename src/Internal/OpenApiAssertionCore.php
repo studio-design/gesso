@@ -160,6 +160,7 @@ trait OpenApiAssertionCore
         string $category,
         string $header,
         Closure $reproduceCommand,
+        ?string $cause = null,
     ): DecodedBody {
         try {
             return $extract();
@@ -171,7 +172,7 @@ trait OpenApiAssertionCore
                 issues: [new ValidationIssue($category, $message, keyword: ViolationFingerprint::KEYWORD_PARSE, method: $method)],
                 specName: $specName,
                 matchedMethod: $method,
-            ), $reproduceCommand)));
+            ), $reproduceCommand, $cause)));
         }
     }
 
@@ -201,6 +202,7 @@ trait OpenApiAssertionCore
         string $header,
         Closure $reproduceCommand,
         ?string $recordExcludeCategory = null,
+        ?string $cause = null,
     ): void {
         if ($result->isValid()) {
             CleanTraceAssert::assertTrue(true, '');
@@ -223,7 +225,7 @@ trait OpenApiAssertionCore
             return;
         }
 
-        $message = FailureOutput::compose($header, $result, $reproduceCommand);
+        $message = FailureOutput::compose($header, $result, $reproduceCommand, $cause);
 
         if (ValidationOutput::format() !== ValidationOutputFormat::Text) {
             CleanTraceAssert::fail($message);

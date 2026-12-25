@@ -47,9 +47,11 @@ override a setting per test with, for example,
 
 `spec.names` lists the specs PHPUnit must load and include in coverage (and
 that `gesso:routes` compares when `--spec` is absent); `spec.default` selects
-the fallback for assertions. Set both as above for a
-single-spec project. `spec.strip_prefixes` controls matching, independently
-of the `--request-prefix` option used to generate test requests.
+the fallback for assertions. Either one is enough for a single-spec project:
+an omitted `spec.names` is `[spec.default]`, and an omitted `spec.default` is
+the name in `spec.names` when there is exactly one. `spec.strip_prefixes`
+controls matching, independently of the `--request-prefix` option used to
+generate test requests.
 
 ## Discovery and relative paths
 
@@ -86,8 +88,10 @@ throws, each naming its `gesso.php` key. The full mapping is in
 `vendor/bin/gesso doctor --spec=… --emit-config > gesso.php`
 ([doctor](doctor.md#generate-a-gessophp)) generates a starting file.
 
-Omitted keys keep their documented defaults. In particular, an omitted
-`spec.names` keeps PHPUnit's `front` default; an omitted `spec.base_path`
+Omitted keys keep their documented defaults. There is no built-in spec name:
+with neither `spec.names` nor `spec.default` set, the PHPUnit extension,
+`coverage:merge` and `doctor` stop and list the documents found in
+`spec.base_path`. An omitted `spec.base_path`
 keeps the programmatic loader setup (and `openapi/` for the Artisan commands).
 In that case, an explicit `spec.strip_prefixes` still replaces the loader's
 prefixes without changing its base path, remote-reference settings, or cached
@@ -137,8 +141,8 @@ require both Bearer and an API key.
 | Key | What it sets |
 | --- | --- |
 | `spec.base_path` | Directory of the named spec files |
-| `spec.default` | Fallback spec for assertions |
-| `spec.names` | Specs PHPUnit loads and reports coverage for; `gesso:routes` default |
+| `spec.default` | Fallback spec for assertions; the only name in `spec.names` when omitted |
+| `spec.names` | Specs PHPUnit loads and reports coverage for; `gesso:routes` default; `[spec.default]` when omitted |
 | `spec.strip_prefixes` | Request-path prefixes stripped before matching |
 | `validation.format` | `auto` (default), `text`, `json`, or `agent` [failure output](setup.md#agent-failure-output) |
 | `validation.max_errors` | Errors reported per request/response (`0` = unlimited) |
@@ -147,7 +151,7 @@ require both Bearer and an API key.
 | `validation.skip_response_codes` | Status patterns whose bodies are not validated |
 | `validation.skip_request_validation_response_codes` | Documented statuses that downgrade request failures |
 | `validation.redact_names` | [Field names whose values are redacted](#redacted-values) |
-| `validation.schema_cache_kb` | [Parsed schemas kept between validations](parallel.md#memory-per-worker), in KiB of serialized schema (default `512`, about 14 MB of memory when full). Per process |
+| `validation.schema_cache_kb` | [Parsed schemas kept between validations](parallel.md#memory-per-worker), in KiB of serialized schema (default `512`, about 14 MB of memory when full). Per process ([experimental](versioning.md#experimental-surfaces)) |
 | `strict.required.run` / `.per_call` | [Strict required](strict-required.md) gates |
 | `strict.additional_properties.run` / `.per_call` | [Strict additional properties](strict-additional-properties.md) gates |
 | `coverage.min_coverage.endpoint` / `.response` / `.sdk_exercise` / `.constrained_response` / `.strict` | [Coverage thresholds](coverage.md#coverage-threshold-gate) |
@@ -156,12 +160,12 @@ require both Bearer and an API key.
 | `coverage.sidecar_dir` | [Parallel](parallel.md) sidecar directory |
 | `coverage.schema_branches` | [Schema branches](coverage.md#schema-branches): list nullable locations, arrays, optional properties, `enum` values and `oneOf` / `anyOf` branches with an outcome no response showed (default `false`) |
 | `coverage.spec_digest` | Record in the JSON report which spec the run validated against, for [`coverage:gate --require-spec-digest`](coverage-gate.md#reports-collected-against-another-spec) (default `false`) |
-| `coverage.traffic_dir` | [Recorded traffic](#recorded-traffic) directory (default `null`, nothing is recorded) |
+| `coverage.traffic_dir` | [Recorded traffic](#recorded-traffic) directory (default `null`, nothing is recorded) ([experimental](versioning.md#experimental-surfaces)) |
 | `coverage.test_index` | [Test index](coverage.md#test-index): record which test methods validated each response in the JSON report (default `false`) |
-| `baseline.violations` / `baseline.coverage` / `baseline.enum_bindings` / `baseline.rules` | [Baseline](baseline.md) files ([enum bindings](enum-drift.md#binding-baseline), [Laravel rules](laravel-rule-parity.md#baseline)) |
-| `baseline_stale.violations` / `baseline_stale.coverage` / `baseline_stale.enum_bindings` / `baseline_stale.rules` | Stale-entry handling |
+| `baseline.violations` / `baseline.coverage` / `baseline.enum_bindings` / `baseline.rules` | [Baseline](baseline.md) files ([enum bindings](enum-drift.md#binding-baseline), [Laravel rules](laravel-rule-parity.md#baseline)). `baseline.rules` is [experimental](versioning.md#experimental-surfaces) |
+| `baseline_stale.violations` / `baseline_stale.coverage` / `baseline_stale.enum_bindings` / `baseline_stale.rules` | Stale-entry handling. `baseline_stale.rules` is [experimental](versioning.md#experimental-surfaces) |
 | `enum_drift.enabled` / `.scan_namespaces` / `.fail_on_drift` | [Enum drift](enum-drift.md) |
-| `fuzz.cache_memory_mb` | [Memory the explorers keep parsed schemas in](fuzzing.md#memory-for-large-schemas), in megabytes (default `16`) |
+| `fuzz.cache_memory_mb` | [Memory the explorers keep parsed schemas in](fuzzing.md#memory-for-large-schemas), in megabytes (default `16`) ([experimental](versioning.md#experimental-surfaces)) |
 | `phpunit.default_testsuite_as_full` | [Partial-run opt-in](ci.md#default_testsuite_as_full-opt-in) |
 | `laravel.auto_assert` / `laravel.auto_validate_request` | Laravel automatic validation |
 | `laravel.auto_inject_dummy_credentials` | `false`, `true`, or `'bearer'` |

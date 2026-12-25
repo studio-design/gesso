@@ -39,7 +39,7 @@ vendor/bin/gesso coverage:merge \
 | Flag | Default | Description |
 |---|---|---|
 | `--spec-base-path=<path>` | — (required) | Path to bundled spec directory |
-| `--spec-name=<name>` | `front` | Spec name; repeatable or comma-separated |
+| `--spec-name=<name>` | `spec.names`, else `spec.default` | Spec name; repeatable or comma-separated |
 | `--strip-prefix=<prefix>` | — | Request-path prefix to strip; repeatable or comma-separated |
 | `--sidecar-dir=<path>` | `sys_get_temp_dir()/openapi-coverage-sidecars` | Where workers wrote sidecars |
 | `--format=<name>` | `text`; `markdown` with `--output-file` | `text` / `markdown` / `json` / `junit` / `html`. Rendering of the primary report. See [CLI reference](cli.md#merge-output) |
@@ -47,7 +47,7 @@ vendor/bin/gesso coverage:merge \
 | `--report=<format>:<path>` | — | Also write a `json`, `junit` or `html` report to `<path>`; repeatable. JSON schema: [`coverage-json-schema.md`](coverage-json-schema.md); JUnit: [Coverage output formats](ci.md#coverage-output-formats); HTML: [`coverage-html-output.md`](coverage-html-output.md) |
 | `--github-step-summary=<path>` | `$GITHUB_STEP_SUMMARY` | Append Markdown report to this file |
 | `--console-report=<mode>` | `default` (`summary` under a [detected coding agent](setup.md#agent-failure-output)) | `default` / `all` / `uncovered_only` / `active_only` / `summary`. See [Console modes](coverage.md#console-modes) |
-| `--min-coverage="endpoint=<pct>,response=<pct>,sdk_exercise=<pct>,constrained_response=<pct>,strict"` | — (warn-only) | Threshold gates (see [Coverage threshold gate](coverage.md#coverage-threshold-gate)): fully-covered endpoints, `(method, path, status, content-type)` responses, eligible response schemas attempted by SDK decoder callbacks, and validated responses that are not [unconstrained](coverage.md#unconstrained-responses). `strict` (or `strict=true`) makes a miss exit non-zero. Name only the members you need |
+| `--min-coverage="endpoint=<pct>,response=<pct>,sdk_exercise=<pct>,constrained_response=<pct>,strict=<bool>"` | — (no gate) | Threshold gates (see [Coverage threshold gate](coverage.md#coverage-threshold-gate)): fully-covered endpoints, `(method, path, status, content-type)` responses, eligible response schemas attempted by SDK decoder callbacks, and validated responses that are not [unconstrained](coverage.md#unconstrained-responses). A miss exits non-zero; `strict=false` only warns. Name only the members you need |
 | `--strict-required="run=<mode>"` | `off` | `off` / `warn` / `fail`. Assert no schema under-description drift across worker observations. A `per_call=off\|warn` member is accepted and left to the workers. See [`strict-required.md`](strict-required.md#paratest) |
 | `--strict-additional-properties="run=<mode>"` | `off` | `off` / `warn` / `fail`. Report returned response properties absent from schema declarations. See [`strict-additional-properties.md`](strict-additional-properties.md#parallel-test-runners) |
 | `--baseline="violations=<path>,coverage=<path>"` | — | `violations`: union the violation-baseline halves staged by a `GESSO_BASELINE_GENERATE=1` parallel run and write the merged baseline ([`baseline.md`](baseline.md#generating-under-parallel-runners)). `coverage`: gate the merged coverage against a committed set of known-uncovered responses, or write the file when `GESSO_BASELINE_GENERATE=1` is set ([`coverage-baseline.md`](coverage-baseline.md#parallel-runners)) |
@@ -207,9 +207,10 @@ and its shard name).
 The merge reader accepts `envelopeVersion: 10` only. A sidecar with any other
 envelope version, or a bare coverage state with no `envelopeVersion` (both
 written by Gesso 2.x and earlier), fails the merge with an error naming
-the writing release and envelope 10. Sidecars are per-run artifacts: run the workers and the merge step
-on the same Gesso version, and re-run the suite after an upgrade instead of
-merging sidecars left by the old one. A missing half is reported, not treated as
+the writing release and envelope 10. Sidecars are per-run artifacts. Run every
+worker and the merge step on the same Gesso version; reading another version's
+sidecars is not promised. Re-run the suite after an upgrade instead of merging
+sidecars left by the old one. A missing half is reported, not treated as
 empty: a strict SDK exercise threshold requires every worker to carry SDK
 exercise state (warn-only mode reports the missing workers and evaluates the
 available observations), `--baseline="violations=…"` requires every worker to carry
@@ -246,12 +247,14 @@ anyOf, enum, oneOf; those locations are reported as incomplete.`
 
 Unknown envelope or tracker versions fail the merge rather than being guessed.
 Strict-required state `version: 1` is also rejected because merging it with the
-current nested-pointer shape would silently lose information. Keep workers on
-one version when using the strict-required gate. See the complete
+current nested-pointer shape would silently lose information. See the complete
 [versioning policy](versioning.md#versioned-sidecar-compatibility) before
 changing a sidecar shape or filename pattern.
 
 ## Memory per worker
+
+> **Experimental.** The effect, range, and default of `validation.schema_cache_kb` may change in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
 
 Request and response validation keep the schemas they have parsed, so a test
 that validates against a schema an earlier test used does not parse it again.

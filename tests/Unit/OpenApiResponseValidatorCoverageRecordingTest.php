@@ -65,7 +65,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
     }
 
     #[Test]
-    public function schema_violating_response_is_still_recorded_as_checked(): void
+    public function schema_violating_response_is_recorded_as_violated(): void
     {
         $result = $this->validator->validate(
             'petstore-3.0',
@@ -78,7 +78,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
 
         $this->assertFalse($result->isValid());
         $this->assertSame(
-            ['200:application/json' => ['state' => 'validated', 'hits' => 1, 'skipReason' => null]],
+            ['200:application/json' => ['state' => 'violated', 'hits' => 1, 'skipReason' => null]],
             $this->recordedResponses('GET /v1/pets'),
         );
     }
@@ -97,7 +97,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
 
         $this->assertFalse($result->isValid());
         $this->assertSame(
-            ['418:*' => ['state' => 'validated', 'hits' => 1, 'skipReason' => null]],
+            ['418:*' => ['state' => 'violated', 'hits' => 1, 'skipReason' => null]],
             $this->recordedResponses('GET /v1/pets'),
         );
     }
@@ -105,7 +105,7 @@ final class OpenApiResponseValidatorCoverageRecordingTest extends TestCase
     #[Test]
     public function skip_pattern_status_records_a_skipped_observation(): void
     {
-        $result = $this->validator->validate(
+        $result = (new OpenApiResponseValidator(strictRequiredTracker: new StrictRequiredTracker(), skipResponseCodes: ['5\d\d']))->validate(
             'petstore-3.0',
             'GET',
             '/v1/pets',

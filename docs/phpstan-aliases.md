@@ -1,5 +1,8 @@
 # PHPStan type aliases
 
+> **Experimental.** `gesso phpstan:aliases` may change or be removed in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
+
 Runtime validation checks the responses your tests produce. A branch no test
 reaches, such as a conditional key, a value that is `null` only in production
 data, or an enum case added later, is never checked. `gesso phpstan:aliases`
@@ -186,6 +189,7 @@ Three mappings are narrower than the spec:
 
 ## Compatibility
 
-Alias names, the options, and the exit codes are covered by the
-[versioning policy](versioning.md). A minor release does not widen an alias.
-It may generate an alias that an earlier release listed as not generated.
+Alias names, the options, and the exit codes are
+[experimental](versioning.md#experimental-surfaces): a 3.x minor release may
+change them, widen an alias, or generate one that an earlier release listed as
+not generated.

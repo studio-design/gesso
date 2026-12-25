@@ -106,8 +106,8 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `config` (phpunit.xml parameter) | No | Beside the selected PHPUnit XML file | Path to shared `gesso.php`; see [discovery and relative paths](configuration.md#discovery-and-relative-paths) |
 | `spec.base_path` | Yes* | — | Path to bundled spec directory |
 | `spec.strip_prefixes` | No | `[]` | Prefixes to strip from request paths (e.g., `['/api']`). Not needed for a base path the spec declares in `servers`; setting it turns those off — see [Server base paths](#server-base-paths) |
-| `spec.names` | No | `['front']` | Spec names to load and track coverage for |
-| `spec.default` | No | — | Spec name used when neither an `#[OpenApiSpec]` attribute nor an `openApiSpec()` override supplies one, including by the PSR-7, Symfony, and Laravel adapters |
+| `spec.names` | Yes** | `[spec.default]` | Spec names to load and track coverage for |
+| `spec.default` | Yes** | The only name in `spec.names` | Spec name used when neither an `#[OpenApiSpec]` attribute nor an `openApiSpec()` override supplies one, including by the PSR-7, Symfony, and Laravel adapters |
 | `coverage.report_output.markdown` | No | — | File path to write Markdown coverage report. Skipped on partial runs — see [Partial test runs](ci.md#partial-test-runs-filter-testsuite-path-args) |
 | `coverage.report_output.junit` | No | — | File path to write JUnit XML coverage report (for CI dashboards — GitLab CI, Jenkins, SonarQube, Bitrise). A missing parent directory is created automatically at bootstrap (applies to every report output); a failed creation or an unwritable parent directory is FATAL at bootstrap. See [Coverage output formats](ci.md#coverage-output-formats) |
 | `coverage.report_output.json` | No | — | File path to write machine-readable JSON coverage report (custom dashboards, analytics, scripted gating). Schema: [`coverage-json-schema.md`](coverage-json-schema.md) |
@@ -115,7 +115,7 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `coverage.console_report` | No | `default` (`summary` under a [detected coding agent](#agent-failure-output)) | Console output mode: `default`, `all`, `uncovered_only`, `active_only`, or `summary` (overridden by `GESSO_CONSOLE_OUTPUT` env var) |
 | `validation.format` | No | `auto` | Validation failure output format for all framework adapters: `auto`, `text`, `json`, or `agent` (overridden by `GESSO_VALIDATION_FORMAT` env var). `auto` is `agent` under a detected coding agent and `text` otherwise. See [Agent failure output](#agent-failure-output) and [Validation JSON schema](validation-json-schema.md#selecting-json-failure-output-in-adapters) |
 | `validation.max_errors` | No | `20` | Maximum validation errors reported per request/response, `0` = unlimited. Process-wide default for validators constructed without an explicit `maxErrors` argument (the [framework-agnostic usage](#framework-agnostic)); the PSR-7, Symfony, and Laravel adapters follow it. See [Controlling the number of validation errors](#controlling-the-number-of-validation-errors) |
-| `validation.skip_response_codes` | No | `['5\d\d']` | Status-code regex patterns whose responses skip body validation. `[]` means no skip patterns — 5xx bodies are validated too. Same process-wide default rule as `validation.max_errors` |
+| `validation.skip_response_codes` | No | `[]` | Status-code regex patterns whose responses skip body validation. With `[]` every status is validated, 5xx included. Same process-wide default rule as `validation.max_errors` |
 | `validation.skip_request_validation_response_codes` | No | `['422', '400']` | Status-code regex patterns enabling the documented-4xx request downgrade: an invalid request that yields a matching, spec-documented status is reported Skipped instead of Failure. Same process-wide default rule as `validation.max_errors` |
 | `baseline.violations` | No | — | Violation baseline file path. Running the suite with `GESSO_BASELINE_GENERATE=1` records every contract violation instead of failing and writes the sorted, versioned baseline here at run end (refused on partial runs; parallel workers stage their fingerprints in sidecars for `gesso coverage:merge --baseline="violations=…"` to union — see [Generating under parallel runners](baseline.md#generating-under-parallel-runners)). On normal runs the file is loaded (missing or malformed file is FATAL) and failures whose every violation is baselined are suppressed — only **new** violations fail. See the [baseline adoption guide](baseline.md) |
 | `baseline_stale.violations` | No | `note` | How baseline entries that no longer occur during a full run are reported: `off` (not evaluated), `note` (listed as removable), or `fail` (listed and the run exits non-zero). Requires `baseline.violations`; skipped on partial runs. Under parallel runners `gesso coverage:merge` evaluates it on the workers' combined hits — see [Ratcheting down under parallel runners](baseline.md#ratcheting-down-under-parallel-runners). See [Ratcheting down](baseline.md#ratcheting-down) |
@@ -124,7 +124,7 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `coverage.min_coverage.response` | No | — | Minimum validated response-row percentage (`0`–`100`) |
 | `coverage.min_coverage.sdk_exercise` | No | — | Minimum eligible response-schema percentage attempted by SDK decoder callbacks (`0`–`100`) |
 | `coverage.min_coverage.constrained_response` | No | — | Minimum percentage of validated response rows that are not [unconstrained](coverage.md#unconstrained-responses) (`0`–`100`, rounded down); `100` fails on any unconstrained row (`GSO410`) |
-| `coverage.min_coverage.strict` | No | `false` | When true, any configured coverage-threshold miss exits non-zero; otherwise misses warn only |
+| `coverage.min_coverage.strict` | No | `true` | When true, any configured coverage-threshold miss exits non-zero; `false` only warns |
 | `strict.additional_properties.run` | No | `off` | Undocumented response-property gate: `off`, `warn`, or `fail`. See [`strict-additional-properties.md`](strict-additional-properties.md) |
 | `strict.additional_properties.per_call` | No | `off` | Immediate undocumented response-property warning: `off` or `warn`. Pair with PHPUnit `failOnWarning="true"` for per-test failure. |
 | `phpunit.default_testsuite_as_full` | No | `false` | Opt-in. When `true` and PHPUnit's `includeTestSuites` resolves exactly to the configured `defaultTestSuite`, treat the run as full instead of partial (so `strict_required` and coverage outputs aren't suppressed). See [default_testsuite_as_full opt-in](ci.md#default_testsuite_as_full-opt-in) for trade-offs |
@@ -132,6 +132,9 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `validation.acknowledged_unvalidatable_schemes` | No | `[]` | `components.securitySchemes` names acknowledged as unvalidatable. Suppresses the one-shot `[security]` silent-pass warning for exactly those schemes; every other unvalidatable scheme keeps warning. See [Acknowledging an unvalidatable security scheme](#acknowledging-an-unvalidatable-security-scheme) |
 
 *Not required if you call `OpenApiSpecLoader::configure()` manually.
+
+**Set at least one of the two; an omitted one is derived from the other. There
+is no built-in spec name.
 
 ### Server base paths
 
@@ -185,7 +188,7 @@ return [
     'validation' => [
         'max_errors' => 20,                    // 0 = unlimited
         'enforce_discriminator' => true,
-        'skip_response_codes' => ['5\d\d'],   // [] validates every code
+        'skip_response_codes' => [],          // e.g. ['5\d\d'] to skip server errors
     ],
     'laravel' => [
         'auto_assert' => false,
@@ -293,7 +296,7 @@ class AllLayersPriorityTest extends TestCase
 }
 ```
 
-If every layer is absent (no attributes, `openApiSpec()` not overridden, and `spec.default` empty), the assertion fails with a message that points at each opt-in location:
+If every layer is absent (no attributes, `openApiSpec()` not overridden, `spec.default` empty, and `spec.names` not naming exactly one spec), the assertion fails with a message that points at each opt-in location:
 
 ```
 openApiSpec() must return a non-empty spec name, but an empty string was returned.
@@ -549,26 +552,23 @@ seekable streams (and restores the cursor) either way.
 
 ## Skipping responses by status code
 
-Production error responses (typically `5xx`) are often deliberately left out of the OpenAPI spec. Without special handling, a test that hits a `500` would fail twice: once from the underlying bug, and again from "Status code 500 not defined". To avoid that noise, every `5xx` response is **skipped by default** — body validation is not performed, the assertion passes, and the endpoint is still recorded as covered.
+Every status is validated by default, 5xx included: an undocumented `500` fails with `GSO203`, and a documented one is checked against its schema. So a controller that throws does not pass the contract assertion. In Laravel, the failure also names the exception the application threw.
 
-Override via `validation.skip_response_codes` in `gesso.php`:
+To skip statuses, set `validation.skip_response_codes` in `gesso.php`. A skipped response passes without body validation, and coverage reports it as skipped, not covered:
 
 ```php
 return [
     'validation' => [
-        // Default — skip all 5xx
+        // Skip all 5xx
         'skip_response_codes' => ['5\d\d'],
 
         // Widen to also skip all 4xx
         // 'skip_response_codes' => ['4\d\d', '5\d\d'],
-
-        // Disable entirely — validate every status code
-        // 'skip_response_codes' => [],
     ],
 ];
 ```
 
-Or pass directly to `OpenApiResponseValidator`:
+`gesso.php` reaches the validators through the PHPUnit extension (and, under Laravel, the service provider). Or pass directly to `OpenApiResponseValidator`:
 
 ```php
 $validator = new OpenApiResponseValidator(skipResponseCodes: ['5\d\d']);
@@ -578,10 +578,10 @@ Notes:
 
 - Patterns are regex strings **without** `/` delimiters or `^$` anchors; they are anchored automatically, so `5\d\d` matches exactly `500`–`599` (not `5000`).
 - The skip check sits **between** the "path / method not in spec" checks and the "status code not defined" / schema-validation checks. A skipped code therefore suppresses both status-code failure modes (undocumented code AND body mismatch for a documented code), but typos in the request path or method still fail loudly.
-- Skipped endpoints count as covered — the endpoint was exercised, just not schema-validated. Coverage semantics here match how non-JSON content types and schema-less `204` responses are handled. `OpenApiValidationResult::isSkipped()` returns `true` for status-code skips **and** for responses/requests whose body could not be schema-validated because the spec declared it under a non-JSON content type (with a `schema` the JSON Schema engine cannot evaluate). A schema-less `204` and a non-JSON content type with no `schema` have nothing to validate and still return a plain `success()`.
+- Skipped responses do not count as covered — the endpoint was exercised, just not schema-validated. The same applies to non-JSON content types the schema engine cannot evaluate. `OpenApiValidationResult::isSkipped()` returns `true` for status-code skips **and** for responses/requests whose body could not be schema-validated because the spec declared it under a non-JSON content type (with a `schema` the JSON Schema engine cannot evaluate). A schema-less `204` and a non-JSON content type with no `schema` have nothing to validate and still return a plain `success()`.
 - `OpenApiValidationResult::isSkipped()` is exposed for callers who want to distinguish a skip from a genuine success. `skipReason()` identifies the matched pattern. `outcome()` returns an `OpenApiValidationOutcome` enum (`Success` / `Failure` / `Skipped`) for callers who want exhaustive `match` handling instead of two bool predicates.
-- **Observability trade-off**: a real regression that causes an unrelated `500` will not fail this assertion. Keep your HTTP-level assertions (`$response->assertOk()`, status-code expectations in the test) alongside the contract check so a stray 5xx still surfaces — the contract assertion alone is not a substitute for status-code assertions on happy paths.
-- **Coverage signal**: skipped responses surface as their own row inside each endpoint's response table — `⚠` (`:warning:` in Markdown) on the per-`(status, content-type)` line, with the matched skip pattern shown inline. The endpoint marker becomes `◐` (partial) when other responses are still validated, or stays `✓` only when every declared response is covered. The response-level rate (`responseCovered / responseTotal`) excludes skipped definitions, so a happy-path regression that silently returns `500` in every test no longer hides behind a 100% endpoint count. `skipReason()` is available on each `OpenApiValidationResult` for callers who want to log the matched pattern from a custom renderer.
+- **Observability trade-off**: a skipped status does not fail this assertion, and a documented error response that accepts the framework's error body passes. Keep your HTTP-level assertions (`$response->assertOk()`, status-code expectations in the test) alongside the contract check so a stray error still surfaces — the contract assertion alone is not a substitute for status-code assertions on happy paths.
+- **Coverage signal**: skipped responses surface as their own row inside each endpoint's response table — `⚠` (`:warning:` in Markdown) on the per-`(status, content-type)` line, with the matched skip pattern shown inline. The endpoint marker becomes `◐` (partial) when other responses are still validated, or stays `✓` only when every declared response is covered. A response that was validated and never passed is `violated` (`!`) and does not count either; see [coverage](coverage.md). The response-level rate (`responseCovered / responseTotal`) excludes skipped definitions, so a happy-path regression that returns a skipped status in every test does not hide behind a 100% endpoint count. `skipReason()` is available on each `OpenApiValidationResult` for callers who want to log the matched pattern from a custom renderer.
 
 ## Auto-assert every response
 
@@ -744,7 +744,7 @@ Argument shapes:
 
 Notes:
 
-- **Merged** with `skip_response_codes` from config — per-request codes ADD to the config set rather than replacing it. With the default config, `skipResponseCode(404)` skips both `404` and every `5xx`.
+- **Merged** with `skip_response_codes` from config — per-request codes ADD to the config set rather than replacing it. With `['5\d\d']` in the config, `skipResponseCode(404)` skips both `404` and every `5xx`.
 - **One HTTP call**: same consumption model as `withoutValidation()`. The codes are consumed on the next auto-assert attempt and reset, so the next call falls back to the config-level set.
 - **Auto-assert only**. Explicit `assertOpenApiResponse()` calls ignore per-request codes — explicit calls are the user's direct intent.
 - **Chainable**: returns `$this`. Multiple chained calls accumulate (`$this->skipResponseCode(404)->skipResponseCode(503)` registers both).

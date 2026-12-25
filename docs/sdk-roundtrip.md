@@ -255,6 +255,9 @@ PHPUnit unchanged.
 
 ## Non-PHP clients: export the cases
 
+> **Experimental.** `gesso fuzz:export` may change or be removed in a 3.x minor release;
+> see [Experimental surfaces](versioning.md#experimental-surfaces).
+
 The harness above runs inside PHPUnit. An SDK written in another language
 gets the same cases from `gesso fuzz:export`, which writes them to one JSON
 document:

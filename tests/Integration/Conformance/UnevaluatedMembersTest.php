@@ -249,7 +249,8 @@ final class UnevaluatedMembersTest extends TestCase
             }
         }
         $report = $this->coverage->computeCoverageOn('spec');
-        $this->assertSame(2, $report['responseCovered']);
+        $this->assertSame(1, $report['responseCovered']);
+        $this->assertSame(1, $report['responseViolated']);
         $this->assertSame(1, $report['responseSkipped']);
         foreach ($report['endpoints'] as $endpoint) {
             $this->assertTrue($endpoint['requestReached']);

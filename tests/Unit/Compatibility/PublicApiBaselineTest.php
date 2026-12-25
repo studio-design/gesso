@@ -28,6 +28,7 @@ use Studio\Gesso\Coverage\JsonCoverageRenderer;
 use Studio\Gesso\Coverage\JUnitCoverageRenderer;
 use Studio\Gesso\Coverage\MarkdownCoverageRenderer;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\ResponseCoverageState;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\EnumBindingException;
 use Studio\Gesso\Exception\EnumBindingReason;
@@ -2118,6 +2119,14 @@ final class PublicApiBaselineTest extends TestCase
         $this->assertSame('maxErrors', $psr7MaxErrors['name']);
         $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][1] = $widenToProcessDefault($psr7MaxErrors);
 
+        // #1137: its skip lists widen the same way — `null` reads the
+        // configured list, which falls back to the previous default.
+        foreach ([2 => 'skipResponseCodes', 3 => 'skipRequestValidationResponseCodes'] as $index => $name) {
+            $parameter = $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][$index];
+            $this->assertSame($name, $parameter['name']);
+            $expected[OpenApiPsr7Validator::class]['methods']['__construct']['parameters'][$index] = $widenToProcessDefault($parameter);
+        }
+
         // #809: explored cases are written in their declared style and in a
         // chosen QuerySyntax — OpenApi by default in the core, Php in the
         // Laravel trait. Every addition is an optional trailing argument or
@@ -2228,9 +2237,18 @@ final class PublicApiBaselineTest extends TestCase
         ksort($expected[ValidationIssue::class]['properties']);
         $expected[ValidationIssue::class]['methods']['__construct']['parameters'][] = $optional('properties', '?' . IssueProperties::class, null);
 
+        // #1138: 5xx responses are validated by default (UPGRADING.md, "5xx
+        // responses are validated").
+        $expected[OpenApiResponseValidator::class]['constants']['DEFAULT_SKIP_RESPONSE_CODES'] = [];
+
         // #865: PHPUnit 13.4+ also bootstraps the extension in the child
         // process of a process-isolated test (captured on PHPUnit 13.4+).
         $expected[OpenApiCoverageExtension::class]['interfaces'] = [self::CHILD_PROCESS_EXTENSION, Extension::class];
+
+        // #1141: a response that only violated its schema is its own state,
+        // and a manual record can say so through a trailing optional flag.
+        $expected[ResponseCoverageState::class]['cases'] = $actual[ResponseCoverageState::class]['cases'];
+        $expected[OpenApiCoverageTracker::class]['methods']['recordResponseOn']['parameters'][] = $optional('violated', 'bool', false);
 
         ksort($expected);
 

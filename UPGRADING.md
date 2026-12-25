@@ -103,6 +103,43 @@ without a `maxErrors` argument and to Laravel's `OpenApiHttpFake`, which used a
 fixed cap of 20 whatever it was set to (#883). Only the number of listed issues
 changes; no verdict moves. With the key unset the cap stays 20.
 
+### The PSR-7 validator reads the configured skip lists
+
+An `OpenApiPsr7Validator` built without the matching argument now follows
+`validation.skip_response_codes` and
+`validation.skip_request_validation_response_codes`, as the core validators do
+(#1137). A status it skipped silently can now fail, and the reverse. This needs
+the PHPUnit extension, which is what reads `gesso.php`.
+
+To keep the old behaviour, pass the old patterns as the `skipResponseCodes`
+(`5\d\d`) and `skipRequestValidationResponseCodes` (`422`, `400`) arguments.
+With the keys unset this changes no verdict (the new 5xx default has
+[its own section](#5xx-responses-are-validated)), and `gesso config:migrate`
+writes nothing for it.
+
+### No built-in spec name
+
+v2 loaded a spec called `front` when `specs` was not set, and an assertion
+without an attribute failed on an empty name when `default_spec` was not set.
+There is no built-in name now. `spec.names` and `spec.default` derive from each
+other: an omitted `spec.names` is `[spec.default]`, and an omitted
+`spec.default` is the name in `spec.names` when there is exactly one.
+
+With neither set, the PHPUnit extension, `coverage:merge` and `doctor` stop with
+an error that lists the documents found in `spec.base_path`. An empty
+`spec.names` counts as not set; before, it loaded no spec and the run went on.
+To keep the old behaviour, add `front` to `spec.names` in `gesso.php`.
+
+With `spec.default` set to another name, no `spec.names`, and a `front`
+document on disk, coverage, enum binding and `doctor` now read the default spec
+instead of `front`, without an error. Set `spec.names` to keep `front` there.
+
+`gesso config:migrate` writes `front` to `spec.names` for a v2 project that
+registers the PHPUnit extension, is recognised by its `<parameter>` elements or
+published Laravel config, and names no specs. A project already on `gesso.php`,
+including a 3.0 beta, or whose extension had no parameters and no Laravel
+config, gets no change from it.
+
 ### CLI flags and exit codes
 
 Each removed spelling is now a usage error (exit `2`) whose message names the
@@ -162,6 +199,23 @@ install reports its branch name, such as `dev-main`. Scripts that compare the
 value against the normalized form need the tag form instead. See
 [Installed version](docs/cli.md#installed-version) (#765).
 
+### A missed coverage threshold fails the run
+
+`coverage.min_coverage.strict` now defaults to `true`; it was `false`. A
+threshold that the run misses prints `FAIL` and exits 1, in the PHPUnit
+extension and in `gesso coverage:merge`, so a CI job that sets one is a gate.
+The same applies when a threshold is set and there is nothing to evaluate it
+with (no recorded coverage, no worker sidecars), and to a bad
+`--min-coverage` value, which exits 2. A partial run such as `--filter` still
+skips the gate. `coverage:merge` cannot tell that its workers ran a subset.
+
+To keep the old behaviour, set `coverage.min_coverage.strict` to `false` in
+`gesso.php`, or add `strict=false` to the `--min-coverage` flag.
+
+`gesso config:migrate` writes `false` for a v2 project (PHPUnit extension
+parameters) that set a threshold without the strict flag. A project already on
+`gesso.php`, including a 3.0 beta, gets no change from it.
+
 ### Coverage sidecars
 
 Gesso 3.0 merges only sidecars with `envelopeVersion: 10`, the envelope every
@@ -182,6 +236,9 @@ restored from an earlier CI run), and re-run the parallel suite. Old sidecars
 cannot be converted. See
 [versioned sidecar compatibility](docs/versioning.md#versioned-sidecar-compatibility).
 
+Run every worker and the merge step on the same Gesso version; reading another
+version's sidecars is not promised.
+
 A parallel worker no longer records strict observations when its own
 `strict.required` / `strict.additional_properties` settings are all `off`
 (#725); in 2.x every worker recorded them for the merge step. If you enable a
@@ -196,6 +253,48 @@ observations under `anyOf` / `oneOf` nodes, as the sequential run already did
 those observations out of drift detection without saying so. A log check that
 expects no `[OpenAPI Strict Required] NOTE` from the merge step may need
 updating.
+
+### A response that only violated its schema is not covered
+
+A response counted as covered as soon as the validator ran on it, whatever the
+verdict. It now needs one passing observation
+([#1141](https://github.com/studio-design/gesso/issues/1141)). A response that
+was checked and only ever failed has the coverage state `violated`. It is left
+out of the response rate and therefore of `coverage.min_coverage.response`; its
+endpoint is not fully covered for `coverage.min_coverage.endpoint`, and
+`coverage.min_coverage.constrained_response` no longer counts it among the
+validated rows. The coverage baseline reports it as `GSO403` unless
+the file lists it, `coverage:gate` fails a changed one, and `gesso stubs` writes
+no stub for it.
+
+A suite in which every violation fails a test sees no change in a green run.
+The numbers move when failures do not fail the run: a violation baseline, a
+validation whose result is not asserted, or an expected failure. A response
+that fails without selecting a media type, such as one with a `Content-Type`
+the spec does not declare, marks every row of its status that nothing passed.
+
+No setting restores the old count, and `gesso config:migrate` writes nothing.
+To handle the change:
+
+1. Run the suite **without** `GESSO_BASELINE_GENERATE` and fix any new
+   failures first.
+2. For each violated row, fix the violation so that one test passes validation.
+3. To accept violated rows in the coverage baseline instead, run
+   `GESSO_BASELINE_GENERATE=1 vendor/bin/phpunit`. That also rewrites the
+   violation baseline and the enum binding baseline, so restore those two from
+   version control, commit only the coverage baseline, and check it with
+   `vendor/bin/gesso baseline:diff`.
+4. While you work through them, `coverage.min_coverage.strict` set to `false`
+   keeps a missed threshold a warning. The `--min-coverage` flag of
+   `coverage:merge` takes `strict=false` for the same.
+
+Code that reads the results changes as follows. An exhaustive `match` on
+`ResponseCoverageState` needs a `Violated` arm. A manual
+`recordResponseOn()` call records a failed observation with `violated: true`;
+without it the call behaves as before. Run every paratest worker and the merge
+step on the same Gesso version: an older merge rejects a sidecar with a
+violated row, and a newer merge counts an older worker's failures as
+validated.
 
 ### Enum binding
 
@@ -662,6 +761,28 @@ In both:
   a cookie that still has its generated value and a name that is not
   sensitive, and `fuzz:export` fills `cookies`.
 
+### 5xx responses are validated
+
+`validation.skip_response_codes` now defaults to `[]`; it was `['5\d\d']`. A
+test that gets an undocumented 5xx fails with `GSO203`, and a documented 5xx is
+checked against its schema, so a controller that throws no longer passes the
+contract assertion. In Laravel the message names the exception. A documented
+error response that accepts the framework's error body still passes.
+
+To keep the old behaviour, set `validation.skip_response_codes` in `gesso.php`
+to `['5\d\d']`. `gesso.php` reaches the validators through the PHPUnit
+extension, and the Laravel trait through the service provider. Without them,
+pass `skipResponseCodes: ['5\d\d']` to `new OpenApiResponseValidator()` or
+`new OpenApiPsr7Validator()`, or override `openApiSkipResponseCodes()` in the
+PSR-7 or Symfony assertion trait. The constant
+`OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES` is `[]` too, so a list
+built from it needs `'5\d\d'` written out.
+
+`gesso config:migrate` writes the old list for a v2 project (PHPUnit extension
+parameters or a published Laravel config) that did not set one, and for a
+project coming from `kirschbaum-development/laravel-openapi-validator`. A
+project already on `gesso.php`, including a 3.0 beta, gets no change from it.
+
 ### 405 responses need an `Allow` header
 
 The `unsupported_method` contract check now fails a 405 that has no `Allow`
@@ -905,12 +1026,12 @@ The Symfony and PSR-7 assertion traits now default `openApiSpec()`,
 `openApiSkipRequestValidationResponseCodes()` to the shared configuration
 (`gesso.php`, or the `default_spec` / `max_errors` / `skip_response_codes` /
 `skip_request_validation_response_codes` extension parameters). Suites that
-set none of these see no change. A suite that sets them for the
+set none of these get the same defaults as before. A suite that sets them for the
 framework-agnostic path now applies them to Symfony and PSR-7 assertions too —
-for example `skip_response_codes=""` now validates 5xx bodies there. Override
+for example a `skip_response_codes` list applies there as well. Override
 the hook to keep a different per-suite value. The Symfony trait gains the two
 skip-code hooks PSR-7 already had; per-call `$extraSkipResponseCodes` add to
-`openApiSkipResponseCodes()` instead of to the built-in 5xx default.
+`openApiSkipResponseCodes()` instead of to a built-in list.
 
 ## Deprecations
 
@@ -927,7 +1048,8 @@ and the PHPUnit extension prints a single end-of-run STDERR line:
 needs no changes for any surface that announces its deprecation at runtime**
 (configuration keys you set, CLI flags, environment variables, Artisan commands,
 PHP symbols that raise a notice, and wire formats). Work through the table below
-until it does.
+until it does. A changed default or meaning raises no notice and is outside that
+guarantee; each has its own section above.
 
 Rows whose Surface starts with *static only* are outside that guarantee: enum
 cases and Composer constraints cannot raise a notice, because referencing an

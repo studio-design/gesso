@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Laravel;
 
+use Studio\Gesso\Config\ConfigurationBridge;
 use Studio\Gesso\Spec\OpenApiSpecResolver;
 
 use function is_string;
+use function trim;
 
 /**
  * Shared Laravel spec-name resolution for traits that are commonly composed.
@@ -27,11 +29,11 @@ trait ResolvesOpenApiSpec
     {
         $spec = LaravelConfig::get('spec.default');
 
-        if (!is_string($spec) || $spec === '') {
-            return '';
+        if (is_string($spec) && trim($spec) !== '') {
+            return $spec;
         }
 
-        return $spec;
+        return ConfigurationBridge::specSelection(LaravelConfig::get('spec.names'), null)[1] ?? '';
     }
 
     protected function openApiSpecFallback(): string

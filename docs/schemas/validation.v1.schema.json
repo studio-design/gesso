@@ -42,7 +42,7 @@
         "message": { "type": "string" },
         "instance_path": { "type": ["string", "null"] },
         "keyword": { "type": ["string", "null"], "description": "New keywords may appear in minor releases." },
-        "schema_pointer": { "type": ["string", "null"] },
+        "schema_pointer": { "type": ["string", "null"], "description": "Pointer into the schema the validator ran. It may run through /$defs/<name>; those names are not part of the contract. schema_origin is the stable location in the spec." },
         "actual": { "type": ["string", "null"] },
         "expected": { "type": ["string", "null"] },
         "properties": {
