@@ -639,23 +639,33 @@ class CoverageGateCommandTest extends TestCase
     }
 
     #[Test]
-    public function a_missing_body_still_selects_the_declaration(): void
+    public function a_violated_response_fails_the_gate(): void
+    {
+        $this->writeFallbackSpecs('200');
+        $this->writeValidatedCoverage([[200, DecodedBody::present('not an integer'), 'application/json']]);
+
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+        $this->assertStringContainsString('200 application/json    VIOLATED [GSO401]', $this->stdout);
+    }
+
+    #[Test]
+    public function a_missing_body_is_a_violation(): void
     {
         $this->writeFallbackSpecs('200');
         $this->writeValidatedCoverage([[200, DecodedBody::absent(), 'application/json']]);
 
-        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate(requireDirect: true));
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
+        $this->assertStringContainsString('200 application/json    VIOLATED [GSO401]', $this->stdout);
     }
 
     #[Test]
-    public function an_undeclared_content_type_selects_no_media_type(): void
+    public function an_undeclared_content_type_alone_does_not_cover_the_response(): void
     {
         $this->writeFallbackSpecs('200');
         $this->writeValidatedCoverage([[200, DecodedBody::present('<p>hi</p>'), 'text/html']]);
 
-        $this->assertSame(CoverageGateCommand::EXIT_OK, $this->gate());
-        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate(requireDirect: true));
-        $this->assertStringContainsString('200 application/json    covered, NOT DIRECT [GSO411]', $this->stdout);
+        $this->assertSame(CoverageGateCommand::EXIT_UNCOVERED_CHANGE, $this->gate());
+        $this->assertStringContainsString('200 application/json    VIOLATED [GSO401]', $this->stdout);
     }
 
     #[Test]

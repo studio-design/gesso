@@ -168,6 +168,7 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                         ],
                         'coveredResponseCount' => 1,
                         'skippedResponseCount' => 1,
+                        'violatedResponseCount' => 0,
                         'unconstrainedResponseCount' => 1,
                         'totalResponseCount' => 2,
                         'unexpectedObservations' => [
@@ -199,6 +200,7 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                         ],
                         'coveredResponseCount' => 0,
                         'skippedResponseCount' => 0,
+                        'violatedResponseCount' => 0,
                         'unconstrainedResponseCount' => 0,
                         'totalResponseCount' => 1,
                         'unexpectedObservations' => [],
@@ -214,6 +216,7 @@ final class MachineReadableFormatsBaselineTest extends TestCase
                 'responseTotal' => 3,
                 'responseCovered' => 1,
                 'responseSkipped' => 1,
+                'responseViolated' => 0,
                 'responseUncovered' => 1,
                 'responseUnconstrained' => 1,
                 'unmatchedAttributeSkips' => [['reason' => 'OAuth callback', 'requests' => 1]],

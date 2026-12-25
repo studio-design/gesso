@@ -183,8 +183,11 @@ $responseResult = $exchange->responseResult();
 ```
 
 An omitted `maxErrors` constructor argument reads `validation.max_errors`
-(else `20`), as on the core validators. The skip-code arguments default to the
-built-in patterns, not to `validation.skip_*`.
+(else `20`), as on the core validators. Omitted skip-code arguments read
+`validation.skip_response_codes` (else `5\d\d`) and
+`validation.skip_request_validation_response_codes` (else `422` and `400`).
+`gesso.php` reaches these arguments only when the PHPUnit extension is
+registered.
 
 Use `validateRequest()`, `validateResponse()`, or
 `validateResponseForOperation()` when only one side is available. See the
@@ -469,6 +472,7 @@ $tracker->recordResponseOn(
     contentTypeKey: 'application/json',// spec key (case preserved); null → "*"
     schemaValidated: true,             // false → state=skipped
     skipReason: null,
+    violated: false,                   // true → state=violated (failed validation)
 );
 
 $coverage = $tracker->computeCoverageOn('front');

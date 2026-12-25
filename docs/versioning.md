@@ -109,8 +109,8 @@ This library follows [Semantic Versioning 2.0](https://semver.org/). v1.0.0 is t
   `--baseline="coverage=…"` / `--baseline-stale="coverage=…"` merge flags, and
   the shared `GESSO_BASELINE_GENERATE` generation switch are covered too.
   The enforcement semantics are part of the contract: responses that were not
-  validated — including responses skipped by `validation.skip_response_codes` — are
-  baselined, an uncovered response absent from the file fails the run, and
+  validated, or violated — including responses skipped by
+  `validation.skip_response_codes` — are baselined, an uncovered response absent from the file fails the run, and
   entries that are covered now are reported per the stale mode. Unknown
   `coverage_baseline_version` values are rejected.
 - The enum binding baseline file (`enum_binding_baseline_version` 1): the
@@ -380,6 +380,9 @@ command cannot tell whether the script that reads its JSON uses a key). Their
 separately: search your code, scripts, and CI steps for the listed names, or run
 a static analyser that reports `@deprecated` symbols, and compare your platform
 with the listed floors.
+
+The guarantee is about removals and renames. A changed default or meaning raises
+no notice; Gesso 3.0 has some, and `UPGRADING.md` describes each one.
 
 For the v2 → v3 transition, the deprecation-carrying release is v2.9.0. The
 `2.x` maintenance branch is cut from its tag, and only then does `main` take
