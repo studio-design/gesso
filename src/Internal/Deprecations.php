@@ -60,11 +60,12 @@ final class Deprecations
     public const STATE_VERSION = 1;
 
     /**
-     * Null until the first notice or {@see self::install()}. The static
-     * restore after a test leaves a slot with a null default alone when the
-     * class was first loaded inside that test.
+     * Left uninitialised until the first notice or {@see self::install()}.
+     * The static restore after a test skips an uninitialised property, while
+     * it resets one with a default, `null` included, when the class was first
+     * loaded inside that test.
      */
-    private static ?self $current = null;
+    private static self $current;
 
     /** @var array<string, int<1, max>> */
     private array $counts = [];
@@ -269,7 +270,7 @@ final class Deprecations
      */
     public static function resetForTesting(): void
     {
-        self::$current = null;
+        self::$current = new self();
     }
 
     /**
