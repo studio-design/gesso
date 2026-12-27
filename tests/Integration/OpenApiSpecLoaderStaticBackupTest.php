@@ -8,6 +8,7 @@ use const GLOB_ONLYDIR;
 use const JSON_THROW_ON_ERROR;
 use const PHP_BINARY;
 
+use Composer\InstalledVersions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -29,10 +30,12 @@ use function proc_open;
 use function realpath;
 use function rmdir;
 use function sprintf;
+use function str_starts_with;
 use function stream_get_contents;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
+use function version_compare;
 
 /**
  * Characterization (issue #906, item A1 of the 2026-12-07 v3 design note):
@@ -43,12 +46,12 @@ use function unlink;
  * bootstrap, and with no client, a serializable client or a client holding a
  * closure.
  *
- * PHPUnit resets the non-`null` defaults of a class first loaded inside a
- * test and leaves its `null`-default properties alone. Since named fix F5
- * (item B7 #896) every loader static defaults to `null`, so such a
- * configuration survives as a whole, loaded specs included. A client holding
- * a closure is left out of the snapshot, so it survives a restore the rest
- * of the configuration does not.
+ * Since named fix F5 (item B7 #896) every loader static defaults to `null`,
+ * so a configuration made in the test that first loads the class is kept or
+ * reset as a whole, loaded specs included. The installed
+ * sebastian/global-state decides which, see {@see self::nullDefaultsAreReset()}. A
+ * client holding a closure is left out of the snapshot, so it survives a
+ * restore the rest of the configuration does not.
  */
 final class OpenApiSpecLoaderStaticBackupTest extends TestCase
 {
@@ -176,6 +179,14 @@ final class OpenApiSpecLoaderStaticBackupTest extends TestCase
     #[DataProvider('provideThe_loader_state_seen_by_the_next_testCases')]
     public function the_loader_state_seen_by_the_next_test(string $load, string $client, array $expected): void
     {
+        if ($load === 'first-load' && self::nullDefaultsAreReset()) {
+            $expected = [
+                'loaded before the first test' => false,
+                'configuration' => null,
+                'strip prefixes' => [],
+                'load svc' => 'InvalidOpenApiSpecException',
+            ];
+        }
         $env = getenv();
         $env['GESSO_LOADER_CASE_DIR'] = $this->dir;
         $env['GESSO_LOADER_CASE_LOAD'] = $load;
@@ -196,5 +207,16 @@ final class OpenApiSpecLoaderStaticBackupTest extends TestCase
 
         $this->assertSame(0, proc_close($process), $output);
         $this->assertSame($expected, json_decode((string) file_get_contents($this->dir . '/state.json'), true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * For a class first loaded inside a test, sebastian/global-state reset only
+     * the non-`null` defaults before 8.0.4 and 9.0.2, and resets all of them since.
+     */
+    private static function nullDefaultsAreReset(): bool
+    {
+        $version = (string) InstalledVersions::getVersion('sebastian/global-state');
+
+        return version_compare($version, str_starts_with($version, '8.') ? '8.0.4' : '9.0.2', '>=');
     }
 }

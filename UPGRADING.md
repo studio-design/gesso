@@ -655,11 +655,18 @@ could fail with a path-not-found issue on a path a new validator matched.
 ### Loader configuration under PHPUnit's static backup
 
 With `backupStaticProperties` and no Gesso PHPUnit extension, a loader
-configured in the test that first loads `OpenApiSpecLoader` now keeps its whole
-configuration and its loaded specs in later tests
-([#896](https://github.com/studio-design/gesso/issues/896)). v2 kept the base
+configured in the test that first loads `OpenApiSpecLoader` is now kept or
+reset as a whole
+([#896](https://github.com/studio-design/gesso/issues/896)). The installed
+`sebastian/global-state`, a dependency of PHPUnit, decides which: up to 8.0.3
+and 9.0.1, later tests see the whole configuration and its loaded specs; from
+8.0.4 and 9.0.2, they see none of it. With the older versions, v2 kept the base
 path and HTTP client but reset the strip prefixes and remote-reference
-settings. Call `OpenApiSpecLoader::reset()` in a test that must start clean.
+settings.
+
+To get the same result with every version, call
+`OpenApiSpecLoader::configure()` in the bootstrap file or in `setUp()`, and
+`OpenApiSpecLoader::reset()` in a test that must start clean.
 
 ### Coverage and deprecations under PHPUnit's static backup
 

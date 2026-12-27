@@ -36,9 +36,10 @@ final class OpenApiSpecLoader
     // reference loader just to read their configuration.
     public const DEFAULT_MAX_REMOTE_REF_BYTES = 10_485_760;
 
-    // Every static here defaults to null. PHPUnit's static backup resets the
-    // other defaults of a class first loaded inside a test and leaves null ones
-    // alone, so one such property would split the configuration in half.
+    // Every static here defaults to null. Before sebastian/global-state 8.0.4
+    // and 9.0.2, PHPUnit's static backup resets only the other defaults of a
+    // class first loaded inside a test, so one such property would split the
+    // configuration in half.
     private static ?SpecRepository $current = null;
     private static ?ClientInterface $httpClient = null;
     private static ?RequestFactoryInterface $requestFactory = null;
