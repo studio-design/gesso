@@ -10,6 +10,55 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [3.0.0-beta.7](https://github.com/studio-design/gesso/compare/v3.0.0-beta.6...v3.0.0-beta.7) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** derive spec names from spec.default and drop the front fallback ([#1154](https://github.com/studio-design/gesso/issues/1154))
+* **coverage:** fail the run on a missed min_coverage by default ([#1153](https://github.com/studio-design/gesso/issues/1153))
+* **validation:** validate 5xx responses by default ([#1152](https://github.com/studio-design/gesso/issues/1152))
+* **versioning:** promise sidecar reads only to the version that wrote them ([#1151](https://github.com/studio-design/gesso/issues/1151))
+* **versioning:** stop covering constructors of objects gesso creates ([#1150](https://github.com/studio-design/gesso/issues/1150))
+* **versioning:** mark surfaces no stable release shipped as experimental ([#1149](https://github.com/studio-design/gesso/issues/1149))
+* **coverage:** report a response that only violated its schema as violated ([#1147](https://github.com/studio-design/gesso/issues/1147))
+* **psr7:** read the configured skip lists in the psr-7 validator ([#1146](https://github.com/studio-design/gesso/issues/1146))
+
+### Features
+
+* **cli:** give configuration, file and baseline failures a failure code ([#1127](https://github.com/studio-design/gesso/issues/1127)) ([e358319](https://github.com/studio-design/gesso/commit/e3583194ec03572e65acdf7c921bba6ee83dbd39))
+* **cli:** give enum drift, traffic and parity findings a failure code ([#1129](https://github.com/studio-design/gesso/issues/1129)) ([24b135c](https://github.com/studio-design/gesso/commit/24b135c0124092554d4091bd55ce96841ac184dd))
+* **cli:** name the failing target and constraint in fuzz export diagnostics ([#1124](https://github.com/studio-design/gesso/issues/1124)) ([c4eb631](https://github.com/studio-design/gesso/commit/c4eb6315744f7ddcf77d3cd441f024e45e69bdb8))
+* **config:** derive spec names from spec.default and drop the front fallback ([#1154](https://github.com/studio-design/gesso/issues/1154)) ([3a29294](https://github.com/studio-design/gesso/commit/3a29294261b48ab2b1b9aaf038dae5c999f607d7))
+* **coverage:** fail the run on a missed min_coverage by default ([#1153](https://github.com/studio-design/gesso/issues/1153)) ([7b7fced](https://github.com/studio-design/gesso/commit/7b7fceda3f94f794d155f6b33796094fcc9c6b71))
+* **coverage:** report a response that only violated its schema as violated ([#1147](https://github.com/studio-design/gesso/issues/1147)) ([1b64d44](https://github.com/studio-design/gesso/commit/1b64d44644adc64593dac0a4a1a51dbe12fdb2cb))
+* **diagnostics:** give unmet invalid expectations and framework command errors a failure code ([#1131](https://github.com/studio-design/gesso/issues/1131)) ([426e756](https://github.com/studio-design/gesso/commit/426e7564630dbe8f61adfb8653f318c32a437675))
+* **diagnostics:** name missing and unexpected properties in the validation json ([#1119](https://github.com/studio-design/gesso/issues/1119)) ([1586407](https://github.com/studio-design/gesso/commit/1586407a0cf637e62a675357dd19e5135ad92d37))
+* **fuzz:** export the wire values of generated request headers ([#1117](https://github.com/studio-design/gesso/issues/1117)) ([9bbd051](https://github.com/studio-design/gesso/commit/9bbd051f618a88c33ed14451d8a0e889b5187ef1))
+* **fuzz:** generate cases for recursive schemas ([#1162](https://github.com/studio-design/gesso/issues/1162)) ([255e69d](https://github.com/studio-design/gesso/commit/255e69d9b75d4b2a5709171c3b348ad0407ade08))
+* **fuzz:** name the broken input and constraint in exported negative cases ([#1126](https://github.com/studio-design/gesso/issues/1126)) ([dc24076](https://github.com/studio-design/gesso/commit/dc24076ddc0b49c6c2b4f54d4f9fc61caf2d4bba))
+* **spec:** support recursive schemas ([#1158](https://github.com/studio-design/gesso/issues/1158)) ([fc91976](https://github.com/studio-design/gesso/commit/fc9197668c318817f5c12ee7fbc0cc0b49f90d6f))
+* **validation:** put code, location and reason first in the agent failure text ([#1115](https://github.com/studio-design/gesso/issues/1115)) ([c26e353](https://github.com/studio-design/gesso/commit/c26e35330f66c13290b28f5c02ac96969944f33c))
+* **validation:** validate 5xx responses by default ([#1152](https://github.com/studio-design/gesso/issues/1152)) ([48182f6](https://github.com/studio-design/gesso/commit/48182f6d88b090c3433fa35410cf9c89d42a4ed9))
+
+
+### Bug Fixes
+
+* **adapters:** give laravel and symfony json parse failures a failure code ([#1116](https://github.com/studio-design/gesso/issues/1116)) ([39661aa](https://github.com/studio-design/gesso/commit/39661aa623f9f6b895f2576a33ac6717dbc03539))
+* **cli:** do not report a renamed oneOf alternative as a change in coverage:gate ([#1161](https://github.com/studio-design/gesso/issues/1161)) ([6ca0f3e](https://github.com/studio-design/gesso/commit/6ca0f3ea0ebae308a5a6d92059f3a25a49d36078))
+* **cli:** report a change beside binary example data in coverage:gate ([#1157](https://github.com/studio-design/gesso/issues/1157)) ([33cde99](https://github.com/studio-design/gesso/commit/33cde9961bf78f971aa1a1c53cc1e193c448ec0d))
+* **fuzz:** escape property names in negative case pointers ([#1123](https://github.com/studio-design/gesso/issues/1123)) ([4f2b2b8](https://github.com/studio-design/gesso/commit/4f2b2b8a7adc2eda40bdbc84b6c1708fe05ef675))
+* **fuzz:** keep a form body negative case only when it breaks its target constraint ([#1125](https://github.com/studio-design/gesso/issues/1125)) ([83b7e97](https://github.com/studio-design/gesso/commit/83b7e976d304cc206fc2e0dab6b9ee9f5d38739b))
+* **psr7:** read the configured skip lists in the psr-7 validator ([#1146](https://github.com/studio-design/gesso/issues/1146)) ([68af003](https://github.com/studio-design/gesso/commit/68af0035a9b056e008463b6b5d2d9d056ead2c53))
+* **validation:** report instance and schema pointers as rfc 6901 without percent-encoding ([#1128](https://github.com/studio-design/gesso/issues/1128)) ([4bc80c3](https://github.com/studio-design/gesso/commit/4bc80c3e0644db0b36e438b7d0e9c06f01facae3))
+
+
+### Documentation
+
+* **versioning:** mark surfaces no stable release shipped as experimental ([#1149](https://github.com/studio-design/gesso/issues/1149)) ([3e4e924](https://github.com/studio-design/gesso/commit/3e4e924c69bdebcc33a8886f1da296e9950dbd35))
+* **versioning:** promise sidecar reads only to the version that wrote them ([#1151](https://github.com/studio-design/gesso/issues/1151)) ([9eb0604](https://github.com/studio-design/gesso/commit/9eb06043277c7d04c03eab3c157d6712e79c1f77))
+* **versioning:** stop covering constructors of objects gesso creates ([#1150](https://github.com/studio-design/gesso/issues/1150)) ([39050bc](https://github.com/studio-design/gesso/commit/39050bc8c33416ee3879dba98ca854cd2b8a2310))
+
 ## [3.0.0-beta.6](https://github.com/studio-design/gesso/compare/v3.0.0-beta.5...v3.0.0-beta.6) (2026-12-22)
 
 
