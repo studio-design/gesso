@@ -3,7 +3,9 @@ import { defineConfig } from 'vitepress'
 import { githubSlug } from './github-slug.mjs'
 import { canonicalBase, emitMarkdown } from './llms.mts'
 
-const version = process.env.DOCS_VERSION ?? 'next'
+// The Pages deploy leaves DOCS_VERSION unset, so the fallback names the major
+// this branch publishes; PR CI sets `next` explicitly.
+const version = process.env.DOCS_VERSION ?? '2.x'
 const repository = process.env.GITHUB_REPOSITORY ?? 'studio-design/gesso'
 const repositoryName = repository.split('/').at(-1) ?? 'gesso'
 const base = process.env.DOCS_BASE ?? `/${repositoryName}/`
