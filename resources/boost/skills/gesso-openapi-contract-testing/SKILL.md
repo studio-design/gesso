@@ -44,8 +44,8 @@ Coverage is counted per method, path, status and content type, so a 201 does not
 
 1. List them: `GESSO_CONSOLE_OUTPUT=uncovered_only vendor/bin/phpunit`.
 2. For a few, write the tests in the style of the existing ones: send a request that produces the documented status, then assert the response against the document.
-3. For many, let Gesso write them. Set `coverage.report_output.json` to `build/coverage.json` in `gesso.php` and run the whole suite once. Then run `php artisan gesso:stubs --coverage=build/coverage.json`, or outside Laravel `vendor/bin/gesso stubs --spec=openapi/petstore.json --coverage=build/coverage.json --adapter=symfony`. Add `--request-prefix=/api` when the paths of the document leave out the prefix that the application serves.
-4. A generated test is marked incomplete. Add the data it needs, remove that line, and run the suite again.
+3. For many, let Gesso write them. Set `coverage.report_output.json` to `build/coverage.json` in `gesso.php` and run the whole suite once. In Laravel, run `php artisan gesso:stubs --coverage=build/coverage.json`, with `--request-prefix=/api` when the paths of the document leave out the prefix that the application serves. In Symfony, run `vendor/bin/gesso stubs --spec=openapi/petstore.json --coverage=build/coverage.json --adapter=symfony`, and elsewhere the same without `--adapter`.
+4. A generated test is marked incomplete. Add the data it needs. Outside Laravel it checks a placeholder: replace that with the response of the application, or the test proves nothing. Then remove the `markTestIncomplete()` line and run the suite again.
 
 More: `docs/stubs.md`, `docs/coverage.md`.
 
