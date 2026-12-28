@@ -149,9 +149,6 @@ text. The libraries take turns, and the tables show the median over all rounds.
 - The Laravel application has one route that returns a fixed response. The tests
   of a real application do more, so validation is a smaller share of their time.
 - Other schemas, PHP versions and settings such as `pcre.jit` give other numbers.
-- Gesso's coverage report stops with an exception for the large document,
-  because the document has paths that differ only in the name of a parameter. A
-  complete report would add to the time once per run.
 
 ## Run it yourself
 

@@ -48,10 +48,8 @@ $suite = static function (string $name, string $document) use ($php, $tests): st
         '--no-configuration',
         '--bootstrap=vendor/autoload.php',
         '--cache-directory=../cache/phpunit',
-        // The extension is a step of Gesso's setup; Spectator's is optional. With
-        // the large document the extension's report throws, which PHPUnit counts
-        // as a warning after the last test.
-        ...($name === 'Gesso' ? ['--extension=Studio\Gesso\PHPUnit\OpenApiCoverageExtension', '--do-not-fail-on-phpunit-warning'] : []),
+        // The extension is a step of Gesso's setup; Spectator's is optional.
+        ...($name === 'Gesso' ? ['--extension=Studio\Gesso\PHPUnit\OpenApiCoverageExtension'] : []),
         "{$name}Test.php",
     ], [
         'RIVALS_DOCUMENT' => $document,
