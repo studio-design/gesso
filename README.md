@@ -146,6 +146,8 @@ in Symfony.
 - **Gates for CI**: a [minimum percentage](docs/coverage.md#coverage-threshold-gate), a
   [list of known gaps](docs/coverage-baseline.md), or only
   [what a pull request changes](docs/coverage-gate.md).
+- **[Schema branches](docs/coverage.md#schema-branches)**: was a nullable field ever `null`,
+  and an enum value ever returned?
 - **[Test stubs](docs/stubs.md)** for the responses that are still uncovered.
 
 **Find what the tests do not ask**
@@ -157,7 +159,13 @@ in Symfony.
 - **Drift between code and document**: routes
   ([Laravel](docs/laravel-route-parity.md), [Symfony](docs/symfony-route-parity.md)),
   [enums](docs/enum-drift.md), [undocumented fields](docs/strict-additional-properties.md),
-  and [fields that are always there but not `required`](docs/strict-required.md).
+  [fields that are always there but not `required`](docs/strict-required.md), and
+  [Laravel validation rules](docs/laravel-rule-parity.md)\*.
+- **[Suggested fixes](docs/suggest.md)\*** for the document, as an OpenAPI Overlay.
+- **[Recorded traffic](docs/traffic-check.md)\***: does a change to the document break an
+  exchange that the tests had validated?
+- **Clients**: [round trips through a generated SDK](docs/sdk-roundtrip.md) and
+  [PHPStan types from the schemas](docs/phpstan-aliases.md)\*.
 
 **Adopt it on an existing API**
 
@@ -166,6 +174,8 @@ in Symfony.
   the causes and fixes.
 - **[Migration](docs/migration/from-other-validators.md)** from Spectator,
   league/openapi-psr7-validator, osteel and Kirschbaum, with Rector sets.
+
+\* [Experimental](docs/versioning.md#experimental-surfaces): may change in a minor release.
 
 Gesso runs only in your tests. It adds nothing to production.
 
