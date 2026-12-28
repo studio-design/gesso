@@ -25,6 +25,9 @@ use function array_keys;
 use function array_values;
 use function file_exists;
 use function file_get_contents;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
 use function getenv;
 use function implode;
 use function is_array;
@@ -89,7 +92,22 @@ final class SpecRepository
     /** @return array<string, mixed> */
     public function load(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
     {
-        return $this->cache[$specName] ??= $this->read($specName, $client, $requestFactory);
+        if (isset($this->cache[$specName])) {
+            return $this->cache[$specName];
+        }
+
+        // A load makes many arrays and no cycles, so the garbage collector
+        // would walk them again and again and free nothing.
+        $collects = gc_enabled();
+        gc_disable();
+
+        try {
+            return $this->cache[$specName] = $this->read($specName, $client, $requestFactory);
+        } finally {
+            if ($collects) {
+                gc_enable();
+            }
+        }
     }
 
     /** @return array<string, list<string>> */
