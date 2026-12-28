@@ -1,6 +1,6 @@
 ---
 name: gesso-openapi-contract-testing
-description: "Tests a PHP API against its OpenAPI document with studio-design/gesso. Use when setting up gesso.php, fixing a failing contract test (codes such as GSO212), testing documented responses that no test covers, making CI fail on untested responses, or upgrading from Gesso 2."
+description: "Use this skill when a PHP project tests its API against an OpenAPI document with studio-design/gesso, even if the task only says that a test fails or that something is untested. Covers setting it up, fixing a failing contract test or a GSO code, testing documented responses that no test covers, making CI fail on untested responses, and upgrading from Gesso 2."
 license: MIT
 ---
 

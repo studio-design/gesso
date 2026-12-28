@@ -56,6 +56,9 @@ Already generating your spec with Scramble? Follow the
 [Scramble integration recipe](../recipes/scramble.md) to validate generated
 contracts, cover 401/404/422 responses, and gate untested contract changes in CI.
 
+Working with a coding agent? `php artisan boost:install` offers Gesso's
+[agent skill](../agents.md#install-the-skill) to projects that use Laravel Boost.
+
 Receiving webhooks or callbacks from a provider? Name the Path Item with
 `$this->withOpenApiTarget(OpenApiPathItem::webhook('newPet'))` before the call;
 see [Webhooks and callbacks](../webhooks-and-callbacks.md).

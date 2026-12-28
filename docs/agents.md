@@ -1,8 +1,29 @@
 # Coding agents
 
-Copy this section into the `AGENTS.md` or `CLAUDE.md` of your project. Put in the
-path of your OpenAPI document and, if you use Pest, `vendor/bin/pest` instead of
-`vendor/bin/phpunit`:
+## Install the skill
+
+Gesso ships an [agent skill](https://agentskills.io/home): instructions that an agent
+loads only when a task is about contract tests. It covers the setup, a failing
+test, untested responses, the CI gates, and the upgrade from Gesso 2.
+
+With [Laravel Boost](https://laravel.com/docs/boost), run `php artisan boost:install`
+and select `studio-design/gesso` when it asks about third-party guidelines and
+skills. `php artisan boost:update` brings the copy up to date after an upgrade of
+Gesso.
+
+Without Boost, copy the folder. Claude Code reads `.claude/skills`, Codex and
+several other agents read `.agents/skills`:
+
+```bash
+mkdir -p .claude/skills
+cp -R vendor/studio-design/gesso/resources/boost/skills/gesso-openapi-contract-testing .claude/skills/
+```
+
+## Or add a section to AGENTS.md
+
+If your agent does not load skills, copy this section into the `AGENTS.md` or
+`CLAUDE.md` of your project. Put in the path of your OpenAPI document and, if you
+use Pest, `vendor/bin/pest` instead of `vendor/bin/phpunit`:
 
 ```markdown
 ## API contract tests (Gesso)
