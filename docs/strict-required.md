@@ -1,10 +1,10 @@
-# Schema under-description detection (`strict_required`)
+# Schema under-description detection (`strict.required`)
 
 Runtime contract validation answers **"does the response conform to the spec?"** It does not answer the inverse: **"does the spec adequately describe the implementation?"**
 
 The most common gap that slips past conformance checks is *under-description*: the implementation always returns a field, but the spec marks it optional. The response validates cleanly (an optional field that *is* present violates nothing), yet downstream SDK consumers see the field typed as `T | undefined` and pay for needless null checks. Linters never see runtime responses; only contract tests do.
 
-`strict_required` mode closes this hole by aggregating observed response keys across the test run and comparing the intersection against the matched schema's `required` array.
+`strict.required` closes this hole by aggregating observed response keys across the test run and comparing the intersection against the matched schema's `required` array.
 
 - [How it works](#how-it-works)
 - [Configuration](#configuration)
@@ -70,7 +70,7 @@ Given the response schema:
 }
 ```
 
-and an implementation that always returns all three fields, `strict_required = warn` produces:
+and an implementation that always returns all three fields, `'run' => 'warn'` produces:
 
 ```text
 [OpenAPI Strict Required] WARNING: [GSO501] 1 endpoint response(s) have always-present fields missing from `required`.
@@ -134,7 +134,7 @@ The [JSON coverage report](coverage-json-schema.md#strict-findings) lists the sa
 
 ## Per-call mode
 
-The default `strict_required` mode aggregates observations and reports drift only after the run finishes. Endpoints with a single test case never reach the `hits >= 2` threshold needed to confirm "this key appears in *every* call" — they silently pass even when the spec is under-described.
+The run-level gate aggregates observations and reports drift only after the run finishes. Endpoints with a single test case never reach the `hits >= 2` threshold needed to confirm "this key appears in *every* call" — they silently pass even when the spec is under-described.
 
 `strict.required['per_call']` is a separate, lightweight gate that fires immediately on every conformance-passing response: any optional field present in this single observation is reported as `E_USER_WARNING`. Pair it with PHPUnit's `failOnWarning="true"` to convert per-call drift into per-test failures.
 
@@ -169,11 +169,11 @@ The `[OpenAPI Strict Required per-call]` prefix is intentionally distinct from t
 
 ### Why no `fail` mode?
 
-Per-call by definition fires on every legitimately-optional field that happens to be present in any one observation — nullable fields, conditional payloads, fields gated by feature flags. Forcing the run to exit non-zero on the first such hit would push false positives onto every test suite. Run-level intersection mode (`strict_required=fail`) is the stable fail-gate; per-call is the early-visibility companion.
+Per-call by definition fires on every legitimately-optional field that happens to be present in any one observation — nullable fields, conditional payloads, fields gated by feature flags. Forcing the run to exit non-zero on the first such hit would push false positives onto every test suite. Run-level intersection mode (`'run' => 'fail'`) is the stable fail-gate; per-call is the early-visibility companion.
 
 ### Run-level vs per-call: which gate when?
 
-| | Run-level (`strict_required`) | Per-call (`strict_required_per_call`) |
+| | Run-level (`run`) | Per-call (`per_call`) |
 |---|---|---|
 | When does it fire? | Once at `ExecutionFinished` | Immediately on each Success response |
 | Aggregation | Intersection across every observation per pointer | None — uses the single observation's keys |
@@ -209,7 +209,7 @@ A future release may add an opt-out attribute (e.g. `#[StrictRequiredPerCallIgno
 
 - It does **not** flag fields the impl returns *sometimes* but not always. By design — those fields are legitimately optional, and `required` only describes invariant fields.
 - It does **not** check for fields the spec declares required but the impl omits. That is conformance, and the existing validator already catches it.
-- It does **not** flag fields the impl returns that are not declared in `properties`. Use conformance-level `additionalProperties: false`, or opt into [`strict_additional_properties`](strict-additional-properties.md) when existing specs omit an explicit open/closed policy. The two strict gates can run together: `strict_required` finds declared-but-optional invariant fields; `strict_additional_properties` finds returned-but-undeclared fields.
+- It does **not** flag fields the impl returns that are not declared in `properties`. Use conformance-level `additionalProperties: false`, or opt into [`strict.additional_properties`](strict-additional-properties.md) when existing specs omit an explicit open/closed policy. The two strict gates can run together: `strict.required` finds declared-but-optional invariant fields; `strict.additional_properties` finds returned-but-undeclared fields.
 - It does **not** say whether a nullable field was ever returned as `null`, or an array as empty. That is [schema branches](coverage.md#schema-branches) (`coverage.schema_branches`), which also lists optional properties never returned absent: the same finding as a field this gate reports as always present, from a different setting.
 - It does **not** read the spec for endpoints your tests never touched. Strict required is a runtime-observation gate; coverage-tracking gaps are reported separately by `OpenApiCoverageExtension`'s coverage report.
 
@@ -225,28 +225,27 @@ vendor/bin/gesso coverage:merge \
   --strict-required="run=fail"
 ```
 
-`--strict-required="run=<mode>"` accepts `off` (default), `warn` (emit diagnostic, exit 0), and `fail` (emit diagnostic, exit 1). The merge reads `strict.required['run']` from `gesso.php` (`./gesso.php`, or the file named by `--config`) as its default, and an explicit `--strict-required` wins over it, so `'run' => 'fail'` in the shared file enables the gate without a CLI flag. The v2 `strict_required` phpunit.xml parameter does not reach the merge.
+`--strict-required="run=<mode>"` accepts `off` (default), `warn` (emit diagnostic, exit 0), and `fail` (emit diagnostic, exit 1). The merge reads `strict.required['run']` from `gesso.php` (`./gesso.php`, or the file named by `--config`) as its default, and an explicit `--strict-required` wins over it, so `'run' => 'fail'` in the shared file enables the gate without a CLI flag.
 
 A worker records only when its own `strict.required['run']` or `['per_call']` is not `off`. With both off it skips the body walk, as a sequential run does, and its sidecar carries no strict-required half. The merge flag can therefore switch between `warn` and `fail` without rerunning workers, but it cannot turn the gate on for workers that ran with it off: `--strict-required="run=fail"` then exits `1` and `run=warn` prints a WARNING, each with the number of workers that did not record.
 
 The diagnostic block is rendered after the coverage report (Markdown, JUnit, JSON, HTML, GITHUB_STEP_SUMMARY) so a fatal drift does not suppress the coverage output that helps triage the failure.
 
-**Per-call mode is worker-local.** `strict_required_per_call=warn` fires `E_USER_WARNING` inside the worker process. PHPUnit's `failOnWarning="true"` converts those warnings into per-worker test failures, which paratest aggregates into its own non-zero exit code — the gate works correctly under paratest. The `strict.required['per_call']` setting is **not** consumed by the merge CLI; there is no `--strict-required-per-call` flag because the per-call decision is made entirely inside the worker. NOTEs (see [Per-call silent paths](#per-call-silent-paths-and-note-channel)) are also per-worker, so the same condition may produce multiple NOTEs across a paratest run.
+**Per-call mode is worker-local.** `'per_call' => 'warn'` fires `E_USER_WARNING` inside the worker process. PHPUnit's `failOnWarning="true"` converts those warnings into per-worker test failures, which paratest aggregates into its own non-zero exit code — the gate works correctly under paratest. The `strict.required['per_call']` setting is **not** consumed by the merge CLI; there is no `--strict-required-per-call` flag because the per-call decision is made entirely inside the worker. NOTEs (see [Per-call silent paths](#per-call-silent-paths-and-note-channel)) are also per-worker, so the same condition may produce multiple NOTEs across a paratest run.
 
 ## Partial-run skipping
 
-`strict_required` の intersection は "全 suite が走った結果" を前提とする。`--filter` / `--testsuite` / 位置引数等で部分実行されたときは、誤検知 (broader suite では時々欠ける key を "always present" と扱う) を避けるためゲートをスキップし、stderr に NOTE を 1 行出すだけにしている (issue #221 / #225)。
+The intersection is reliable only when the whole suite ran. A subset (`--filter`, `--testsuite`, a path argument and so on) could show a key as "always present" that the other tests see missing. On such a run the gate is skipped, with one NOTE on stderr:
 
 ```text
-[OpenAPI Strict Required] NOTE: strict_required is skipped on partial runs (--filter / --testsuite / etc.) ...
+[OpenAPI Strict Required] NOTE: strict.required.run is skipped on partial runs (--filter / --testsuite / etc.) ...
 ```
 
-`phpunit.xml` で `defaultTestSuite` を宣言しているプロジェクトでは引数なしの `phpunit` 実行でも partial 判定が立つため、このゲートが常にスキップされて到達不能になる場合がある。`default_testsuite_as_full` opt-in でこの挙動を解除できる — トレードオフを含めて [`default_testsuite_as_full` opt-in](ci.md#default_testsuite_as_full-opt-in) 節を参照。
+If your `phpunit.xml` declares `defaultTestSuite`, `phpunit` without arguments counts as a partial run too, so this gate would never run. The [`default_testsuite_as_full` opt-in](ci.md#default_testsuite_as_full-opt-in) changes that; read its trade-offs first.
 
 ## Known limitations
 
 - **Mixed sidecar versions.** The merge CLI reads only sidecar `envelopeVersion: 10`; a sidecar written by Gesso 2.x or earlier in another envelope fails the merge. Run every worker and the merge step on the same Gesso version.
-- **Mixed strict_required wire versions.** Starting with this release the strict_required tracker emits state format **v2** (per-pointer rows). The merge CLI rejects v1 strict_required payloads with a loud error rather than silently downgrading nested observations to root-only. Coverage merging is unaffected (the envelope still tolerates v1 coverage payloads); only the strict_required half requires version-aligned workers.
 - **Map-shaped objects are excluded from drift reporting, and their `additionalProperties` schemas are not walked.** When a schema node declares `additionalProperties` (schema form or boolean `true`) and no `properties`, the author has said "this object is a map": its observed keys are data, not shape, so they are **not** reported as always-present fields missing from `required` (issue #437) — adding dynamic keys to `required` would be factually wrong. The asserter also does not descend into the `additionalProperties` schema to look for `required` on the map's values; walk-depth follows declared `properties` and `items` only. **Consequence:** dynamically-keyed response objects (`{"user-42": {...}, "user-43": {...}}`-style maps) silently miss strict-required coverage on both their keys and their values. If you need strict-required coverage on map-shaped responses, pin the shape with declared `properties` instead. A node that declares at least one `properties` entry *alongside* `additionalProperties` keeps ordinary drift reporting — a partially-fixed shape still makes "this key is always present" a meaningful claim.
 - **`allOf` is unioned; `anyOf` / `oneOf` are not walked.** `allOf` semantics are AND, so the union of `required` arrays across branches is sound — applied at every level of descent. `anyOf` / `oneOf` are disjunctions and there is no safe AND-semantic for "required" across them; the asserter stops descending at such a node. The exception is a union in which every branch but one matches only `null` (`{type: "null"}`, `{const: null}` or `{enum: [null]}`), the OpenAPI 3.1 way to write a nullable `$ref`: `anyOf: [{$ref: X}, {type: "null"}]` is walked like `X`, because an object value can only match `X`. **Consequence:** observations under an `anyOf` / `oneOf` node surface as a separate `NOTE` block (not drift), pointing to the disjunction site so reviewers can pin the shape with `allOf` if strict-required coverage matters there. Drift advice ("add to `required`") is suppressed for these pointers because it would be actively wrong. Per-call mode applies the same rule: pointers under a disjunction are silently skipped (per-call has no NOTE channel).
 - **Empty `{}` and `[]` at child positions are skipped.** `StrictRequiredBodyWalker` normalizes any `stdClass` node to a PHP array on entry before checking for emptiness, so an empty object and an empty list both arrive at the same ambiguous `[]` check regardless of whether the caller decoded JSON objects as arrays or as `stdClass`. This keeps observations consistent across the framework adapters, legacy assoc-array callers of the public validators, and mixed-version sidecar merges — none of which can be assumed to agree on how an empty object was decoded. To avoid polluting observations with ambiguous shapes, the walker records empty `{}` only at the response root (preserving "empty response collapses the intersection"). Empty arrays at nested positions contribute no pointer to that observation — combined with the tracker's "absence drops the pointer" rule, a sometimes-empty nested array silently drops its `[*]` row from cross-response analysis. If you need strict-required coverage on a nullable array property, pin the shape with a more specific spec (e.g. `oneOf` with concrete element types — though see disjunction limitation above).

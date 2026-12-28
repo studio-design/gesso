@@ -205,8 +205,8 @@ in three cases:
   also runs in PHPUnit's child process: the baseline is applied there, its
   hits, generated entries and coverage return to the main process, and the
   run is evaluated as usual. The child also applies the rest of `gesso.php`
-  (`max_errors`, skipped response codes, the `strict_*` per-call modes,
-  discriminator enforcement), so an isolated test can newly fail a check it
+  (`validation.max_errors`, skipped response codes, the `strict.*.per_call`
+  modes, discriminator enforcement), so an isolated test can newly fail a check it
   used to run without. Before PHPUnit 13.4, for a PHPT test's child process,
   and for a child that dies or cannot write its report, the extension's
   work does not come back: a baselined violation in such a test still fails

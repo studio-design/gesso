@@ -103,7 +103,7 @@ class CoverageReportSubscriberPartialRunTest extends TestCase
 
         $this->assertFileDoesNotExist($outputFile, 'partial run must not overwrite output_file');
         $this->assertStringContainsString('[OpenAPI Coverage] WARNING', $stderr);
-        $this->assertStringContainsString('output_file', $stderr);
+        $this->assertStringContainsString('coverage.report_output.markdown', $stderr);
         $this->assertStringContainsString('--filter', $stderr);
     }
 
@@ -166,10 +166,10 @@ class CoverageReportSubscriberPartialRunTest extends TestCase
 
         // One warning enumerating every configured target.
         $this->assertSame(1, substr_count($stderr, '[OpenAPI Coverage] WARNING'), 'one consolidated warning expected');
-        $this->assertStringContainsString('output_file', $stderr);
-        $this->assertStringContainsString('junit_output', $stderr);
-        $this->assertStringContainsString('json_output', $stderr);
-        $this->assertStringContainsString('html_output', $stderr);
+        $this->assertStringContainsString('coverage.report_output.markdown', $stderr);
+        $this->assertStringContainsString('coverage.report_output.junit', $stderr);
+        $this->assertStringContainsString('coverage.report_output.json', $stderr);
+        $this->assertStringContainsString('coverage.report_output.html', $stderr);
     }
 
     #[Test]

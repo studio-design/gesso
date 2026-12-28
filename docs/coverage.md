@@ -9,7 +9,7 @@ Coverage is tracked at **`(method, path, statusCode, contentType)` granularity**
 | `✓` / `:white_check_mark:` | All declared `(status, content-type)` pairs validated |
 | `◐` / `:large_orange_diamond:` | Some pairs validated, others uncovered |
 | `!` / `:exclamation:` | Pair is violated: no observation passed validation and at least one failed. It does not count as covered (rows only; the endpoint reads partial) |
-| `⚠` / `:warning:` | Pair was skipped (e.g. `5XX` matched a `skip_response_codes` pattern) |
+| `⚠` / `:warning:` | Pair was skipped (e.g. `5XX` matched a `validation.skip_response_codes` pattern) |
 | `✗` / `:x:` | No pair validated for this endpoint |
 | `·` / `:information_source:` | Endpoint reached via request-validation but no response asserted |
 

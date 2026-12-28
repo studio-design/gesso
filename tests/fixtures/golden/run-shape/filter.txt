@@ -27,6 +27,6 @@ Time: <time>, Memory: <memory>
 OK (1 test, 1 assertion)
 
 --- stderr
-[OpenAPI Coverage] WARNING: Skipping output_file, json_output, GITHUB_STEP_SUMMARY write because PHPUnit is running a partial subset (--filter). Coverage reports are not written on partial runs to avoid overwriting persistent docs with subset data. Re-run the full suite to refresh.
-[OpenAPI Strict Required] NOTE: strict_required is skipped on partial runs (--filter / --testsuite / etc.) because the intersection requires the full suite to be reliable. Run without filters to evaluate the gate.
+[OpenAPI Coverage] WARNING: Skipping coverage.report_output.markdown, coverage.report_output.json, GITHUB_STEP_SUMMARY write because PHPUnit is running a partial subset (--filter). Coverage reports are not written on partial runs to avoid overwriting persistent docs with subset data. Re-run the full suite to refresh.
+[OpenAPI Strict Required] NOTE: strict.required.run is skipped on partial runs (--filter / --testsuite / etc.) because the intersection requires the full suite to be reliable. Run without filters to evaluate the gate.
 

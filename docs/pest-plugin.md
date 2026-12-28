@@ -45,12 +45,12 @@ it('lists pets with the documented shape', function () {
 Optional named arguments cover the per-call overrides:
 
 ```php
-// Pin this single assertion to a different spec (overrides default_spec
+// Pin this single assertion to a different spec (overrides spec.default
 // and any #[OpenApiSpec] on the test class for one call only).
 expect($response)->toMatchOpenApiResponse(spec: 'admin');
 
 // Skip body validation for specific status codes (regex strings, anchored
-// automatically). The standard `skip_response_codes` config still applies;
+// automatically). The `validation.skip_response_codes` setting still applies;
 // these add to it for one call only.
 expect($response)->toMatchOpenApiResponse(skipResponseCodes: ['503']);
 

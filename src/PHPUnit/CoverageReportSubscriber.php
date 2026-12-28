@@ -444,7 +444,7 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
             // NOTE so the user understands why no drift block appeared.
             if ($this->strictRequiredMode !== StrictRequiredMode::Off) {
                 $this->writeStderr(
-                    '[OpenAPI Strict Required] NOTE: strict_required is skipped on partial runs (--filter / --testsuite / etc.) '
+                    '[OpenAPI Strict Required] NOTE: strict.required.run is skipped on partial runs (--filter / --testsuite / etc.) '
                     . "because the intersection requires the full suite to be reliable. Run without filters to evaluate the gate.\n",
                 );
             }
@@ -1310,23 +1310,23 @@ final readonly class CoverageReportSubscriber implements ExecutionFinishedSubscr
      * Issue #221: emit a single stderr WARNING enumerating the persistent
      * artifacts we are choosing not to write because PHPUnit is running a
      * subset of the suite. Silent when no persistent target is configured
-     * (a `--filter` run without `output_file` etc. has nothing to skip and
+     * (a `--filter` run without report files has nothing to skip and
      * a WARNING would be noise).
      */
     private function emitPartialRunSkipWarning(PartialRunDecision $decision): void
     {
         $targets = [];
         if ($this->outputFile !== null) {
-            $targets[] = 'output_file';
+            $targets[] = 'coverage.report_output.markdown';
         }
         if ($this->junitOutput !== null) {
-            $targets[] = 'junit_output';
+            $targets[] = 'coverage.report_output.junit';
         }
         if ($this->jsonOutput !== null) {
-            $targets[] = 'json_output';
+            $targets[] = 'coverage.report_output.json';
         }
         if ($this->htmlOutput !== null) {
-            $targets[] = 'html_output';
+            $targets[] = 'coverage.report_output.html';
         }
         if ($this->githubSummaryPath !== null) {
             $targets[] = 'GITHUB_STEP_SUMMARY';
