@@ -67,15 +67,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TITLE: 'Published comparison with league/openapi-psr7-validator is out of date'
+          TITLE: 'Quarterly comparison with league/openapi-psr7-validator failed'
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           {
             echo "Quarterly comparison: $RUN_URL"
+            echo
             if [ -f correctness.diff ]; then
-              echo
-              echo 'Look at every verdict that changed, then commit the files of the artifact correctness-league.'
+              echo 'The published result is out of date. Look at every verdict that changed, then commit the files of the artifact correctness-league.'
               echo; echo '```diff'; head -n 60 correctness.diff; echo '```'
+            else
+              echo 'It stopped before it could compare.'
             fi
           } > report.md
           number=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
