@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Spec;
 
-use const E_USER_WARNING;
-
 use Opis\JsonSchema\Resolvers\ContentEncodingResolver;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Exception\MalformedDiscriminatorException;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\SchemaCount;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
@@ -34,7 +33,6 @@ use function sort;
 use function sprintf;
 use function str_starts_with;
 use function strtolower;
-use function trigger_error;
 
 /**
  * @internal Not part of the package's public API. Do not use from user code.
@@ -843,12 +841,11 @@ final class OpenApiSchemaConverter
             }
 
             self::$warnedKeywords[$keyword] = true;
-            trigger_error(
+            AdvisoryWarning::raise(
                 sprintf(
                     "[OpenAPI Schema] '%s' is not supported by the JSON Schema Draft 07 validator opis uses internally. The keyword will be ignored — your spec's constraint is NOT being enforced. Consider rewriting using Draft 07 equivalents (additionalProperties, required, etc.).",
                     $keyword,
                 ),
-                E_USER_WARNING,
             );
         }
     }
@@ -1039,11 +1036,10 @@ final class OpenApiSchemaConverter
             $warningKey = 'discriminator.defaultMapping-without-explicit-mapping';
             if (!isset(self::$warnedKeywords[$warningKey])) {
                 self::$warnedKeywords[$warningKey] = true;
-                trigger_error(
+                AdvisoryWarning::raise(
                     '[OpenAPI 3.2 discriminator] defaultMapping without an explicit or recoverable implicit mapping '
                     . 'can be enforced for a missing discriminator value, but unknown present values rely on the '
                     . 'underlying oneOf/anyOf.',
-                    E_USER_WARNING,
                 );
             }
         }
@@ -1202,12 +1198,11 @@ final class OpenApiSchemaConverter
             }
 
             self::$warnedKeywords[$keyword] = true;
-            trigger_error(
+            AdvisoryWarning::raise(
                 sprintf(
                     "[OpenAPI Schema] '%s' is a Draft 2019-09 keyword that the JSON Schema Draft 07 validator opis uses internally does not register. The keyword will be ignored — your spec's property-dependency constraint is NOT being enforced. Rewrite it as a Draft 07 conditional using if/then/else (the `if` clause tests for the trigger property, the `then` clause carries the dependent requirement).",
                     $keyword,
                 ),
-                E_USER_WARNING,
             );
         }
     }
@@ -1285,12 +1280,11 @@ final class OpenApiSchemaConverter
             }
 
             self::$warnedKeywords[$malformedKey] = true;
-            trigger_error(
+            AdvisoryWarning::raise(
                 sprintf(
                     "[OpenAPI Schema] 'format' must be a string per OAS 3.x §4.7, got %s. opis silently ignores non-string format values, so any constraint a non-string `format` was meant to express is NOT enforced. Fix the spec.",
                     get_debug_type($format),
                 ),
-                E_USER_WARNING,
             );
 
             return;
@@ -1314,14 +1308,13 @@ final class OpenApiSchemaConverter
         }
 
         self::$warnedKeywords[$dedupKey] = true;
-        trigger_error(
+        AdvisoryWarning::raise(
             sprintf(
                 "[OpenAPI Schema] format '%s' is not in opis's known set; the validator will silently accept any value regardless of its content (opis returns pass for unrecognised formats independent of the data type). Common cause: a typo (e.g. 'emial' instead of 'email'). Validated formats: %s. Advisory formats (not enforced by design, no warning): %s.",
                 $format,
                 implode(', ', self::KNOWN_OPIS_FORMATS),
                 implode(', ', self::ADVISORY_FORMATS),
             ),
-            E_USER_WARNING,
         );
     }
 

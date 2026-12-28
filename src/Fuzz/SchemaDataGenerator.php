@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Studio\Gesso\Fuzz;
 
 use const ARRAY_FILTER_USE_KEY;
-use const E_USER_WARNING;
 use const PHP_FLOAT_EPSILON;
 use const PREG_SET_ORDER;
 
@@ -15,6 +14,7 @@ use Faker\Generator;
 use InvalidArgumentException;
 use Opis\JsonSchema\Helper;
 use stdClass;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Validation\Support\ObjectConverter;
@@ -54,7 +54,6 @@ use function str_replace;
 use function str_starts_with;
 use function strlen;
 use function substr;
-use function trigger_error;
 
 /**
  * Generate happy-path values that conform to a converted JSON Schema.
@@ -2004,7 +2003,7 @@ final class SchemaDataGenerator
         }
         self::$warnedFakerFormats[$format] = true;
 
-        trigger_error(
+        AdvisoryWarning::raise(
             sprintf(
                 '[Gesso] fakerphp/faker is not installed; '
                 . "string format '%s' will be generated as a deterministic primitive "
@@ -2012,7 +2011,6 @@ final class SchemaDataGenerator
                 . 'Install via: composer require --dev fakerphp/faker',
                 $format,
             ),
-            E_USER_WARNING,
         );
     }
 

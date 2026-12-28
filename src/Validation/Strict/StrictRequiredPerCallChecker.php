@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Strict;
 
-use const E_USER_WARNING;
-
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\SpecFileNotFoundException;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
@@ -23,7 +22,6 @@ use function ksort;
 use function sort;
 use function sprintf;
 use function strtoupper;
-use function trigger_error;
 
 /**
  * Per-call (single-observation) companion to {@see StrictRequiredAsserter}
@@ -261,9 +259,8 @@ final class StrictRequiredPerCallChecker
             return;
         }
 
-        trigger_error(
+        AdvisoryWarning::raise(
             self::renderMessage($upperMethod, $path, $statusKey, $contentTypeKey, $missingByPointer),
-            E_USER_WARNING,
         );
     }
 
