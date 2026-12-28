@@ -20,12 +20,12 @@ use function basename;
 use function dirname;
 use function escapeshellarg;
 use function exec;
-use function explode;
 use function file_get_contents;
 use function glob;
 use function implode;
 use function preg_match;
 use function preg_match_all;
+use function preg_split;
 use function strlen;
 
 /**
@@ -51,24 +51,25 @@ final class AgentGuidanceTest extends TestCase
         $root = dirname(__DIR__, 3);
         $text = (string) file_get_contents($root . '/' . $file);
 
-        foreach (self::found('~vendor/bin/gesso [^`]+~', $text) as $command) {
-            [, $name, $arguments] = explode(' ', $command . ' ', 3);
+        // Up to the next command, so an option in a code span of its own counts too.
+        foreach (self::found('~vendor/bin/gesso (?:(?!vendor/bin/gesso |php artisan gesso:).)+~', $text) as $command) {
+            [, $name] = preg_split('~[ `]~', $command);
             $help = [];
             exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/gesso') . ' ' . escapeshellarg($name) . ' --help', $help, $exit);
             $this->assertSame(0, $exit, $command);
-            preg_match_all('~--[a-z-]+~', $arguments, $options);
+            preg_match_all('~--[a-z-]+~', $command, $options);
             foreach ($options[0] as $option) {
-                $this->assertStringContainsString($option, implode("\n", $help), $command);
+                $this->assertMatchesRegularExpression("~{$option}(?![a-z-])~", implode("\n", $help), $command);
             }
         }
 
         $artisan = implode('', array_map(file_get_contents(...), (array) glob($root . '/src/Laravel/Commands/*.php')));
-        preg_match_all('~php artisan (gesso:[a-z-]+)([^`]*)~', $text, $commands, PREG_SET_ORDER);
+        preg_match_all('~php artisan (gesso:[a-z-]+)((?:(?!vendor/bin/gesso |php artisan gesso:).)*)~', $text, $commands, PREG_SET_ORDER);
         foreach ($commands as [$command, $name, $arguments]) {
             $this->assertSame(1, preg_match("~signature = '" . $name . "\\n([^']+)'~", $artisan, $signature), $command);
             preg_match_all('~--[a-z-]+~', $arguments, $options);
             foreach ($options[0] as $option) {
-                $this->assertStringContainsString('{' . $option, $signature[1], $command);
+                $this->assertMatchesRegularExpression("~{{$option}(?![a-z-])~", $signature[1], $command);
             }
         }
 
