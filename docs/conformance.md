@@ -399,7 +399,8 @@ Where league differs from the suite, besides the points above:
   `unevaluatedItems`, `unevaluatedProperties`, and `exclusiveMinimum` and
   `exclusiveMaximum` when they hold a number.
 - **`true` or `false` as a schema**, in `properties`, `items`, `allOf` and so on.
-  The document does not load. `additionalProperties: false` works.
+  The document does not load. `additionalProperties: false` does load, but is
+  only checked when the schema also has `properties`.
 - **References.** A `$ref` into `$defs` is an error; one to `components.schemas`
   works. Keywords next to a `$ref` are ignored, and a `$ref` inside `enum` is
   followed.

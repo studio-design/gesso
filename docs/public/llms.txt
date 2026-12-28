@@ -77,7 +77,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [CLI reference](https://studio-design.github.io/gesso/cli.md): rules every `gesso` subcommand shares — exit codes, `--format`, and `--output-file`.
 - [Failure codes](https://studio-design.github.io/gesso/failure-codes.md): every stable `GSO` failure code, what it means, how to fix it, and what not to do to silence it; `gesso explain <code>` prints the same entry.
 - [Supported features](https://studio-design.github.io/gesso/supported-features.md): what is validated, what is skipped, and known limitations per OpenAPI version.
-- [Conformance](https://studio-design.github.io/gesso/conformance.md): results against the JSON Schema Test Suite and the OpenAPI Initiative example documents, pinned by commit.
+- [Conformance](https://studio-design.github.io/gesso/conformance.md): results against the JSON Schema Test Suite and the OpenAPI Initiative example documents, pinned by commit, and a measured comparison with `league/openapi-psr7-validator`.
 - [API reference](https://studio-design.github.io/gesso/api-reference.md): public classes — validators, spec loader, explorer, and coverage tracker.
 - [Coverage JSON schema](https://studio-design.github.io/gesso/coverage-json-schema.md): the machine-readable coverage document format.
 - [Validation JSON schema](https://studio-design.github.io/gesso/validation-json-schema.md): the JSON shape `JsonValidationResultRenderer::render()` emits.
