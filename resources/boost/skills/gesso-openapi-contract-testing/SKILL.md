@@ -23,7 +23,7 @@ Open the page that a section below names. There is no need to read the package's
 2. Follow the page for the project: `docs/quickstarts/laravel.md`, `docs/quickstarts/symfony.md`, `docs/quickstarts/pest.md`, or `docs/quickstarts/core.md`.
 3. In Laravel, `php artisan gesso:routes` lists routes that the document lacks and operations that have no route.
 
-A prefix such as `/api` in the document's `servers` is matched without a setting.
+A prefix such as `/api` in the document's `servers` is matched without a setting. If the application serves one that `servers` lacks, add it to `spec.strip_prefixes`.
 
 ## Fix a failing contract test
 
@@ -52,7 +52,7 @@ More: `docs/stubs.md`, `docs/coverage.md`.
 ## Make CI fail on untested responses
 
 - For the whole document, set `coverage.min_coverage.response` to `100` in `gesso.php`. The suite then exits 1 when a documented response is untested.
-- For what a pull request changes, compare with the document of the base branch: `vendor/bin/gesso coverage:gate --base-spec=build/base.json --spec=openapi/petstore.json --coverage=build/coverage.json`. It exits 1 when a changed response is untested. Use `--output-file=build/gate.md` for the report; a pipe to `tee` hides the exit code.
+- For what a pull request changes, compare with the document of the base branch: `vendor/bin/gesso coverage:gate --base-spec=build/base.json --spec=openapi/petstore.json --coverage=build/coverage.json`. It exits 1 when a changed response is untested. Use `--format=markdown --output-file=build/gate.md` for the report; a pipe to `tee` hides the exit code.
 
 More: `docs/coverage-gate.md`, `docs/ci.md`.
 
