@@ -8,8 +8,7 @@ holes, not just the first.
 
 The checks live in `Studio\Gesso\Contract\`; they consume generated cases from
 `Studio\Gesso\Fuzz\` (`ExploredCase`, `ExploredOperation`), never the
-reverse. The `Studio\Gesso\Fuzz\` spellings still resolve through a
-deprecated alias until v3.0 — see [Deprecations in `UPGRADING.md`](https://github.com/studio-design/gesso/blob/main/UPGRADING.md#deprecations).
+reverse. The `Studio\Gesso\Fuzz\` spellings of the checks were removed in 3.0.
 
 ```php
 use Studio\Gesso\Contract\ContractCheck;
