@@ -707,8 +707,9 @@ final class ConfigMigrator
     }
 
     /**
-     * Laravel's published v2 `config/gesso.php`: the flat keys
-     * {@see LaravelConfig::REMOVED} lists.
+     * Laravel's v2 `config/gesso.php`: the published flat keys
+     * {@see LaravelConfig::REMOVED} lists and the `gesso.php` key paths, which
+     * 2.11 and later read before the flat ones.
      */
     private function scanLaravelConfig(): void
     {
@@ -717,29 +718,28 @@ final class ConfigMigrator
         if (!is_file($path)) {
             return;
         }
-        $source = (string) file_get_contents($path);
-        $present = [];
-        foreach (array_keys(LaravelConfig::REMOVED) as $key) {
-            if (preg_match('/[\'"]' . preg_quote($key, '/') . '[\'"]\s*=>/', $source) === 1) {
-                $present[] = $key;
-            }
-        }
-        if ($present === []) {
+        $config = $this->evaluate($file);
+        if ($config === []) {
             return;
         }
-        $config = $this->evaluate($file);
         if (!is_array($config)) {
-            $this->finding('laravel-config', $file, null, 'config/gesso.php holds v2 flat keys but could not be evaluated outside Laravel.', 'run php artisan gesso:config-migrate, which reads it with the application booted');
+            $this->finding('laravel-config', $file, null, 'config/gesso.php could not be evaluated outside Laravel.', 'run php artisan gesso:config-migrate, which reads it with the application booted');
 
             return;
         }
 
         $this->fromV2 = true;
+        $nested = array_filter(self::dotted(array_diff_key($config, LaravelConfig::REMOVED)), static fn(mixed $value): bool => $value !== null && $value !== '');
         // The published v2 file names the default through a constant that is [] in v3.
         // Stripped source, so a commented-out line does not count.
         $code = php_strip_whitespace($path);
         if (preg_match('/[\'"]skip_response_codes[\'"]\s*=>\s*\\\\?(?:[\w\\\\]+\\\\)?OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES\s*[,\])]/', $code) === 1) {
-            $config['skip_response_codes'] = self::V2_DEFAULTS['validation.skip_response_codes'];
+            $key = 'validation.skip_response_codes';
+            if (array_key_exists('skip_response_codes', $config)) {
+                $config['skip_response_codes'] = self::V2_DEFAULTS[$key];
+            } else {
+                $nested[$key] = self::V2_DEFAULTS[$key];
+            }
         } elseif (str_contains($code, '::DEFAULT_SKIP_RESPONSE_CODES')) {
             $this->warnings[] = 'validation.skip_response_codes: config/gesso.php builds the list from OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES, '
                 . "which is [] in Gesso 3.0 and was ['5\\d\\d']. Add '5\\d\\d' to the proposal to keep skipping 5xx responses.";
@@ -770,6 +770,7 @@ final class ConfigMigrator
             $this->warnings[] = 'config/gesso.php calls env() or other functions; the proposal holds their current values as literals. Re-wrap any value that must stay environment-driven by hand, for example getenv(\'X\') ?: \'default\' (env() is not available when PHPUnit reads gesso.php).';
         }
         $this->addLayer($file, $values);
+        $this->addLayer($file, $nested, dropDefaults: false);
     }
 
     /**
