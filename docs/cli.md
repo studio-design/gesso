@@ -272,8 +272,9 @@ before upgrading, then use `--check` in CI until it passes. It reads:
 
 - the Gesso extension `<parameter>` elements in `phpunit.xml`,
   `phpunit.dist.xml`, and `phpunit.xml.dist`;
-- a published v2 `config/gesso.php` with flat keys (`default_spec`,
-  `auto_assert`, …);
+- a v2 `config/gesso.php`: its flat keys (`default_spec`, `auto_assert`, …)
+  and the `gesso.php` key paths 2.11 and later read there, which win over the
+  flat ones;
 - an existing `gesso.php`, which the proposal merges with. A legacy value wins,
   as it did in v2.9, and each override is reported as a warning;
 - `composer.json`, `composer.lock`, `.github/workflows/*.yml`, and `Makefile`,
