@@ -10,6 +10,14 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [3.0.0-beta.8](https://github.com/studio-design/gesso/compare/v3.0.0-beta.7...v3.0.0-beta.8) (2026-12-28)
+
+
+### Bug Fixes
+
+* **cli:** move the nested keys of config/gesso.php in config:migrate ([#1172](https://github.com/studio-design/gesso/issues/1172)) ([c2b987d](https://github.com/studio-design/gesso/commit/c2b987d771bd89c89d4d7c6acf1534ff53365016))
+* **doctor:** recognise enum components copied into a dereferenced document ([#1174](https://github.com/studio-design/gesso/issues/1174)) ([4c5a49f](https://github.com/studio-design/gesso/commit/4c5a49fb08a098dc3490ead751232894c2f25141))
+
 ## [3.0.0-beta.7](https://github.com/studio-design/gesso/compare/v3.0.0-beta.6...v3.0.0-beta.7) (2026-12-25)
 
 
