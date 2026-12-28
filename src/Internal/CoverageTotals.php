@@ -46,15 +46,20 @@ final class CoverageTotals
 {
     /**
      * Percentage with one decimal, rendered the way every report prints it
-     * ("0" when nothing was measured, "50" rather than "50.0"). 1,999 of
-     * 2,000 is "99.9": rounded to 100 it would meet a threshold of 100.
+     * ("0" when nothing was measured, "50" rather than "50.0").
      */
     public static function percentage(int $covered, int $total): string
     {
-        return (string) match (true) {
-            $total === 0 => 0,
+        return (string) self::percent($covered, $total);
+    }
+
+    /** 1,999 of 2,000 is 99.9: rounded to 100 it would meet a threshold of 100. */
+    public static function percent(int $covered, int $total): float
+    {
+        return match (true) {
+            $total === 0 => 0.0,
             $covered < $total => min(99.9, round($covered / $total * 100, 1)),
-            default => 100,
+            default => 100.0,
         };
     }
 

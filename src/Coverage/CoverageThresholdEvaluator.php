@@ -200,7 +200,7 @@ final class CoverageThresholdEvaluator
         $percent = match (true) {
             $total === 0 => 100.0,
             $truncate => intdiv($covered * 1000, $total) / 10.0,
-            default => (float) CoverageTotals::percentage($covered, $total),
+            default => CoverageTotals::percent($covered, $total),
         };
 
         return [
