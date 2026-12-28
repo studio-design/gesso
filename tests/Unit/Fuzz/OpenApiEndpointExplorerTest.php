@@ -895,7 +895,7 @@ class OpenApiEndpointExplorerTest extends TestCase
     #[Test]
     public function explores_a_path_listed_twice_under_the_one_that_declares_the_method(): void
     {
-        foreach (['/users/{name}', '/users/ann'] as $path) {
+        foreach (['/users/{name}', '/users/{id}', '/users/ann'] as $path) {
             $case = OpenApiEndpointExplorer::explore('identical-paths', 'GET', $path, 1, seed: 1)->cases[0];
 
             $this->assertSame(['/users/{name}', ['name']], [$case->matchedPath, array_keys($case->pathParams)]);

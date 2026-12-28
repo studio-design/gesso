@@ -576,6 +576,14 @@ class OpenApiPathMatcherTest extends TestCase
     }
 
     #[Test]
+    public function match_operation_reads_empty_braces_as_text(): void
+    {
+        $paths = ['/users/{}' => ['delete' => []], '/users/{id}' => ['get' => []]];
+
+        $this->assertSame('/users/{}', (new OpenApiPathMatcher(array_keys($paths)))->matchOperation('/users/{}', 'GET', $paths)['path'] ?? null);
+    }
+
+    #[Test]
     public function match_operation_does_not_cross_servers(): void
     {
         $paths = ['/users/{id}' => ['delete' => []], '/users/{name}' => ['get' => []]];

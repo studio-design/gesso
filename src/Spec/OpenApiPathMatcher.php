@@ -486,7 +486,7 @@ final class OpenApiPathMatcher
     /** The template without what does not decide which requests it matches. */
     private static function shape(string $path): string
     {
-        return (string) preg_replace('/\{[^{}]+\}/', '{}', trim($path, '/'));
+        return (string) preg_replace('/\{[^{}]+\}/', "\0", trim($path, '/'));
     }
 
     private static function segmentCount(string $path): int
