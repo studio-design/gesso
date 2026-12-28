@@ -120,15 +120,24 @@ final class ResponseSchemaResolver
             );
         }
 
-        // The matched path is always a key of `$spec['paths']` (the matcher was
+        $matchedPath = $matched['path'];
+
+        // `$matchedPath` is always a key of `$spec['paths']` (the matcher was
         // built from its `array_keys()`), so `?? null` here only fires for an
         // explicit `null` *value* — which the guard below then treats as
         // malformed, exactly like a scalar path item (issue #259).
-        $locate = fn(array $matched): ResponseOperationResolution => $this->locateInPathItem($specName, $method, $matched['path'], sprintf('paths["%s"]', $matched['path']), $spec['paths'][$matched['path']] ?? null, $matched['variables'], $spec, $version, $jsonSchemaDialect);
-        $located = $locate($matched);
-        $twin = $located->outcome === ResponseSchemaResolutionOutcome::MethodNotDefined ? $matcher->matchTwin($requestPath, $matched['path'], $method, $spec['paths']) : null;
+        $pathSpec = $spec['paths'][$matchedPath] ?? null;
 
-        return $twin === null ? $located : $locate($twin);
+        $located = $this->locateInPathItem($specName, $method, $matchedPath, sprintf('paths["%s"]', $matchedPath), $pathSpec, $matched['variables'], $spec, $version, $jsonSchemaDialect);
+        if ($located->outcome !== ResponseSchemaResolutionOutcome::MethodNotDefined) {
+            return $located;
+        }
+
+        $twin = $matcher->matchTwin($requestPath, $matchedPath, $method, $spec['paths']);
+
+        return $twin === null
+            ? $located
+            : $this->locateInPathItem($specName, $method, $twin['path'], sprintf('paths["%s"]', $twin['path']), $spec['paths'][$twin['path']], $twin['variables'], $spec, $version, $jsonSchemaDialect);
     }
 
     /**
