@@ -153,21 +153,22 @@ final class SpecRepositoryTest extends TestCase
             allowedRemoteRefHosts: ['specs.test'],
             remoteSpecs: ['remote' => new RemoteSpecSource('https://specs.test/openapi.json')],
         );
-        $this->assertTrue(gc_enabled());
+        $before = gc_enabled();
 
         try {
-            $repository->load('remote', $client, new HttpFactory());
-        } catch (RuntimeException) {
-        }
-        $this->assertSame([false, true], [$client->collects, gc_enabled()]);
+            gc_enable();
 
-        gc_disable();
+            try {
+                $repository->load('remote', $client, new HttpFactory());
+            } catch (RuntimeException) {
+            }
+            $this->assertSame([false, true], [$client->collects, gc_enabled()]);
 
-        try {
-            $repository->load('svc', null, null);
+            gc_disable();
+            $repository->load('svc', $client, new HttpFactory());
             $this->assertFalse(gc_enabled());
         } finally {
-            gc_enable();
+            $before ? gc_enable() : gc_disable();
         }
     }
 

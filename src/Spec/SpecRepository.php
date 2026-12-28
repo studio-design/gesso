@@ -271,6 +271,7 @@ final class SpecRepository
         } catch (InvalidOpenApiSpecException $e) {
             throw $e->withSpecName($specName);
         }
+        unset($content); // The memory peak comes later, while both trees exist.
 
         self::assertSupportedDocument($decoded, $specName);
 
