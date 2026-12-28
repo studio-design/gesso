@@ -567,6 +567,23 @@ class OpenApiPathMatcherTest extends TestCase
         $this->assertSame($expected, (new OpenApiPathMatcher(array_keys($paths)))->matchOperation($requestPath, $method, $paths));
     }
 
+    #[Test]
+    public function match_operation_leaves_a_malformed_path_item_to_the_caller(): void
+    {
+        $paths = ['/users/{id}' => null, '/users/{name}' => ['get' => []]];
+
+        $this->assertSame('/users/{id}', (new OpenApiPathMatcher(array_keys($paths)))->matchOperation('/users/5', 'GET', $paths)['path'] ?? null);
+    }
+
+    #[Test]
+    public function match_operation_does_not_cross_servers(): void
+    {
+        $paths = ['/users/{id}' => ['delete' => []], '/users/{name}' => ['get' => []]];
+        $matcher = new OpenApiPathMatcher(array_keys($paths), serverBasePaths: ['/v1' => ['/users/{id}'], '/v2' => ['/users/{name}']]);
+
+        $this->assertSame('/users/{id}', $matcher->matchOperation('/v1/users/5', 'GET', $paths)['path'] ?? null);
+    }
+
     /** @param callable(): void $dropSpecs */
     #[DataProvider('provideShared_matchers_are_dropped_with_the_cached_specsCases')]
     #[Test]

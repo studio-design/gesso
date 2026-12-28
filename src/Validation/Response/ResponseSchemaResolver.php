@@ -110,7 +110,7 @@ final class ResponseSchemaResolver
         }
 
         $matcher = OpenApiSpecLoader::pathMatcher($specName);
-        $matched = $matcher->matchOperation($requestPath, $method, $spec['paths'] ?? []);
+        $matched = $matcher->matchWithVariables($requestPath);
 
         if ($matched === null) {
             return ResponseOperationResolution::pathNotFound(
@@ -120,15 +120,15 @@ final class ResponseSchemaResolver
             );
         }
 
-        $matchedPath = $matched['path'];
-
-        // `$matchedPath` is always a key of `$spec['paths']` (the matcher was
+        // The matched path is always a key of `$spec['paths']` (the matcher was
         // built from its `array_keys()`), so `?? null` here only fires for an
         // explicit `null` *value* — which the guard below then treats as
         // malformed, exactly like a scalar path item (issue #259).
-        $pathSpec = $spec['paths'][$matchedPath] ?? null;
+        $locate = fn(array $matched): ResponseOperationResolution => $this->locateInPathItem($specName, $method, $matched['path'], sprintf('paths["%s"]', $matched['path']), $spec['paths'][$matched['path']] ?? null, $matched['variables'], $spec, $version, $jsonSchemaDialect);
+        $located = $locate($matched);
+        $twin = $located->outcome === ResponseSchemaResolutionOutcome::MethodNotDefined ? $matcher->matchTwin($matched, $method, $spec['paths']) : null;
 
-        return $this->locateInPathItem($specName, $method, $matchedPath, sprintf('paths["%s"]', $matchedPath), $pathSpec, $matched['variables'], $spec, $version, $jsonSchemaDialect);
+        return $twin === null ? $located : $locate($twin);
     }
 
     /**

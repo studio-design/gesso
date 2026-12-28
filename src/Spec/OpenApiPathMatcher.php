@@ -7,6 +7,7 @@ namespace Studio\Gesso\Spec;
 use const PREG_SPLIT_DELIM_CAPTURE;
 
 use InvalidArgumentException;
+use Studio\Gesso\Validation\Support\MalformedSpecNode;
 
 use function array_combine;
 use function count;
@@ -28,7 +29,6 @@ use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 use function strlen;
-use function strtolower;
 use function substr;
 use function substr_count;
 use function trim;
@@ -401,13 +401,9 @@ final class OpenApiPathMatcher
     }
 
     /**
-     * Match a request path to the template that declares $method.
-     *
-     * Templates that differ only in parameter names or a trailing slash match
-     * the same requests, and {@see self::matchWithVariables()} returns the one
-     * declared first. OpenAPI forbids such paths, but published documents
-     * split the methods of a path between them (issue #1191). The first one is
-     * returned when none of them declares the method.
+     * Match a request path to the template that declares $method, or to the
+     * first one when none does. A malformed Path Item stays the match, so the
+     * caller reports it.
      *
      * @param array<array-key, mixed> $paths the document's `paths`
      *
@@ -416,20 +412,41 @@ final class OpenApiPathMatcher
     public function matchOperation(string $requestPath, string $method, array $paths): ?array
     {
         $match = $this->matchWithVariables($requestPath);
-        if ($match === null || self::declares($paths[$match['path']] ?? null, $method)) {
+        $pathItem = $paths[$match['path'] ?? ''] ?? null;
+        if ($match === null || MalformedSpecNode::isMalformed($pathItem) || OpenApiOperationResolver::resolve($pathItem, $method)['found']) {
             return $match;
         }
 
+        return $this->matchTwin($match, $method, $paths) ?? $match;
+    }
+
+    /**
+     * Another template that matches the same requests and declares $method.
+     *
+     * Templates that differ only in parameter names or a trailing slash match
+     * the same requests, and {@see self::matchWithVariables()} returns the one
+     * declared first. OpenAPI forbids the former, but published documents
+     * split the methods of a path between them (issue #1191).
+     *
+     * @param array{path: string, variables: array<string, string>} $match
+     * @param array<array-key, mixed> $paths the document's `paths`
+     *
+     * @return null|array{path: string, variables: array<string, string>}
+     */
+    public function matchTwin(array $match, string $method, array $paths): ?array
+    {
         $shape = self::shape($match['path']);
         foreach ($paths as $path => $pathItem) {
-            if (is_string($path) && self::shape($path) === $shape && self::declares($pathItem, $method)) {
+            if (is_string($path) && self::shape($path) === $shape && $this->servedAlike($path, $match['path']) &&
+                is_array($pathItem) && OpenApiOperationResolver::resolve($pathItem, $method)['found']
+            ) {
                 preg_match_all('/\{([^{}]+)\}/', $path, $names);
 
                 return ['path' => $path, 'variables' => array_combine($names[1], $match['variables'])];
             }
         }
 
-        return $match;
+        return null;
     }
 
     /**
@@ -466,12 +483,6 @@ final class OpenApiPathMatcher
         return $candidates;
     }
 
-    private static function declares(mixed $pathItem, string $method): bool
-    {
-        // The first test settles nearly every request; it runs once per validation.
-        return is_array($pathItem) && (isset($pathItem[strtolower($method)]) || OpenApiOperationResolver::resolve($pathItem, $method)['found']);
-    }
-
     /** The template without what does not decide which requests it matches. */
     private static function shape(string $path): string
     {
@@ -497,6 +508,18 @@ final class OpenApiPathMatcher
         }
 
         return ['path' => $path, 'variables' => $variables];
+    }
+
+    /** While server base paths apply, templates with other `servers` serve other requests. */
+    private function servedAlike(string $path, string $other): bool
+    {
+        foreach ($this->appliesServerBasePaths() ? $this->serverBasePaths : [] as $templates) {
+            if (in_array($path, $templates, true) !== in_array($other, $templates, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
