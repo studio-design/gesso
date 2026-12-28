@@ -23,6 +23,7 @@ use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
+use function explode;
 use function restore_error_handler;
 use function set_error_handler;
 use function str_contains;
@@ -1925,20 +1926,24 @@ class OpenApiSchemaConverterTest extends TestCase
     }
 
     #[Test]
-    public function advisory_formats_do_not_warn(): void
+    public function names_of_the_openapi_format_registry_do_not_warn(): void
     {
-        // OAS hint formats are deliberately not enforced (README says so).
-        // They must not trigger the unknown-format warning, otherwise users
-        // get spammed for spec-correct usage of advisory hints.
-        $advisory = ['int32', 'int64', 'float', 'double', 'byte', 'binary', 'password'];
+        // https://spec.openapis.org/registry/format/ on 2026-12-28.
+        $registry = explode(' ', 'base64url binary byte char commonmark date date-time date-time-local decimal decimal128 double '
+            . 'double-int duration email float hostname html http-date idn-email idn-hostname int16 int32 '
+            . 'int64 int8 ipv4 ipv4-cidr ipv6 ipv6-cidr iri iri-reference json-pointer language media-range '
+            . 'password regex relative-json-pointer sf-binary sf-boolean sf-decimal sf-integer sf-string '
+            . 'sf-token time time-local uint16 uint32 uint64 uint8 unixtime uri uri-reference uri-template '
+            . 'uuid');
+        $this->assertCount(53, $registry);
 
-        foreach ($advisory as $format) {
+        foreach ($registry as $format) {
             OpenApiSchemaConverter::resetWarningStateForTesting();
             $schema = ['type' => 'string', 'format' => $format];
 
             $warnings = $this->captureWarnings(static fn() => OpenApiSchemaConverter::convert($schema));
 
-            $this->assertSame([], $warnings, "advisory format '{$format}' must not warn");
+            $this->assertSame([], $warnings, "registered format '{$format}' must not warn");
         }
     }
 
