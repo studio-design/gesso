@@ -880,14 +880,14 @@ Do not delete the example only to silence doctor; generated docs, mocks, and SDK
 
 ### GSO315
 
-**Enum component is not referenced by any operation.** A `components.schemas` entry with an `enum` array is not reached through `$ref` from any operation under `paths` or `webhooks`. This is reported as a `warning`: enum drift still binds a backed enum to the component, so it checks values against a schema the API does not use.
+**Enum component is not referenced by any operation.** A `components.schemas` entry with an `enum` array is not reached through `$ref` from any operation under `paths` or `webhooks`, and no operation holds an identical copy of it. This is reported as a `warning`: enum drift still binds a backed enum to the component, so it checks values against a schema the API does not use.
 
 `gesso doctor` issue category `enum`.
 
 Common causes:
 
 - The operations that used the enum were removed or now use another component.
-- The operations declare the values inline instead of referencing the component.
+- The operations declare the values inline, in a schema that differs from the component.
 
 How to fix:
 

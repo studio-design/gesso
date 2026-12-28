@@ -2659,6 +2659,34 @@ class DoctorCommandTest extends TestCase
         );
     }
 
+    /** Dereferencing replaces every `$ref` with a copy of its target (#1173). */
+    #[Test]
+    public function an_enum_component_an_operation_holds_a_copy_of_counts_as_referenced(): void
+    {
+        $used = ['type' => 'string', 'enum' => ['a']];
+        $copied = ['type' => 'string', 'description' => 'Copied', 'enum' => ['b']];
+        $json = static fn(array $schema): array => ['description' => 'ok', 'content' => ['application/json' => ['schema' => $schema]]];
+        $spec = [
+            'openapi' => '3.1.0',
+            'info' => ['title' => 't', 'version' => '1'],
+            'paths' => ['/a' => ['get' => ['responses' => [
+                '200' => $json(['type' => 'object', 'properties' => ['s' => $copied]]),
+                '400' => $json(['$ref' => '#/components/schemas/Used']),
+            ]]]],
+            'components' => ['schemas' => [
+                'Copied' => $copied,
+                'Used' => $used,
+                // The same definition as `Used`, which only a `$ref` reaches.
+                'Twin' => $used,
+                'SameValues' => ['type' => 'string', 'enum' => ['b']],
+            ]],
+        ];
+        $report = $this->runJsonDoctor($this->writeSpec('copies.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame(['/components/schemas/Twin', '/components/schemas/SameValues'], array_column($report['issues'], 'pointer'));
+    }
+
     #[Test]
     public function a_base_path_without_names_lists_documents(): void
     {

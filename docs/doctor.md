@@ -129,6 +129,10 @@ into other local files are followed the way the loader follows them; a
 component that is itself a `$ref` counts as referenced when the operations
 reference its target directly.
 
+A dereferenced document has a copy in place of each `$ref`. A component
+therefore also counts as referenced when an operation holds an identical copy
+of it.
+
 ## Multiple specs
 
 Repeat `--spec`, or provide comma-separated paths:

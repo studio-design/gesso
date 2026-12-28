@@ -197,6 +197,55 @@ final class ConfigMigratorTest extends TestCase
     }
 
     /**
+     * 2.11 and later read the `gesso.php` key paths of config/gesso.php before
+     * its flat keys, and both before the root file.
+     */
+    #[Test]
+    public function nested_laravel_keys_win_over_flat_keys_and_gesso_php(): void
+    {
+        file_put_contents($this->dir . '/gesso.php', "<?php return ['spec' => ['base_path' => 'openapi'], 'laravel' => ['auto_assert' => true]];");
+        file_put_contents($this->dir . '/config/gesso.php', '<?php return ' . var_export([
+            'max_errors' => 7,
+            'auto_validate_request' => true,
+            'spec' => ['base_path' => '', 'default' => 'front'],
+            'laravel' => ['auto_assert' => false],
+            'validation' => ['max_errors' => 5, 'skip_response_codes' => [], 'enforce_discriminator' => null],
+        ], true) . ';');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame([
+            'spec' => ['base_path' => 'openapi', 'default' => 'front'],
+            'validation' => ['max_errors' => 5, 'skip_response_codes' => []],
+            'laravel' => ['auto_assert' => false, 'auto_validate_request' => true],
+        ], $result['config']);
+        $this->assertSame(['laravel.auto_assert: config/gesso.php overrides the value from gesso.php (false replaces true).'], $result['warnings']);
+    }
+
+    /** The guide says to delete the file, so a name that never was a flat key counts too. */
+    #[Test]
+    public function a_laravel_config_with_only_nested_keys_is_migrated(): void
+    {
+        file_put_contents($this->dir . '/config/gesso.php', "<?php return ['validation' => ['redact_names' => ['ssn']]];");
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['ssn'], $result['config']['validation']['redact_names'] ?? null);
+        $this->assertSame(['config/gesso.php'], array_column($result['findings'], 'file'));
+    }
+
+    #[Test]
+    public function an_empty_laravel_config_is_nothing_to_migrate(): void
+    {
+        file_put_contents($this->dir . '/config/gesso.php', '<?php return [];');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertNull($result['config']);
+        $this->assertSame([], $result['findings']);
+    }
+
+    /**
      * A test's override throws at runtime only when that test runs, and a read
      * silently returns null (#794); both are found in the PHP sources.
      */
@@ -284,6 +333,25 @@ final class ConfigMigratorTest extends TestCase
         $result = ConfigMigrator::scan($this->dir);
 
         $this->assertSame(['5\d\d'], $result['config']['validation']['skip_response_codes'] ?? null);
+    }
+
+    #[Test]
+    public function the_v2_skip_constant_at_the_nested_path_keeps_the_5xx_skip(): void
+    {
+        file_put_contents($this->dir . '/config/gesso.php', '<?php return ["validation" => ["skip_response_codes" => \Studio\Gesso\OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES]];');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        $this->assertSame(['validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
+        $this->assertCount(1, $result['findings']);
+    }
+
+    #[Test]
+    public function the_published_skip_constant_does_not_replace_a_nested_skip_list(): void
+    {
+        file_put_contents($this->dir . '/config/gesso.php', '<?php return ["skip_response_codes" => \Studio\Gesso\OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES, "validation" => ["skip_response_codes" => []]];');
+
+        $this->assertSame(['validation' => ['skip_response_codes' => []]], ConfigMigrator::scan($this->dir)['config']);
     }
 
     #[Test]
