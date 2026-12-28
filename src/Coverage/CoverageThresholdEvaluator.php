@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Coverage;
 
+use Studio\Gesso\Internal\CoverageTotals;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 
@@ -12,7 +13,6 @@ use function array_sum;
 use function implode;
 use function intdiv;
 use function is_numeric;
-use function round;
 use function sprintf;
 use function str_repeat;
 use function strlen;
@@ -200,7 +200,7 @@ final class CoverageThresholdEvaluator
         $percent = match (true) {
             $total === 0 => 100.0,
             $truncate => intdiv($covered * 1000, $total) / 10.0,
-            default => round($covered / $total * 100, 1),
+            default => (float) CoverageTotals::percentage($covered, $total),
         };
 
         return [

@@ -8,6 +8,7 @@ use Studio\Gesso\Coverage\EndpointCoverageState;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
 
+use function min;
 use function round;
 
 /**
@@ -45,11 +46,16 @@ final class CoverageTotals
 {
     /**
      * Percentage with one decimal, rendered the way every report prints it
-     * ("0" when nothing was measured, "50" rather than "50.0").
+     * ("0" when nothing was measured, "50" rather than "50.0"). 1,999 of
+     * 2,000 is "99.9": rounded to 100 it would meet a threshold of 100.
      */
     public static function percentage(int $covered, int $total): string
     {
-        return (string) ($total > 0 ? round($covered / $total * 100, 1) : 0);
+        return (string) match (true) {
+            $total === 0 => 0,
+            $covered < $total => min(99.9, round($covered / $total * 100, 1)),
+            default => 100,
+        };
     }
 
     /**
