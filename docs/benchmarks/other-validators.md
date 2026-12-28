@@ -17,12 +17,12 @@ In short:
   which it makes up for after about 40 validations. With the large document,
   Gesso and league need about the same time, and osteel twice as long.
 - **Memory of that process**: Gesso needs more than league with every document,
-  and more than osteel with the small and the medium one. PHP's default
-  `memory_limit` of `128M` is enough for league to load the large document, but
-  not for Gesso or osteel.
-- **In a Laravel suite**, Gesso adds less time per test than Spectator, but a
-  few milliseconds more once per run. It needs about 2 MiB more memory with the
-  small and the medium document, and less with the large one.
+  and more than osteel with the small and the medium one. With the large
+  document, Gesso and osteel need more than PHP's default `memory_limit` of
+  `128M`.
+- **In a Laravel suite**, Gesso adds less time per test than Spectator, but more
+  once per run. It needs more memory with the small and the medium document, and
+  less with the large one.
 
 ## Results
 
