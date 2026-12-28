@@ -427,6 +427,7 @@ export default defineConfig({
           { text: 'Failure codes', link: '/failure-codes' },
           { text: 'Supported features', link: '/supported-features' },
           { text: 'Conformance', link: '/conformance' },
+          { text: 'Benchmark against other validators', link: '/benchmarks/other-validators' },
           { text: 'API reference', link: '/api-reference' },
           { text: 'Coverage JSON schema', link: '/coverage-json-schema' },
           { text: 'Validation JSON schema', link: '/validation-json-schema' },

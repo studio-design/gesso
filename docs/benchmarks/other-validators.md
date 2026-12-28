@@ -11,17 +11,18 @@ all PHP validators: smaller ones exist that need less time per call.
 
 In short:
 
-- **Per validation**, Gesso needs less time than league and osteel in every row.
-- **For the first verdict in a new process**, Gesso needs more time than league
-  with every document, and more than osteel with the small and the medium one.
-  A process that validates only a few messages can be slower with Gesso.
+- **Per validation**, league and osteel need four to six times as long as Gesso.
+- **For the first verdict in a new process**, Gesso needs more than twice as
+  long as league with the small and the medium document. That is about 10 ms,
+  which it makes up for after about 40 validations. With the large document,
+  Gesso and league need about the same time, and osteel twice as long.
 - **Memory of that process**: Gesso needs more than league with every document,
   and more than osteel with the small and the medium one. PHP's default
   `memory_limit` of `128M` is enough for league to load the large document, but
   not for Gesso or osteel.
-- **In a Laravel suite**, Gesso adds less time per test than Spectator, but more
-  time once per run. With the small and the medium document it also needs more
-  memory.
+- **In a Laravel suite**, Gesso adds less time per test than Spectator, but a
+  few milliseconds more once per run. It needs about 2 MiB more memory with the
+  small and the medium document, and less with the large one.
 
 ## Results
 
@@ -29,9 +30,9 @@ In short:
 
 - Date: 2026-12-28
 - Machine: Apple M4 Pro, 14 cores, Darwin 27.2.0 arm64
-- Load average: 8.2, 11.3, 11.6 before the run, 6.5, 9.6, 10.9 after it
+- Load average: 7.9, 9.9, 11.0 before the run, 5.8, 8.5, 10.3 after it
 - PHP: 8.5.12, `memory_limit=-1`, `pcre.jit=0`, `opcache.enable_cli=0`, `opcache.jit=disable`
-- Gesso: v3.0.0-beta.8-1-gca09a68f
+- Gesso: v3.0.0-beta.8-47-g8015fbec
 - Without a framework: `league/openapi-psr7-validator` 0.24, `devizzent/cebe-php-openapi` 1.1.6, `osteel/openapi-httpfoundation-testing` v0.15, `opis/json-schema` 2.6.3
 - In Laravel: `hotmeteor/spectator` v3.0.4, `cebe/php-openapi` 1.8.0, `opis/json-schema` 2.6.3, `laravel/framework` v13.49.0, `orchestra/testbench` v11.5.1, `phpunit/phpunit` 13.4.8
 - Documents: small with 5 operations in 2 KiB, medium with 100 operations in 39 KiB, large with 1,307 operations in 14,351 KiB
@@ -41,40 +42,40 @@ In short:
 
 | Document | | Gesso | league | osteel |
 |---|---|---:|---:|---:|
-| small | response with one object (µs) | 87 | 353 | 362 |
-| small | response with 100 objects (µs) | 5,579 | 33,837 | 33,938 |
-| small | request (µs) | 63 | 361 | 394 |
-| medium | response with one object (µs) | 88 | 356 | 363 |
-| medium | response with 100 objects (µs) | 5,614 | 33,829 | 33,770 |
-| medium | request (µs) | 64 | 365 | 394 |
-| large | response with one object (µs) | 373 | 1,569 | 1,579 |
-| large | response with 100 objects (µs) | 43,186 | 186,741 | 184,161 |
-| large | request (µs) | 40 | 164 | 191 |
+| small | response with one object (µs) | 86 | 349 | 351 |
+| small | response with 100 objects (µs) | 5,542 | 32,747 | 33,175 |
+| small | request (µs) | 62 | 351 | 382 |
+| medium | response with one object (µs) | 87 | 346 | 353 |
+| medium | response with 100 objects (µs) | 5,580 | 33,353 | 32,294 |
+| medium | request (µs) | 64 | 355 | 382 |
+| large | response with one object (µs) | 354 | 1,558 | 1,539 |
+| large | response with 100 objects (µs) | 41,227 | 183,492 | 180,579 |
+| large | request (µs) | 38 | 159 | 186 |
 
 ### First verdict in a new process
 
 | Document | | Gesso | league | osteel |
 |---|---|---:|---:|---:|
-| small | time (ms) | 17.5 | 7.5 | 9.0 |
+| small | time (ms) | 17.3 | 7.2 | 8.4 |
 | small | peak memory (MiB) | 5.3 | 2.8 | 3.3 |
-| medium | time (ms) | 21.0 | 9.9 | 13.5 |
+| medium | time (ms) | 19.7 | 9.0 | 13.3 |
 | medium | peak memory (MiB) | 6.1 | 3.5 | 4.7 |
-| large | time (ms) | 361.8 | 304.1 | 593.9 |
-| large | peak memory (MiB) | 143.7 | 101.1 | 170.2 |
+| large | time (ms) | 274.2 | 290.0 | 562.8 |
+| large | peak memory (MiB) | 129.7 | 101.1 | 170.2 |
 
 ### In Laravel
 
 | Document | | No validation | Gesso | Spectator |
 |---|---|---:|---:|---:|
-| small | time per test (ms) | 3.08 | +0.43 | +0.88 |
-| small | time once per run (ms) | 153 | +33 | +15 |
-| small | peak memory (MiB) | 44.8 | 49.6 | 47.5 |
-| medium | time per test (ms) | 3.14 | +0.60 | +1.22 |
-| medium | time once per run (ms) | 168 | +26 | +1 |
-| medium | peak memory (MiB) | 44.8 | 50.4 | 48.8 |
-| large | time per test (ms) | 3.21 | +0.70 | +4.31 |
-| large | time once per run (ms) | 164 | +363 | +329 |
-| large | peak memory (MiB) | 44.7 | 161.6 | 165.6 |
+| small | time per test (ms) | 3.02 | +0.53 | +0.82 |
+| small | time once per run (ms) | 160 | +19 | +11 |
+| small | peak memory (MiB) | 44.7 | 49.6 | 47.4 |
+| medium | time per test (ms) | 3.09 | +0.45 | +0.78 |
+| medium | time once per run (ms) | 153 | +17 | +13 |
+| medium | peak memory (MiB) | 44.7 | 50.4 | 48.7 |
+| large | time per test (ms) | 2.86 | +0.53 | +3.72 |
+| large | time once per run (ms) | 152 | +322 | +299 |
+| large | peak memory (MiB) | 44.7 | 151.0 | 165.6 |
 
 <!-- ... to here. -->
 
