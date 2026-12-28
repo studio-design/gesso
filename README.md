@@ -51,8 +51,8 @@ composer require --dev "studio-design/gesso:^3.0@beta" phpunit/phpunit
 ```
 
 Gesso needs PHP 8.3 or later and PHPUnit 12 or 13 (Pest 4 or 5). A document in
-YAML also needs `symfony/yaml`; a document that refers to `http(s)` URLs needs a
-[PSR-18 client](docs/setup.md).
+YAML also needs `symfony/yaml`. A `$ref` to another file works as it is; a `$ref` to an
+HTTP(S) URL is refused until you [allow it](docs/setup.md#http-ref-resolution-opt-in).
 
 > **Gesso 3 is in beta.** This branch documents 3.0; its documentation is at
 > [`/gesso/3.x/`](https://studio-design.github.io/gesso/3.x/). The stable line
