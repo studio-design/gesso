@@ -887,7 +887,7 @@ Do not delete the example only to silence doctor; generated docs, mocks, and SDK
 Common causes:
 
 - The operations that used the enum were removed or now use another component.
-- The operations declare the values inline instead of referencing the component.
+- The operations declare the values inline, in a schema that differs from the component.
 
 How to fix:
 

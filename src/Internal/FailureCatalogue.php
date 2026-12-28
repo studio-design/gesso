@@ -550,7 +550,7 @@ final class FailureCatalogue
         'GSO315' => [
             'title' => 'Enum component is not referenced by any operation',
             'summary' => 'A `components.schemas` entry with an `enum` array is not reached through `$ref` from any operation under `paths` or `webhooks`, and no operation holds an identical copy of it. This is reported as a `warning`: enum drift still binds a backed enum to the component, so it checks values against a schema the API does not use.',
-            'causes' => ['The operations that used the enum were removed or now use another component.', 'The operations declare the values inline instead of referencing the component.'],
+            'causes' => ['The operations that used the enum were removed or now use another component.', 'The operations declare the values inline, in a schema that differs from the component.'],
             'fix' => ['Still part of the contract: reference the component from the operations that carry the value.', 'Dead: remove the component, and the `#[BoundToOpenApiEnum]` attribute that names it.'],
             'do_not' => 'Do not delete a component a backed enum still binds to without removing the binding: an attribute binding then fails with `ComponentNotFound`, and a name match silently stops checking unless that binding is already recorded in `baseline.enum_bindings`.',
         ],
