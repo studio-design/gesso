@@ -86,8 +86,9 @@ abstract class ExchangeTestCase extends TestCase
 
             try {
                 $this->test_exchange();
-            } catch (AssertionFailedError|ErrorException) {
-                $this->addToAssertionCount(1);
+            } catch (AssertionFailedError|ErrorException $e) {
+                // Both libraries repeat the message of opis/json-schema.
+                $this->assertStringContainsString('The data ', $e->getMessage());
 
                 continue;
             }
