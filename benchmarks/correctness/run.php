@@ -81,6 +81,7 @@ function exclusionReason(string $openapi, mixed $schema): ?string
             $type === 'null' => '`type: null`',
             is_array($fields['items'] ?? null) => '`items` as a list',
             $type === 'array' && !array_key_exists('items', $fields) => '`type: array` without `items`',
+            $type !== 'array' && is_array($fields['default'] ?? null) => '`default` of another type',
             default => null,
         };
     });
@@ -94,13 +95,21 @@ function exclusionReason(string $openapi, mixed $schema): ?string
     };
 }
 
+/** Reads a file of the suite. A long integer becomes a marked string, because PHP would round it before a library sees it. */
+function decode(string $json): mixed
+{
+    return json_decode((string) preg_replace('~"(?:[^"\\\\]|\\\\.)*"(*SKIP)(*FAIL)|(?<![\d.eE])-?\d{16,}(?![\d.eE])~', '"\u0001$0"', $json), flags: JSON_THROW_ON_ERROR);
+}
+
 /**
  * The JSON of a schema or a body, with every `#` reference moved to where the document below puts the schema.
  * Bodies too: one group lists a `$ref` object in `enum` and sends the same object.
  */
 function encode(mixed $value): string
 {
-    return str_replace('"$ref":"#', '"$ref":"#/components/schemas/Case', json_encode($value, JSON));
+    $json = str_replace('"$ref":"#', '"$ref":"#/components/schemas/Case', json_encode($value, JSON));
+
+    return (string) preg_replace('~"\\\\u0001(-?\d+)"~', '$1', $json);
 }
 
 function document(string $openapi, mixed $schema): string
@@ -225,7 +234,7 @@ foreach (['3.0.3' => 'draft4', '3.1.0' => 'draft2020-12'] as $openapi => $suite)
         sort($paths);
         foreach ($paths as $path) {
             $file = $folder . basename($path, '.json');
-            foreach (json_decode((string) file_get_contents($path), flags: JSON_THROW_ON_ERROR) as $group) {
+            foreach (decode((string) file_get_contents($path)) as $group) {
                 $reason = $folder === 'optional/format/' ? 'optional format' : exclusionReason($openapi, $group->schema);
                 if ($reason !== null) {
                     $part['excluded'][] = ['file' => $file, 'group' => $group->description, 'cases' => count($group->tests), 'reason' => $reason];

@@ -230,7 +230,7 @@ Measured on 2026-12-28 with Gesso 3.0.0-beta.8 and league/openapi-psr7-validator
 
 | OpenAPI | Cases | Gesso correct | Gesso wrong | Gesso error | league correct | league wrong | league error |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 3.0 | 459 | 440 | 12 | 7 | 399 | 32 | 28 |
+| 3.0 | 457 | 438 | 12 | 7 | 397 | 32 | 28 |
 | 3.1 | 1,313 | 1,238 | 33 | 42 | 842 | 242 | 229 |
 
 <!-- /correctness-league -->
@@ -278,7 +278,7 @@ league's [README][league-readme] names OpenAPI 3.0.x. Its parser also
 | `additionalProperties` | 7 | 7 / 0 / 0 | 7 / 0 / 0 |
 | `allOf` | 20 | 20 / 0 / 0 | 20 / 0 / 0 |
 | `anyOf` | 13 | 13 / 0 / 0 | 13 / 0 / 0 |
-| `default` | 7 | 7 / 0 / 0 | 7 / 0 / 0 |
+| `default` | 5 | 5 / 0 / 0 | 5 / 0 / 0 |
 | `enum` | 45 | 45 / 0 / 0 | 40 / 5 / 0 |
 | `format` | 36 | 36 / 0 / 0 | 36 / 0 / 0 |
 | `items` | 7 | 7 / 0 / 0 | 3 / 0 / 4 |
@@ -454,6 +454,7 @@ The first reason that applies is counted.
 | `$id` together with a `$ref` | 0 | 111 |
 | not in OpenAPI 3.0: `$comment` | 4 | 0 |
 | not in OpenAPI 3.0: `additionalItems` | 26 | 0 |
+| not in OpenAPI 3.0: `default` of another type | 2 | 0 |
 | not in OpenAPI 3.0: `definitions` | 32 | 0 |
 | not in OpenAPI 3.0: `dependencies` | 29 | 0 |
 | not in OpenAPI 3.0: `id` | 21 | 0 |
