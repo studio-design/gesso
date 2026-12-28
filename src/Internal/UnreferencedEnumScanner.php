@@ -15,12 +15,14 @@ use function in_array;
 use function is_array;
 use function is_string;
 use function rawurldecode;
+use function serialize;
 use function str_starts_with;
 use function substr;
 
 /**
  * The `components.schemas` entries carrying `enum` (the ones enum drift binds
- * to) that no operation under `paths` or `webhooks` reaches through `$ref`.
+ * to) that no operation under `paths` or `webhooks` reaches through `$ref` or
+ * holds a copy of, as a dereferenced document does.
  *
  * The loaded spec inlines every `$ref`, so reachability is traced on the raw
  * documents, following refs the way {@see OpenApiRefResolver} does: `#/...`
@@ -40,6 +42,9 @@ final class UnreferencedEnumScanner
 
     /** @var array<string, array<string, mixed>> */
     private array $cache = [];
+
+    /** @var array<string, true> the inline enum schemas under the operations, serialized */
+    private array $inline = [];
 
     /**
      * @param array<mixed> $raw
@@ -88,7 +93,8 @@ final class UnreferencedEnumScanner
 
         $unreferenced = [];
         foreach ($enums as $name) {
-            if (!$scanner->aliasReached([$entryPath, ['components', 'schemas', $name]], $visited)) {
+            $segments = ['components', 'schemas', $name];
+            if (!$scanner->aliasReached([$entryPath, $segments], $visited) && !isset($scanner->inline[serialize($scanner->node($entryPath, $segments))])) {
                 $unreferenced[] = $name;
             }
         }
@@ -153,8 +159,9 @@ final class UnreferencedEnumScanner
     }
 
     /**
-     * Queue the target of every `$ref` in `$node`, skipping the opaque values
-     * the resolver does not descend into (`examples` holds no schema).
+     * Queue the target of every `$ref` in `$node` and keep every enum schema
+     * inside it, skipping the opaque values the resolver does not descend into
+     * (`examples` holds no schema).
      *
      * @param array<mixed> $node
      * @param list<array{0: string, 1: list<string>}> $queue
@@ -167,6 +174,9 @@ final class UnreferencedEnumScanner
         foreach ($node as $key => $child) {
             if (!is_array($child) || (!$insideUserNamedMap && in_array($key, self::OPAQUE_KEYS, true))) {
                 continue;
+            }
+            if (array_key_exists('enum', $child)) {
+                $this->inline[serialize($child)] = true;
             }
             $this->collectRefs($child, $document, !$insideUserNamedMap && in_array($key, OpenApiRefResolver::USER_NAMED_MAP_KEYS, true), $queue);
         }
