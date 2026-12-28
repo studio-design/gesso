@@ -126,7 +126,7 @@ final class ResponseSchemaResolver
         // malformed, exactly like a scalar path item (issue #259).
         $locate = fn(array $matched): ResponseOperationResolution => $this->locateInPathItem($specName, $method, $matched['path'], sprintf('paths["%s"]', $matched['path']), $spec['paths'][$matched['path']] ?? null, $matched['variables'], $spec, $version, $jsonSchemaDialect);
         $located = $locate($matched);
-        $twin = $located->outcome === ResponseSchemaResolutionOutcome::MethodNotDefined ? $matcher->matchTwin($matched, $method, $spec['paths']) : null;
+        $twin = $located->outcome === ResponseSchemaResolutionOutcome::MethodNotDefined ? $matcher->matchTwin($requestPath, $matched['path'], $method, $spec['paths']) : null;
 
         return $twin === null ? $located : $locate($twin);
     }

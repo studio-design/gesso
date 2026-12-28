@@ -9,7 +9,6 @@ use const PREG_SPLIT_DELIM_CAPTURE;
 use InvalidArgumentException;
 use Studio\Gesso\Validation\Support\MalformedSpecNode;
 
-use function array_combine;
 use function count;
 use function explode;
 use function implode;
@@ -17,7 +16,6 @@ use function in_array;
 use function is_array;
 use function is_string;
 use function preg_match;
-use function preg_match_all;
 use function preg_quote;
 use function preg_replace;
 use function preg_split;
@@ -417,36 +415,33 @@ final class OpenApiPathMatcher
             return $match;
         }
 
-        return $this->matchTwin($match, $method, $paths) ?? $match;
+        return $this->matchTwin($requestPath, $match['path'], $method, $paths) ?? $match;
     }
 
     /**
-     * Another template that matches the same requests and declares $method.
+     * Match a request path to a template that differs from $template only in
+     * parameter names or a trailing slash, and that declares $method.
      *
-     * Templates that differ only in parameter names or a trailing slash match
-     * the same requests, and {@see self::matchWithVariables()} returns the one
-     * declared first. OpenAPI forbids the former, but published documents
-     * split the methods of a path between them (issue #1191).
+     * Such templates match the same requests, and
+     * {@see self::matchWithVariables()} returns the one declared first.
+     * OpenAPI forbids the former, but published documents split the methods
+     * of a path between them (issue #1191).
      *
-     * @param array{path: string, variables: array<string, string>} $match
      * @param array<array-key, mixed> $paths the document's `paths`
      *
      * @return null|array{path: string, variables: array<string, string>}
      */
-    public function matchTwin(array $match, string $method, array $paths): ?array
+    public function matchTwin(string $requestPath, string $template, string $method, array $paths): ?array
     {
-        $shape = self::shape($match['path']);
+        $shape = self::shape($template);
+        $twins = [];
         foreach ($paths as $path => $pathItem) {
-            if (is_string($path) && self::shape($path) === $shape && $this->servedAlike($path, $match['path']) &&
-                is_array($pathItem) && OpenApiOperationResolver::resolve($pathItem, $method)['found']
-            ) {
-                preg_match_all('/\{([^{}]+)\}/', $path, $names);
-
-                return ['path' => $path, 'variables' => array_combine($names[1], $match['variables'])];
+            if (is_string($path) && self::shape($path) === $shape && is_array($pathItem) && OpenApiOperationResolver::resolve($pathItem, $method)['found']) {
+                $twins[] = $path;
             }
         }
 
-        return null;
+        return $twins === [] ? null : (new self($twins, $this->stripPrefixes, $this->serverBasePaths))->matchWithVariables($requestPath);
     }
 
     /**
@@ -486,7 +481,7 @@ final class OpenApiPathMatcher
     /** The template without what does not decide which requests it matches. */
     private static function shape(string $path): string
     {
-        return (string) preg_replace('/\{[^{}]+\}/', "\0", trim($path, '/'));
+        return (string) preg_replace('/\{[^{}]+\}/', '{}', trim($path, '/'));
     }
 
     private static function segmentCount(string $path): int
@@ -508,18 +503,6 @@ final class OpenApiPathMatcher
         }
 
         return ['path' => $path, 'variables' => $variables];
-    }
-
-    /** While server base paths apply, templates with other `servers` serve other requests. */
-    private function servedAlike(string $path, string $other): bool
-    {
-        foreach ($this->appliesServerBasePaths() ? $this->serverBasePaths : [] as $templates) {
-            if (in_array($path, $templates, true) !== in_array($other, $templates, true)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

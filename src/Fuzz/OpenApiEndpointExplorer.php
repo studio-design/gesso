@@ -710,8 +710,7 @@ final class OpenApiEndpointExplorer
      */
     private static function resolveMatchedPath(array $paths, string $method, string $path, array $serverBasePaths): ?string
     {
-        $literal = is_array($paths[$path] ?? null) ? $path : null;
-        if ($literal !== null && OpenApiOperationResolver::resolve($paths[$path], $method)['found']) {
+        if (isset($paths[$path]) && is_array($paths[$path])) {
             return $path;
         }
 
@@ -724,7 +723,7 @@ final class OpenApiEndpointExplorer
 
         $matcher = OpenApiPathMatcher::shared($specPaths, OpenApiSpecLoader::getStripPrefixes(), $serverBasePaths);
 
-        return $matcher->matchOperation($path, $method, $paths)['path'] ?? $literal;
+        return $matcher->matchOperation($path, $method, $paths)['path'] ?? null;
     }
 
     /**
