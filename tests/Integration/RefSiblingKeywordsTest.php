@@ -67,7 +67,7 @@ class RefSiblingKeywordsTest extends TestCase
         yield 'dialect' => ['/bad-dialect', 'abc', 'Unsupported `$schema`: expected a URI string, got int'];
         yield 'dialect sibling' => ['/bad-dialect-sibling', 'abc', 'Unsupported `$schema`: expected a URI string, got int'];
         yield 'dialect around a ref' => ['/bad-dialect-nested', 'abc', 'Unsupported `$schema`: expected a URI string, got int'];
-        yield 'unsupported dialect' => ['/unsupported-dialect', 'abc', "Unsupported JSON Schema dialect in `jsonSchemaDialect`: 'https://example.com/custom'"];
+        yield 'unsupported dialect' => ['/unsupported-dialect', 'abc', 'Unsupported JSON Schema dialect in `$schema`'];
         yield 'dialect on the ref' => ['/bad-dialect-on-the-ref', 'abc', 'Unsupported `$schema`: expected a URI string, got int'];
         yield 'dialect around a resource' => ['/bad-dialect-around-a-resource', 'abc', 'Unsupported `$schema`: expected a URI string, got int'];
     }
