@@ -95,10 +95,10 @@ function exclusionReason(string $openapi, mixed $schema): ?string
     };
 }
 
-/** Reads a file of the suite. A long integer becomes a marked string, because PHP would round it before a library sees it. */
+/** Reads a file of the suite. A long number becomes a marked string, because PHP would round it before a library sees it. */
 function decode(string $json): mixed
 {
-    return json_decode((string) preg_replace('~"(?:[^"\\\\]|\\\\.)*"(*SKIP)(*FAIL)|(?<![\d.eE])-?\d{16,}(?![\d.eE])~', '"\u0001$0"', $json), flags: JSON_THROW_ON_ERROR);
+    return json_decode((string) preg_replace('~"(?:[^"\\\\]|\\\\.)*"(*SKIP)(*FAIL)|(?<![\d.eE])-?\d{16,}(?:\.\d+)?(?![\d.eE])~', '"\u0001$0"', $json), flags: JSON_THROW_ON_ERROR);
 }
 
 /**
@@ -109,7 +109,7 @@ function encode(mixed $value): string
 {
     $json = str_replace('"$ref":"#', '"$ref":"#/components/schemas/Case', json_encode($value, JSON));
 
-    return (string) preg_replace('~"\\\\u0001(-?\d+)"~', '$1', $json);
+    return (string) preg_replace('~"\\\\u0001(-?[\d.]+)"~', '$1', $json);
 }
 
 function document(string $openapi, mixed $schema): string
@@ -208,11 +208,14 @@ register_shutdown_function(static function () use ($directory): void {
     rmdir($directory);
 });
 
+// Composer knows only the branch of a path repository. The checkout is what runs, and it can be ahead of the release.
+$gesso = json_decode((string) file_get_contents("{$root}/.release-please-manifest.json"), true, flags: JSON_THROW_ON_ERROR)['.'];
+exec('git -C ' . escapeshellarg($root) . " diff --quiet v{$gesso} -- src", result_code: $changed);
+
 $report = [
     'date' => gmdate('Y-m-d'),
     'versions' => [
-        // Composer knows only the branch of a path repository.
-        'studio-design/gesso' => json_decode((string) file_get_contents("{$root}/.release-please-manifest.json"), true, flags: JSON_THROW_ON_ERROR)['.'],
+        'studio-design/gesso' => $gesso . ($changed === 0 ? '' : ' with unreleased changes'),
         'opis/json-schema' => InstalledVersions::getPrettyVersion('opis/json-schema'),
         'league/openapi-psr7-validator' => InstalledVersions::getPrettyVersion('league/openapi-psr7-validator'),
         'devizzent/cebe-php-openapi' => InstalledVersions::getPrettyVersion('devizzent/cebe-php-openapi'),
