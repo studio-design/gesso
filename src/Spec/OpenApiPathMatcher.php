@@ -8,12 +8,17 @@ use const PREG_SPLIT_DELIM_CAPTURE;
 
 use InvalidArgumentException;
 
+use function array_combine;
 use function count;
 use function explode;
 use function implode;
 use function in_array;
+use function is_array;
+use function is_string;
 use function preg_match;
+use function preg_match_all;
 use function preg_quote;
+use function preg_replace;
 use function preg_split;
 use function reset;
 use function rtrim;
@@ -23,6 +28,7 @@ use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 use function strlen;
+use function strtolower;
 use function substr;
 use function substr_count;
 use function trim;
@@ -395,6 +401,38 @@ final class OpenApiPathMatcher
     }
 
     /**
+     * Match a request path to the template that declares $method.
+     *
+     * Templates that differ only in parameter names or a trailing slash match
+     * the same requests, and {@see self::matchWithVariables()} returns the one
+     * declared first. OpenAPI forbids such paths, but published documents
+     * split the methods of a path between them (issue #1191). The first one is
+     * returned when none of them declares the method.
+     *
+     * @param array<array-key, mixed> $paths the document's `paths`
+     *
+     * @return null|array{path: string, variables: array<string, string>}
+     */
+    public function matchOperation(string $requestPath, string $method, array $paths): ?array
+    {
+        $match = $this->matchWithVariables($requestPath);
+        if ($match === null || self::declares($paths[$match['path']] ?? null, $method)) {
+            return $match;
+        }
+
+        $shape = self::shape($match['path']);
+        foreach ($paths as $path => $pathItem) {
+            if (is_string($path) && self::shape($path) === $shape && self::declares($pathItem, $method)) {
+                preg_match_all('/\{([^{}]+)\}/', $path, $names);
+
+                return ['path' => $path, 'variables' => array_combine($names[1], $match['variables'])];
+            }
+        }
+
+        return $match;
+    }
+
+    /**
      * Whether server base paths take part in matching: only while no
      * `strip_prefixes` is configured, which overrides them (ADR 0008).
      */
@@ -426,6 +464,18 @@ final class OpenApiPathMatcher
         }
 
         return $candidates;
+    }
+
+    private static function declares(mixed $pathItem, string $method): bool
+    {
+        // The first test settles nearly every request; it runs once per validation.
+        return is_array($pathItem) && (isset($pathItem[strtolower($method)]) || OpenApiOperationResolver::resolve($pathItem, $method)['found']);
+    }
+
+    /** The template without what does not decide which requests it matches. */
+    private static function shape(string $path): string
+    {
+        return (string) preg_replace('/\{[^{}]+\}/', '{}', trim($path, '/'));
     }
 
     private static function segmentCount(string $path): int

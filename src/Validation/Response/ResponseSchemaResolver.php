@@ -110,7 +110,7 @@ final class ResponseSchemaResolver
         }
 
         $matcher = OpenApiSpecLoader::pathMatcher($specName);
-        $matched = $matcher->matchWithVariables($requestPath);
+        $matched = $matcher->matchOperation($requestPath, $method, $spec['paths'] ?? []);
 
         if ($matched === null) {
             return ResponseOperationResolution::pathNotFound(
