@@ -220,7 +220,7 @@ final class OpenApiSchemaConverter
         $dialect = $version === OpenApiVersion::V3_0
             ? OpenApiSchemaDialect::DRAFT_07
             : ($hasDeclaredDialect ? $declaredDialect : ($jsonSchemaDialect ?? OpenApiSchemaDialect::OAS_3_1));
-        OpenApiSchemaDialect::assertSupported($dialect, 'jsonSchemaDialect');
+        OpenApiSchemaDialect::assertSupported($dialect, $hasDeclaredDialect ? '$schema' : 'jsonSchemaDialect');
 
         $id = is_string($schema['$id'] ?? null) ? $schema['$id'] : self::DEFINITION_ROOT;
         self::$definitionBase = rtrim($id, '#') . '#/$defs/';
