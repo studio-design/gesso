@@ -114,6 +114,9 @@ final class ParameterWireCheck
     /** {@see self::cookies()} */
     private ?CookieWireCheck $cookies = null;
     private readonly OpenApiPathMatcher $matcher;
+
+    /** @var array<array-key, array<array-key, mixed>> the Path Items the matcher knows */
+    private readonly array $paths;
     private readonly SchemaValidatorRunner $runner;
 
     /** The operation in the loader's cached spec, so the validators remember its schemas by location. */
@@ -210,8 +213,9 @@ final class ParameterWireCheck
         $this->headerValidator = new HeaderParameterValidator($this->runner);
         $this->pathValidator = new PathParameterValidator($this->runner);
         $paths = OpenApiSpecLoader::load($specName)['paths'] ?? [];
+        $this->paths = is_array($paths) ? array_filter($paths, is_array(...)) : [];
         // Cases carry spec-relative paths: no prefix to strip, no base path to try.
-        $this->matcher = OpenApiPathMatcher::shared(is_array($paths) ? array_keys(array_filter($paths, is_array(...))) : []);
+        $this->matcher = OpenApiPathMatcher::shared(array_keys($this->paths));
         $this->pairs = new WeakMap();
         $this->pairCounts = new WeakMap();
     }
@@ -840,7 +844,7 @@ final class ParameterWireCheck
         if ($declared === [] && $this->routes !== null) {
             return $this->routes;
         }
-        $match = $this->matcher->matchWithVariables(strtr($this->matchedPath, $segments));
+        $match = $this->matcher->matchOperation(strtr($this->matchedPath, $segments), $this->method, $this->paths);
         $routes = $match !== null && $match['path'] === $this->matchedPath && count($match['variables']) === count($declared);
         foreach ($routes ? $match['variables'] : [] as $name => $capture) {
             if ($capture !== ($segments['{' . $name . '}'] ?? null)) {
@@ -1025,7 +1029,7 @@ final class ParameterWireCheck
                 $headers[$name] = trim((string) $value, " \t");
             }
         }
-        $match = $path === null ? null : $this->matcher->matchWithVariables($path);
+        $match = $path === null ? null : $this->matcher->matchOperation($path, $this->method, $this->paths);
         $queryString ??= '';
 
         return [

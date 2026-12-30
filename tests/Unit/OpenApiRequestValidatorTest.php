@@ -3913,6 +3913,18 @@ class OpenApiRequestValidatorTest extends TestCase
         $this->assertSame($valid, $result->isValid(), $result->errorMessage());
     }
 
+    #[Test]
+    public function a_path_listed_twice_is_validated_against_the_one_that_declares_the_method(): void
+    {
+        $valid = $this->validator->validate('identical-paths', 'GET', '/users/ann', [], [], DecodedBody::absent());
+        $invalid = $this->validator->validate('identical-paths', 'GET', '/users/x', [], [], DecodedBody::absent());
+
+        $this->assertTrue($valid->isValid(), $valid->errorMessage());
+        $this->assertSame('/users/{name}', $valid->matchedPath());
+        $this->assertStringContainsString('[path.name]', $invalid->errorMessage());
+        $this->assertSame('/users/{id}', $this->validator->validate('identical-paths', 'DELETE', '/users/5', [], [], DecodedBody::absent())->matchedPath());
+    }
+
     /**
      * Run a callable while suppressing the silent-pass `[security]`
      * `E_USER_WARNING` emitted for oauth2 / openIdConnect / mutualTLS /

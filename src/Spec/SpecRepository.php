@@ -147,8 +147,9 @@ final class SpecRepository
         if ($this->basePath === null) {
             throw new InvalidOpenApiSpecException(
                 InvalidOpenApiSpecReason::BasePathNotConfigured,
-                'OpenApiSpecLoader base path not configured. '
-                . 'Call OpenApiSpecLoader::configure() or set `spec.base_path` in gesso.php.',
+                'OpenApiSpecLoader base path not configured. Set `spec.base_path` in gesso.php and register the PHPUnit '
+                . 'extension that reads the file, <bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension"/> '
+                . 'inside <extensions> in phpunit.xml. Or call OpenApiSpecLoader::configure() yourself.',
             );
         }
 
