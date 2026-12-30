@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Unit\Spec;
 
 use const DIRECTORY_SEPARATOR;
 use const JSON_THROW_ON_ERROR;
+use const PHP_BINARY;
 
 use GuzzleHttp\Psr7\HttpFactory;
 use InvalidArgumentException;
@@ -19,6 +20,7 @@ use Studio\Gesso\Exception\SpecFileNotFoundException;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Internal\YamlAvailability;
+use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\FakeHttpClient;
 use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
@@ -27,6 +29,9 @@ use Symfony\Component\Yaml\Yaml;
 
 use function array_keys;
 use function class_exists;
+use function dirname;
+use function escapeshellarg;
+use function exec;
 use function file_put_contents;
 use function get_object_vars;
 use function json_encode;
@@ -147,6 +152,9 @@ class OpenApiSpecLoaderTest extends TestCase
         } catch (InvalidOpenApiSpecException $e) {
             $this->assertSame(InvalidOpenApiSpecReason::BasePathNotConfigured, $e->reason);
             $this->assertStringContainsString('OpenApiSpecLoader base path not configured', $e->getMessage());
+            // A gesso.php that sets the path changes nothing until the extension reads it.
+            $this->assertStringContainsString('spec.base_path', $e->getMessage());
+            $this->assertStringContainsString('<bootstrap class="' . OpenApiCoverageExtension::class . '"/>', $e->getMessage());
         }
     }
 
@@ -1138,5 +1146,25 @@ class OpenApiSpecLoaderTest extends TestCase
             unlink($file);
             rmdir($dir);
         }
+    }
+
+    #[Test]
+    public function a_plain_validation_loads_no_class_of_the_case_generator(): void
+    {
+        // In a process of its own: other tests load those classes.
+        $script = <<<'PHP'
+            require $argv[1] . '/vendor/autoload.php';
+            Studio\Gesso\Spec\OpenApiSpecLoader::configure($argv[1] . '/tests/fixtures/specs');
+            $result = (new Studio\Gesso\OpenApiResponseValidator())->validate('petstore-3.0', 'GET', '/v1/pets', 200, Studio\Gesso\DecodedBody::present(['data' => []]));
+            $loaded = array_filter(get_declared_classes(), static fn(string $class): bool => str_starts_with($class, 'Studio\Gesso\Fuzz\\'));
+            echo implode(' ', [$result->outcome()->name, ...$loaded]);
+            PHP;
+        exec(
+            escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' ' . escapeshellarg(dirname(__DIR__, 3)) . ' 2>&1',
+            $output,
+            $exitCode,
+        );
+
+        $this->assertSame([0, ['Success']], [$exitCode, $output]);
     }
 }

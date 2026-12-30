@@ -96,20 +96,46 @@ final class OpenApiSchemaConverter
     ];
 
     /**
-     * `format` keywords the OpenAPI spec defines as advisory hints rather
-     * than enforcement targets (numeric width, binary encoding, password
-     * sensitivity). README documents these as "not range-checked / not
-     * specifically handled" — they are deliberately not enforced and must
-     * not trigger the unknown-format warning.
+     * The other names of the OpenAPI Format Registry
+     * (https://spec.openapis.org/registry/format/). opis does not check them,
+     * and supporting a registered format is optional, so they are accepted
+     * without the unknown-format warning.
      */
     private const ADVISORY_FORMATS = [
+        'base64url',
+        'binary',
+        'byte',
+        'char',
+        'commonmark',
+        'date-time-local',
+        'decimal',
+        'decimal128',
+        'double',
+        'double-int',
+        'float',
+        'html',
+        'http-date',
+        'int8',
+        'int16',
         'int32',
         'int64',
-        'float',
-        'double',
-        'byte',
-        'binary',
+        'ipv4-cidr',
+        'ipv6-cidr',
+        'language',
+        'media-range',
         'password',
+        'sf-binary',
+        'sf-boolean',
+        'sf-decimal',
+        'sf-integer',
+        'sf-string',
+        'sf-token',
+        'time-local',
+        'uint8',
+        'uint16',
+        'uint32',
+        'uint64',
+        'unixtime',
     ];
 
     /** What a reference to a recursive schema holds without keywords beside it. */
@@ -1310,10 +1336,9 @@ final class OpenApiSchemaConverter
         self::$warnedKeywords[$dedupKey] = true;
         AdvisoryWarning::raise(
             sprintf(
-                "[OpenAPI Schema] format '%s' is not in opis's known set; the validator will silently accept any value regardless of its content (opis returns pass for unrecognised formats independent of the data type). Common cause: a typo (e.g. 'emial' instead of 'email'). Validated formats: %s. Advisory formats (not enforced by design, no warning): %s.",
+                "[OpenAPI Schema] format '%s' is not in opis's known set; the validator will silently accept any value regardless of its content (opis returns pass for unrecognised formats independent of the data type). Common cause: a typo (e.g. 'emial' instead of 'email'). Validated formats: %s. The other names of the OpenAPI Format Registry (https://spec.openapis.org/registry/format/) are accepted without a check and without this warning.",
                 $format,
                 implode(', ', self::KNOWN_OPIS_FORMATS),
-                implode(', ', self::ADVISORY_FORMATS),
             ),
         );
     }

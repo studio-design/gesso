@@ -892,6 +892,16 @@ class OpenApiEndpointExplorerTest extends TestCase
         $this->assertNull(OpenApiEndpointExplorer::explore('fuzz-export-targets', 'GET', '/prices', 1, seed: 1)->cases[0]->targetParameter);
     }
 
+    #[Test]
+    public function explores_a_path_listed_twice_under_the_one_that_declares_the_method(): void
+    {
+        foreach (['/users/{name}', '/users/ann'] as $path) {
+            $case = OpenApiEndpointExplorer::explore('identical-paths', 'GET', $path, 1, seed: 1)->cases[0];
+
+            $this->assertSame(['/users/{name}', ['name']], [$case->matchedPath, array_keys($case->pathParams)]);
+        }
+    }
+
     /**
      * Rebuild the request as the server receives it in the case's query
      * syntax and assert it is invalid.

@@ -19,6 +19,7 @@ use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Response\ResponseHeaderValidator;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 
+use function class_exists;
 use function in_array;
 use function is_string;
 use function parse_url;
@@ -331,7 +332,10 @@ final class OpenApiSpecLoader
     {
         OpenApiPathMatcher::clearShared();
         SchemaValidatorRunner::clearShared();
-        ParameterWireCheck::clearShared();
+        // Not worth loading: a pool of a class that is not loaded is empty.
+        if (class_exists(ParameterWireCheck::class, false)) {
+            ParameterWireCheck::clearShared();
+        }
         ParameterCollector::clearShared();
         ResponseHeaderValidator::clearShared();
     }

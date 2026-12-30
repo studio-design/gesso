@@ -161,6 +161,7 @@
             "/CODE_OF_CONDUCT.md",
             "/CONTRIBUTING.md",
             "/benchmarks",
+            "/context7.json",
             "/lychee.toml",
             "/docs/.vitepress",
             "/docs/public",
