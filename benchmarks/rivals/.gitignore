@@ -1,0 +1,5 @@
+/cache/
+/vendor/
+/composer.lock
+/laravel/vendor/
+/laravel/composer.lock

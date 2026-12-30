@@ -1,0 +1,22 @@
+{
+    "name": "studio-design/gesso-rivals-psr7-benchmark",
+    "description": "Dependencies of benchmarks/rivals/engine.php. See docs/benchmarks/other-validators.md.",
+    "license": "MIT",
+    "type": "project",
+    "require": {
+        "php": "^8.3",
+        "league/openapi-psr7-validator": "0.24",
+        "nyholm/psr7": "1.8.3",
+        "osteel/openapi-httpfoundation-testing": "0.15",
+        "studio-design/gesso": "@dev"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../..",
+            "options": {
+                "symlink": true
+            }
+        }
+    ]
+}

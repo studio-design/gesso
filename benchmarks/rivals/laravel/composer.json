@@ -1,0 +1,21 @@
+{
+    "name": "studio-design/gesso-rivals-laravel-benchmark",
+    "description": "Dependencies of the Laravel suites in this directory. They have a vendor directory of their own because league/openapi-psr7-validator and Spectator each need another package with the cebe\\openapi classes: installed together, one of them would run on the other's.",
+    "license": "MIT",
+    "type": "project",
+    "require": {
+        "php": "^8.3",
+        "hotmeteor/spectator": "3.0.4",
+        "orchestra/testbench": "11.5.1",
+        "studio-design/gesso": "@dev"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../..",
+            "options": {
+                "symlink": true
+            }
+        }
+    ]
+}
