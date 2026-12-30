@@ -341,7 +341,8 @@ export default defineConfig({
           { text: 'Laravel', link: '/quickstarts/laravel' },
           { text: 'Symfony', link: '/quickstarts/symfony' },
           { text: 'Pest', link: '/quickstarts/pest' },
-          { text: 'Core / PHPUnit', link: '/quickstarts/core' }
+          { text: 'Core / PHPUnit', link: '/quickstarts/core' },
+          { text: 'Coding agents', link: '/agents' }
         ]
       },
       {

@@ -23,6 +23,7 @@ use Studio\Gesso\ValidationOutputFormat;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+use function array_column;
 use function fopen;
 use function json_encode;
 use function rewind;
@@ -121,6 +122,18 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
         $this->dispatchGet('/v1/pets');
 
         $this->assertSame([['reason' => '0', 'requests' => 1]], $this->endpoint('GET /v1/pets')['attributeSkips']);
+    }
+
+    #[Test]
+    #[SkipOpenApi(reason: 'legacy shape')]
+    public function a_skip_on_a_path_listed_twice_is_recorded_where_the_method_is_declared(): void
+    {
+        $GLOBALS['__openapi_testing_config']['gesso.spec.default'] = 'identical-paths';
+
+        $this->dispatchGet('/users/ann');
+
+        $endpoints = OpenApiCoverageTracker::current()->computeCoverageOn('identical-paths')['endpoints'];
+        $this->assertSame(['DELETE /users/{id}' => 0, 'GET /users/{name}' => 1], array_column($endpoints, 'attributeSkippedRequestCount', 'endpoint'));
     }
 
     #[Test]

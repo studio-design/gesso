@@ -1,0 +1,14 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Gesso",
+  "description": "OpenAPI contract testing for PHP. Checks the requests and responses of a PHPUnit or Pest suite against an OpenAPI 3.0, 3.1 or 3.2 document, with adapters for Laravel, Symfony and PSR-7, and reports which documented responses no test covers.",
+  "folders": ["docs", "examples"],
+  "excludeFolders": ["docs/.vitepress", "docs/adr", "docs/benchmarks", "docs/public", "docs/research", "docs/superpowers"],
+  "rules": [
+    "Put settings in `gesso.php` in the project root. `phpunit.xml` only registers the extension.",
+    "When a contract test fails, fix the application code. Change the OpenAPI document only when the API itself is meant to change.",
+    "Each failure starts with a code such as `GSO212`. Run `vendor/bin/gesso explain GSO212` for causes and fixes.",
+    "To fail CI on untested responses, set `coverage.min_coverage.response` in `gesso.php`."
+  ],
+  "previousVersions": [{ "branch": "2.x" }]
+}
