@@ -61,6 +61,7 @@ final class PackageArchivePolicyTest extends TestCase
         'bin',
         'composer.json',
         'docs',
+        'resources',
         'src',
         'stubs',
     ];

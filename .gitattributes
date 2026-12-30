@@ -8,7 +8,7 @@
 # `composer.json` entirely — so this file is what actually ships the policy.
 # `tests/Unit/Build/PackageArchivePolicyTest.php` pins both lists in agreement.
 #
-# Shipped on purpose: src/, bin/, stubs/, docs/ (minus the entries below),
+# Shipped on purpose: src/, bin/, stubs/, resources/, docs/ (minus the entries below),
 # README.md, UPGRADING.md, CHANGELOG.md, LICENSE, SECURITY.md, composer.json.
 
 /.gitattributes                 export-ignore

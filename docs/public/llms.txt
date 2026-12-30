@@ -13,7 +13,7 @@ Each `.md` link below is the raw Markdown of a documentation page. The same page
 - [Symfony](https://studio-design.github.io/gesso/quickstarts/symfony.md): register the PHPUnit extension and assert `WebTestCase` responses against a spec.
 - [Pest](https://studio-design.github.io/gesso/quickstarts/pest.md): use the `toMatchOpenApiResponse()` expectation registered by the Pest plugin.
 - [Core / PHPUnit](https://studio-design.github.io/gesso/quickstarts/core.md): validate a response with plain PHPUnit, no framework adapter.
-- [Coding agents](https://studio-design.github.io/gesso/agents.md): a section for a project's own `AGENTS.md`, and what an agent sees when it runs the tests.
+- [Coding agents](https://studio-design.github.io/gesso/agents.md): the agent skill that Laravel Boost installs, a section for a project's own `AGENTS.md`, and what an agent sees when it runs the tests.
 
 ## Validate
 
