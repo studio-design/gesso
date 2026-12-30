@@ -5,7 +5,7 @@ responses, and detect an untested response added to the contract.
 
 Requires PHP 8.3+, Composer, and PDO SQLite. The scenario verifier uses symlinks
 (tested on macOS and Linux). This example uses Laravel 12, PHPUnit 12, and pins
-Scramble 0.13.45 so changes to schema inference are reviewed explicitly. Gesso
+Scramble 0.13.55 so changes to schema inference are reviewed explicitly. Gesso
 comes from this repository through a Composer path dependency.
 
 From this directory:
@@ -28,10 +28,9 @@ validates six responses across three operations:
 | `GET /api/profile` | 200, 401 | `actingAs()` and auth middleware |
 
 Expect **6 tests, 12 assertions**, with **6/6 responses covered**. The report is
-written to `build/coverage.json`. The root `gesso.php` supplies the spec, path
-prefix, and report settings. PHPUnit references that file, and Laravel reads it
-automatically; there is no duplicate `config/gesso.php`. This integration is
-available in this checkout and has not yet shipped in 2.6.0.
+written to `build/coverage.json`. The root `gesso.php` supplies the spec and report
+settings to both PHPUnit and Laravel. It needs no path prefix: Scramble writes
+`/api` into the document's `servers`, and Gesso matches it.
 
 `verify` copies the app into `build/scenarios`, reuses the installed dependencies,
 and checks all of the following:
@@ -56,8 +55,7 @@ time because it recreates that directory.
 For your own missing responses, run
 `php artisan gesso:stubs --coverage=build/coverage.json --request-prefix=/api`,
 review and complete the generated tests, then rerun the full suite and gate.
-Keep `spec.strip_prefixes => ['/api']` in `gesso.php`: generation and runtime
-matching are separate. The verifier saves `coverage-missing-422.json` before
+The verifier saves `coverage-missing-422.json` before
 completing the generated test so you can compare the reports.
 
 After an intentional contract change, run `composer export` and review the new
@@ -65,4 +63,4 @@ spec before testing. Automatically regenerating the contract after a breaking
 change would remove the old expectation you meant to enforce.
 
 See the [Scramble integration recipe](../../docs/recipes/scramble.md) for an
-existing application's setup, `/api` prefix configuration, and CI gates.
+existing application's setup and CI gates.

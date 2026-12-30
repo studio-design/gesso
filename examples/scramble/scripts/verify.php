@@ -125,7 +125,7 @@ try {
         PHP);
     $cached = \json_decode(runScenario('cached-config', ['build/check-config.php']), true, flags: \JSON_THROW_ON_ERROR);
     ensure($cached['spec']['base_path'] === $workspace . '/openapi', 'Cached spec path must come from root gesso.php');
-    ensure($cached['spec']['strip_prefixes'] === ['/api'], 'Cached strip prefix must come from root gesso.php');
+    ensure($cached['spec']['names'] === ['api'], 'Cached spec names must come from root gesso.php');
     runScenario('config-clear', [...$artisan, 'config:clear']);
 } finally {
     \file_put_contents($workspace . '/gesso.php', $sharedConfig);
