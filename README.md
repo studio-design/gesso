@@ -4,22 +4,57 @@
 
 # Gesso
 
-**/ˈdʒɛs.so/** — pronounced “JESS-so”
-
-Gesso is the primer applied to a canvas before painting—a stable, receptive ground on which the finished work can be built. Gesso brings that same idea to APIs, providing a dependable foundation for OpenAPI contract testing in PHP.
-
 [![CI](https://github.com/studio-design/gesso/actions/workflows/ci.yml/badge.svg)](https://github.com/studio-design/gesso/actions/workflows/ci.yml)
 [![Latest Version](https://poser.pugx.org/studio-design/gesso/v)](https://packagist.org/packages/studio-design/gesso)
 [![Total Downloads](https://poser.pugx.org/studio-design/gesso/downloads)](https://packagist.org/packages/studio-design/gesso)
 [![PHP Version Require](https://poser.pugx.org/studio-design/gesso/require/php)](https://packagist.org/packages/studio-design/gesso)
 [![License](https://poser.pugx.org/studio-design/gesso/license)](https://packagist.org/packages/studio-design/gesso)
 
-Gesso provides framework-agnostic OpenAPI 3.0/3.1/3.2 contract testing for PHPUnit **with endpoint coverage tracking**.
+**OpenAPI contract testing for PHP.** Gesso checks the requests and responses of
+your PHPUnit or Pest tests against your OpenAPI 3.0, 3.1 or 3.2 document, and
+lists the documented responses that no test has covered. It works with Laravel,
+Symfony, PSR-7 messages, and PHPUnit without a framework.
 
-Validate your API responses against your OpenAPI specification during testing, and get a coverage report showing which endpoints have been tested.
+```php
+public function test_list_pets(): void
+{
+    $response = $this->getJson('/pets');
 
-> **Gesso 3 is in beta.** This branch documents 3.0, installed with the `@beta`
-> constraint shown below; its documentation is at
+    $this->assertOpenApiResponse($response);
+}
+```
+
+When the application and the document disagree, the test fails, names the place, and
+prints a `curl` command that repeats the request:
+
+```text
+OpenAPI schema validation failed for GET /pets (spec: petstore):
+[GSO212] [/0/id] The data (string) must match the type: integer (schema: petstore.json#/components/schemas/Pet)
+Reproduce: curl -X GET 'http://localhost/pets' …
+```
+
+After the run, a report shows what the tests have not reached, here with
+[`GESSO_CONSOLE_OUTPUT=uncovered_only`](docs/coverage.md#console-modes):
+
+```text
+[petstore] endpoints: 1/2 fully covered (50%), 1 partial, 0 uncovered
+        responses: 2/3 covered (66.7%), 0 skipped, 1 uncovered
+  ✓ GET /pets  (1/1 responses)
+  ◐ POST /pets  (1/2 responses)
+      ✗ 422    application/json                uncovered
+```
+
+## Installation
+
+```bash
+composer require --dev "studio-design/gesso:^3.0@beta" phpunit/phpunit
+```
+
+Gesso needs PHP 8.3 or later and PHPUnit 12 or 13 (Pest 4 or 5). A document in
+YAML also needs `symfony/yaml`. A `$ref` to another file works as it is; a `$ref` to an
+HTTP(S) URL is refused until you [allow it](docs/setup.md#http-ref-resolution-opt-in).
+
+> **Gesso 3 is in beta.** This branch documents 3.0; its documentation is at
 > [`/gesso/3.x/`](https://studio-design.github.io/gesso/3.x/). The stable line
 > is 2.x: the [documentation site root](https://studio-design.github.io/gesso/)
 > and the [`2.x` branch](https://github.com/studio-design/gesso/tree/2.x)
@@ -27,69 +62,179 @@ Validate your API responses against your OpenAPI specification during testing, a
 > To move a 2.x suite to the beta, follow
 > [`UPGRADING.md`](UPGRADING.md#from-v29x-to-v300).
 
-Since 2.0, Gesso is distributed as `studio-design/gesso` and declares its public
-PHP API under `Studio\Gesso\`. Follow the
-[staged v2 migration guide](docs/migration/v2.md) when upgrading from
-`studio-design/openapi-contract-testing` v1.10.
+`studio-design/openapi-contract-testing` is the former name of this package, up to
+version 1.10. To upgrade from it, follow the [v2 migration guide](docs/migration/v2.md).
 
-**[Search the documentation](https://studio-design.github.io/gesso/3.x/)** · [Core quickstart](https://studio-design.github.io/gesso/3.x/quickstarts/core) · [Laravel](https://studio-design.github.io/gesso/3.x/quickstarts/laravel) · [Symfony](https://studio-design.github.io/gesso/3.x/quickstarts/symfony) · [Pest](https://studio-design.github.io/gesso/3.x/quickstarts/pest) · For agents: [llms.txt](https://studio-design.github.io/gesso/3.x/llms.txt) · [llms-full.txt](https://studio-design.github.io/gesso/3.x/llms-full.txt)
+## Quick start
 
-## Features
+| Stack | Guide | Project that CI runs |
+| --- | --- | --- |
+| Laravel | [Quickstart](https://studio-design.github.io/gesso/3.x/quickstarts/laravel) | [`examples/laravel`](https://github.com/studio-design/gesso/tree/main/examples/laravel) |
+| Laravel with Scramble | [Recipe](https://studio-design.github.io/gesso/3.x/recipes/scramble) | [`examples/scramble`](https://github.com/studio-design/gesso/tree/main/examples/scramble) |
+| Symfony | [Quickstart](https://studio-design.github.io/gesso/3.x/quickstarts/symfony) | [`examples/symfony`](https://github.com/studio-design/gesso/tree/main/examples/symfony) |
+| Pest | [Quickstart](https://studio-design.github.io/gesso/3.x/quickstarts/pest) | [`examples/pest`](https://github.com/studio-design/gesso/tree/main/examples/pest) |
+| PSR-7 | [Guide](https://studio-design.github.io/gesso/3.x/psr7) | [`examples/psr7`](https://github.com/studio-design/gesso/tree/main/examples/psr7) |
+| PHPUnit without a framework | [Quickstart](https://studio-design.github.io/gesso/3.x/quickstarts/core) | [`examples/core`](https://github.com/studio-design/gesso/tree/main/examples/core) |
 
-- **OpenAPI 3.0, 3.1 & 3.2 support** — Explicit version detection, including 3.2 `QUERY`, custom `additionalOperations`, form `querystring`, `discriminator.defaultMapping`, and streaming `itemSchema` bodies (JSON Lines, JSON Text Sequences, server-sent events)
-- **Response & request validation** — dialect-aware JSON Schema via opis/json-schema: Draft 07 compatibility for OpenAPI 3.0 and native 2020-12 semantics for OpenAPI 3.1/3.2; `application/json` and any `+json` content type
-- **Endpoint coverage tracking** — Unique PHPUnit extension that reports which spec endpoints are covered by tests, at `(method, path, status, content-type)` granularity
-- **Laravel route/spec parity** — `gesso:routes` finds documented operations without routes and registered routes without OpenAPI operations, with filters, stable JSON, and independent CI gates
-- **Schema-driven request fuzzing** — Valid boundaries, composition branches, targeted negative cases with explicit expected status classes, deterministic replay/reduction, whole-spec filters, lifecycle/auth hooks, explicit skip reasons, and explicit-Links stateful chains (`use_after_free`, `ensure_resource_availability`)
-- **Named negative contract checks** — Opt-in `ignored_auth` (does the API actually enforce declared `security`?), `object_level_authorization` (can a second identity read the first one's object?), `missing_required_header`, `unsupported_method`, `negative_data_rejection`, and `positive_data_acceptance` probes for the protocol-level holes schema validation cannot see, with deterministic replay and collect-then-assert reporting. See [`docs/contract-checks.md`](docs/contract-checks.md).
-- **Enum drift detection** — Static comparison between PHP backed enums and their `enum:` spec arrays, with PHPUnit-extension auto-discovery
-- **Schema under-description detection** — Optional strict mode that flags response fields the implementation always returns but the spec marks as optional, catching the spec gaps that conformance checks alone can't. See [`docs/strict-required.md`](docs/strict-required.md) for current scope and limitations.
-- **Undocumented response-property detection** — Optional strict mode that names returned fields absent from `properties` / `patternProperties` when a schema silently defaults open. See [`docs/strict-additional-properties.md`](docs/strict-additional-properties.md).
-- **Skip-by-status-code** — Configurable regex list of status codes whose bodies are not validated (default: none, so 5xx responses are validated); per-request via `skipResponseCode()`
-- **PSR-7, Laravel, Symfony & Pest adapters** — First-class PSR-7 request/response/exchange validation, auto-assert / auto-validate-request integration for Laravel, HttpFoundation assertions for Symfony, and Pest expectations
-- **Consumer-side fakes** — `Http::fake()` / `MockHttpClient` responders built from the provider's OpenAPI document, with every outgoing request validated. See [`docs/consumer-side-contract-testing.md`](docs/consumer-side-contract-testing.md).
-- **Parallel-runner safe** — Coordinated sidecar+merge workflow for paratest / `pest --parallel`
-- **Multi-format reports** — Markdown / JUnit XML / JSON / HTML output with one-click GitHub Step Summary
-- **Zero runtime overhead** — Only used in test suites
+Working with a coding agent? [Install the skill](docs/agents.md) that ships with
+Gesso, or point the agent at [`llms.txt`](https://studio-design.github.io/gesso/3.x/llms.txt).
 
-**Conformance evidence**: every example document the OpenAPI Initiative publishes for 3.0, 3.1, and 3.2 loads without error — 11 documents in both their JSON and YAML forms, of which ten are issue-free and `tictactoe` reports three security schemes as recognized but not enforced. The schema rewriting behind the claims above is pinned against the official [JSON Schema Test Suite](https://github.com/json-schema-org/JSON-Schema-Test-Suite): of 3,784 cases compared, conversion changes 35 verdicts, including 24 cases where it recovers the expected result from a parser error. Both corpora are pinned by commit SHA and enforced in CI. See [`docs/conformance.md`](docs/conformance.md).
+The steps are the same everywhere:
+
+**1. Check the document and write the settings.** `doctor` loads the document,
+resolves its references, reports what Gesso cannot enforce, and prints a matching
+`gesso.php`:
+
+```bash
+vendor/bin/gesso doctor --spec=openapi/petstore.yaml --emit-config > gesso.php
+```
+
+```php
+<?php
+
+declare(strict_types=1);
+
+return [
+    'spec' => [
+        'base_path' => 'openapi',
+        'names' => ['petstore'],
+    ],
+];
+```
+
+**2. Register the extension in `phpunit.xml`.** It reads `gesso.php` beside it and
+prints the report:
+
+```xml
+<extensions>
+    <bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension"/>
+</extensions>
+```
+
+**3. Assert in a test.** Add the trait of your framework to the test case:
+
+| | Trait | Assertion |
+| --- | --- | --- |
+| Laravel | `Studio\Gesso\Laravel\ValidatesOpenApiSchema` | `$this->assertOpenApiResponse($response)` |
+| Symfony | `Studio\Gesso\Symfony\OpenApiAssertions` | `$this->assertOpenApiExchange($client)` |
+| PSR-7 | `Studio\Gesso\Psr7\OpenApiAssertions` | `$this->assertOpenApiExchange($request, $response)` |
+| Pest | [the plugin](docs/pest-plugin.md) | `expect($response)->toMatchOpenApiResponse()` |
+
+Laravel and Symfony can also check every request and response without an assertion in
+each test: set [`laravel.auto_assert` and `laravel.auto_validate_request`](docs/setup.md),
+or use [`ValidatesOpenApiExchanges`](docs/contract-testing-symfony.md#automatic-validation)
+in Symfony.
+
+## What it does
+
+**Validate**
+
+- **Requests and responses**: path, query, headers, cookies, body, and security.
+  Schemas follow the rules of their OpenAPI version, JSON Schema 2020-12 for 3.1
+  and 3.2 included, with recursive schemas and discriminators
+  ([supported features](docs/supported-features.md)).
+- **[Webhooks and callbacks](docs/webhooks-and-callbacks.md)**, and with OpenAPI 3.2 each
+  item of a JSON Lines or server-sent events stream.
+- **[APIs that you call](docs/consumer-side-contract-testing.md)**: fakes for
+  Laravel's `Http` and Symfony's `HttpClient`, built from the provider's document.
+
+**Measure**
+
+- **[Coverage](docs/coverage.md)** for each method, path, status and content type, in
+  the console and as Markdown, JUnit XML, JSON or HTML. It works with
+  [parallel runners](docs/parallel.md).
+- **Gates for CI**: a [minimum percentage](docs/coverage.md#coverage-threshold-gate), a
+  [list of known gaps](docs/coverage-baseline.md), or only
+  [what a pull request changes](docs/coverage-gate.md).
+- **[Schema branches](docs/coverage.md#schema-branches)**: was a nullable field ever `null`,
+  and an enum value ever returned?
+- **[Test stubs](docs/stubs.md)** for the responses that are still uncovered.
+
+**Find what the tests do not ask**
+
+- **[Generated requests](docs/fuzzing.md)** from the schemas: boundaries, branches and
+  invalid values, repeatable by seed.
+- **[Contract checks](docs/contract-checks.md)**: is a declared `security` enforced, can
+  one user read the object of another, are invalid bodies rejected?
+- **Drift between code and document**: routes
+  ([Laravel](docs/laravel-route-parity.md), [Symfony](docs/symfony-route-parity.md)),
+  [enums](docs/enum-drift.md), [undocumented fields](docs/strict-additional-properties.md),
+  [fields that are always there but not `required`](docs/strict-required.md), and
+  [Laravel validation rules](docs/laravel-rule-parity.md)\*.
+- **[Suggested fixes](docs/suggest.md)\*** for the document, as an OpenAPI Overlay.
+- **[Recorded traffic](docs/traffic-check.md)\***: does a change to the document break an
+  exchange that the tests had validated?
+- **Clients**: [round trips through a generated SDK](docs/sdk-roundtrip.md) and
+  [PHPStan types from the schemas](docs/phpstan-aliases.md)\*.
+
+**Adopt it on an existing API**
+
+- **[Violation baseline](docs/baseline.md)**: record today's violations, fail only on new ones.
+- **[Failure codes](docs/failure-codes.md)**: `vendor/bin/gesso explain GSO212` prints
+  the causes and fixes.
+- **[Migration](docs/migration/from-other-validators.md)** from Spectator,
+  league/openapi-psr7-validator, osteel and Kirschbaum, with Rector sets.
+
+\* [Experimental](docs/versioning.md#experimental-surfaces): may change in a minor release.
+
+Gesso runs only in your tests. It adds nothing to production.
+
+**How correct is it?** CI pins Gesso's verdicts against the official
+[JSON Schema Test Suite](https://github.com/json-schema-org/JSON-Schema-Test-Suite)
+and loads every example document that the OpenAPI Initiative publishes.
+[`docs/conformance.md`](docs/conformance.md) has the results, also where Gesso differs.
 
 ## Why this library?
 
-Choose based on the workflow you need rather than on a single yes/no feature count:
+Choose by the workflow you need:
 
-- Choose **this library** when you need response-level coverage at `(method, path, status, content-type)` granularity, several CI report formats, OpenAPI 3.1/3.2 JSON Schema semantics, schema-driven exploration, or drift detection across a framework-agnostic core and Laravel, Symfony, and Pest adapters.
-- Choose **[Spectator][spectator]** for a Laravel 12 application when JSON assertion failure output matters more than response-level coverage granularity and broader framework support. (Remote and private-GitHub spec sources are supported here too via [`remoteSpecs`](docs/setup.md#remote-spec-sources-opt-in).)
-- Choose **[league/openapi-psr7-validator][league]** when you want a low-level PSR-7 validator or PSR-15 middleware and will build the test/reporting integration yourself.
-- Choose **[osteel/openapi-httpfoundation-testing][osteel]** when you want a small HttpFoundation-to-PSR-7 validation bridge, or **[laravel-openapi-validator][kirschbaum]** when automatic validation around Laravel HTTP tests is the main requirement.
+- **Gesso**, when you want to know which documented responses are untested, need
+  OpenAPI 3.1 or 3.2, or want one tool for Laravel, Symfony, Pest and PSR-7.
+- **[Spectator][spectator]**, for a Laravel 12+ application, when its annotated schema
+  output matters more to you than coverage per response.
+- **[league/openapi-psr7-validator][league]**, when you need PSR-15 middleware for
+  production, or a PSR-7 validator to build your own tooling on.
+- **[osteel/openapi-httpfoundation-testing][osteel]**, when you want a small bridge from
+  HttpFoundation to League's validator, or
+  **[laravel-openapi-validator][kirschbaum]**, when automatic validation of Laravel HTTP
+  tests is all you need.
 
-### Feature comparison (checked 2026-12-16)
+### Feature comparison (checked 2026-12-28)
 
 | Capability | **Gesso** | [Spectator v3.0.4][spectator] | [League 0.24][league] | [osteel v0.15][osteel] | [Kirschbaum 3.0.0][kirschbaum] |
 | --- | --- | --- | --- | --- | --- |
-| OpenAPI versions explicitly supported | [3.0, 3.1, 3.2](docs/supported-features.md) | [Version range unspecified][spectator] | [3.0.x][league-readme] | [3+][osteel] via [League 0.24][osteel-composer] | [Via League 0.14–0.24][kirschbaum-composer] |
+| OpenAPI versions named by the project | [3.0, 3.1, 3.2](docs/supported-features.md) | [3.x][spectator-dependencies] | [3.0.x][league-readme] | [3+][osteel] via [League 0.24][osteel-composer] | [Via League 0.14–0.24][kirschbaum-composer] |
+| [Correct verdicts](docs/conformance.md#measured-against-leagueopenapi-psr7-validator) in the JSON Schema Test Suite, OpenAPI 3.0 / 3.1 | 438 of 457 / 1,238 of 1,313 | not measured | 397 of 457 / 842 of 1,313 | not measured | not measured |
 | Request + response validation | ✅ | [✅ Laravel][spectator] | [✅ PSR-7][league-readme] | [✅ HttpFoundation / PSR-7][osteel-readme] | [✅ Laravel HTTP tests][kirschbaum-readme] |
+| First-class integration | [Laravel, Symfony, Pest](docs/setup.md), [PSR-7](docs/psr7.md) | [Laravel][spectator] | [PSR-7, PSR-15 middleware][league-middleware] | [HttpFoundation, PSR-7][osteel-readme] | [Laravel auto-validation][kirschbaum-readme] |
 | Coverage granularity | [`method, path, status, content-type`](docs/coverage.md) | [`method, path` operation][spectator-coverage-source] | — | — | — |
-| Coverage reports and gates | [Markdown (GitHub Step Summary), JUnit XML, JSON, HTML](docs/ci.md#coverage-output-formats), [thresholds](docs/coverage.md#coverage-threshold-gate) | [Text, JSON, minimum coverage gate][spectator-coverage] | — | — | — |
+| Coverage reports and gates | [Markdown, JUnit XML, JSON, HTML](docs/ci.md#coverage-output-formats), [thresholds](docs/coverage.md#coverage-threshold-gate), [pull request gate](docs/coverage-gate.md) | [Text, JSON, minimum coverage gate][spectator-coverage] | — | — | — |
 | Parallel coverage merge | [Sidecar + merge CLI](docs/parallel.md) | — | — | — | — |
-| Route/spec parity | [`gesso:routes`](docs/laravel-route-parity.md) with text/JSON and CI gates | [`spectator:routes` with text/JSON][spectator-cli] | — | — | — |
-| CLI diagnostics / scaffolding | [`doctor`](docs/doctor.md), [`gesso:routes`](docs/laravel-route-parity.md), [coverage merge](docs/parallel.md), [patch gate](docs/coverage-gate.md), [`stubs` scoped to uncovered responses](docs/stubs.md) | [`validate`, `coverage`, `routes`, `stubs`][spectator-cli] | — | — | — |
-| Structured validation failures | [`issues()` + versioned JSON failure output](docs/validation-json-schema.md) | [JSON `{errors: [...]}`][spectator-errors] | [PHP exception hierarchy][league-errors] | [Wrapper exception][osteel-readme] | [PHPUnit failure with schema mismatch details][kirschbaum-failure-source] |
-| Schema-driven exploration | [Deterministic endpoint and whole-spec generation](docs/fuzzing.md), [JSON export](docs/sdk-roundtrip.md#non-php-clients-export-the-cases) | — | — | — | — |
+| Adoption on an existing API | [Violation baseline](docs/baseline.md), [coverage baseline](docs/coverage-baseline.md) | — | — | — | — |
+| Route/spec parity | [Laravel](docs/laravel-route-parity.md) and [Symfony](docs/symfony-route-parity.md), text/JSON and CI gates | [Laravel, text/JSON][spectator-cli] | — | — | — |
+| CLI | [`doctor`](docs/doctor.md), [`stubs` for uncovered responses](docs/stubs.md), [`explain`, `coverage:gate` and more](docs/cli.md) | [`validate`, `coverage`, `routes`, `stubs`][spectator-cli] | — | — | — |
+| Failure output | [Codes, pointers, versioned JSON](docs/validation-json-schema.md) | [Annotated schema, JSON `{errors: [...]}`][spectator-errors] | [PHP exception hierarchy][league-errors] | [Wrapper exception][osteel-readme] | [PHPUnit failure with schema mismatch details][kirschbaum-failure-source] |
+| Generated requests and contract checks | [Endpoint and whole-spec generation](docs/fuzzing.md), [security and rejection checks](docs/contract-checks.md) | — | — | — | — |
 | Drift / under-description checks | [Enum drift](docs/enum-drift.md), [strict required](docs/strict-required.md), [undocumented properties](docs/strict-additional-properties.md) | — | — | — | — |
-| First-class integration | [PSR-7](docs/psr7.md), [Laravel, Symfony, Pest](docs/setup.md) | [Laravel][spectator] | [PSR-7, PSR-15 middleware][league-middleware] | [HttpFoundation, PSR-7][osteel-readme] | [Laravel auto-validation][kirschbaum-readme] |
+| Coding agents | [Skill, `AGENTS.md` section](docs/agents.md), [codes with `explain`](docs/failure-codes.md) | [JSON errors for LLM toolchains][spectator-ai] | — | — | — |
 | Declared runtime floor | [PHP 8.3, Testbench 9–11 in development](composer.json) ([Laravel 11–12][testbench-compat], [13][testbench-11-composer]) | [PHP 8.3, Laravel 12+][spectator-composer] | [PHP 7.2][league-composer] | [PHP 8.0, HttpFoundation 5.0.9–8][osteel-composer] | [PHP 8.2, Illuminate 12–13][kirschbaum-composer] |
 
 A check mark indicates support. A dash means the tagged documentation describes no equivalent.
 
-We checked the linked READMEs, source files and Composer constraints on 2026-12-16.
-The table covers [Gesso at `237ab0b`](https://github.com/studio-design/gesso/commit/237ab0b89febd9560c881dc58af14f5dee81c851) and the competitor tags in the header.
+[Time and memory](docs/benchmarks/other-validators.md) are measured too: per validation,
+League and osteel need four to six times as long as Gesso, while Gesso needs more memory
+than League.
+
+We checked the linked READMEs, source files and Composer constraints on 2026-12-28.
+The table covers [Gesso 3.0.0-beta.8](https://github.com/studio-design/gesso/releases/tag/v3.0.0-beta.8) and later changes on `main`, and the competitor tags in the header.
 [Recheck the comparison](docs/versioning.md#release-checklist) at least quarterly and before a release if three months have elapsed.
 
 [spectator]: https://github.com/hotmeteor/spectator/tree/v3.0.4
 [spectator-cli]: https://github.com/hotmeteor/spectator/tree/v3.0.4#artisan-commands
 [spectator-coverage]: https://github.com/hotmeteor/spectator/tree/v3.0.4#contract-coverage-tracking
 [spectator-coverage-source]: https://github.com/hotmeteor/spectator/blob/v3.0.4/src/Coverage/CoverageTracker.php#L30-L43
+[spectator-dependencies]: https://github.com/hotmeteor/spectator/tree/v3.0.4#key-dependencies
+[spectator-ai]: https://github.com/hotmeteor/spectator/tree/v3.0.4#ci--ai-integration
 [spectator-errors]: https://github.com/hotmeteor/spectator/tree/v3.0.4#machine-readable-error-output
 [spectator-composer]: https://github.com/hotmeteor/spectator/blob/v3.0.4/composer.json
 [league]: https://github.com/thephpleague/openapi-psr7-validator/tree/0.24
@@ -107,187 +252,19 @@ The table covers [Gesso at `237ab0b`](https://github.com/studio-design/gesso/com
 [testbench-compat]: https://packages.tools/testbench#version-compatibility
 [testbench-11-composer]: https://github.com/orchestral/testbench/blob/v11.1.0/composer.json
 
-## Requirements
-
-- PHP 8.3+
-- PHPUnit 12 or 13
-- A PSR-18 HTTP client + PSR-17 request factory (e.g. Guzzle, Symfony HttpClient) — only required when resolving HTTP(S) `$ref`s
-
-## Installation
-
-```bash
-composer require --dev "studio-design/gesso:^3.0@beta" phpunit/phpunit
-```
-
-> **YAML specs require `symfony/yaml`.** It is listed under `suggest` so it isn't installed automatically. If your spec is JSON, you can skip this. If your spec is `.yaml` / `.yml`, add it explicitly:
->
-> ```bash
-> composer require --dev symfony/yaml
-> ```
->
-> Without it, the loader throws `InvalidOpenApiSpecException` with a clear "requires symfony/yaml" message the first time it tries to read a YAML file.
-
-## Quick start
-
-Choose the CI-tested five-minute path matching your stack:
-
-| Stack | Passing example | What it demonstrates |
-| --- | --- | --- |
-| Framework-independent PHPUnit | [`examples/core`](https://github.com/studio-design/gesso/tree/main/examples/core) | Direct response validation and coverage |
-| Laravel | [`examples/laravel`](https://github.com/studio-design/gesso/tree/main/examples/laravel) | Explicit assertion, `auto_assert`, and request validation |
-| Laravel + Scramble | [`examples/scramble`](https://github.com/studio-design/gesso/tree/main/examples/scramble) | Generated contracts, response drift, and untested 422 coverage gates |
-| Symfony | [`examples/symfony`](https://github.com/studio-design/gesso/tree/main/examples/symfony) | HttpFoundation request/response assertions |
-| Pest | [`examples/pest`](https://github.com/studio-design/gesso/tree/main/examples/pest) | Laravel response and request expectations |
-| PSR-7 | [`examples/psr7`](https://github.com/studio-design/gesso/tree/main/examples/psr7) | Request/response exchange validation |
-
-All paths start with the same development dependency:
-
-```bash
-composer require --dev "studio-design/gesso:^3.0@beta" phpunit/phpunit
-```
-
-The example below uses a PSR-7 request and response. The searchable documentation contains the complete [core](https://studio-design.github.io/gesso/3.x/quickstarts/core), [Laravel](https://studio-design.github.io/gesso/3.x/quickstarts/laravel), [Symfony](https://studio-design.github.io/gesso/3.x/quickstarts/symfony), and [Pest](https://studio-design.github.io/gesso/3.x/quickstarts/pest) quickstarts.
-
-### 1. Provide your OpenAPI spec
-
-Point the loader at your spec's entry file. Internal and local-filesystem `$ref` are resolved automatically — no pre-bundling required:
-
-```text
-openapi/
-├── root.yaml          # paths reference ./schemas/*.yaml
-└── schemas/
-    ├── pet.yaml
-    └── error.json
-```
-
-### 2. Register the PHPUnit extension
-
-Before running your first test, verify that the package can load and enforce the contract, and write the matching `gesso.php`:
-
-```bash
-vendor/bin/gesso doctor \
-  --spec=openapi/root.yaml \
-  --strip-prefix=/api \
-  --emit-config > gesso.php
-```
-
-The command resolves local references, checks the OpenAPI/JSON Schema dialect, reports unsupported enforcement features, counts discovered operations and responses, and exits non-zero for incompatible specs. Use `--format=json` in CI. See the [doctor command reference](docs/doctor.md) for multiple specs, HTTP references, output categories, and exit codes.
-
-The generated root `gesso.php` holds the shared settings ([configuration reference](docs/configuration.md)):
-
-```php
-<?php
-
-declare(strict_types=1);
-
-return [
-    'spec' => [
-        'base_path' => 'openapi',
-        'names' => ['root'],
-        'strip_prefixes' => ['/api'],
-    ],
-];
-```
-
-Then register the extension; it reads `gesso.php` beside `phpunit.xml`:
-
-```xml
-<extensions>
-    <bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension"/>
-</extensions>
-```
-
-### 3. Validate a PSR-7 exchange
-
-When your application or HTTP client already returns PSR-7 messages, validate
-both sides and record coverage with one framework-independent call:
-
-```php
-use Studio\Gesso\Psr7\OpenApiPsr7Validator;
-
-$validator = new OpenApiPsr7Validator('root');
-$result = $validator->validateExchange($request, $response);
-
-$this->assertTrue($result->isValid(), $result->errorMessage());
-```
-
-To check whether this process has recorded any requests or responses for `root`,
-use [`OpenApiCoverageTracker::current()->hasAnyCoverageOn('root')`](docs/api-reference.md#openapicoveragetracker).
-
-The adapter accepts any `psr/http-message` implementation; no concrete PSR-7
-package is added to production dependencies. A PHPUnit assertion trait,
-response-only operation addressing, PSR-15 test recipe, and stream guarantees
-are covered in the [PSR-7 guide](docs/psr7.md).
-
-### Laravel adapter
-
-Laravel reads the same root `gesso.php` (`php artisan vendor:publish --tag=gesso` writes a starter one); there is no `config/gesso.php`. Add `spec.default` so assertions know which spec to use:
-
-```php
-'spec' => [
-    'base_path' => 'openapi',
-    'default' => 'root',
-    'names' => ['root'],
-    'strip_prefixes' => ['/api'],
-],
-```
-
-Then mix in the trait:
-
-```php
-use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
-
-class GetPetsTest extends TestCase
-{
-    use ValidatesOpenApiSchema;
-
-    public function test_list_pets(): void
-    {
-        $response = $this->get('/api/v1/pets');
-        $response->assertOk();
-        $this->assertOpenApiResponse($response);
-    }
-}
-```
-
-Before running tests, compare Laravel's registered routes with the spec:
-
-```bash
-php artisan gesso:routes --fail-on-undocumented --fail-on-unimplemented
-```
-
-To validate every response automatically, set `'laravel' => ['auto_assert' => true]` in `gesso.php` and drop the explicit assert call. To also catch request-side drift, add `'auto_validate_request' => true` to the same section. See [`docs/setup.md`](docs/setup.md) for the full configuration and opt-out reference.
-
 ## Documentation
 
-| Topic | Reference |
-|---|---|
-| PSR-7 request / response / exchange validation and PSR-15 test recipe | [`docs/psr7.md`](docs/psr7.md) |
-| Consumer-side contract testing: fake an external API from its OpenAPI document | [`docs/consumer-side-contract-testing.md`](docs/consumer-side-contract-testing.md) |
-| Full setup, Laravel / Symfony / framework-agnostic adapters, auto-assert, opt-out attributes, request validation, HTTP `$ref` | [`docs/setup.md`](docs/setup.md) |
-| Pre-test compatibility diagnostics (`gesso doctor`) | [`docs/doctor.md`](docs/doctor.md) |
-| Laravel route/spec parity (`gesso:routes`) | [`docs/laravel-route-parity.md`](docs/laravel-route-parity.md) |
-| Laravel FormRequest rules against request schemas (`gesso:rules`, experimental) | [`docs/laravel-rule-parity.md`](docs/laravel-rule-parity.md) |
-| Symfony route/spec parity (`bin/console gesso:routes`) | [`docs/symfony-route-parity.md`](docs/symfony-route-parity.md) |
-| Pest plugin: `expect()->toMatchOpenApiResponse()` and friends | [`docs/pest-plugin.md`](docs/pest-plugin.md) |
-| Schema-driven request fuzzing & named contract checks | [`docs/fuzzing.md`](docs/fuzzing.md) |
-| Enum drift detection | [`docs/enum-drift.md`](docs/enum-drift.md) |
-| Schema under-description detection (`strict_required`) | [`docs/strict-required.md`](docs/strict-required.md) |
-| Undocumented response-property detection (`strict_additional_properties`) | [`docs/strict-additional-properties.md`](docs/strict-additional-properties.md) |
-| Violation baseline: adopt on a legacy API, fail only on new violations | [`docs/baseline.md`](docs/baseline.md) |
-| Coverage baseline: gate the set of uncovered responses instead of a percentage | [`docs/coverage-baseline.md`](docs/coverage-baseline.md) |
-| Coverage report modes & threshold gate | [`docs/coverage.md`](docs/coverage.md) |
-| Spec patch coverage: fail a PR that changes an operation no test covers | [`docs/coverage-gate.md`](docs/coverage-gate.md) |
-| Test stub scaffolding for the responses no test covers | [`docs/stubs.md`](docs/stubs.md) |
-| HTML coverage output | [`docs/coverage-html-output.md`](docs/coverage-html-output.md) |
-| JSON coverage output schema | [`docs/coverage-json-schema.md`](docs/coverage-json-schema.md) |
-| JSON validation result output schema | [`docs/validation-json-schema.md`](docs/validation-json-schema.md) |
-| Parallel test runners (paratest / Pest `--parallel`) | [`docs/parallel.md`](docs/parallel.md) |
-| CI integration (GitHub Actions, PR comments, output formats, partial-run handling) | [`docs/ci.md`](docs/ci.md) |
-| API reference (`OpenApiResponseValidator`, `OpenApiSpecLoader`, `OpenApiCoverageTracker`) | [`docs/api-reference.md`](docs/api-reference.md) |
-| Supported features, known limitations, warning channel | [`docs/supported-features.md`](docs/supported-features.md) |
-| Conformance results (official OAS example documents, JSON Schema conversion delta) | [`docs/conformance.md`](docs/conformance.md) |
-| Versioning policy & support matrix | [`docs/versioning.md`](docs/versioning.md) |
+The [documentation site](https://studio-design.github.io/gesso/3.x/) has every page and a
+search. Good places to start:
+
+- [Setup](docs/setup.md), [configuration](docs/configuration.md) and the
+  [command line](docs/cli.md)
+- [CI](docs/ci.md): GitHub Actions, comments on pull requests, partial runs
+- [Supported features and known limitations](docs/supported-features.md)
+- [PHP API](docs/api-reference.md), and the JSON of
+  [coverage reports](docs/coverage-json-schema.md) and
+  [validation results](docs/validation-json-schema.md)
+- [Versioning policy and support matrix](docs/versioning.md)
 
 ## Development
 
@@ -304,6 +281,12 @@ vendor/bin/phpstan analyse
 vendor/bin/php-cs-fixer fix
 vendor/bin/php-cs-fixer fix --dry-run --diff  # Check only
 ```
+
+## The name
+
+**/ˈdʒɛs.so/** — pronounced “JESS-so”
+
+Gesso is the primer applied to a canvas before painting—a stable, receptive ground on which the finished work can be built. Gesso brings that same idea to APIs, providing a dependable foundation for OpenAPI contract testing in PHP.
 
 ## License
 
