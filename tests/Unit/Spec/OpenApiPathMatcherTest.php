@@ -13,6 +13,7 @@ use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_fill;
+use function array_keys;
 use function implode;
 use function ini_set;
 use function sprintf;
@@ -119,6 +120,19 @@ class OpenApiPathMatcherTest extends TestCase
         yield 'clearCache' => [OpenApiSpecLoader::clearCache(...)];
         yield 'reset' => [OpenApiSpecLoader::reset(...)];
         yield 'configure' => [static fn() => OpenApiSpecLoader::configure(__DIR__)];
+    }
+
+    /** @return iterable<string, array{string, string, null|array{path: string, variables: array<string, string>}}> */
+    public static function provideMatch_operation_finds_the_template_that_declares_the_methodCases(): iterable
+    {
+        yield 'declared by the first path' => ['/users/5', 'DELETE', ['path' => '/users/{id}', 'variables' => ['id' => '5']]];
+        yield 'declared by the second path' => ['/users/5', 'GET', ['path' => '/users/{name}', 'variables' => ['name' => '5']]];
+        yield 'declared by both' => ['/users/5', 'PATCH', ['path' => '/users/{id}', 'variables' => ['id' => '5']]];
+        yield 'a custom method' => ['/users/5', 'PURGE', ['path' => '/users/{name}', 'variables' => ['name' => '5']]];
+        yield 'declared by neither' => ['/users/5', 'PUT', ['path' => '/users/{id}', 'variables' => ['id' => '5']]];
+        yield 'paths that differ in a trailing slash' => ['/caches', 'GET', ['path' => '/caches/', 'variables' => []]];
+        yield 'a concrete path keeps its requests' => ['/users/me', 'GET', ['path' => '/users/me', 'variables' => []]];
+        yield 'no path' => ['/teams', 'GET', null];
     }
 
     #[Test]
@@ -535,6 +549,40 @@ class OpenApiPathMatcherTest extends TestCase
                 $this->assertStringContainsString('Duplicate path placeholder', $e->getMessage());
             }
         }
+    }
+
+    /** @param null|array{path: string, variables: array<string, string>} $expected */
+    #[DataProvider('provideMatch_operation_finds_the_template_that_declares_the_methodCases')]
+    #[Test]
+    public function match_operation_finds_the_template_that_declares_the_method(string $requestPath, string $method, ?array $expected): void
+    {
+        $paths = [
+            '/users/{id}' => ['delete' => [], 'patch' => []],
+            '/users/{name}' => ['get' => [], 'patch' => [], 'additionalOperations' => ['PURGE' => []]],
+            '/users/me' => ['delete' => []],
+            '/caches' => ['delete' => []],
+            '/caches/' => ['get' => []],
+        ];
+
+        $this->assertSame($expected, (new OpenApiPathMatcher(array_keys($paths)))->matchOperation($requestPath, $method, $paths));
+    }
+
+    #[Test]
+    public function match_operation_leaves_a_malformed_path_item_to_the_caller(): void
+    {
+        $paths = ['/users/{id}' => null, '/users/{name}' => ['get' => []]];
+
+        $this->assertSame('/users/{id}', (new OpenApiPathMatcher(array_keys($paths)))->matchOperation('/users/5', 'GET', $paths)['path'] ?? null);
+    }
+
+    #[Test]
+    public function match_operation_does_not_cross_servers(): void
+    {
+        $paths = ['/users/{id}' => ['delete' => []], '/users/{name}' => ['get' => []]];
+        $matcher = new OpenApiPathMatcher(array_keys($paths), serverBasePaths: ['/v1' => ['/users/{id}'], '/v2' => ['/users/{name}']]);
+
+        $this->assertSame('/users/{id}', $matcher->matchOperation('/v1/users/5', 'GET', $paths)['path'] ?? null);
+        $this->assertSame('/users/{name}', $matcher->matchOperation('/users/{name}', 'GET', $paths)['path'] ?? null);
     }
 
     /** @param callable(): void $dropSpecs */
