@@ -3285,6 +3285,17 @@ class OpenApiResponseValidatorTest extends TestCase
         $this->assertFalse($valid->isSkipped());
     }
 
+    #[Test]
+    public function a_path_listed_twice_is_validated_against_the_one_that_declares_the_method(): void
+    {
+        $valid = $this->validator->validate('identical-paths', 'GET', '/users/ann', 200, DecodedBody::present(['name' => 'Ann']), 'application/json');
+        $invalid = $this->validator->validate('identical-paths', 'GET', '/users/ann', 200, DecodedBody::present([]), 'application/json');
+
+        $this->assertTrue($valid->isValid(), $valid->errorMessage());
+        $this->assertSame('/users/{name}', $valid->matchedPath());
+        $this->assertFalse($invalid->isValid());
+    }
+
     private function validateForm(string $path, mixed $body, string $spec = 'form-response'): OpenApiValidationResult
     {
         return $this->validator->validate($spec, 'GET', $path, 200, DecodedBody::fromLegacy($body), 'application/x-www-form-urlencoded');

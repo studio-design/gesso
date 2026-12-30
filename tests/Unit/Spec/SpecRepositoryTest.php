@@ -6,12 +6,16 @@ namespace Studio\Gesso\Tests\Unit\Spec;
 
 use const JSON_THROW_ON_ERROR;
 
+use GuzzleHttp\Psr7\HttpFactory;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use ReflectionClass;
 use ReflectionProperty;
+use RuntimeException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -20,6 +24,9 @@ use Studio\Gesso\Spec\SpecRepository;
 
 use function array_map;
 use function file_put_contents;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
 use function is_file;
 use function json_encode;
 use function mkdir;
@@ -125,6 +132,44 @@ final class SpecRepositoryTest extends TestCase
             return;
         }
         $this->fail('load() did not throw');
+    }
+
+    #[Test]
+    public function a_load_pauses_the_garbage_collector_and_restores_it(): void
+    {
+        $client = new class implements ClientInterface {
+            public ?bool $collects = null;
+
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $this->collects = gc_enabled();
+
+                throw new RuntimeException('offline');
+            }
+        };
+        $repository = new SpecRepository(
+            $this->dir,
+            allowRemoteRefs: true,
+            allowedRemoteRefHosts: ['specs.test'],
+            remoteSpecs: ['remote' => new RemoteSpecSource('https://specs.test/openapi.json')],
+        );
+        $before = gc_enabled();
+
+        try {
+            gc_enable();
+
+            try {
+                $repository->load('remote', $client, new HttpFactory());
+            } catch (RuntimeException) {
+            }
+            $this->assertSame([false, true], [$client->collects, gc_enabled()]);
+
+            gc_disable();
+            $repository->load('svc', $client, new HttpFactory());
+            $this->assertFalse(gc_enabled());
+        } finally {
+            $before ? gc_enable() : gc_disable();
+        }
     }
 
     /** PHP decodes the JSON key "123" as an int, which the matcher cannot compile. */

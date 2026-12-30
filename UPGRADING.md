@@ -701,6 +701,15 @@ method. The response side already validated them. The `?HttpMethod` hooks
 still receive `null` for these methods; other verbs outside `HttpMethod` stay
 unvalidated on the request side.
 
+### Advisory warnings no longer throw in Laravel
+
+Gesso raises a warning for what it cannot check, such as an `oauth2` scheme or
+an unknown `format`
+([list](docs/supported-features.md#diagnostic-channels-e_user_warning-and-e_user_deprecated)).
+In a Laravel test, v2 ended in an `ErrorException` there. The test now gets a
+PHPUnit warning, as in any other suite, so a test that failed only for this
+reason passes. Set `failOnWarning="true"` in `phpunit.xml` to keep failing.
+
 ### Explored cases write parameters in their declared style
 
 `ExploredCase::uri()` now writes path and query parameters in their declared

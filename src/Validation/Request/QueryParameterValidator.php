@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Request;
 
-use const E_USER_WARNING;
-
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
 use Studio\Gesso\Validation\Support\NamedError;
@@ -18,7 +17,6 @@ use function is_array;
 use function is_string;
 use function sprintf;
 use function strtolower;
-use function trigger_error;
 
 /**
  * @internal Not part of the package's public API. Do not use from user code.
@@ -162,7 +160,7 @@ final class QueryParameterValidator
         if (strtolower($mediaType) !== 'application/x-www-form-urlencoded') {
             if (!isset(self::$warnedUnsupportedQueryStringMediaTypes[$mediaType])) {
                 self::$warnedUnsupportedQueryStringMediaTypes[$mediaType] = true;
-                trigger_error(
+                AdvisoryWarning::raise(
                     sprintf(
                         '[OpenAPI 3.2 querystring] %s %s declares unsupported query-string media type(s): %s. '
                         . 'Only application/x-www-form-urlencoded can be reconstructed from the parsed query map; validation was skipped.',
@@ -170,7 +168,6 @@ final class QueryParameterValidator
                         $matchedPath,
                         $mediaType,
                     ),
-                    E_USER_WARNING,
                 );
             }
 
