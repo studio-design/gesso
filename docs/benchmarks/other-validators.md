@@ -13,8 +13,8 @@ In short:
 
 - **Per validation**, league and osteel need four to six times as long as Gesso.
 - **For the first verdict in a new process**, Gesso needs more than twice as
-  long as league with the small and the medium document. That is about 10 ms,
-  which it makes up for after about 40 validations. With the large document,
+  long as league with the small and the medium document. That is 8 to 9 ms,
+  which it makes up for after 30 to 40 validations. With the large document,
   Gesso and league need about the same time, and osteel twice as long.
 - **Memory of that process**: Gesso needs more than league with every document,
   and more than osteel with the small and the medium one. With the large
@@ -28,11 +28,11 @@ In short:
 
 <!-- Unchanged output of `php benchmarks/rivals/run.php` from here ... -->
 
-- Date: 2026-12-28
+- Date: 2026-12-30
 - Machine: Apple M4 Pro, 14 cores, Darwin 27.2.0 arm64
-- Load average: 7.9, 9.9, 11.0 before the run, 5.8, 8.5, 10.3 after it
+- Load average: 3.6, 3.6, 3.7 before the run, 3.5, 3.5, 3.6 after it
 - PHP: 8.5.12, `memory_limit=-1`, `pcre.jit=0`, `opcache.enable_cli=0`, `opcache.jit=disable`
-- Gesso: v3.0.0-beta.8-47-g8015fbec
+- Gesso: v3.0.0-beta.8-14-g1ae00761
 - Without a framework: `league/openapi-psr7-validator` 0.24, `devizzent/cebe-php-openapi` 1.1.6, `osteel/openapi-httpfoundation-testing` v0.15, `opis/json-schema` 2.6.3
 - In Laravel: `hotmeteor/spectator` v3.0.4, `cebe/php-openapi` 1.8.0, `opis/json-schema` 2.6.3, `laravel/framework` v13.49.0, `orchestra/testbench` v11.5.1, `phpunit/phpunit` 13.4.8
 - Documents: small with 5 operations in 2 KiB, medium with 100 operations in 39 KiB, large with 1,307 operations in 14,351 KiB
@@ -42,40 +42,40 @@ In short:
 
 | Document | | Gesso | league | osteel |
 |---|---|---:|---:|---:|
-| small | response with one object (µs) | 86 | 349 | 351 |
-| small | response with 100 objects (µs) | 5,542 | 32,747 | 33,175 |
-| small | request (µs) | 62 | 351 | 382 |
-| medium | response with one object (µs) | 87 | 346 | 353 |
-| medium | response with 100 objects (µs) | 5,580 | 33,353 | 32,294 |
-| medium | request (µs) | 64 | 355 | 382 |
-| large | response with one object (µs) | 354 | 1,558 | 1,539 |
-| large | response with 100 objects (µs) | 41,227 | 183,492 | 180,579 |
-| large | request (µs) | 38 | 159 | 186 |
+| small | response with one object (µs) | 83 | 335 | 342 |
+| small | response with 100 objects (µs) | 5,299 | 32,345 | 32,066 |
+| small | request (µs) | 59 | 347 | 371 |
+| medium | response with one object (µs) | 84 | 334 | 344 |
+| medium | response with 100 objects (µs) | 5,334 | 32,333 | 31,979 |
+| medium | request (µs) | 60 | 345 | 373 |
+| large | response with one object (µs) | 347 | 1,497 | 1,516 |
+| large | response with 100 objects (µs) | 40,474 | 178,339 | 178,884 |
+| large | request (µs) | 37 | 154 | 181 |
 
 ### First verdict in a new process
 
 | Document | | Gesso | league | osteel |
 |---|---|---:|---:|---:|
-| small | time (ms) | 17.3 | 7.2 | 8.4 |
-| small | peak memory (MiB) | 5.3 | 2.8 | 3.3 |
-| medium | time (ms) | 19.7 | 9.0 | 13.3 |
-| medium | peak memory (MiB) | 6.1 | 3.5 | 4.7 |
-| large | time (ms) | 274.2 | 290.0 | 562.8 |
-| large | peak memory (MiB) | 129.7 | 101.1 | 170.2 |
+| small | time (ms) | 14.9 | 6.5 | 7.9 |
+| small | peak memory (MiB) | 5.2 | 2.8 | 3.3 |
+| medium | time (ms) | 17.6 | 8.7 | 12.1 |
+| medium | peak memory (MiB) | 6.0 | 3.5 | 4.7 |
+| large | time (ms) | 264.4 | 272.3 | 548.9 |
+| large | peak memory (MiB) | 129.6 | 101.1 | 170.2 |
 
 ### In Laravel
 
 | Document | | No validation | Gesso | Spectator |
 |---|---|---:|---:|---:|
-| small | time per test (ms) | 3.02 | +0.53 | +0.82 |
-| small | time once per run (ms) | 160 | +19 | +11 |
-| small | peak memory (MiB) | 44.7 | 49.6 | 47.4 |
-| medium | time per test (ms) | 3.09 | +0.45 | +0.78 |
-| medium | time once per run (ms) | 153 | +17 | +13 |
-| medium | peak memory (MiB) | 44.7 | 50.4 | 48.7 |
-| large | time per test (ms) | 2.86 | +0.53 | +3.72 |
-| large | time once per run (ms) | 152 | +322 | +299 |
-| large | peak memory (MiB) | 44.7 | 151.0 | 165.6 |
+| small | time per test (ms) | 2.65 | +0.49 | +0.77 |
+| small | time once per run (ms) | 137 | +23 | +12 |
+| small | peak memory (MiB) | 44.8 | 49.4 | 47.5 |
+| medium | time per test (ms) | 2.67 | +0.45 | +0.89 |
+| medium | time once per run (ms) | 136 | +26 | +22 |
+| medium | peak memory (MiB) | 44.8 | 50.2 | 48.8 |
+| large | time per test (ms) | 2.67 | +0.55 | +3.26 |
+| large | time once per run (ms) | 145 | +306 | +293 |
+| large | peak memory (MiB) | 44.7 | 150.9 | 165.6 |
 
 <!-- ... to here. -->
 
