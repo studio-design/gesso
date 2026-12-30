@@ -20,6 +20,7 @@ use Studio\Gesso\Exception\SpecFileNotFoundException;
 use Studio\Gesso\Internal\Deprecations;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Internal\YamlAvailability;
+use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\FakeHttpClient;
 use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
@@ -151,6 +152,9 @@ class OpenApiSpecLoaderTest extends TestCase
         } catch (InvalidOpenApiSpecException $e) {
             $this->assertSame(InvalidOpenApiSpecReason::BasePathNotConfigured, $e->reason);
             $this->assertStringContainsString('OpenApiSpecLoader base path not configured', $e->getMessage());
+            // A gesso.php that sets the path changes nothing until the extension reads it.
+            $this->assertStringContainsString('spec.base_path', $e->getMessage());
+            $this->assertStringContainsString('<bootstrap class="' . OpenApiCoverageExtension::class . '"/>', $e->getMessage());
         }
     }
 

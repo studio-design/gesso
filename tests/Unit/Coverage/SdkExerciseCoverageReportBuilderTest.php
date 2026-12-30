@@ -114,6 +114,18 @@ final class SdkExerciseCoverageReportBuilderTest extends TestCase
     }
 
     #[Test]
+    public function a_path_listed_twice_is_reported_under_the_one_that_declares_the_method(): void
+    {
+        $tracker = new SdkExerciseCoverageTracker();
+        $tracker->recordOn('identical-paths', 'GET', '/users/{name}', '200', 'application/json');
+
+        $report = SdkExerciseCoverageReportBuilder::build('identical-paths', $tracker);
+
+        $this->assertSame([['GET /users/{name}', 1]], array_map(static fn(array $row): array => [$row['endpoint'], $row['hits']], $report['responses']));
+        $this->assertSame([], $report['unexpectedObservations']);
+    }
+
+    #[Test]
     #[DataProvider('provideMalformed_response_structure_fails_loudly_through_the_shared_resolverCases')]
     public function malformed_response_structure_fails_loudly_through_the_shared_resolver(
         string $specName,
