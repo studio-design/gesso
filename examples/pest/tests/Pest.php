@@ -9,19 +9,12 @@ use Examples\Pest\Tests\TestCase;
 | Pest configuration
 |--------------------------------------------------------------------------
 |
-| Wires the Pest tests under tests/Feature to the Orchestra Testbench
-| harness in TestCase.php so each `it(...)` block inherits Laravel routes,
-| the spec loader configuration, and the ValidatesOpenApiSchema trait.
+| Gives every `it(...)` block under tests/Feature the Testbench harness in
+| TestCase.php. In your Laravel project, add the trait to your own TestCase:
 |
-| In a real Laravel project this typically looks like:
-|
-|     use Tests\TestCase;
-|     use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
-|
-|     uses(TestCase::class, ValidatesOpenApiSchema::class)->in('Feature');
-|
-| The example flattens the trait into TestCase directly because the
-| harness is also where routes / package providers are defined.
+|     pest()->extend(Tests\TestCase::class)
+|         ->use(Studio\Gesso\Laravel\ValidatesOpenApiSchema::class)
+|         ->in('Feature');
 */
 
-uses(TestCase::class)->in('Feature');
+pest()->extend(TestCase::class)->in('Feature');
