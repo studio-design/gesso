@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Request;
 
-use const E_USER_WARNING;
-
 use stdClass;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Validation\Support\HeaderNormalizer;
 use Studio\Gesso\Validation\Support\NamedError;
 
@@ -21,7 +20,6 @@ use function is_string;
 use function preg_match;
 use function sprintf;
 use function strtolower;
-use function trigger_error;
 use function trim;
 
 /**
@@ -507,7 +505,7 @@ final class SecurityValidator
         }
 
         self::$warnedSchemeNames[$schemeName] = true;
-        trigger_error(
+        AdvisoryWarning::raise(
             sprintf(
                 "[security] %s scheme '%s' is silently passed (no token check) — %s %s. "
                     . 'The opis/json-schema-based validator cannot verify oauth2 / openIdConnect / '
@@ -521,7 +519,6 @@ final class SecurityValidator
                 $method,
                 $matchedPath,
             ),
-            E_USER_WARNING,
         );
     }
 
@@ -559,7 +556,7 @@ final class SecurityValidator
                     continue;
                 }
                 self::$checkedAcknowledgedNames['absent:' . $acknowledgedName] = true;
-                trigger_error(
+                AdvisoryWarning::raise(
                     sprintf(
                         "[Gesso] acknowledged security scheme '%s' is not defined in components.securitySchemes — %s %s. "
                             . 'The acknowledgement has no effect. Fix the name or remove the entry from the acknowledged list.',
@@ -567,7 +564,6 @@ final class SecurityValidator
                         $method,
                         $matchedPath,
                     ),
-                    E_USER_WARNING,
                 );
 
                 continue;
@@ -583,7 +579,7 @@ final class SecurityValidator
             self::$checkedAcknowledgedNames[$outcome . $acknowledgedName] = true;
 
             if ($outcome === 'validatable:') {
-                trigger_error(
+                AdvisoryWarning::raise(
                     sprintf(
                         "[Gesso] acknowledged security scheme '%s' is a scheme this validator can enforce — %s %s. "
                             . 'The scheme stays validated and the acknowledgement has no effect; remove the entry from the acknowledged list.',
@@ -591,7 +587,6 @@ final class SecurityValidator
                         $method,
                         $matchedPath,
                     ),
-                    E_USER_WARNING,
                 );
             }
         }

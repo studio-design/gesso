@@ -60,6 +60,27 @@ class CoverageThresholdEvaluatorTest extends TestCase
     }
 
     #[Test]
+    public function one_uncovered_response_in_two_thousand_fails_a_threshold_of_100(): void
+    {
+        $evaluate = static fn(int $covered): array => CoverageThresholdEvaluator::evaluate(
+            results: [
+                'front' => self::counts(endpointFullyCovered: $covered, endpointTotal: 2000, responseCovered: $covered, responseTotal: 2000),
+            ],
+            sdkResults: [],
+            minEndpointPct: 100.0,
+            minResponsePct: 100.0,
+            minSdkExercisePct: null,
+            minConstrainedResponsePct: null,
+            strict: true,
+        );
+
+        $this->assertTrue($evaluate(2000)['passed']);
+        $result = $evaluate(1999);
+        $this->assertFalse($result['passed']);
+        $this->assertSame([99.9, 99.9], [$result['endpoint']['percent'] ?? null, $result['response']['percent'] ?? null]);
+    }
+
+    #[Test]
     public function fails_when_endpoint_threshold_unmet_and_strict(): void
     {
         // endpointFullyCovered/endpointTotal = 67/99 → 67.7%

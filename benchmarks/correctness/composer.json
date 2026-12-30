@@ -1,0 +1,23 @@
+{
+    "name": "studio-design/gesso-correctness-comparison",
+    "description": "Compares the verdicts of Gesso and league/openapi-psr7-validator on the JSON Schema Test Suite. See docs/conformance.md.",
+    "license": "MIT",
+    "type": "project",
+    "require": {
+        "php": "^8.3",
+        "guzzlehttp/psr7": "^2.12.1",
+        "league/openapi-psr7-validator": "0.24",
+        "studio-design/gesso": "@dev"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../..",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

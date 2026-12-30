@@ -1262,7 +1262,7 @@ trait ValidatesOpenApiSchema
      */
     private function matchOperation(OpenApiPathMatcher $matcher, array $paths, string $method, string $path): ?array
     {
-        $matched = $matcher->match($path);
+        $matched = $matcher->matchOperation($path, $method, $paths)['path'] ?? null;
         if ($matched === null) {
             return null;
         }

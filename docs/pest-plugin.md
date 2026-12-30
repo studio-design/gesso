@@ -11,21 +11,20 @@ Pest tests can use the same validator pipeline as PHPUnit through a custom-expec
 ## Installation
 
 ```bash
-composer require --dev pestphp/pest
+composer require --dev pestphp/pest --with-all-dependencies
 ```
 
 The plugin is auto-loaded via Composer's `autoload.files`, so the expectations need no registration. The spec loader still does: register `OpenApiCoverageExtension` in `phpunit.xml` and set `spec.base_path` in `gesso.php`, as shown in the [Pest quickstart](quickstarts/pest.md). Pest 4 runs on PHPUnit 12 and Pest 5 on PHPUnit 13; Composer selects the PHPUnit major that matches the Pest major.
 
 ## Wiring the trait into Pest tests
 
-Mix `ValidatesOpenApiSchema` into the Pest test suite via `uses(...)->in(...)` in `tests/Pest.php` (or whatever Pest configuration file your project uses). The trait must be on the test class — typically through a base `TestCase` that already extends Laravel's testing harness:
+Mix `ValidatesOpenApiSchema` into the Pest test suite in `tests/Pest.php` (or whatever Pest configuration file your project uses). The trait must be on the test class — typically through a base `TestCase` that already extends Laravel's testing harness. Extend the block that `pest --init` wrote; Pest rejects a second one for the same folder:
 
 ```php
 // tests/Pest.php
-use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
-use Tests\TestCase;
-
-uses(TestCase::class, ValidatesOpenApiSchema::class)->in('Feature');
+pest()->extend(Tests\TestCase::class)
+    ->use(Studio\Gesso\Laravel\ValidatesOpenApiSchema::class)
+    ->in('Feature');
 ```
 
 Once wired, `auto_assert` and `auto_validate_request` work exactly as with PHPUnit — every Laravel HTTP helper call validates against the configured spec.

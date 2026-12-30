@@ -512,9 +512,11 @@ Optional CI gate that fails the run when contract or SDK exercise coverage drops
 - `sdk_exercise` — percentage of eligible JSON response schemas for which an SDK decoder callback was attempted.
 - `constrained_response` — percentage of validated response rows that are not
   [unconstrained](#unconstrained-responses). `100` fails on any unconstrained
-  row. Unlike the other members, the percentage is rounded down, so one
-  unconstrained row in 2,000 reads `99.9%` and still misses `100`. A miss is
+  row. Unlike the other members, the percentage is rounded down. A miss is
   reported as `GSO410`.
+
+An incomplete percentage never reads `100%`: 1,999 of 2,000 responses are
+`99.9%`, so a threshold of `100` fails on a single missing one.
 
 The `constrained_response` denominator is the validated rows, not every
 declared row, so it does not overlap with `response`. A run that validated no

@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Strict;
 
-use const E_USER_WARNING;
-
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\SpecFileNotFoundException;
 use Studio\Gesso\Exception\StrictRequiredDriftException;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -23,7 +22,6 @@ use function implode;
 use function ksort;
 use function sort;
 use function sprintf;
-use function trigger_error;
 
 /**
  * Compare {@see StrictRequiredTracker} observations against each spec's
@@ -79,7 +77,7 @@ final class StrictRequiredAsserter
             throw new StrictRequiredDriftException($drifting, $message);
         }
 
-        trigger_error($message, E_USER_WARNING);
+        AdvisoryWarning::raise($message);
     }
 
     /**

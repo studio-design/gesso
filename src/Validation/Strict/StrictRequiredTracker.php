@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Strict;
 
-use const E_USER_WARNING;
-
 use InvalidArgumentException;
 use Studio\Gesso\Coverage\CoverageSidecarEnvelope;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -28,7 +27,6 @@ use function sort;
 use function sprintf;
 use function strtoupper;
 use function strval;
-use function trigger_error;
 
 /**
  * Tracker that accumulates response body object-node observations per
@@ -130,12 +128,11 @@ final class StrictRequiredTracker
     public static function setCurrent(self $instance): void
     {
         if (RunState::slots()->strictRequired !== null && RunState::slots()->strictRequired->recordedSpecsOn() !== []) {
-            trigger_error(
+            AdvisoryWarning::raise(
                 '[OpenAPI Strict Required] setCurrent() called while the '
                 . 'previous instance still holds recorded observations; '
                 . 'those observations will not contribute to drift '
                 . 'detection. Call resetCurrent() first if this is intentional.',
-                E_USER_WARNING,
             );
         }
         RunState::slots()->strictRequired = $instance;

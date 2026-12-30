@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Coverage;
 
-use const E_USER_WARNING;
 use const SORT_STRING;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Internal\SpecKeyedMap;
@@ -37,7 +37,6 @@ use function sprintf;
 use function str_starts_with;
 use function strcasecmp;
 use function strcmp;
-use function trigger_error;
 use function trim;
 use function usort;
 
@@ -200,12 +199,11 @@ final class OpenApiCoverageTracker
     public static function setCurrent(self $instance): void
     {
         if (RunState::slots()->coverage !== null && RunState::slots()->coverage->getCoveredOn() !== []) {
-            trigger_error(
+            AdvisoryWarning::raise(
                 '[OpenAPI Coverage] setCurrent() called while the previous '
                 . 'instance still holds recorded coverage; observations on '
                 . 'the outgoing instance will not contribute to reports. '
                 . 'Call resetCurrent() first if this is intentional.',
-                E_USER_WARNING,
             );
         }
         RunState::slots()->coverage = $instance;
@@ -983,9 +981,8 @@ final class OpenApiCoverageTracker
      */
     private static function warnMalformed(string $specName, string $detail): void
     {
-        trigger_error(
+        AdvisoryWarning::raise(
             sprintf("[OpenAPI Coverage] spec '%s': %s", $specName, $detail),
-            E_USER_WARNING,
         );
     }
 
