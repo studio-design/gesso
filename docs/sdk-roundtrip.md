@@ -166,7 +166,7 @@ minimum percentage.
 
 The `ExploresOpenApiEndpoint` trait uses the same spec-name precedence as the
 validation traits: method/class `#[OpenApiSpec]`, `openApiSpec()`, then
-`default_spec`.
+`spec.default`.
 
 ```php
 use PHPUnit\Framework\TestCase;
@@ -200,7 +200,7 @@ final class IntrospectSdkTest extends TestCase
 For a spec-wide plan, replace the single-response call with
 `$this->exploreResponseSpec(seed: 1)`. It returns the same
 `OpenApiResponseSpecExploration` builder shown above while resolving the spec
-name from the method/class attribute, `openApiSpec()`, or `default_spec`.
+name from the method/class attribute, `openApiSpec()`, or `spec.default`.
 
 Schema-to-model mapping deliberately stays in your test. Gesso does not guess
 class names or conventions from openapi-generator, Kiota, or another SDK tool.

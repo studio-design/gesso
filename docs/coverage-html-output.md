@@ -68,6 +68,6 @@ summary.
 ## Future extensions
 
 The current shape is intentionally minimal. If a multi-page report (per-spec
-files, asset directory) is requested, a separate `html_output_dir` parameter
-will be added — `html_output` will continue to mean "single self-contained
-file" so existing pipelines do not need to migrate.
+files, asset directory) is requested, a separate setting will be added.
+`coverage.report_output.html` will continue to mean "single self-contained
+file", so existing pipelines do not need to migrate.

@@ -8,7 +8,7 @@ production.
 
 Gesso can build those fakes from the provider's OpenAPI document instead, and
 validate every outgoing request against it. The provider's spec is just
-another named spec: put it next to your own under `spec_base_path` (for
+another named spec: put it next to your own under `spec.base_path` (for
 example `openapi/stripe.json`) and refer to it by name (`'stripe'`). No extra
 configuration is needed.
 
@@ -170,7 +170,7 @@ The path may be the spec template or a concrete path. See the
 
 ## Limits
 
-- `strip_prefixes` applies to every spec in the process, and setting it turns
+- `spec.strip_prefixes` applies to every spec in the process, and setting it turns
   off the base paths every spec's `servers` declare
   ([ADR 0008](adr/0008-server-base-paths-in-path-matching.md)). An external
   spec whose `servers[].url` carries a base path then matches only when your

@@ -513,7 +513,7 @@ final class SecurityValidator
                     . 'a missing or invalid token. Workaround: split the bearer-token surface into '
                     . 'a separate test, or assert the Authorization header presence manually. Once '
                     . 'the scheme is covered elsewhere, acknowledge it by name via the '
-                    . '`acknowledged_unvalidatable_schemes` setting to silence this warning.',
+                    . '`validation.acknowledged_unvalidatable_schemes` setting to silence this warning.',
                 $typeLabel,
                 $schemeName,
                 $method,

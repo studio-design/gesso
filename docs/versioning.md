@@ -352,7 +352,7 @@ described above, in its upgrade guide. From 3.0 on, a sidecar format change
 needs no deprecation and no upgrade-guide entry.
 
 These rules apply to the worker-to-merge protocol only. The coverage report
-written by `json_output` has its own `schema_version` contract documented in
+written by `coverage.report_output.json` has its own `schema_version` contract documented in
 [`coverage-json-schema.md`](coverage-json-schema.md).
 
 ## What's NOT covered by SemVer

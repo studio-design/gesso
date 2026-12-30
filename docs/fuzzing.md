@@ -238,7 +238,7 @@ the JSON that `gesso fuzz:export` writes; see
 including 3.2 `additionalOperations`, then generates and dispatches cases for
 every selected method supported by the explorer. It uses the same Laravel spec
 resolution as response validation (`#[OpenApiSpec]`, `openApiSpec()`, then
-`default_spec`). The two traits are designed to be composed:
+`spec.default`). The two traits are designed to be composed:
 
 ```php
 use Studio\Gesso\Fuzz\ExploredCase;
@@ -493,7 +493,7 @@ to case, without a case for each alternative.
 
 - Request cases alternate optional object properties between included and omitted. Response payload exploration pins both presence branches for every reachable optional property.
 - Required keys are always emitted.
-- Path resolution accepts both the spec template form (`/v1/pets/{petId}`) and concrete URIs that match it (`/api/v1/pets/123` with `strip_prefixes=/api`). Captured URI values are intentionally discarded — `pathParams` is always regenerated from the operation spec for consistency.
+- Path resolution accepts both the spec template form (`/v1/pets/{petId}`) and concrete URIs that match it (`/api/v1/pets/123` with `/api` in `spec.strip_prefixes`). Captured URI values are intentionally discarded — `pathParams` is always regenerated from the operation spec for consistency.
 
 ## Memory for large schemas
 

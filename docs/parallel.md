@@ -3,7 +3,7 @@
 Coverage state is per-process. Under parallel runners — `brianium/paratest` or
 `pest --parallel` (which delegates to paratest) — each worker boots its own
 PHPUnit, runs a slice of the suite, and would otherwise emit its own slice
-report. Without coordination the `output_file` ends up containing whichever
+report. Without coordination each report file ends up containing whichever
 worker finished last, and the `GITHUB_STEP_SUMMARY` ends up with N partial
 reports stacked on top of each other.
 
@@ -12,7 +12,7 @@ The coverage extension solves this with a two-step workflow that mirrors
 
 1. **Workers** drop a JSON sidecar per process. The extension auto-detects
    paratest by looking at `TEST_TOKEN` (set in every paratest child) and
-   short-circuits rendering — no console output, no `output_file` write,
+   short-circuits rendering — no console output, no report files,
    no `GITHUB_STEP_SUMMARY` append from the worker. `GESSO_SIDECAR_TOKEN`
    requests the same thing explicitly, for runners nothing detects; see
    [Sharded CI jobs](#sharded-ci-jobs).
@@ -70,13 +70,13 @@ still wins over both.
 
 Sidecar dir defaults are deliberately stable — workers and the merge CLI
 use the same `sys_get_temp_dir()/openapi-coverage-sidecars` path, so a
-trivial CI step has no extra config to keep in sync. Set `sidecar_dir` (in
-`phpunit.xml`) and `--sidecar-dir=` (on the merge CLI) to the same custom
-path if `sys_get_temp_dir()` is unavailable in your runner.
+trivial CI step has no extra config to keep in sync. If `sys_get_temp_dir()`
+is unavailable in your runner, set `coverage.sidecar_dir` in `gesso.php`: the
+workers and the merge CLI both read it.
 
 On POSIX systems, Gesso creates a missing sidecar directory with mode `0700`
 and publishes sidecars and worker-failure markers with mode `0600`. For
-local-user safety, both workers and the merge command reject a `sidecar_dir`
+local-user safety, both workers and the merge command reject a sidecar directory
 that is itself a symbolic link, is writable by group or other users, or is
 owned by a different user than the one running them. The merge command also
 rejects symbolic-link sidecar files instead of following them, and requires
@@ -179,7 +179,7 @@ request for `--run-id` rather than a guess); and without `ext-posix` (Windows) a
 unscoped and every file in the directory counts, as in earlier releases.
 
 Each shard is a partial run on its own, which is why none of them writes
-`output_file` / `json_output` / `GITHUB_STEP_SUMMARY` or evaluates a gate (a
+a report file or `GITHUB_STEP_SUMMARY`, or evaluates a gate (a
 violation baseline's stale entries included) — see
 [Partial test runs](ci.md#partial-test-runs-filter-testsuite-path-args). The
 merge step is the full-suite view, and
@@ -188,7 +188,7 @@ it owns those decisions for the whole matrix.
 ## Sidecar compatibility
 
 Sidecars are a versioned worker-to-merge protocol, separate from the coverage
-report produced by `json_output`. The current writer emits
+report in `coverage.report_output.json`. The current writer emits
 `envelopeVersion: 10`: `coverage` is required, and `strictRequired`,
 `strictAdditionalProperties`, `sdkExercise`, `deprecations`, `baseline`,
 `baselineHits`, `schemaBranches`, `specDigests` and `testIndex` are optional
@@ -307,7 +307,7 @@ measurements for both cases.
   system before loading extensions in its parallel orchestrator, so the
   extension prints one `[Gesso] NOTE` there and registers nothing in that
   process; it runs no tests, and the workers report as usual.
-- **`strict_required` and `strict_additional_properties` aggregate across
+- **`strict.required` and `strict.additional_properties` aggregate across
   workers.** A worker records observations, and exports them in the sidecar
   envelope, when its own `strict.<check>['run']` or `['per_call']` in
   `gesso.php` is not `off`; otherwise it skips the per-response work and
@@ -359,8 +359,8 @@ measurements for both cases.
   CLI exits non-zero (`FATAL`) when any markers are present, since a missing
   worker would silently under-count coverage.
 - **HTTP `$ref` auto-resolution from the merge CLI.** The CLI calls
-  `OpenApiSpecLoader::configure()` with only `spec_base_path` and
-  `strip_prefixes` — `allowRemoteRefs` cannot be set via CLI flags. If your
+  `OpenApiSpecLoader::configure()` with only `spec.base_path` and
+  `spec.strip_prefixes` — `allowRemoteRefs` cannot be set via CLI flags. If your
   spec uses HTTP(S) `$ref`, run the merge step from a process that calls
   `OpenApiSpecLoader::configure(..., allowRemoteRefs: true,
   allowedRemoteRefHosts: ['specs.example.com'], ...)` first

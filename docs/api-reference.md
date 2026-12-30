@@ -63,7 +63,7 @@ $result = $validator->validate(
 
 $result->outcome();      // OpenApiValidationOutcome (Success | Failure | Skipped)
 $result->isValid();      // bool (true for both successes AND skipped results)
-$result->isSkipped();    // bool (true when the status code matched skip_response_codes)
+$result->isSkipped();    // bool (true when the status code matched validation.skip_response_codes)
 $result->errors();       // string[]
 $result->errorMessage(); // string (joined errors)
 $result->issues();       // list<ValidationIssue> (structured view of errors())

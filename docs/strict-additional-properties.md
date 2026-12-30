@@ -1,11 +1,11 @@
-# Undocumented response-property detection (`strict_additional_properties`)
+# Undocumented response-property detection (`strict.additional_properties`)
 
 JSON Schema treats an object as open when `additionalProperties` is omitted.
 That default is useful for schema evolution, but it also means a response can
 return fields that are absent from the OpenAPI contract and still pass
 validation. Generated clients and API consumers cannot rely on those fields.
 
-`strict_additional_properties` is an opt-in response gate that reports such
+`strict.additional_properties` is an opt-in response gate that reports such
 fields after ordinary conformance validation succeeds.
 
 ## Configuration
@@ -35,7 +35,7 @@ not create findings.
 
 Each finding names the property, its JSON pointer, the operation/status/content
 type that returned it, and the number of observations. Arrays use the same
-`[*]` pointer notation as `strict_required`:
+`[*]` pointer notation as [`strict.required`](strict-required.md#how-it-works):
 
 ```text
 [OpenAPI Strict Additional Properties] WARNING: [GSO502] 1 undocumented response property was observed.
@@ -126,17 +126,17 @@ Per-call mode is warn-only. Use PHPUnit's `failOnWarning="true"` to turn it
 into a per-test failure, or use `strict.additional_properties['run'] = 'fail'` for the
 aggregated run-level gate.
 
-Unlike `strict_required`, this check does not infer an invariant from an
+Unlike `strict.required`, this check does not infer an invariant from an
 intersection. One observation is enough to prove that a returned field is
 undocumented, and partial runs can report the findings they actually observe.
 
-## Interaction with `strict_required`
+## Interaction with `strict.required`
 
 The two gates catch different omissions and can run together:
 
-- `strict_required` finds a declared property that appears in every response
+- `strict.required` finds a declared property that appears in every response
   but is missing from `required`;
-- `strict_additional_properties` finds a returned property absent from both
+- `strict.additional_properties` finds a returned property absent from both
   `properties` and `patternProperties` when the object has no explicit open
   policy.
 

@@ -11,7 +11,7 @@ It needs three inputs:
 |---|---|
 | the base spec | `git show` for a single file, `git worktree` for a split spec (below) |
 | the current spec | your working tree |
-| a coverage document | [`json_output`](coverage-json-schema.md) from the test run |
+| a coverage document | [`coverage.report_output.json`](coverage-json-schema.md) from the test run |
 
 ```bash
 git show origin/main:openapi.json > /tmp/base.json

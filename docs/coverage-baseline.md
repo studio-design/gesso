@@ -83,8 +83,9 @@ never passed validation is not covered, also when the
 [violation baseline](baseline.md) accepts its failures.
 
 **Skipped responses are baselined too.** A response matched by
-`skip_response_codes`, or one whose content type has no schema engine, counts
-as not covered — exactly as it does in the `min_response_coverage` numerator.
+`validation.skip_response_codes`, or one whose content type has no schema
+engine, counts as not covered — exactly as it does in the numerator of
+`coverage.min_coverage.response`.
 Including it means switching from the percentage gate to the baseline never
 weakens the gate.
 
@@ -251,7 +252,7 @@ has here.
 ## Using it alongside the threshold gate
 
 They are independent and can both be configured, but the baseline is the
-stronger of the two for regression protection. `min_endpoint_coverage` and
-`min_sdk_exercise_coverage` still measure things the coverage baseline does
-not, so keeping those while dropping `min_response_coverage` is a reasonable
-setup.
+stronger of the two for regression protection. The `endpoint` and
+`sdk_exercise` members of `coverage.min_coverage` still measure things the
+coverage baseline does not, so keeping those while dropping `response` is a
+reasonable setup.

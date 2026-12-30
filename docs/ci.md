@@ -183,7 +183,7 @@ the base branch's bundle instead.
 ## Partial test runs (filter, testsuite, path args)
 
 If you commit your coverage doc to the repo (e.g. `docs/openapi-coverage.md`
-under `output_file`), running a subset of the suite locally is no longer a
+under `coverage.report_output.markdown`), running a subset of the suite locally is no longer a
 hazard: when the extension detects a partial run, **every persistent
 coverage artifact write is skipped** and a single stderr `WARNING` lists
 which targets were skipped.
@@ -200,13 +200,14 @@ stage selections that bypass the `TestSuite\Filtered` event):
 - `--requires-php-extension`
 - PHPUnit 13: `--test-files-file`, `--run-test-id`, `--test-id-filter-file`
 
-Skipped artifacts: `output_file`, `junit_output`, `json_output`,
-`html_output`, and `GITHUB_STEP_SUMMARY`. Console rendering still prints
+Skipped artifacts: every file under `coverage.report_output`, and
+`GITHUB_STEP_SUMMARY`. Console rendering still prints
 (it's transient, scoped to your terminal). The optional coverage threshold
 gate (`coverage.min_coverage`) is also skipped —
 a subset cannot prove a suite-wide coverage rate, so evaluating it would
 fail every suite-selecting run (issue #438). A one-line NOTE names the
-selection signal, mirroring the `strict_required` skip:
+selection signal, like the one of the
+[strict required](strict-required.md#partial-run-skipping) gate:
 
 ```text
 [Gesso] NOTE: the coverage threshold gate is skipped on partial runs
@@ -219,7 +220,7 @@ signals, for the same reason, and additionally on any run that did not
 complete cleanly.
 
 This means a CI matrix that shards by `--testsuite` can keep the gate
-configured in the shared `phpunit.xml`: shard jobs skip it, and only a
+configured in the shared `gesso.php`: shard jobs skip it, and only a
 full-suite run (or the `coverage:merge` step for parallel runs) evaluates
 it. If a `--testsuite` selection *is* your canonical full run, see the
 `default_testsuite_as_full` opt-in below. To evaluate the gate once for the
@@ -230,9 +231,9 @@ slice with `GESSO_SIDECAR_TOKEN` and merge them — see
 ```text
 $ vendor/bin/phpunit --filter UserTest
 # … console summary prints as usual …
-[OpenAPI Coverage] WARNING: Skipping output_file, junit_output write
-because PHPUnit is running a partial subset (--filter). Coverage reports
-are not written on partial runs to avoid overwriting persistent docs with
+[OpenAPI Coverage] WARNING: Skipping coverage.report_output.markdown,
+coverage.report_output.junit write because PHPUnit is running a partial
+subset (--filter). Coverage reports are not written on partial runs to avoid overwriting persistent docs with
 subset data. Re-run the full suite to refresh.
 ```
 
@@ -243,14 +244,13 @@ merge) rendering path.
 
 ### default_testsuite_as_full opt-in
 
-`phpunit.xml` で `defaultTestSuite` を宣言しているプロジェクトでは、引数なしの
-`phpunit` 実行でも PHPUnit が `Configuration::includeTestSuites()` にその名前を
-詰める。結果として、ユーザーから見れば "canonical full run" のはずの実行が
-`--testsuite` 由来の partial と判定され、`strict_required` ゲート等が
-スキップされる (issue #236)。
+If your `phpunit.xml` declares `defaultTestSuite`, PHPUnit puts that name into
+`Configuration::includeTestSuites()` even when you run `phpunit` without
+arguments. The run you regard as the full one then counts as a partial run
+with `--testsuite`, and the threshold gate, the
+[strict required](strict-required.md) gate and the reports are skipped.
 
-これがユーザー側のワークフローに合致しているなら、`gesso.php` の
-`phpunit.default_testsuite_as_full` を立てて partial 判定を解除できる:
+If that test suite is your full run, say so in `gesso.php`:
 
 ```php
 // gesso.php
@@ -260,17 +260,14 @@ return [
 ];
 ```
 
-挙動:
+How it behaves:
 
-- `includeTestSuites` が `[defaultTestSuite]` と完全一致するときだけ
-  `--testsuite` 由来の partial signal を打ち消す。`--testsuite=Other` のように
-  default を越える選択をした場合や、他の partial signal (`--filter`, path 引数, …)
-  が立っている場合は引き続き partial。
-- 副作用として `report_output` の persistent 書き込みも実行される。
-  defaultTestSuite に含まれないテストスイート (例: 別 job で動かす Integration suite)
-  が抜けた状態のレポートが書かれる点を許容できる場合のみ有効化する。
-- 設定ミス検知: `default_testsuite_as_full` が `true` だが `defaultTestSuite` 属性が
-  未設定 (`<phpunit defaultTestSuite="...">` 不在) や空文字 (`defaultTestSuite=""`)
-  の場合、opt-in が黙って no-op になるのを避けるため bootstrap で stderr に
-  WARNING を出す (FATAL ではない — 設計上 opt-in を立てたまま XML を直さなくても
-  実行可能なため)。
+- It cancels the partial signal of `--testsuite` only when
+  `includeTestSuites()` is exactly `[defaultTestSuite]`. Another selection,
+  such as `--testsuite=Other`, and every other signal (`--filter`, a path
+  argument, …) still make the run partial.
+- The files under `coverage.report_output` are written too. Turn it on only if
+  you accept reports without the test suites that `defaultTestSuite` leaves
+  out, such as integration tests that run in another job.
+- If it is `true` and `defaultTestSuite` is missing or empty, the opt-in has no
+  effect. The extension then prints a WARNING on stderr, and the run continues.

@@ -127,7 +127,7 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `coverage.min_coverage.strict` | No | `true` | When true, any configured coverage-threshold miss exits non-zero; `false` only warns |
 | `strict.additional_properties.run` | No | `off` | Undocumented response-property gate: `off`, `warn`, or `fail`. See [`strict-additional-properties.md`](strict-additional-properties.md) |
 | `strict.additional_properties.per_call` | No | `off` | Immediate undocumented response-property warning: `off` or `warn`. Pair with PHPUnit `failOnWarning="true"` for per-test failure. |
-| `phpunit.default_testsuite_as_full` | No | `false` | Opt-in. When `true` and PHPUnit's `includeTestSuites` resolves exactly to the configured `defaultTestSuite`, treat the run as full instead of partial (so `strict_required` and coverage outputs aren't suppressed). See [default_testsuite_as_full opt-in](ci.md#default_testsuite_as_full-opt-in) for trade-offs |
+| `phpunit.default_testsuite_as_full` | No | `false` | Opt-in. When `true` and PHPUnit's `includeTestSuites` resolves exactly to the configured `defaultTestSuite`, treat the run as full instead of partial (so the [strict required](strict-required.md) gate and the coverage outputs aren't suppressed). See [default_testsuite_as_full opt-in](ci.md#default_testsuite_as_full-opt-in) for trade-offs |
 | `validation.enforce_discriminator` | No | `true` | When `true` (default), `discriminator` + `mapping` is enforced via `if`/`then` lowering so a body that lies about its type fails. Set to `false` to strip `discriminator` without enforcing (no warning either). See [Schema features → discriminator](supported-features.md#schema-features) |
 | `validation.acknowledged_unvalidatable_schemes` | No | `[]` | `components.securitySchemes` names acknowledged as unvalidatable. Suppresses the one-shot `[security]` silent-pass warning for exactly those schemes; every other unvalidatable scheme keeps warning. See [Acknowledging an unvalidatable security scheme](#acknowledging-an-unvalidatable-security-scheme) |
 
@@ -713,7 +713,7 @@ $this->expectInvalidResponse()->get('/v1/pets/legacy');
 ```
 
 - The test fails when the request (or response) matches the spec, and, for `expectInvalidResponse()`, when its validation is skipped. The failure carries the code [`GSO003`](failure-codes.md#gso003).
-- It runs whether or not `auto_validate_request` (or `auto_assert`) is on. `expectInvalidRequest()` ignores `skip_request_validation_response_codes`, so a documented 4xx does not hide the violation.
+- It runs whether or not `auto_validate_request` (or `auto_assert`) is on. `expectInvalidRequest()` ignores `validation.skip_request_validation_response_codes`, so a documented 4xx does not hide the violation.
 - Like `withoutValidation()`, it covers exactly one HTTP call. The other side of that call is validated as usual.
 
 ## Per-request status-code skip with `skipResponseCode()`
@@ -744,7 +744,7 @@ Argument shapes:
 
 Notes:
 
-- **Merged** with `skip_response_codes` from config — per-request codes ADD to the config set rather than replacing it. With `['5\d\d']` in the config, `skipResponseCode(404)` skips both `404` and every `5xx`.
+- **Merged** with `validation.skip_response_codes` — per-request codes ADD to the config set rather than replacing it. With `['5\d\d']` in the config, `skipResponseCode(404)` skips both `404` and every `5xx`.
 - **One HTTP call**: same consumption model as `withoutValidation()`. The codes are consumed on the next auto-assert attempt and reset, so the next call falls back to the config-level set.
 - **Auto-assert only**. Explicit `assertOpenApiResponse()` calls ignore per-request codes — explicit calls are the user's direct intent.
 - **Chainable**: returns `$this`. Multiple chained calls accumulate (`$this->skipResponseCode(404)->skipResponseCode(503)` registers both).
