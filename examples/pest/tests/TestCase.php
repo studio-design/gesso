@@ -6,65 +6,22 @@ namespace Examples\Pest\Tests;
 
 use Illuminate\Support\Facades\Route;
 use Orchestra\Testbench\TestCase as TestbenchTestCase;
-use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
-use Studio\Gesso\Spec\OpenApiSpecLoader;
-
-use function dirname;
 
 /**
- * Base test case wired for the Pest plugin example. Mirrors what a real
- * Laravel project's `Tests\TestCase` looks like once the package is
- * installed: extend the framework harness, mix in `ValidatesOpenApiSchema`,
- * and configure the spec loader + default spec in `setUp()`.
- *
- * Library-specific lines for a real project to copy:
- *  - `use ValidatesOpenApiSchema;` on the class.
- *  - `OpenApiSpecLoader::configure(...)` once at boot (here in setUp; in a
- *    real project typically driven by the PHPUnit extension reading
- *    `spec.base_path` from gesso.php — see gesso.php beside phpunit.xml.dist).
- *  - The spec to validate against: `spec.default` in a real project's root
- *    gesso.php; here the `openApiSpec()` override below, because Testbench
- *    boots its own skeleton app that does not see this directory's gesso.php.
- *  - The static-state resets in `setUp()` / `tearDown()`
- *    (`OpenApiSpecLoader::reset`, `OpenApiCoverageTracker::current()->resetOn`).
- *    Orchestra Testbench shares these
- *    statics across every `it(...)` in the file, so a real project running
- *    on a fresh per-test process boundary may not need them — but they
- *    are defensive defaults a copy-paste user is unlikely to regret.
+ * Your own `Tests\TestCase` needs none of this. The spec override, the provider
+ * and the routes are here because Testbench boots a skeleton application, which
+ * does not see the `gesso.php` of this directory. The PHPUnit extension does: it
+ * reads the file and points the spec loader at `openapi/`.
  */
 class TestCase extends TestbenchTestCase
 {
     use ValidatesOpenApiSchema;
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        OpenApiSpecLoader::reset();
-        OpenApiSpecLoader::configure(dirname(__DIR__) . '/openapi');
-        OpenApiCoverageTracker::current()->resetOn();
-
-        // `auto_assert` and `auto_validate_request` are deliberately left at
-        // their package defaults (false) so the example showcases the
-        // explicit `expect(...)->toMatchOpenApi*()` form. Set
-        // `laravel.auto_assert` / `laravel.auto_validate_request` to true in
-        // your real project's gesso.php to validate every Laravel HTTP helper
-        // call automatically — the Pest expectations still work alongside.
-    }
-
     protected function openApiSpec(): string
     {
         return 'petstore';
-    }
-
-    protected function tearDown(): void
-    {
-        OpenApiSpecLoader::reset();
-        OpenApiCoverageTracker::current()->resetOn();
-
-        parent::tearDown();
     }
 
     /** @return array<int, class-string> */

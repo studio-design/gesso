@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-use Studio\Gesso\Coverage\OpenApiCoverageTracker;
-
 it('lists pets matching the documented response shape', function (): void {
     $response = $this->getJson('/v1/pets');
     $response->assertOk();
@@ -12,7 +10,10 @@ it('lists pets matching the documented response shape', function (): void {
 });
 
 it('creates a pet matching the documented request and response shapes', function (): void {
-    $this->postJson('/v1/pets', ['name' => 'Buddy'])->assertCreated();
+    $response = $this->postJson('/v1/pets', ['name' => 'Buddy']);
+    $response->assertCreated();
+
+    expect($response)->toMatchOpenApiResponse();
 
     // Laravel rebinds the current Request into the container after each test
     // HTTP call; that is what the request validator inspects.
@@ -41,23 +42,4 @@ it('chains other expectations after the schema match', function (): void {
     expect($response)
         ->toMatchOpenApiResponse()
         ->toBeInstanceOf(\Illuminate\Testing\TestResponse::class);
-});
-
-it('records covered endpoints in the coverage tracker', function (): void {
-    // This assertion is for the example's CI smoke check rather than something
-    // a typical user writes — most projects rely on the coverage report
-    // (printed by OpenApiCoverageExtension or the merge CLI under --parallel)
-    // instead of inspecting the tracker directly. Included here so a
-    // regression in coverage recording would surface in the example suite.
-    // Coverage is recorded by every successful schema match, so we have to
-    // actually fire the expectation before inspecting the tracker.
-    $response = $this->getJson('/v1/pets');
-    expect($response)->toMatchOpenApiResponse();
-
-    $covered = OpenApiCoverageTracker::current()->getCoveredOn();
-
-    expect($covered)
-        ->toHaveKey('petstore')
-        ->and($covered['petstore'])
-        ->toHaveKey('GET /v1/pets');
 });

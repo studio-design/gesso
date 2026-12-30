@@ -1,12 +1,16 @@
 # Pest quickstart
 
+For a Laravel application. Install both packages, then let Pest create `tests/Pest.php`:
+
 ```bash
-composer require --dev "studio-design/gesso:^3.0@beta" pestphp/pest
+composer require --dev "studio-design/gesso:^3.0@beta" pestphp/pest --with-all-dependencies
+vendor/bin/pest --init
 ```
 
-Pest runs on PHPUnit, so the spec loader comes from the same extension. Put the
-settings in a root `gesso.php` and register the extension in `phpunit.xml` — without it the first expectation throws
-`OpenApiSpecLoader base path not configured`:
+`--with-all-dependencies` lets Composer change the locked PHPUnit to a version
+that Pest accepts, as in [Pest's own installation guide](https://pestphp.com/docs/installation).
+
+Put your OpenAPI document in `openapi/petstore.json` and name it in a root `gesso.php`:
 
 ```php
 <?php
@@ -23,16 +27,39 @@ return [
 ];
 ```
 
+Pest runs on PHPUnit, so the PHPUnit extension reads that file and prints the coverage
+report. Register it in `phpunit.xml`, before `</phpunit>`:
+
 ```xml
 <extensions>
     <bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension"/>
 </extensions>
 ```
 
-Use the automatically registered expectation with a Laravel response:
+`pest --init` wrote a `pest()->extend(...)` block to `tests/Pest.php`. Add
+`ValidatesOpenApiSchema` to that block; the expectations need it:
 
 ```php
-expect($this->getJson('/pets'))->toMatchOpenApiResponse();
+pest()->extend(Tests\TestCase::class)
+    ->use(Studio\Gesso\Laravel\ValidatesOpenApiSchema::class)
+    ->in('Feature');
 ```
 
-The runnable [`examples/pest`](https://github.com/studio-design/gesso/tree/main/examples/pest) project includes response and request expectations and is executed in CI. See the [Pest guide](../pest-plugin.md) for setup and supported expectation arguments.
+Check a response of your application:
+
+```php
+<?php
+// tests/Feature/PetsTest.php
+
+it('lists pets as documented', function () {
+    expect($this->getJson('/api/pets'))->toMatchOpenApiResponse();
+});
+```
+
+`vendor/bin/pest` now passes and reports which documented endpoints the tests covered:
+
+```text
+[petstore] endpoints: 1/1 fully covered (100%), 0 partial, 0 uncovered
+```
+
+The runnable [`examples/pest`](https://github.com/studio-design/gesso/tree/main/examples/pest) project includes response and request expectations and is executed in CI. See the [Pest guide](../pest-plugin.md) for the supported expectation arguments.

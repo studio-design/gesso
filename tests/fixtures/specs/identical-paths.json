@@ -1,0 +1,27 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "One path listed twice, with its methods split", "version": "1.0.0" },
+  "paths": {
+    "/users/{id}": {
+      "delete": {
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "204": { "description": "Deleted" } }
+      }
+    },
+    "/users/{name}": {
+      "get": {
+        "parameters": [{ "name": "name", "in": "path", "required": true, "schema": { "type": "string", "minLength": 3 } }],
+        "responses": {
+          "200": {
+            "description": "One user",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" } } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
