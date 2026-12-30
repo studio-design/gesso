@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Strict;
 
-use const E_USER_WARNING;
+use Studio\Gesso\Internal\AdvisoryWarning;
 
 use function count;
 use function implode;
 use function sprintf;
-use function trigger_error;
 
 /**
  * Immediate warning companion to the run-level aggregate gate.
@@ -55,7 +54,7 @@ final class StrictAdditionalPropertiesPerCallChecker
         foreach ($findings as $pointer => $property) {
             $rows[] = sprintf('  - %s (%s)', $pointer, $property);
         }
-        trigger_error(sprintf(
+        AdvisoryWarning::raise(sprintf(
             "[OpenAPI Strict Additional Properties per-call] WARN: %s %s  %s  %s returned %d undocumented response propert%s:\n%s\n"
             . 'Action: declare the properties, explicitly document the object as open, or set `strict.additional_properties.per_call` to `off` in gesso.php.',
             $method,
@@ -65,6 +64,6 @@ final class StrictAdditionalPropertiesPerCallChecker
             count($findings),
             count($findings) === 1 ? 'y' : 'ies',
             implode("\n", $rows),
-        ), E_USER_WARNING);
+        ));
     }
 }

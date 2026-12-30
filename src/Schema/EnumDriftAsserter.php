@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Schema;
 
-use const E_USER_WARNING;
-
 use BackedEnum;
 use ReflectionEnum;
 use ReflectionException;
@@ -13,6 +11,7 @@ use Studio\Gesso\Attribute\BoundToOpenApiEnum;
 use Studio\Gesso\Exception\EnumBindingException;
 use Studio\Gesso\Exception\EnumBindingReason;
 use Studio\Gesso\Exception\EnumDriftException;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\ObjectConverter;
@@ -36,7 +35,6 @@ use function sprintf;
 use function str_ends_with;
 use function strrchr;
 use function substr;
-use function trigger_error;
 
 /**
  * Verify that backed PHP enums agree with the OpenAPI `enum` arrays they
@@ -114,7 +112,7 @@ final class EnumDriftAsserter
             throw new EnumDriftException($drifting, $message);
         }
 
-        trigger_error($message, E_USER_WARNING);
+        AdvisoryWarning::raise($message);
     }
 
     /**

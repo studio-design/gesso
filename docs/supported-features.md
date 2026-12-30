@@ -169,6 +169,7 @@ A second channel, `trigger_error(..., E_USER_DEPRECATED)`, carries migration not
 
 - **Default** (PHPUnit `failOnWarning="true"`): the first warning fails the test. Recommended for contract-testing pipelines, since silent-pass on auth or unknown formats is the worst-class failure mode.
 - **Stay green, surface warnings in output**: omit `failOnWarning` (PHPUnit 10+ default is `false`). Warnings show in the test report but do not fail.
+- **In Laravel** the same two rules apply. Laravel turns every other warning into an `ErrorException`; Gesso steps over that handler for its own notices. An Artisan command prints them on STDERR.
 - **Capture programmatically** (e.g. for a custom report):
   ```php
   set_error_handler(static function (int $errno, string $errstr): bool {

@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Spec;
 
-use const E_USER_WARNING;
-
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use stdClass;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Exception\SpecFileNotFoundException;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\HttpRefLoader;
 use Studio\Gesso\Internal\OpenApiDocumentShapeNormalizer;
 use Studio\Gesso\Internal\RemoteAuthorization;
@@ -34,7 +33,6 @@ use function is_array;
 use function is_string;
 use function realpath;
 use function sprintf;
-use function trigger_error;
 use function trim;
 
 /**
@@ -202,14 +200,13 @@ final class SpecRepository
         }
 
         if ($version === OpenApiVersion::V3_2 && array_key_exists('$self', $decoded)) {
-            trigger_error(
+            AdvisoryWarning::raise(
                 sprintf(
                     "[OpenAPI 3.2 \$self] spec '%s' declares a \$self base URI, but this loader still resolves "
                     . 'relative references from the retrieved file path. Remove $self or pre-bundle the document '
                     . 'until $self-aware resolution is implemented.',
                     $specName,
                 ),
-                E_USER_WARNING,
             );
         }
     }

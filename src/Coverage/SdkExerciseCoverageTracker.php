@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Coverage;
 
-use const E_USER_WARNING;
 use const PHP_INT_MAX;
 
 use InvalidArgumentException;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\SpecKeyedMap;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
@@ -21,7 +21,6 @@ use function ksort;
 use function sprintf;
 use function strlen;
 use function strpos;
-use function trigger_error;
 
 /**
  * Aggregates SDK decoder exercise observations per response schema.
@@ -47,12 +46,11 @@ final class SdkExerciseCoverageTracker
     public static function setCurrent(self $instance): void
     {
         if (RunState::slots()->sdkExercise !== null && RunState::slots()->sdkExercise->observations !== []) {
-            trigger_error(
+            AdvisoryWarning::raise(
                 '[OpenAPI SDK Exercise] setCurrent() called while the previous '
                 . 'instance still holds recorded observations; observations on '
                 . 'the outgoing instance will not contribute to reports. '
                 . 'Call resetCurrent() first if this is intentional.',
-                E_USER_WARNING,
             );
         }
 
