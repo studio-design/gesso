@@ -17,7 +17,7 @@ use function in_array;
  * is secured by a scheme it cannot enforce (`oauth2`, `openIdConnect`,
  * `mutualTLS`, `http` + non-`bearer`). That warning is correct, but before
  * this registry the only way to say "understood, this scheme is covered by a
- * separate test" was the global PHP error handler — which under Laravel turns
+ * separate test" was the global PHP error handler — which under Laravel turned
  * the warning into an order-dependent test failure. Acknowledgement is keyed
  * by `components.securitySchemes` name (the same key the warning dedup uses)
  * so unrelated schemes — including newly introduced ones — keep warning.

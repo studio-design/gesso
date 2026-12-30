@@ -6,10 +6,8 @@ your tests exercised. This gives teams already using Scramble a contract-testing
 path without maintaining a second schema by hand.
 
 The runnable [Scramble example](https://github.com/studio-design/gesso/tree/main/examples/scramble)
-uses Laravel 12, Scramble 0.13.45, and PHPUnit 12. CI verifies passing responses,
-a response type mismatch, and a missing 422 test. The checkout example uses one
-root `gesso.php` for PHPUnit and Laravel (2.7.0+). See
-[Shared configuration](../configuration.md).
+uses Laravel 12, Scramble 0.13.55, and PHPUnit 12. CI verifies passing responses,
+a response type mismatch, and a missing 422 test.
 
 ## Run the example
 
@@ -73,7 +71,6 @@ return [
         'base_path' => 'openapi',
         'default' => 'api',
         'names' => ['api'],
-        'strip_prefixes' => ['/api'],
     ],
     'coverage' => ['report_output' => ['json' => 'build/coverage.json']],
 ];
@@ -88,9 +85,9 @@ Gesso's Artisan commands read the same file through Laravel.
 </extensions>
 ```
 
-In this example, Scramble puts `/api` in `servers[].url` and writes `/users` in
-`paths`, while Laravel receives `/api/users`. The prefix settings align these
-paths. Adapt them to your own exported document and route prefix.
+Scramble puts `/api` in `servers[].url` and writes `/users` in `paths`, while
+Laravel receives `/api/users`. Gesso matches the two through the
+[server base path](../setup.md#server-base-paths), so no prefix setting is needed.
 
 Add `Studio\Gesso\Laravel\ValidatesOpenApiSchema` to your test class, then assert
 the real response after its expected status:
@@ -113,6 +110,9 @@ final class UserContractTest extends TestCase
     }
 }
 ```
+
+With Pest, `expect($response)->toMatchOpenApiResponse()` makes the same check; see
+the [Pest quickstart](../quickstarts/pest.md).
 
 The example uses explicit response assertions. Its `actingAs()` test exercises
 Laravel's authentication middleware and the documented response; it does not
@@ -138,7 +138,20 @@ contract. In the example, changing `UserResource`'s integer `id` to a string
 without re-exporting fails at `/data/id`. If you regenerate the schema from that
 same changed implementation, both may agree on the new type. For compatibility
 checks, retain the accepted spec and review the generated diff before accepting
-an updated contract. Gesso's coverage gate does not classify breaking changes.
+an updated contract. Gesso's coverage gate does not classify breaking changes;
+[oasdiff](https://github.com/oasdiff/oasdiff) does.
+
+Commit the exported document, and let CI fail when it is out of date. Run this
+after the tests, because the export overwrites the document they check against:
+
+```bash
+php artisan scramble:export --path=openapi/api.json --fail-on-unknown
+git diff --exit-code openapi/api.json
+```
+
+A code change that alters the contract then appears as a diff in the pull request.
+The exported `servers` entry contains `APP_URL`, so export with the same value
+locally and in CI.
 
 ## Fail CI on newly documented but untested responses
 
@@ -187,9 +200,8 @@ The generated empty JSON object is appropriate here: this endpoint rejects it
 with 422. Other cases may need payload, authentication, or database fixtures.
 
 Run the full suite again, then the coverage gate using the same base spec. This
-response should now be covered. Keep `spec.strip_prefixes` = `['/api']` in
-`gesso.php`: `--request-prefix` controls generated requests, while
-`spec.strip_prefixes` controls runtime matching against the spec.
+response should now be covered. `--request-prefix` only sets the URL of the
+generated request; the document's `servers` still match it to `/users`.
 
 `composer verify` automates the entire sequence in an isolated app copy. It
 checks that CLI and Artisan generate the same test, that the fresh test is
@@ -197,5 +209,4 @@ incomplete, and that removing only its incomplete marker brings coverage back
 from 5/6 to 6/6 and makes the gate pass. The saved
 `build/scenarios/build/coverage-missing-422.json` preserves the report before
 the gap was closed. See [stub options](../stubs.md) for other adapters and prefix
-validation. The new option is available in the repository's development version;
-check `gesso stubs --help` before using it with an older installed release.
+validation.

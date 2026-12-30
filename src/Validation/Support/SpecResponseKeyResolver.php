@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Support;
 
-use const E_USER_WARNING;
+use Studio\Gesso\Internal\AdvisoryWarning;
 
 use function array_keys;
 use function preg_match;
 use function sprintf;
 use function str_starts_with;
-use function trigger_error;
 
 /**
  * Maps a literal HTTP status to the spec response key declared for that
@@ -108,7 +107,7 @@ final class SpecResponseKeyResolver
                 continue;
             }
 
-            trigger_error(
+            AdvisoryWarning::raise(
                 sprintf(
                     "[OpenAPI] spec '%s' %s %s: response key '%s' is not a valid HTTP status, range key (1XX-5XX / 1xx-5xx), or 'default'; falling back to 'default' may be hiding a typo.",
                     $specName,
@@ -116,7 +115,6 @@ final class SpecResponseKeyResolver
                     $matchedPath,
                     $keyStr,
                 ),
-                E_USER_WARNING,
             );
         }
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Cli;
 
+use const FILE_APPEND;
 use const JSON_THROW_ON_ERROR;
 use const PHP_BINARY;
 
@@ -41,6 +42,7 @@ use function is_dir;
 use function json_decode;
 use function json_encode;
 use function mkdir;
+use function preg_match;
 use function preg_replace;
 use function scandir;
 use function sort;
@@ -349,6 +351,44 @@ class StubsCommandTest extends TestCase
         );
         $this->assertStringContainsString('already exists and was left untouched', $this->stdout);
         $this->assertStringContainsString('PostPetsTest.php', $this->stdout);
+    }
+
+    /** Issue #1038: runs the first code block of that section in docs/stubs.md as it is written. */
+    #[Test]
+    public function the_documented_commands_keep_two_specs_with_the_same_path_apart(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $found = preg_match(
+            '/^## Two specs with the same path$.*?^```bash\n(.*?)^```$/ms',
+            (string) file_get_contents($root . '/docs/stubs.md'),
+            $documented,
+        );
+        $this->assertSame(1, $found);
+        mkdir($this->workDir . '/openapi');
+        foreach (['front' => 'string', 'admin' => 'integer'] as $name => $type) {
+            $this->writeInlineSpec('openapi/' . $name, ['/pets' => ['get' => ['responses' => [
+                '200' => ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['type' => $type]]]],
+            ]]]]);
+        }
+        $php = escapeshellarg(PHP_BINARY) . ' ';
+        $commands = 'cd ' . escapeshellarg($this->workDir) . "\n"
+            . str_replace('vendor/bin/gesso', $php . escapeshellarg($root . '/bin/gesso'), $documented[1]);
+
+        exec('sh -ec ' . escapeshellarg($commands) . ' 2>&1', $output, $exit);
+        $this->assertSame(0, $exit, implode("\n", $output));
+
+        $edited = $this->workDir . '/tests/Contract/Admin/GetPetsTest.php';
+        file_put_contents($edited, "\n// edited\n", FILE_APPEND);
+        $before = file_get_contents($edited);
+        exec('sh -ec ' . escapeshellarg($commands) . ' 2>&1', $output, $exit);
+        $this->assertSame(0, $exit, implode("\n", $output));
+        $this->assertSame($before, file_get_contents($edited));
+
+        exec($php . escapeshellarg($root . '/vendor/bin/phpunit') . ' --no-configuration --do-not-cache-result --bootstrap '
+            . escapeshellarg($root . '/vendor/autoload.php') . ' --list-tests ' . escapeshellarg($this->workDir . '/tests') . ' 2>&1', $listed, $exit);
+        $this->assertSame(0, $exit, implode("\n", $listed));
+        $this->assertStringContainsString('Tests\Contract\Front\GetPetsTest::', implode("\n", $listed));
+        $this->assertStringContainsString('Tests\Contract\Admin\GetPetsTest::', implode("\n", $listed));
     }
 
     #[Test]

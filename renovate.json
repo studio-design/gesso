@@ -45,6 +45,12 @@
       "matchDepTypes": ["require"],
       "matchUpdateTypes": ["patch"],
       "automerge": true
+    },
+    {
+      "description": "docs/conformance.md publishes results for the pinned release, so an update needs a new measurement",
+      "matchPackageNames": ["league/openapi-psr7-validator"],
+      "automerge": false,
+      "prBodyNotes": ["Run `php benchmarks/correctness/run.php` on this branch and commit the new result (see docs/conformance.md)."]
     }
   ]
 }

@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Spec;
 
-use const E_USER_WARNING;
-
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use stdClass;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Exception\SpecFileNotFoundException;
+use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\HttpRefLoader;
 use Studio\Gesso\Internal\OpenApiDocumentShapeNormalizer;
 use Studio\Gesso\Internal\RemoteAuthorization;
@@ -25,13 +24,15 @@ use function array_keys;
 use function array_values;
 use function file_exists;
 use function file_get_contents;
+use function gc_disable;
+use function gc_enable;
+use function gc_enabled;
 use function getenv;
 use function implode;
 use function is_array;
 use function is_string;
 use function realpath;
 use function sprintf;
-use function trigger_error;
 use function trim;
 
 /**
@@ -89,7 +90,22 @@ final class SpecRepository
     /** @return array<string, mixed> */
     public function load(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
     {
-        return $this->cache[$specName] ??= $this->read($specName, $client, $requestFactory);
+        if (isset($this->cache[$specName])) {
+            return $this->cache[$specName];
+        }
+
+        // A load makes many arrays and no cycles, so the garbage collector
+        // would walk them again and again and free nothing.
+        $collects = gc_enabled();
+        gc_disable();
+
+        try {
+            return $this->cache[$specName] = $this->read($specName, $client, $requestFactory);
+        } finally {
+            if ($collects) {
+                gc_enable();
+            }
+        }
     }
 
     /** @return array<string, list<string>> */
@@ -129,8 +145,9 @@ final class SpecRepository
         if ($this->basePath === null) {
             throw new InvalidOpenApiSpecException(
                 InvalidOpenApiSpecReason::BasePathNotConfigured,
-                'OpenApiSpecLoader base path not configured. '
-                . 'Call OpenApiSpecLoader::configure() or set `spec.base_path` in gesso.php.',
+                'OpenApiSpecLoader base path not configured. Set `spec.base_path` in gesso.php and register the PHPUnit '
+                . 'extension that reads the file, <bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension"/> '
+                . 'inside <extensions> in phpunit.xml. Or call OpenApiSpecLoader::configure() yourself.',
             );
         }
 
@@ -183,14 +200,13 @@ final class SpecRepository
         }
 
         if ($version === OpenApiVersion::V3_2 && array_key_exists('$self', $decoded)) {
-            trigger_error(
+            AdvisoryWarning::raise(
                 sprintf(
                     "[OpenAPI 3.2 \$self] spec '%s' declares a \$self base URI, but this loader still resolves "
                     . 'relative references from the retrieved file path. Remove $self or pre-bundle the document '
                     . 'until $self-aware resolution is implemented.',
                     $specName,
                 ),
-                E_USER_WARNING,
             );
         }
     }
@@ -253,6 +269,7 @@ final class SpecRepository
         } catch (InvalidOpenApiSpecException $e) {
             throw $e->withSpecName($specName);
         }
+        unset($content); // The memory peak comes later, while both trees exist.
 
         self::assertSupportedDocument($decoded, $specName);
 
