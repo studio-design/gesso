@@ -10,6 +10,13 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [2.12.1](https://github.com/studio-design/gesso/compare/v2.12.0...v2.12.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deprecations:** keep counts when the class is first loaded inside a test ([#1165](https://github.com/studio-design/gesso/issues/1165)) ([b41d8c1](https://github.com/studio-design/gesso/commit/b41d8c16d1a33f81c21d8a64aaded8f83f943e5b))
+
 ## [2.12.0](https://github.com/studio-design/gesso/compare/v2.11.1...v2.12.0) (2026-12-17)
 
 
