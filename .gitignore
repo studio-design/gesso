@@ -9,6 +9,10 @@
 /examples/*/composer.lock
 /examples/*/.phpunit.cache/
 
+# So does the comparison with league/openapi-psr7-validator.
+/benchmarks/correctness/vendor/
+/benchmarks/correctness/composer.lock
+
 # PHPUnit
 /.phpunit.cache/
 

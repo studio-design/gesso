@@ -598,7 +598,7 @@ final class OpenApiEndpointExplorer
         /** @var array<string, mixed> $paths */
         $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
 
-        $matchedPath = self::resolveMatchedPath($paths, $path, OpenApiSpecLoader::serverBasePaths($specName));
+        $matchedPath = self::resolveMatchedPath($paths, $methodUpper, $path, OpenApiSpecLoader::serverBasePaths($specName));
         if ($matchedPath === null) {
             throw new InvalidArgumentException(sprintf(
                 "Path '%s' is not declared in OpenAPI spec '%s'.",
@@ -708,7 +708,7 @@ final class OpenApiEndpointExplorer
      * @param array<string, mixed> $paths
      * @param array<string, list<string>> $serverBasePaths
      */
-    private static function resolveMatchedPath(array $paths, string $path, array $serverBasePaths): ?string
+    private static function resolveMatchedPath(array $paths, string $method, string $path, array $serverBasePaths): ?string
     {
         if (isset($paths[$path]) && is_array($paths[$path])) {
             return $path;
@@ -723,7 +723,7 @@ final class OpenApiEndpointExplorer
 
         $matcher = OpenApiPathMatcher::shared($specPaths, OpenApiSpecLoader::getStripPrefixes(), $serverBasePaths);
 
-        return $matcher->match($path);
+        return $matcher->matchOperation($path, $method, $paths)['path'] ?? null;
     }
 
     /**

@@ -62,9 +62,9 @@ Exit code `0` means stubs were written or there was nothing left to stub; `2`
 means a usage error or an unreadable input. Shared conventions:
 [CLI reference](cli.md#exit-codes).
 
-The Artisan command takes the same options except `--format` and
+The Artisan command takes the same options except `--spec-name`, `--format`, and
 `--output-file`: its summary goes to the Artisan console. Its `--spec` accepts a spec *name*
-resolved under `spec.base_path` as well as a path.
+resolved under `spec.base_path` as well as a path, and its `--adapter` defaults to `laravel`.
 
 ## Applications mounted under a prefix
 
@@ -294,6 +294,37 @@ put once the other side of a collision goes green.
 searches `.json` before `.yaml` before `.yml`. Passing `--spec=openapi.yaml`
 next to an `openapi.json` fails rather than silently stubbing the JSON —
 the same shadowing check [`gesso doctor`](doctor.md) makes.
+
+## Two specs with the same path
+
+Class and file names come from the method and path, not from the spec. When two
+specs both declare `GET /pets`, both get a `GetPetsTest`. Give each spec its own
+directory **and** its own namespace:
+
+```bash
+vendor/bin/gesso stubs --spec=openapi/front.json \
+  --output-dir=tests/Contract/Front --namespace='Tests\Contract\Front'
+vendor/bin/gesso stubs --spec=openapi/admin.json \
+  --output-dir=tests/Contract/Admin --namespace='Tests\Contract\Admin'
+```
+
+In Laravel:
+
+```bash
+php artisan gesso:stubs --spec=front \
+  --output-dir=tests/Feature/Contract/Front --namespace='Tests\Feature\Contract\Front'
+php artisan gesso:stubs --spec=admin \
+  --output-dir=tests/Feature/Contract/Admin --namespace='Tests\Feature\Contract\Admin'
+```
+
+With one directory for both, the second run finds `GetPetsTest.php` and leaves it
+untouched, so the second spec gets no test. With two directories but one
+namespace, PHPUnit stops at the second file with `Cannot redeclare class`.
+
+Two other options look related but change no class name: `--spec-name` picks the
+spec in the coverage document and in the generated test, and `--request-prefix`
+changes the URL that the test calls. With `--adapter=pest` the directories are
+enough, because a Pest file declares no class and ignores `--namespace`.
 
 ## Scope
 

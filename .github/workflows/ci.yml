@@ -200,23 +200,27 @@ jobs:
           working-directory: examples/pest
           cache-key: example-pest
 
+      # The tests can pass while the report stays empty (#1182), so look at both.
       - name: Run example Pest suite
         working-directory: examples/pest
-        run: vendor/bin/pest --colors=always
+        shell: bash
+        run: |
+          vendor/bin/pest --colors=never | tee report.txt
+          grep -F '[petstore] endpoints: 2/3 fully covered' report.txt
 
       # Issue #598: Pest seals PHPUnit's event facade before paratest loads
       # extensions in the orchestrator, which used to fail the run with a
-      # PHPUnit warning. The sidecar check proves workers still registered the
-      # subscriber (this example resets the tracker per test, so the merged
-      # report itself is empty by design).
+      # PHPUnit warning. The merged totals prove that the workers registered the
+      # subscriber.
       - name: Run example Pest suite in parallel and merge sidecars
         working-directory: examples/pest
+        shell: bash
         run: |
           sidecars="$(php -r 'echo sys_get_temp_dir();')/openapi-coverage-sidecars"
           rm -rf "$sidecars"
           vendor/bin/pest --colors=always --parallel --processes=2
-          ls "$sidecars"/*.json
-          vendor/bin/gesso coverage:merge --spec-base-path=openapi --spec-name=petstore
+          vendor/bin/gesso coverage:merge --spec-base-path=openapi --spec-name=petstore 2>&1 | tee merged.txt
+          grep -F '[petstore] endpoints: 2/3 fully covered' merged.txt
 
   psr7-example:
     name: PSR-7 example

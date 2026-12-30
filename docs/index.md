@@ -99,7 +99,7 @@ Coming from Spectator, league/openapi-psr7-validator, or osteel? Read [From othe
 
 ## For AI agents
 
-Every page is also served as Markdown: add `.md` to its URL, or `index.md` to a URL ending in `/`. [llms.txt](https://studio-design.github.io/gesso/3.x/llms.txt) indexes this documentation and [llms-full.txt](https://studio-design.github.io/gesso/3.x/llms-full.txt) contains all of it in one file. This page is [index.md](https://studio-design.github.io/gesso/3.x/index.md).
+[Coding agents](agents.md) has a section to copy into the `AGENTS.md` of your project. Every page is also served as Markdown: add `.md` to its URL, or `index.md` to a URL ending in `/`. [llms.txt](https://studio-design.github.io/gesso/3.x/llms.txt) indexes this documentation and [llms-full.txt](https://studio-design.github.io/gesso/3.x/llms-full.txt) contains all of it in one file. This page is [index.md](https://studio-design.github.io/gesso/3.x/index.md).
 
 </div>
 </div>
