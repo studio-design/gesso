@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Helpers;
 
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Studio\Gesso\Contract\ContractCheck;
@@ -57,9 +58,7 @@ trait AnswersContractProbes
         $this->assertSame(['GET /me' => true], OpenApiCoverageTracker::current()->getCoveredOn()['contract-probes'] ?? []);
 
         self::$unauthenticated = ['error' => 'no'];
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Contract check dispatch failed.');
-        $plan->report();
+        $this->assertResponseViolationAborts($plan);
     }
 
     #[Test]
@@ -67,9 +66,7 @@ trait AnswersContractProbes
     {
         self::$widgets = ['wrong' => 1];
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Contract check dispatch failed.');
-        $this->contractProbes([ContractCheck::PositiveDataAcceptance])->includeOperations(['listWidgets'])->report();
+        $this->assertResponseViolationAborts($this->contractProbes([ContractCheck::PositiveDataAcceptance])->includeOperations(['listWidgets']));
     }
 
     protected static function answer(Request $request): Response
@@ -98,6 +95,20 @@ trait AnswersContractProbes
 
     /** @param array<string, string> $server */
     abstract protected function sendProbe(string $method, string $uri, array $server): int;
+
+    private function assertResponseViolationAborts(ContractCheckPlan $plan): void
+    {
+        try {
+            $plan->report();
+        } catch (RuntimeException $e) {
+            // The plan wraps whatever the dispatcher threw, a broken test setup included.
+            $this->assertInstanceOf(AssertionFailedError::class, $e->getPrevious());
+            $this->assertStringContainsString('[GSO211]', $e->getPrevious()->getMessage());
+
+            return;
+        }
+        $this->fail('The response violation went unnoticed.');
+    }
 
     /** @param list<ContractCheck> $checks */
     private function contractProbes(array $checks): ContractCheckPlan
