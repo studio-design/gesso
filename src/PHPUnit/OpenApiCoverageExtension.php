@@ -73,6 +73,7 @@ use Studio\Gesso\ValidationOutputFormat;
 
 use function array_diff_key;
 use function array_filter;
+use function array_keys;
 use function array_slice;
 use function array_unshift;
 use function array_values;
@@ -99,6 +100,7 @@ use function method_exists;
 use function mkdir;
 use function putenv;
 use function random_bytes;
+use function register_shutdown_function;
 use function rtrim;
 use function spl_autoload_call;
 use function spl_autoload_register;
@@ -761,6 +763,17 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             return;
         }
 
+        if ($partialRun === null) {
+            self::notePendingParallelGates(array_keys(array_filter([
+                'coverage.min_coverage' => $minEndpointCoverage !== null || $minResponseCoverage !== null ||
+                    $minSdkExerciseCoverage !== null || $minConstrainedResponseCoverage !== null,
+                'strict.required.run' => $strictRequiredMode->isEnabled(),
+                'strict.additional_properties.run' => $strictAdditionalPropertiesMode !== StrictAdditionalPropertiesMode::Off,
+                'baseline.coverage' => $coverageBaseline !== null,
+                'baseline_stale.violations' => ViolationBaselineEnforcer::current() !== null && $baselineStaleMode === BaselineStaleMode::Fail,
+            ])));
+        }
+
         // Issue #402: on enforcement runs, verify that every planned test
         // finished with no defects — the stale gate must not report unhit
         // entries as removable when later assertions never ran (truncated
@@ -940,10 +953,36 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 break;
             }
         }
-        if (!$parallel) {
-            return false;
+
+        return $parallel && self::isBootstrappedByParatest();
+    }
+
+    /**
+     * Issue #1207: no process of a parallel run evaluates a coverage gate, so
+     * the one that starts the workers says which ones wait for the merge. It
+     * does so at shutdown, below the test result, and leaves the exit code
+     * alone: CI runs the merge as its own step. A named shard is one part of a
+     * merge that its workflow already has.
+     *
+     * @param list<string> $gates `gesso.php` keys
+     */
+    private static function notePendingParallelGates(array $gates): void
+    {
+        if ($gates === [] || trim((string) getenv('GESSO_SIDECAR_TOKEN')) !== '' || !self::isBootstrappedByParatest()) {
+            return;
         }
 
+        register_shutdown_function(static function () use ($gates): void {
+            Diagnostics::stderr(sprintf(
+                "[Gesso] NOTE: this parallel run did not evaluate %s. Run `vendor/bin/gesso coverage:merge` to get the coverage report and the result.\n",
+                implode(', ', $gates),
+            ));
+        });
+    }
+
+    /** Whether paratest's SuiteLoader, which runs only in the process that starts the workers, is on the stack. */
+    private static function isBootstrappedByParatest(): bool
+    {
         foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
             if (($frame['class'] ?? null) === 'ParaTest\WrapperRunner\SuiteLoader') {
                 return true;

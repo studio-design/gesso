@@ -86,6 +86,22 @@ is not represented by POSIX mode bits; the ownership check also needs the
 `posix` extension. Use a dedicated directory rather than `/tmp` itself; the
 default already does this.
 
+## What the parallel run itself reports
+
+A parallel run exits `0` when its tests pass, whatever the coverage is: no
+process of it sees the whole suite. When `gesso.php` configures a gate, the
+process that starts the workers says so below the test result:
+
+```text
+[Gesso] NOTE: this parallel run did not evaluate coverage.min_coverage. Run `vendor/bin/gesso coverage:merge` to get the coverage report and the result.
+```
+
+It names `coverage.min_coverage`, `strict.required.run`,
+`strict.additional_properties.run`, `baseline.coverage`, and
+`baseline_stale.violations` when that is `fail`. The NOTE goes to stderr. It is
+left out of a [partial run](ci.md#partial-test-runs-filter-testsuite-path-args), which evaluates no gate either
+way, and of a shard named with `GESSO_SIDECAR_TOKEN`.
+
 ## Exit codes
 
 | Code | Meaning |
