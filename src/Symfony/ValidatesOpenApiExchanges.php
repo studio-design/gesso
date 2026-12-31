@@ -8,6 +8,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\PostCondition;
+use Studio\Gesso\Internal\RejectionProbe;
 use Studio\Gesso\Internal\Symfony\ExchangeListener;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\SkipOpenApiResolver;
@@ -155,10 +156,16 @@ trait ValidatesOpenApiExchanges
         }
         // Request first with the response status, so a documented 4xx
         // downgrades the request failure as in assertOpenApiExchange().
-        if ($validateRequest && !$skipRequest) {
+        // A contract check's probe violates the request side on purpose.
+        if ($validateRequest && !$skipRequest && !RejectionProbe::inFlight()) {
             $this->assertOpenApiRequest($request, $response->getStatusCode());
         }
-        if ($assertResponse && !$skipResponse) {
+        if ($assertResponse && !$skipResponse && !(RejectionProbe::inFlight() && RejectionProbe::isUndocumented(
+            $this->resolveOpenApiSpec(),
+            $request->getMethod(),
+            $request->getPathInfo(),
+            $response->getStatusCode(),
+        ))) {
             $this->assertOpenApiResponse($response, $request);
         }
     }

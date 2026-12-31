@@ -64,6 +64,16 @@ error. Either call replaces the check's whole default expectation, so
 `expectedStatuses(ContractCheck::MissingRequiredHeader, [400])` means exactly
 400 — the default `4xx` class no longer widens it.
 
+### Automatic validation
+
+A dispatcher may send its requests through a test case that validates every
+exchange (`auto_assert` / `auto_validate_request` with the Laravel or Symfony
+trait). While a check sends a request that the API must refuse, the trait does
+not validate the request, and it ignores an answer whose method or status the
+spec does not document. A documented refusal, such as a `401` with a schema, is
+still validated and counted in the coverage. So are the requests that the API
+must accept: the control requests and `positive_data_acceptance`.
+
 ### `ignored_auth`
 
 An operation is probed when its effective `security` — operation-level if
@@ -213,8 +223,10 @@ dispatcher that returns only the status is checked on the status alone.
 
 Two caveats: `HEAD`/`OPTIONS`/`TRACE` are outside the explorer's method set
 and are not probed, and a probe response cannot pass normal response
-validation (its method is undocumented by definition) — disable Laravel's
-`auto_assert` in contract-check tests or dispatch outside the trait's helpers.
+validation (its method is undocumented by definition), so the dispatcher must
+not call `assertOpenApiResponse()` on it. See
+[automatic validation](#automatic-validation) for the Laravel and Symfony
+traits.
 
 ### `negative_data_rejection`
 
@@ -230,10 +242,7 @@ Like `missing_required_header`, the probes are scored only after the unmutated
 valid request answers a 2xx, so a 4xx means the input was rejected rather than
 the request, and state-changing methods are skipped unless the dispatcher was
 registered with `dispatchIsolatedUsing()`. Unlike Schemathesis, a 5xx is not
-accepted: a server error on invalid input is a failure here. A rejected probe's
-4xx is usually undocumented for the operation, so the [`unsupported_method`](#unsupported_method)
-caveat applies here too: disable Laravel's `auto_assert` in
-contract-check tests or dispatch outside the trait's helpers.
+accepted: a server error on invalid input is a failure here.
 
 ### `positive_data_acceptance`
 

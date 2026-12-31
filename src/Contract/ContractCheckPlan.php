@@ -17,6 +17,7 @@ use Studio\Gesso\Fuzz\RunsOperationHooks;
 use Studio\Gesso\Fuzz\SelectsExploredOperations;
 use Studio\Gesso\Fuzz\SpecPathsPreflight;
 use Studio\Gesso\HttpMethod;
+use Studio\Gesso\Internal\RejectionProbe;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -964,6 +965,7 @@ final class ContractCheckPlan
             $operation,
             $operation->operationId,
             'control: unmutated valid request',
+            conforming: true,
         ), $derivedSeed);
         $dispatchedProbes++;
 
@@ -1050,7 +1052,7 @@ final class ContractCheckPlan
             }
             $case = $this->validCaseFor($check, $path, $operation, $derivedSeed, $skips);
             if ($case !== null) {
-                $probes[] = new ContractCheckProbe($case, $operation, $operation->operationId, 'valid request');
+                $probes[] = new ContractCheckProbe($case, $operation, $operation->operationId, 'valid request', conforming: true);
             }
         }
 
@@ -1420,7 +1422,9 @@ final class ContractCheckPlan
             }
 
             try {
-                $response = ($this->dispatch)($case);
+                $response = $probe->conforming
+                    ? ($this->dispatch)($case)
+                    : RejectionProbe::during(fn(): mixed => ($this->dispatch)($case));
 
                 return [self::statusOf($response), $response];
             } catch (Throwable $e) {

@@ -29,6 +29,8 @@ final readonly class ContractCheckProbe
      *                           authenticate hook would defeat the check
      * @param bool $secondIdentity true when the plan's second-identity hook
      *                             authenticates the probe instead
+     * @param bool $conforming true when the API must accept the request, so
+     *                         the adapters' automatic validation applies
      */
     public function __construct(
         public ExploredCase $case,
@@ -37,5 +39,6 @@ final readonly class ContractCheckProbe
         public ?string $mutation = null,
         public bool $authenticate = true,
         public bool $secondIdentity = false,
+        public bool $conforming = false,
     ) {}
 }
