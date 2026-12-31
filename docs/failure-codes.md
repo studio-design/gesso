@@ -495,7 +495,7 @@ Do not add `#[SkipOpenApi]`, list the status in `validation.skip_response_codes`
 
 ### GSO205
 
-**Response media type is not declared.** The response arrived as a JSON media type the spec does not declare for this status, so the body was checked against another JSON entry. Read it together with the body failure next to it.
+**Response media type is not declared.** The response arrived with a `Content-Type` the spec does not declare for this status, so there is no schema to check the body against.
 
 Validator issue category `response.content_type`.
 
@@ -508,7 +508,7 @@ How to fix:
 - Spec wrong: declare the media type.
 - Implementation wrong: send the documented `Content-Type`.
 
-Do not delete the `content` entry to make the body check go away.
+Do not delete the `content` entry to make this check go away.
 
 ### GSO210
 

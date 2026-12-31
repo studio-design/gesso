@@ -205,18 +205,17 @@ class ContentTypeMatcherTest extends TestCase
     }
 
     #[Test]
-    public function find_json_content_type_for_response_falls_back_to_first_json_when_no_exact_match(): void
+    public function find_json_content_type_does_not_answer_for_an_undeclared_type(): void
     {
-        // Vendor +json suffix that the spec doesn't enumerate explicitly:
-        // fall back to the first JSON key (legacy interchangeable behaviour).
         $content = [
             'application/json' => ['schema' => ['type' => 'object']],
             'application/problem+json' => ['schema' => ['type' => 'object']],
         ];
 
+        $this->assertNull(ContentTypeMatcher::findJsonContentType($content, 'application/vnd.example.v1+json'));
         $this->assertSame(
-            'application/json',
-            ContentTypeMatcher::findJsonContentType($content, 'application/vnd.example.v1+json'),
+            'application/*',
+            ContentTypeMatcher::findJsonContentType($content + ['application/*' => []], 'application/vnd.example.v1+json'),
         );
     }
 
@@ -246,25 +245,6 @@ class ContentTypeMatcherTest extends TestCase
 
         $this->assertNull(
             ContentTypeMatcher::findJsonContentType($content, 'application/json'),
-        );
-    }
-
-    #[Test]
-    public function find_json_content_type_for_response_single_json_case_unchanged(): void
-    {
-        // Backward-compat regression guard: when the spec has a single JSON
-        // key, the exact-match-first behaviour resolves to it identically to
-        // the legacy first-JSON-wins path. No silent regression for the
-        // dominant single-content-per-status spec shape.
-        $content = ['application/json' => ['schema' => ['type' => 'object']]];
-
-        $this->assertSame(
-            'application/json',
-            ContentTypeMatcher::findJsonContentType($content, 'application/json'),
-        );
-        $this->assertSame(
-            'application/json',
-            ContentTypeMatcher::findJsonContentType($content, 'application/vnd.foo+json'),
         );
     }
 }

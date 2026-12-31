@@ -101,12 +101,11 @@ final class MediaTypeParametersTest extends TestCase
     }
 
     #[Test]
-    public function the_fallback_is_the_first_json_key(): void
+    public function the_first_json_key_answers_for_an_unknown_type(): void
     {
         $content = ['application/json; version=1' => [], 'application/json' => []];
 
         $this->assertSame('application/json; version=1', ContentTypeMatcher::findJsonContentType($content));
-        $this->assertSame('application/json; version=1', ContentTypeMatcher::findJsonContentType($content, 'application/vnd.api+json'));
     }
 
     /** @param list<string> $keys */

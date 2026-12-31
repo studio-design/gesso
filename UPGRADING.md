@@ -511,6 +511,21 @@ against the schema of that type, as responses already were. Before, it was
 validated against the first JSON key of the operation. This only matters for an
 operation that declares several JSON types for its request body.
 
+### An undeclared JSON content type fails
+
+A response sent as `application/problem+json` now fails when the document
+declares only `application/json` for its status, and the reverse. So does a
+request with a body. Before, the body was validated against the first JSON key,
+and passed when it fitted. Every other undeclared content type failed already.
+
+Add the media type to the document, or send the documented one. A key of
+`application/*` or `*/*` still covers every JSON type.
+
+An undeclared response content type is reported under the issue category
+`response.content_type` (`GSO205`), no longer under `response.body`. Entries for
+it in a violation baseline still apply. A baseline entry for a body error that
+came from the old fallback no longer matches; generate the baseline again.
+
 ### Streaming `itemSchema` bodies are validated
 
 In an OpenAPI 3.2 document, a body whose Content-Type is `application/jsonl`,

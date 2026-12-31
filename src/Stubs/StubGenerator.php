@@ -190,9 +190,9 @@ final class StubGenerator
      * declared key: the runtime routes a JSON-flavoured Content-Type through
      * {@see ContentTypeMatcher::findJsonContentType()} and anything
      * else through {@see ContentTypeMatcher::findContentTypeKey()}. The two
-     * disagree on ranges — the JSON resolver skips `<type>/*` whenever a
-     * literal JSON key exists, while the general one matches it in its second
-     * pass. So a range shadowed by a JSON sibling is still reachable through a
+     * disagree on ranges — the only one the JSON resolver selects is
+     * `application/*`, while the general one matches every `<type>/*` and
+     * `*&#47;*`. So the others are still reachable through a
      * non-JSON Content-Type, which is only worth sending when the key declares
      * no `schema`: with one, that route ends in the "non-JSON media type
      * declaring a schema this engine cannot evaluate" skip instead.
@@ -202,10 +202,9 @@ final class StubGenerator
      * form Content-Type worth trying for a schema-carrying range like
      * `multipart/*` — unreachable through every other route.
      *
-     * Null means no media type can select the key at all — a `<type>/*` range
-     * carrying a schema and declared next to a literal JSON key is the case:
-     * the JSON route resolves to the sibling and the non-JSON route cannot
-     * validate. That is the media-type twin of a `4XX` declared alongside every
+     * Null means no media type can select the key at all — a `text/*` range
+     * carrying a schema is the case: the JSON route does not select it and the
+     * non-JSON route cannot validate. That is the media-type twin of a `4XX` declared alongside every
      * exact 4xx code, and the caller reports those instead of stubbing them.
      *
      * @param array<string, mixed> $siblings the content map the key belongs to

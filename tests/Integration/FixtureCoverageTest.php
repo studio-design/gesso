@@ -815,24 +815,11 @@ class FixtureCoverageTest extends TestCase
     }
 
     #[Test]
-    public function v31_multi_content_type_falls_back_to_first_json_when_no_exact_match(): void
+    public function v31_multi_content_type_fails_for_an_undeclared_json_type(): void
     {
-        // When the response Content-Type is JSON-flavoured but does NOT
-        // exactly match any spec key (e.g. `application/vnd.example.v1+json`
-        // when the spec only declares `application/json` and
-        // `application/problem+json`), fall back to the first JSON key. This
-        // preserves the legacy interchangeable-JSON behaviour for users that
-        // rely on it for vendor-specific +json suffixes.
-        $resp = $this->responseValidator->validate(
-            'petstore-3.1',
-            'GET',
-            '/v1/v31/multi-content',
-            200,
-            DecodedBody::present(['data' => 'hello']),
-            'application/vnd.example.v1+json',
-        );
+        $resp = $this->responseValidator->validate('petstore-3.1', 'GET', '/v1/v31/multi-content', 200, DecodedBody::present(['data' => 'hello']), 'application/vnd.example.v1+json');
 
-        $this->assertTrue($resp->isValid(), implode(' | ', $resp->errors()));
+        $this->assertFalse($resp->isValid());
     }
 
     #[Test]

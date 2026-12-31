@@ -134,12 +134,11 @@ final class TestIndexTracker
         }
         $contentType = $result->matchedContentType();
         if ($contentType === null) {
-            // A declaration without content never yields a body issue; one
-            // with a body issue and no media type is a Content-Type the
-            // status does not declare (or a malformed `content`), which names
-            // no declaration to index.
+            // A declaration without content never yields a body issue. A
+            // Content-Type the status does not declare, or a malformed
+            // `content`, names no declaration to index.
             foreach ($result->issues() as $issue) {
-                if ($issue->category === 'response.body') {
+                if ($issue->category === 'response.body' || $issue->category === 'response.content_type') {
                     return;
                 }
             }

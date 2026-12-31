@@ -35,7 +35,8 @@ final class ContentTypeMatcher
      *   1. The media type of the message. This is what lets multi-JSON specs
      *      (`application/json` AND `application/problem+json`) validate each
      *      Content-Type against its own schema.
-     *   2. The first `application/json` or `+json` structured-syntax suffix (RFC 6838)
+     *   2. Only when that is unknown: the first `application/json` or `+json`
+     *      structured-syntax suffix (RFC 6838)
      *   3. `application/*` — the only range that can plausibly carry JSON
      *
      * `*&#47;*` and other `<type>/*` ranges (`text/*`, `image/*`, `multipart/*`)
@@ -55,9 +56,8 @@ final class ContentTypeMatcher
     {
         if ($wireType !== '') {
             $key = self::findKey(self::normalizeMediaType($wireType), $content, $wireType);
-            if ($key !== null) {
-                return $key;
-            }
+
+            return $key ?? self::findKey('application/*', $content, $wireType);
         }
 
         foreach ($content as $contentType => $_mediaType) {

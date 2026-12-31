@@ -168,88 +168,18 @@ final class RequestBodyValidator
         /** @var array<string, mixed> $content */
         $content = $requestBodySpec['content'];
 
-        // When the actual request Content-Type is provided, handle content negotiation:
-        // non-JSON types are checked for spec presence only, while JSON-compatible types
-        // fall through to schema validation against their own key, else the first JSON one.
+        // When the actual request Content-Type is provided, handle content
+        // negotiation: a type no key declares is a failure, a non-JSON type is
+        // checked for spec presence only, and a JSON one selects the schema of
+        // its own key.
         if ($contentType !== null) {
             $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType);
+            $isJson = ContentTypeMatcher::isJsonContentType($normalizedType);
+            $matchedKey = ContentTypeMatcher::findContentTypeKey($contentType, $content);
 
-            if (!ContentTypeMatcher::isJsonContentType($normalizedType)) {
-                $matchedKey = ContentTypeMatcher::findContentTypeKey($contentType, $content);
-                if ($matchedKey !== null) {
-                    if ($required) {
-                        $presenceFailure = self::checkRequiredBody($requestBody, $specName, $method, $matchedPath, $matchedKey, $bodyPresence);
-                        if ($presenceFailure !== null) {
-                            return $presenceFailure;
-                        }
-                    }
-
-                    if (isset($content[$matchedKey]['itemSchema'])) {
-                        $kind = SequentialBodyDecoder::kind($normalizedType);
-                        if ($kind === null || $version !== OpenApiVersion::V3_2) {
-                            return self::unsupportedItemSchemaResult(
-                                $normalizedType,
-                                $matchedKey,
-                                $kind === null ? 'no item decoder exists for this media type' : 'the document is not OpenAPI 3.2',
-                            );
-                        }
-
-                        /** @var array<string, mixed> $mediaTypeSpec */
-                        $mediaTypeSpec = $content[$matchedKey];
-
-                        return $this->validateSequentialBody($kind, $matchedKey, $mediaTypeSpec, $requestBody, $version, $discriminatorContext, $jsonSchemaDialect, $scope);
-                    }
-
-                    // Form bodies are the one non-JSON family this engine can
-                    // still check: the adapter hands over the parsed field map
-                    // (or a raw urlencoded string), each field is coerced to
-                    // its declared type, and the media type's schema applies
-                    // as usual (issue #405).
-                    if (isset($content[$matchedKey]['schema']) && FormBodyDecoder::isFormMediaType($normalizedType)) {
-                        /** @var array<string, mixed> $mediaTypeSpec */
-                        $mediaTypeSpec = $content[$matchedKey];
-
-                        return $this->validateFormBody(
-                            $normalizedType,
-                            $matchedKey,
-                            $mediaTypeSpec,
-                            $requestBody,
-                            $version,
-                            $discriminatorContext,
-                            $jsonSchemaDialect,
-                            $scope,
-                        );
-                    }
-
-                    // A matched non-JSON media type that declares a `schema`
-                    // is an unvalidatable contract: OpenAPI permits a schema
-                    // on any media type, but this engine only evaluates JSON
-                    // Schema. Surface a skip (issue #254) so the unchecked
-                    // body is not recorded as a clean pass. A non-JSON entry
-                    // with no `schema` has nothing to validate — stay
-                    // silently successful, as before.
-                    //
-                    // `isset` (not `array_key_exists`) is deliberate: an
-                    // explicit `schema: null` is a degenerate entry, and the
-                    // per-media-type malformed-schema guard above already
-                    // rejected it loudly before this point — so it never
-                    // reaches here as a silent "no schema" case.
-                    if (isset($content[$matchedKey]['schema'])) {
-                        return new RequestBodyValidationResult(
-                            [],
-                            sprintf(
-                                "request Content-Type '%s' matched non-JSON spec media type '%s', "
-                                . 'which declares a schema this validator cannot evaluate (JSON Schema engine only)',
-                                $normalizedType,
-                                $matchedKey,
-                            ),
-                            $matchedKey,
-                        );
-                    }
-
-                    return new RequestBodyValidationResult([], matchedContentType: $matchedKey);
-                }
-
+            // Test clients name JSON on requests without a body too (Laravel's
+            // getJson()). An optional body that is absent has no type to declare.
+            if ($matchedKey === null && (!$isJson || $required || $requestBody->present)) {
                 $defined = implode(', ', array_keys($content));
 
                 return new RequestBodyValidationResult([
@@ -257,10 +187,79 @@ final class RequestBodyValidator
                 ]);
             }
 
-            // JSON-compatible request: fall through to existing JSON schema validation.
-            // JSON types are treated as interchangeable (e.g. application/vnd.api+json
-            // validates against an application/json spec entry) because the schema is
-            // the same regardless of the specific JSON media type.
+            if ($matchedKey !== null && !$isJson) {
+                if ($required) {
+                    $presenceFailure = self::checkRequiredBody($requestBody, $specName, $method, $matchedPath, $matchedKey, $bodyPresence);
+                    if ($presenceFailure !== null) {
+                        return $presenceFailure;
+                    }
+                }
+
+                if (isset($content[$matchedKey]['itemSchema'])) {
+                    $kind = SequentialBodyDecoder::kind($normalizedType);
+                    if ($kind === null || $version !== OpenApiVersion::V3_2) {
+                        return self::unsupportedItemSchemaResult(
+                            $normalizedType,
+                            $matchedKey,
+                            $kind === null ? 'no item decoder exists for this media type' : 'the document is not OpenAPI 3.2',
+                        );
+                    }
+
+                    /** @var array<string, mixed> $mediaTypeSpec */
+                    $mediaTypeSpec = $content[$matchedKey];
+
+                    return $this->validateSequentialBody($kind, $matchedKey, $mediaTypeSpec, $requestBody, $version, $discriminatorContext, $jsonSchemaDialect, $scope);
+                }
+
+                // Form bodies are the one non-JSON family this engine can
+                // still check: the adapter hands over the parsed field map
+                // (or a raw urlencoded string), each field is coerced to
+                // its declared type, and the media type's schema applies
+                // as usual (issue #405).
+                if (isset($content[$matchedKey]['schema']) && FormBodyDecoder::isFormMediaType($normalizedType)) {
+                    /** @var array<string, mixed> $mediaTypeSpec */
+                    $mediaTypeSpec = $content[$matchedKey];
+
+                    return $this->validateFormBody(
+                        $normalizedType,
+                        $matchedKey,
+                        $mediaTypeSpec,
+                        $requestBody,
+                        $version,
+                        $discriminatorContext,
+                        $jsonSchemaDialect,
+                        $scope,
+                    );
+                }
+
+                // A matched non-JSON media type that declares a `schema`
+                // is an unvalidatable contract: OpenAPI permits a schema
+                // on any media type, but this engine only evaluates JSON
+                // Schema. Surface a skip (issue #254) so the unchecked
+                // body is not recorded as a clean pass. A non-JSON entry
+                // with no `schema` has nothing to validate — stay
+                // silently successful, as before.
+                //
+                // `isset` (not `array_key_exists`) is deliberate: an
+                // explicit `schema: null` is a degenerate entry, and the
+                // per-media-type malformed-schema guard above already
+                // rejected it loudly before this point — so it never
+                // reaches here as a silent "no schema" case.
+                if (isset($content[$matchedKey]['schema'])) {
+                    return new RequestBodyValidationResult(
+                        [],
+                        sprintf(
+                            "request Content-Type '%s' matched non-JSON spec media type '%s', "
+                            . 'which declares a schema this validator cannot evaluate (JSON Schema engine only)',
+                            $normalizedType,
+                            $matchedKey,
+                        ),
+                        $matchedKey,
+                    );
+                }
+
+                return new RequestBodyValidationResult([], matchedContentType: $matchedKey);
+            }
         }
 
         $jsonContentType = ContentTypeMatcher::findJsonContentType($content, $contentType ?? '');

@@ -187,14 +187,11 @@ Everything the spec pins down is filled in:
   type it covers — sending the range itself would make the validator read the
   body as non-JSON and skip the schema, so a violating body would pass. The
   declared key still names the test and the coverage tuple it closes. Which
-  substitute works depends on the key: the JSON resolver takes an exact match
-  first and otherwise the first JSON entry, so a range declared *alongside* a
-  literal JSON key is unreachable through a JSON Content-Type. A non-JSON one
-  reaches it — the general matcher matches `<type>/*` in its second pass — but
-  only pays off when the range declares no `schema`, since a non-JSON type that
-  lands on one is skipped as a contract this engine cannot evaluate. So a
-  schema-less range is stubbed with a concrete non-JSON type, and a range
-  carrying a schema next to a JSON sibling is reported rather than stubbed.
+  substitute works depends on the key: `application/*` is sent as a JSON type
+  that no other key declares. Another range (`text/*`, `*/*`) is matched by
+  non-JSON types only, and one that lands on a `schema` is skipped as a contract
+  this engine cannot evaluate. So such a range is stubbed with a concrete
+  non-JSON type when it declares no `schema`, and reported otherwise.
   The substitute is searched for rather than guessed, on both halves of the
   media type: a spec is free to declare the invented type the stub would have
   reached for, and `*/*` is only matched after every `<type>/*` sibling, so a
