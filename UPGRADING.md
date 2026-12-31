@@ -993,6 +993,16 @@ OpenApiCoverageTracker::current()->hasAnyCoverageOn('front');
 $this->findSkipOpenApiAttribute() !== null;
 ```
 
+### A broken `$ref` fails only the operations that reach it
+
+In 2.x one `$ref` without a target stopped the PHPUnit extension, or made every
+validation against the spec throw. Now the run starts with a `GSO305` warning,
+the operations that reach the reference fail, and the others are validated. A
+run in which no test calls such an operation passes. If CI relied on the
+extension to reject a broken reference, add
+[`vendor/bin/gesso doctor`](docs/doctor.md) to it: it lists every one and exits
+non-zero. `OpenApiSpecLoader::load()` still throws.
+
 ### Failure results need issues
 
 `OpenApiValidationResult::failure()` without `issues:` throws

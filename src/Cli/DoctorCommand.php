@@ -46,6 +46,7 @@ use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Spec\RecursiveSchema;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Request\SchemeKind;
 use Studio\Gesso\Validation\Request\SecurityValidator;
@@ -68,6 +69,7 @@ use Throwable;
 use function array_filter;
 use function array_key_exists;
 use function array_map;
+use function array_pop;
 use function array_values;
 use function class_exists;
 use function compact;
@@ -613,6 +615,16 @@ final class DoctorCommand
                 maxRemoteRefBytes: $maxRemoteRefBytes,
             );
             ['spec' => $spec, 'source' => $raw] = OpenApiSpecLoader::readWithSource($name);
+            $unresolved = UnresolvedRef::in($spec);
+            $last = array_pop($unresolved);
+            foreach ($unresolved as $ref) {
+                $e = $ref->exception();
+                $issues[] = $this->issue('error', $this->categoryForException($e), $label, $e->getMessage(), $this->suggestionForException($e));
+            }
+            if ($last !== null) {
+                // The other checks need every reference.
+                throw $last->exception();
+            }
             $version = OpenApiVersion::fromSpec($spec);
             $dialect = OpenApiSchemaDialect::fromSpec($spec, $version);
             [$operations, $responses] = $this->inspectStructure($spec, $version, $label, $issues);

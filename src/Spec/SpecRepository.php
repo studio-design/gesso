@@ -90,6 +90,17 @@ final class SpecRepository
     /** @return array<string, mixed> */
     public function load(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
     {
+        $spec = $this->loadConfined($specName, $client, $requestFactory);
+        if (isset($spec[UnresolvedRef::LIST_KEY])) {
+            throw UnresolvedRef::in($spec)[0]->exception($specName);
+        }
+
+        return $spec;
+    }
+
+    /** @return array<string, mixed> */
+    public function loadConfined(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
+    {
         return $this->cache[$specName] ??= $this->readWithSource($specName, $client, $requestFactory)['spec'];
     }
 
@@ -118,7 +129,7 @@ final class SpecRepository
     /** @return array<string, list<string>> */
     public function serverBasePaths(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
     {
-        return $this->serverBasePaths[$specName] ??= OpenApiServerBasePaths::fromSpec($this->load($specName, $client, $requestFactory));
+        return $this->serverBasePaths[$specName] ??= OpenApiServerBasePaths::fromSpec($this->loadConfined($specName, $client, $requestFactory));
     }
 
     public function pathMatcher(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): OpenApiPathMatcher
@@ -127,7 +138,7 @@ final class SpecRepository
             return $this->pathMatchers[$specName];
         }
 
-        $paths = $this->load($specName, $client, $requestFactory)['paths'] ?? [];
+        $paths = $this->loadConfined($specName, $client, $requestFactory)['paths'] ?? [];
         // PHP turns a numeric key into an int. Such a path lacks its leading slash and can match nothing.
         $specPaths = array_values(array_filter(array_keys(is_array($paths) ? $paths : []), is_string(...)));
 
@@ -136,13 +147,13 @@ final class SpecRepository
 
     public function pathItems(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): OpenApiPathItems
     {
-        return $this->pathItems[$specName] ??= OpenApiPathItems::of($this->load($specName, $client, $requestFactory));
+        return $this->pathItems[$specName] ??= OpenApiPathItems::of($this->loadConfined($specName, $client, $requestFactory));
     }
 
     /** @return array<string, stdClass> */
     public function objectShapedComponentEnums(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
     {
-        $this->load($specName, $client, $requestFactory);
+        $this->loadConfined($specName, $client, $requestFactory);
 
         return $this->objectEnums[$specName] ?? [];
     }
@@ -304,6 +315,7 @@ final class SpecRepository
                 $this->allowedRemoteRefHosts,
                 $this->maxRemoteRefBytes,
                 [$this->requireBasePath()],
+                confine: true,
             );
 
             return ['spec' => $this->normalize($specName, $resolved), 'source' => $decoded];
@@ -419,6 +431,7 @@ final class SpecRepository
                     // refetching — a second response would bypass the
                     // expectedSha256 check.
                     $documentCache,
+                    confine: true,
                 ),
             );
 

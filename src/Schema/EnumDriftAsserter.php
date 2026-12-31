@@ -310,7 +310,7 @@ final class EnumDriftAsserter
     {
         $components = [];
         foreach ($specNames as $specName) {
-            $schemas = OpenApiSpecLoader::load($specName)['components']['schemas'] ?? [];
+            $schemas = OpenApiSpecLoader::loadConfined($specName)['components']['schemas'] ?? [];
             if (!is_array($schemas)) {
                 continue;
             }

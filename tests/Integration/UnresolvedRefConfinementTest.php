@@ -1,0 +1,283 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Studio\Gesso\Tests\Integration;
+
+use Closure;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Cli\DoctorCommand;
+use Studio\Gesso\Coverage\SdkExerciseCoverageReportBuilder;
+use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Exception\InvalidOpenApiSpecException;
+use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
+use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
+use Studio\Gesso\OpenApiPathItem;
+use Studio\Gesso\OpenApiRequestValidator;
+use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationResult;
+use Studio\Gesso\Spec\OpenApiOperationResolver;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\UnresolvedRef;
+use Studio\Gesso\Spec\UnresolvedRefConfinement;
+
+use function array_column;
+use function array_filter;
+use function array_unique;
+use function array_walk_recursive;
+use function count;
+use function file_put_contents;
+use function is_array;
+use function json_decode;
+use function mkdir;
+use function rmdir;
+use function sprintf;
+use function sys_get_temp_dir;
+use function uniqid;
+use function unlink;
+
+/** A broken `$ref` fails the operations that reach it and no other (issue #1210). */
+final class UnresolvedRefConfinementTest extends TestCase
+{
+    private const SPEC = 'refs-confined';
+    private const SPECS = __DIR__ . '/../fixtures/specs';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        OpenApiSpecLoader::reset();
+        OpenApiSpecLoader::configure(self::SPECS);
+    }
+
+    protected function tearDown(): void
+    {
+        OpenApiSpecLoader::reset();
+        parent::tearDown();
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function provideAn_operation_that_reaches_no_broken_reference_validatesCases(): iterable
+    {
+        yield 'another operation of the document' => ['GET', '/a'];
+        yield 'another method of the same path' => ['POST', '/shared-two'];
+        yield 'a recursive schema' => ['GET', '/recursive-fine'];
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function provideAn_operation_that_reaches_a_broken_reference_failsCases(): iterable
+    {
+        $missing = 'Unresolvable $ref: target not found for #/components/schemas/Missing';
+        yield 'a response' => ['GET', '/b', 'Unresolvable $ref: target not found for #/components/responses/Nope'];
+        yield 'a request body' => ['POST', '/request', $missing];
+        yield 'a shared component' => ['GET', '/shared-one', $missing];
+        yield 'a shared component in a list' => ['GET', '/shared-two', $missing];
+        yield 'parameters of the path' => ['GET', '/path-level', '#/components/parameters/Nope'];
+        yield 'parameters of the path, another method' => ['POST', '/path-level', '#/components/parameters/Nope'];
+        yield 'the path item itself' => ['GET', '/path-item', '#/components/pathItems/Nope'];
+        yield 'a recursive schema' => ['GET', '/recursive', $missing];
+        yield 'a recursive schema entered at another member' => ['GET', '/recursive-other', $missing];
+        yield 'a chain of aliases' => ['GET', '/alias', $missing];
+        yield 'a reference with siblings' => ['GET', '/sibling', $missing];
+        yield 'a file that does not exist' => ['GET', '/file', 'not-there.json'];
+        yield 'a circle of Reference Objects' => ['GET', '/circle', 'Circular $ref detected'];
+        yield 'a callback' => ['POST', '/callback', $missing];
+    }
+
+    /** @return iterable<string, array{Closure(): mixed}> */
+    public static function provideCode_that_reads_the_whole_document_stopsCases(): iterable
+    {
+        yield 'the public loader' => [static fn(): mixed => OpenApiSpecLoader::load(self::SPEC)];
+        yield 'exploring the broken operation' => [static fn(): mixed => OpenApiEndpointExplorer::explore(self::SPEC, 'GET', '/b', 1)];
+        yield 'exploring a broken path' => [static fn(): mixed => OpenApiEndpointExplorer::explore(self::SPEC, 'GET', '/path-item', 1)];
+    }
+
+    /** @return iterable<string, array{string, InvalidOpenApiSpecReason}> */
+    public static function provideA_failure_that_is_no_defect_of_the_document_refuses_all_of_itCases(): iterable
+    {
+        yield 'remote references are off' => ['https://example.test/pet.json', InvalidOpenApiSpecReason::RemoteRefDisallowed];
+        yield 'a file outside the allowed root' => ['../../Unit/Spec/RecursiveSchemaTest.php', InvalidOpenApiSpecReason::LocalRefOutsideAllowedRoot];
+    }
+
+    #[DataProvider('provideAn_operation_that_reaches_no_broken_reference_validatesCases')]
+    #[Test]
+    public function an_operation_that_reaches_no_broken_reference_validates(string $method, string $path): void
+    {
+        $this->assertTrue($this->request($method, $path)->isValid());
+        $this->assertTrue($this->response($method, $path, '{"id":1}')->isValid());
+        $this->assertFalse($this->response($method, $path, '{"id":"x"}')->isValid());
+    }
+
+    #[DataProvider('provideAn_operation_that_reaches_a_broken_reference_failsCases')]
+    #[Test]
+    public function an_operation_that_reaches_a_broken_reference_fails(string $method, string $path, string $message): void
+    {
+        foreach ([[$this->request($method, $path), 'request.spec'], [$this->response($method, $path, '{"id":1}'), 'response.spec']] as [$result, $category]) {
+            $this->assertFalse($result->isValid());
+            $this->assertStringContainsString($message, $result->errorMessage());
+            $this->assertSame([$category], array_column($result->issues(), 'category'));
+        }
+    }
+
+    #[Test]
+    public function a_skipped_status_code_does_not_hide_a_broken_reference(): void
+    {
+        $result = (new OpenApiResponseValidator(skipResponseCodes: ['200']))->validate(self::SPEC, 'GET', '/b', 200, DecodedBody::absent());
+
+        $this->assertFalse($result->isValid());
+        $this->assertFalse($result->isSkipped());
+    }
+
+    #[Test]
+    public function a_webhook_is_confined_like_a_path(): void
+    {
+        $validate = static fn(string $name): OpenApiValidationResult => (new OpenApiResponseValidator())
+            ->validate(self::SPEC, 'POST', '/', 200, DecodedBody::decodeJson('{"id":1}'), 'application/json', target: OpenApiPathItem::webhook($name));
+
+        $this->assertTrue($validate('fine')->isValid());
+        $this->assertStringContainsString('#/components/schemas/Missing', $validate('broken')->errorMessage());
+    }
+
+    #[Test]
+    public function a_schema_that_only_a_discriminator_names_fails_the_body(): void
+    {
+        $result = (new OpenApiRequestValidator())->validate(self::SPEC, 'POST', '/mapping', [], [], DecodedBody::decodeJson('{"kind":"cat"}'), 'application/json');
+
+        $this->assertFalse($result->isValid());
+        $this->assertStringContainsString('#/components/schemas/Missing', $result->errorMessage());
+    }
+
+    #[Test]
+    public function a_broken_security_scheme_fails_the_operations_that_require_it(): void
+    {
+        $result = $this->request('GET', '/scheme');
+
+        $this->assertFalse($result->isValid());
+        $this->assertStringContainsString('#/components/securitySchemes/Nope', $result->errorMessage());
+    }
+
+    /** What keeps a broken reference from being read as a schema that accepts everything. */
+    #[Test]
+    public function no_readable_operation_holds_an_unresolved_reference(): void
+    {
+        $spec = OpenApiSpecLoader::loadConfined(self::SPEC);
+        $unresolved = 0;
+        foreach (['paths', 'webhooks'] as $section) {
+            $this->assertIsArray($spec[$section]);
+            foreach ($spec[$section] as $pathItem) {
+                foreach (is_array($pathItem) ? OpenApiOperationResolver::declaredOperations($pathItem) : [] as $declared) {
+                    if (!is_array($declared['operation'])) {
+                        $this->assertInstanceOf(UnresolvedRef::class, $declared['operation']);
+                        $unresolved++;
+
+                        continue;
+                    }
+                    array_walk_recursive($declared['operation'], static function (mixed $value): void {
+                        self::assertNotInstanceOf(UnresolvedRef::class, $value);
+                    });
+                }
+            }
+        }
+        $this->assertSame(14, $unresolved);
+        $this->assertSame([], self::marks($spec));
+    }
+
+    #[DataProvider('provideCode_that_reads_the_whole_document_stopsCases')]
+    #[Test]
+    public function code_that_reads_the_whole_document_stops(Closure $read): void
+    {
+        $this->expectException(InvalidOpenApiSpecException::class);
+
+        $read();
+    }
+
+    #[Test]
+    public function a_single_operation_can_still_be_explored(): void
+    {
+        $this->assertCount(1, OpenApiEndpointExplorer::explore(self::SPEC, 'GET', '/a', 1)->cases);
+        $this->expectException(InvalidArgumentException::class);
+
+        OpenApiEndpointExplorer::explore(self::SPEC, 'GET', '/unknown', 1);
+    }
+
+    #[Test]
+    public function the_sdk_report_counts_only_the_operations_it_can_read(): void
+    {
+        $endpoints = array_unique(array_column(SdkExerciseCoverageReportBuilder::build(self::SPEC, new SdkExerciseCoverageTracker())['responses'], 'endpoint'));
+
+        $this->assertContains('GET /a', $endpoints);
+        $this->assertContains('POST /shared-two', $endpoints);
+        $this->assertNotContains('GET /shared-two', $endpoints);
+        $this->assertNotContains('GET /path-item', $endpoints);
+    }
+
+    #[Test]
+    public function doctor_names_every_broken_reference(): void
+    {
+        $output = '';
+        $exit = (new DoctorCommand(stdoutWriter: static function (string $message) use (&$output): void {
+            $output .= $message;
+        }))->run(['specs' => [self::SPECS . '/refs-confined.json'], 'format' => 'json']);
+        $report = json_decode($output, true);
+        $this->assertIsArray($report);
+
+        $this->assertSame(DoctorCommand::EXIT_DIAGNOSTIC_FAILURE, $exit);
+        $messages = array_column(array_filter($report['issues'], static fn(array $issue): bool => $issue['category'] === 'references'), 'message');
+        $this->assertCount(count(UnresolvedRef::in(OpenApiSpecLoader::loadConfined(self::SPEC))), $messages);
+        $this->assertContains('Unresolvable $ref: target not found for #/components/schemas/OnlyUnused', $messages);
+        $this->assertContains('Unresolvable $ref: target not found for #/components/responses/Nope', $messages);
+    }
+
+    #[DataProvider('provideA_failure_that_is_no_defect_of_the_document_refuses_all_of_itCases')]
+    #[Test]
+    public function a_failure_that_is_no_defect_of_the_document_refuses_all_of_it(string $ref, InvalidOpenApiSpecReason $reason): void
+    {
+        $directory = sys_get_temp_dir() . '/gesso-confined-' . uniqid('', true);
+        mkdir($directory);
+        file_put_contents($directory . '/spec.json', sprintf('{"openapi":"3.1.0","info":{"title":"t","version":"1"},"paths":{"/a":{"get":{"responses":{"200":{"$ref":"%s"}}}}}}', $ref));
+
+        try {
+            OpenApiSpecLoader::configure($directory);
+            OpenApiSpecLoader::loadConfined('spec');
+            $this->fail('Expected the document to be refused.');
+        } catch (InvalidOpenApiSpecException $e) {
+            $this->assertSame($reason, $e->reason);
+        } finally {
+            unlink($directory . '/spec.json');
+            rmdir($directory);
+        }
+    }
+
+    /**
+     * @param array<array-key, mixed> $node
+     *
+     * @return list<array-key>
+     */
+    private static function marks(array $node): array
+    {
+        $marks = [];
+        foreach ($node as $key => $child) {
+            if ($key === UnresolvedRefConfinement::MARK) {
+                $marks[] = $key;
+            }
+            if (is_array($child)) {
+                $marks = [...$marks, ...self::marks($child)];
+            }
+        }
+
+        return $marks;
+    }
+
+    private function request(string $method, string $path): OpenApiValidationResult
+    {
+        return (new OpenApiRequestValidator())->validate(self::SPEC, $method, $path, [], [], DecodedBody::absent());
+    }
+
+    private function response(string $method, string $path, string $body): OpenApiValidationResult
+    {
+        return (new OpenApiResponseValidator())->validate(self::SPEC, $method, $path, 200, DecodedBody::decodeJson($body), 'application/json');
+    }
+}

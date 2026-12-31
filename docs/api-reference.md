@@ -451,7 +451,9 @@ OpenApiSpecLoader::reset(); // For testing
 ```
 
 `load()` returns the document with every `$ref` resolved, except recursive
-ones; see [versioning](versioning.md#whats-covered-by-semver).
+ones; see [versioning](versioning.md#whats-covered-by-semver). It throws
+`InvalidOpenApiSpecException` when one cannot be resolved, although the
+validators still [validate the operations that do not reach it](supported-features.md).
 
 ## `OpenApiCoverageTracker`
 

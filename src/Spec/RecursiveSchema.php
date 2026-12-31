@@ -119,7 +119,7 @@ final class RecursiveSchema implements JsonSerializable
     /** @return array<string, mixed> the node that stands for this schema where it leads back to itself */
     public function reference(): array
     {
-        return ['$ref' => $this->ref, OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION => $this->name === '' ? null : $this];
+        return ['$ref' => $this->ref, OpenApiRefResolver::RECURSIVE_SCHEMA_EXTENSION => $this];
     }
 
     /** @return array<array-key, mixed> the resolved definition, one level of it */

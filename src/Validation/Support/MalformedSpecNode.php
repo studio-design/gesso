@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Validation\Support;
 
+use Studio\Gesso\Spec\UnresolvedRef;
+
 use function array_is_list;
 use function get_debug_type;
 use function is_array;
@@ -63,6 +65,10 @@ final class MalformedSpecNode
      */
     public static function describe(mixed $node): string
     {
+        if ($node instanceof UnresolvedRef) {
+            return 'an unresolved reference (' . $node->message . ')';
+        }
+
         return is_array($node) ? 'list' : get_debug_type($node);
     }
 }

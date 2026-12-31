@@ -54,6 +54,7 @@ use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\Schema\EnumDriftReport;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Request\AcknowledgedSecuritySchemes;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesMode;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesPerCallChecker;
@@ -357,7 +358,15 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         // where a mid-run unlink shouldn't lose the report.
         foreach ($specs as $spec) {
             try {
-                OpenApiSpecLoader::load($spec);
+                $broken = UnresolvedRef::summary(OpenApiSpecLoader::loadConfined($spec));
+                // The process that starts parallel workers prints it for them.
+                if ($broken !== null && getenv('TEST_TOKEN') === false) {
+                    Diagnostics::stderr(
+                        '[OpenAPI Coverage] WARNING: ' . FailureCatalogue::tag('GSO305') . " spec '{$spec}': {$broken}\n"
+                        . "  Action: run `vendor/bin/gesso doctor` to list every broken reference.\n",
+                        'unresolved-refs:' . $spec,
+                    );
+                }
             } catch (SpecFileNotFoundException $e) {
                 Diagnostics::stderr(
                     '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " spec '{$spec}' from gesso.php (spec.names or spec.default) is not loadable: {$e->getMessage()}\n"

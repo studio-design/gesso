@@ -348,7 +348,7 @@ final class TrafficRecorder
     /** @return Closure(string): bool */
     private function sensitivity(string $spec): Closure
     {
-        $passwordNames = $this->passwordNames[$spec] ??= self::passwordNames(OpenApiSpecLoader::load($spec));
+        $passwordNames = $this->passwordNames[$spec] ??= self::passwordNames(OpenApiSpecLoader::loadConfined($spec));
 
         $isSensitive = static function (string $name) use ($passwordNames): bool {
             if (CurlCommandFormatter::isSensitiveName($name)) {

@@ -317,10 +317,10 @@ final class RecursiveSchemaTest extends TestCase
     #[Test]
     public function the_root_pointer_of_an_openapi_document_is_no_schema(): void
     {
-        $this->expectException(InvalidOpenApiSpecException::class);
-        $this->expectExceptionMessage('root pointer');
+        $result = $this->validate('3.1.0', '"Node":{"properties":{"next":{"$ref":"#"}}}', '{"$ref":"#/components/schemas/Node"}', 'response', '{}');
 
-        $this->validate('3.1.0', '"Node":{"properties":{"next":{"$ref":"#"}}}', '{"$ref":"#/components/schemas/Node"}', 'response', '{}');
+        $this->assertFalse($result->isValid());
+        $this->assertStringContainsString('root pointer', $result->errorMessage());
     }
 
     #[Test]
