@@ -10,13 +10,18 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
+use function escapeshellarg;
 use function fclose;
+use function file_put_contents;
 use function getenv;
 use function is_resource;
 use function json_encode;
 use function proc_close;
 use function proc_open;
 use function stream_get_contents;
+use function sys_get_temp_dir;
+use function tempnam;
+use function unlink;
 
 /**
  * Issue #1207: the NOTE is written at shutdown, so each case is its own process.
@@ -27,16 +32,19 @@ final class ParallelGateNoticeTest extends TestCase
     private const BOOTSTRAP = <<<'PHP'
         require 'vendor/autoload.php';
         require 'tests/fixtures/paratest/SuiteLoader.php';
+        $settings = json_decode($argv[1], true);
         $class = interface_exists(PHPUnit\Runner\Extension\Facade::class)
             ? PHPUnit\Runner\Extension\ExtensionFacade::class
             : PHPUnit\Runner\Extension\Facade::class;
         $bootstrap = static fn() => (new Studio\Gesso\PHPUnit\OpenApiCoverageExtension())->setupExtension(
             new $class(),
-            Studio\Gesso\Tests\Helpers\FlatExtensionSettings::parameters([
-                'spec_base_path' => 'tests/fixtures/specs',
-                'specs' => 'petstore-3.0',
-                ...json_decode($argv[1], true),
-            ]),
+            isset($settings['config'])
+                ? PHPUnit\Runner\Extension\ParameterCollection::fromArray($settings)
+                : Studio\Gesso\Tests\Helpers\FlatExtensionSettings::parameters([
+                    'spec_base_path' => 'tests/fixtures/specs',
+                    'specs' => 'petstore-3.0',
+                    ...$settings,
+                ]),
             null,
             $argv[3] === '1' ? Studio\Gesso\Internal\PartialRunDecision::partial('--filter') : null,
         );
@@ -74,6 +82,32 @@ final class ParallelGateNoticeTest extends TestCase
             "tests ran\n[Gesso] NOTE: this parallel run did not evaluate {$gates}. Run `vendor/bin/gesso coverage:merge` to get the coverage report and the result.\n",
             $this->bootstrap($settings),
         );
+    }
+
+    #[Test]
+    public function a_partial_run_names_only_the_check_it_would_evaluate(): void
+    {
+        $this->assertSame(
+            "tests ran\n[Gesso] NOTE: this parallel run did not evaluate strict.additional_properties.run. Run the same selection without the parallel option to evaluate it.\n",
+            $this->bootstrap(['min_response_coverage' => '90', 'strict_required' => 'fail', 'strict_additional_properties' => 'fail'], partial: true),
+        );
+    }
+
+    /** `coverage:merge` alone would read ./gesso.php and miss the gate. */
+    #[Test]
+    public function a_configuration_file_elsewhere_is_part_of_the_command(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'gesso-config-');
+        file_put_contents($file, "<?php return ['spec' => ['base_path' => '" . __DIR__ . "/../fixtures/specs', 'default' => 'petstore-3.0'], 'coverage' => ['min_coverage' => ['response' => 90]]];");
+
+        try {
+            $this->assertStringContainsString(
+                'Run `vendor/bin/gesso coverage:merge --config=' . escapeshellarg($file) . '` to get',
+                $this->bootstrap(['config' => $file]),
+            );
+        } finally {
+            unlink($file);
+        }
     }
 
     /** @param array<string, string> $settings */

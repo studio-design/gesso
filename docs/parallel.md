@@ -98,9 +98,15 @@ process that starts the workers says so below the test result:
 
 It names `coverage.min_coverage`, `strict.required.run`,
 `strict.additional_properties.run`, `baseline.coverage`, and
-`baseline_stale.violations` when that is `fail`. The NOTE goes to stderr. It is
-left out of a [partial run](ci.md#partial-test-runs-filter-testsuite-path-args), which evaluates no gate either
-way, and of a shard named with `GESSO_SIDECAR_TOKEN`.
+`baseline_stale.violations` when that is `fail`. When the run read a
+`gesso.php` other than the one in the working directory, the command carries
+its path as `--config`. The NOTE goes to stderr.
+
+A [partial run](ci.md#partial-test-runs-filter-testsuite-path-args) evaluates
+only `strict.additional_properties.run`. A partial parallel run names that one,
+and suggests the same selection without the parallel option: a merge would hold
+the selection to the threshold of the whole suite. A shard named with
+`GESSO_SIDECAR_TOKEN` prints no NOTE.
 
 ## Exit codes
 
