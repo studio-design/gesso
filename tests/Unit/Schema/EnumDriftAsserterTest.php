@@ -534,6 +534,26 @@ class EnumDriftAsserterTest extends TestCase
         }
     }
 
+    /** Skipping it would pass an enum that nothing compared (issue #1210). */
+    #[Test]
+    public function a_component_behind_a_broken_reference_is_not_skipped(): void
+    {
+        $dir = sys_get_temp_dir() . '/gesso-enum-broken-' . uniqid('', true);
+        mkdir($dir);
+        file_put_contents($dir . '/api.json', '{"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {}, "components": {"schemas": {"Color": {"$ref": "./gone.json"}}}}');
+        OpenApiSpecLoader::configure($dir);
+
+        try {
+            EnumDriftAsserter::detectAll([Color::class], ['api'], skipUnbound: true);
+            $this->fail('expected EnumBindingException');
+        } catch (EnumBindingException $e) {
+            $this->assertStringStartsWith('components.schemas.Color cannot be read: Local $ref target not found: ./gone.json', $e->getMessage());
+        } finally {
+            unlink($dir . '/api.json');
+            rmdir($dir);
+        }
+    }
+
     #[Test]
     public function object_enum_of_a_cached_spec_is_rejected_without_rereading_the_file(): void
     {

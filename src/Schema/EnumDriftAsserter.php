@@ -14,6 +14,7 @@ use Studio\Gesso\Exception\EnumDriftException;
 use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Support\ObjectConverter;
 use Throwable;
 
@@ -316,6 +317,10 @@ final class EnumDriftAsserter
             }
             $objectEnums = OpenApiSpecLoader::objectShapedComponentEnums($specName);
             foreach ($schemas as $name => $schema) {
+                if ($schema instanceof UnresolvedRef) {
+                    // Whether it holds an enum is unknown, so an enum that binds to it must not be skipped.
+                    $schema = ['enum' => $schema];
+                }
                 if (!is_array($schema) || !array_key_exists('enum', $schema)) {
                     continue;
                 }
@@ -357,6 +362,15 @@ final class EnumDriftAsserter
                     implode(', ', $entry['specs']),
                     $fqcn,
                 ),
+                enumFqcn: $fqcn,
+                specPath: $label,
+            );
+        }
+
+        if ($entry['enum'] instanceof UnresolvedRef) {
+            throw new EnumBindingException(
+                EnumBindingReason::ComponentNotFound,
+                sprintf('components.schemas.%s cannot be read: %s', $name, $entry['enum']->message),
                 enumFqcn: $fqcn,
                 specPath: $label,
             );
