@@ -16,6 +16,7 @@ Open the page that a section below names. There is no need to read the package's
 - Do not make a failure go away with `#[SkipOpenApi]`, `validation.skip_response_codes`, or a regenerated baseline.
 - Finish with a run of the whole suite. Coverage thresholds are not evaluated with `--filter`.
 - With Pest, run `vendor/bin/pest` where a command below says `vendor/bin/phpunit`.
+- If Pest Test Impact Analysis is enabled, finish with `vendor/bin/pest --no-tia` so a spec-only edit cannot reuse old results. Check the process exit code even when PHPUnit writes JSON.
 
 ## Set it up
 
@@ -51,10 +52,11 @@ More: `docs/stubs.md`, `docs/coverage.md`.
 
 ## Make CI fail on untested responses
 
+- Use coverage from this run. After parallel tests, run `vendor/bin/gesso coverage:merge` with the same fresh `GESSO_RUN_ID` as the workers. Check both exit codes. See `docs/parallel.md`.
 - For the whole document, set `coverage.min_coverage.response` to `100` in `gesso.php`. The suite then exits 1 when a documented response is untested.
 - For what a pull request changes, compare with the document of the base branch: `vendor/bin/gesso coverage:gate --base-spec=build/base.json --spec=openapi/petstore.json --coverage=build/coverage.json`. It exits 1 when a changed response is untested. Use `--format=markdown --output-file=build/gate.md` for the report; a pipe to `tee` hides the exit code.
 
-More: `docs/coverage-gate.md`, `docs/ci.md`.
+For a stricter check, enable `coverage.spec_digest` before the run and add `--require-spec-digest --require-direct-validation` to the gate. See `docs/agents.md` for an example, `docs/coverage-gate.md` for the checks and `docs/ci.md` for CI jobs.
 
 ## Upgrade from Gesso 2
 

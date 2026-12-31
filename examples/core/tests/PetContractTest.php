@@ -7,7 +7,9 @@ namespace Examples\Core\Tests;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\JsonValidationResultRenderer;
 use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationOutcome;
 
 final class PetContractTest extends TestCase
 {
@@ -26,6 +28,11 @@ final class PetContractTest extends TestCase
             'application/json',
         );
 
-        self::assertTrue($result->isValid(), $result->errorMessage());
+        // isValid() also accepts a skip. This test requires an actual check.
+        $diagnostic = $result->outcome() === OpenApiValidationOutcome::Success
+            ? ''
+            : JsonValidationResultRenderer::render($result);
+
+        self::assertSame(OpenApiValidationOutcome::Success, $result->outcome(), $diagnostic);
     }
 }
