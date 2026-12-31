@@ -534,6 +534,15 @@ An undeclared response content type is reported under the issue category
 it in a violation baseline still apply. A baseline entry for a body error that
 came from the old fallback no longer matches; generate the baseline again.
 
+### SDK exploration covers `*/*` responses
+
+`OpenApiResponseExplorer::exploreSpec()` and `sdk_exercise` coverage now include
+a response whose only key for JSON is `*/*`, as they did for `application/*`.
+Before, exploration skipped it as unsupported and the coverage did not count it.
+The percentage can fall below a configured `coverage.min_coverage.sdk_exercise`,
+and `failOnUnmapped()` names such responses. Map them, or give the response the
+media type that the server sends.
+
 ### Streaming `itemSchema` bodies are validated
 
 In an OpenAPI 3.2 document, a body whose Content-Type is `application/jsonl`,
