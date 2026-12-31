@@ -33,6 +33,9 @@ abstract class ValidatesOpenApiSchemaTestCase extends TestCase
         StrictRequiredTracker::resetCurrent();
         StrictAdditionalPropertiesTracker::resetCurrent();
         config()->set('gesso.spec.default', 'petstore-3.0');
+        // Each test turns on the side whose hooks it observes.
+        config()->set('gesso.laravel.auto_assert', false);
+        config()->set('gesso.laravel.auto_validate_request', false);
     }
 
     protected function tearDown(): void

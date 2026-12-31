@@ -24,6 +24,7 @@ use Throwable;
 
 use function array_diff_key;
 use function array_filter;
+use function array_intersect_key;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
@@ -146,7 +147,13 @@ final class ConfigMigrator
     ];
 
     /** v2 defaults that v3 changed. A v2 source keeps such a value as a line instead of dropping it. */
-    private const V2_DEFAULTS = ['coverage.min_coverage.strict' => false, 'validation.skip_response_codes' => ['5\d\d']];
+    private const V2_DEFAULTS = [
+        'coverage.min_coverage.strict' => false,
+        'validation.skip_response_codes' => ['5\d\d'],
+        'laravel.auto_assert' => false,
+        'laravel.auto_validate_request' => false,
+        'laravel.auto_inject_dummy_credentials' => false,
+    ];
 
     /** @var list<Finding> */
     private array $findings = [];
@@ -168,6 +175,9 @@ final class ConfigMigrator
     /** Whether phpunit.xml registers the Gesso extension, which in v2 loaded `front` without `specs`. */
     private bool $gessoExtensionRegistered = false;
 
+    /** Whether the project is a Laravel application or package, whose trait v2 left off by default. */
+    private bool $laravel = false;
+
     private function __construct(private readonly string $root) {}
 
     /**
@@ -177,6 +187,9 @@ final class ConfigMigrator
     {
         $migrator = new self(rtrim($root, '/\\'));
         $composer = $migrator->readComposer();
+        $migrator->laravel = self::requirement($composer, 'laravel/framework') !== null ||
+            self::requirement($composer, 'orchestra/testbench') !== null ||
+            is_file($migrator->root . '/config/gesso.php');
         $migrator->checkTestRunnerVersions($composer);
         $migrator->scanCompetitors($composer);
         $migrator->readExistingGessoPhp();
@@ -455,6 +468,30 @@ final class ConfigMigrator
                 . 'behaviour (false). Delete the line to fail on a miss.';
         }
 
+        if ($this->laravel) {
+            $filled = $this->keepV2LaravelValidation($flat) || $filled;
+        }
+
+        return $filled;
+    }
+
+    /** @param array<string, mixed> $flat */
+    private function keepV2LaravelValidation(array &$flat): bool
+    {
+        $filled = false;
+        foreach (['laravel.auto_assert', 'laravel.auto_validate_request', 'laravel.auto_inject_dummy_credentials'] as $key) {
+            if (!array_key_exists($key, $flat)) {
+                $flat[$key] = self::V2_DEFAULTS[$key];
+                $filled = true;
+            }
+        }
+        $off = array_keys(array_intersect_key($flat, ['laravel.auto_assert' => 1, 'laravel.auto_validate_request' => 1]), false, true);
+        if ($off !== []) {
+            $this->warnings[] = implode(', ', $off) . ': in Gesso 3.0 ValidatesOpenApiSchema validates every request and response '
+                . 'by default; the proposal keeps the v2 value (false). Delete the line to validate them, and '
+                . 'laravel.auto_inject_dummy_credentials => false with it unless the tests send credentials.';
+        }
+
         return $filled;
     }
 
@@ -575,7 +612,7 @@ final class ConfigMigrator
             };
             $this->scanUsages($package);
             if ($package === 'hotmeteor/spectator') {
-                $this->addLayer('spectator', ['laravel.auto_assert' => true, 'laravel.auto_validate_request' => true]);
+                $this->addLayer('spectator', ['laravel.auto_assert' => true, 'laravel.auto_validate_request' => true], dropDefaults: false);
                 $this->warnings[] = 'Spectator validated only the exchanges a test asserted, after Spectator::using() and only routes in its middleware_groups; '
                     . 'the proposed laravel.auto_assert and laravel.auto_validate_request replace assertValidResponse() and assertValidRequest(), '
                     . 'so Gesso validates every exchange of a test using the trait. Record known failures with baseline.violations.';
@@ -626,7 +663,9 @@ final class ConfigMigrator
             $specPath = $this->root . '/openapi.yaml';
         }
         // The package skipped 5xx responses, which Gesso validates by default.
-        $values = ['laravel.auto_assert' => true, 'laravel.auto_validate_request' => true, 'validation.skip_response_codes' => ['5\d\d']];
+        $values = ['validation.skip_response_codes' => ['5\d\d']];
+        // Written out, so that they win over the v2 value of a project that had both packages.
+        $this->addLayer('laravel-openapi-validator', ['laravel.auto_assert' => true, 'laravel.auto_validate_request' => true], dropDefaults: false);
         if (is_string($specPath) && $specPath !== '') {
             $values += $this->specLocation($specPath);
         }

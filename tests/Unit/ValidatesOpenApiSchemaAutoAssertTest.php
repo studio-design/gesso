@@ -91,15 +91,13 @@ class ValidatesOpenApiSchemaAutoAssertTest extends TestCase
     }
 
     #[Test]
-    public function auto_assert_not_set_skips_validation_for_invalid_response(): void
+    public function auto_assert_not_set_validates(): void
     {
         $body = (string) json_encode(['wrong_key' => 'value'], JSON_THROW_ON_ERROR);
         $response = $this->makeTestResponse($body, 200);
 
+        $this->expectException(AssertionFailedError::class);
         $this->maybeAutoAssertOpenApiSchema($response, HttpMethod::GET, '/v1/pets');
-
-        $covered = OpenApiCoverageTracker::current()->getCoveredOn();
-        $this->assertArrayNotHasKey('petstore-3.0', $covered);
     }
 
     #[Test]

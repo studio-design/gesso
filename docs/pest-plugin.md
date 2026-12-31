@@ -27,7 +27,7 @@ pest()->extend(Tests\TestCase::class)
     ->in('Feature');
 ```
 
-Once wired, `auto_assert` and `auto_validate_request` work exactly as with PHPUnit — every Laravel HTTP helper call validates against the configured spec.
+Once wired, every Laravel HTTP helper call validates its request and response against the configured spec, exactly as with PHPUnit. The expectations below are for Symfony, for a call that opted out, and for suites that set `laravel.auto_assert` or `laravel.auto_validate_request` to `false`. The automatic check runs first, so put `$this->withoutValidation()` before a call that you want to match on other terms, such as another spec or `skipResponseCodes:`.
 
 ## `expect(...)->toMatchOpenApiResponse()`
 

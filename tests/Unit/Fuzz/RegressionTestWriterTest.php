@@ -370,7 +370,7 @@ class RegressionTestWriterTest extends TestCase
             ->assertResponseUsing($this->assertBelow500(...))));
 
         $this->assertStringContainsString("it('POST /items regression: status 500', function (): void {", $code);
-        $this->assertStringContainsString("    \$response = \$this->call(\n        'POST',\n        '/api/items',", $code);
+        $this->assertStringContainsString("    \$response = \$this->withoutValidation()->call(\n        'POST',\n        '/api/items',", $code);
         $this->assertStringContainsString('expect($response->getStatusCode())->not->toBe(500);', $code);
         $this->assertStringContainsString("expect(\$response)->toMatchOpenApiResponse('fuzz-regression');", $code);
         $this->assertStringEndsWith("\n});\n", $code);

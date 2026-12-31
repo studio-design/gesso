@@ -184,12 +184,12 @@ final class GessoConfig
             'default_testsuite_as_full' => ['type' => 'bool', 'default' => false],
         ],
         'laravel' => [
-            'auto_assert' => ['type' => 'bool', 'default' => false],
-            'auto_validate_request' => ['type' => 'bool', 'default' => false],
+            'auto_assert' => ['type' => 'bool', 'default' => true],
+            'auto_validate_request' => ['type' => 'bool', 'default' => true],
             // `true` covers every inject-eligible scheme; `'bearer'` is the
             // narrower behaviour v2's removed `auto_inject_dummy_bearer` key
             // had (ADR 0005).
-            'auto_inject_dummy_credentials' => ['type' => 'bool_enum', 'values' => ['bearer'], 'default' => false],
+            'auto_inject_dummy_credentials' => ['type' => 'bool_enum', 'values' => ['bearer'], 'default' => true],
             // What a `#[SkipOpenApi]` without a `reason:` does when it
             // suppresses a call's automatic validation (issue #741).
             'require_skip_reason' => ['type' => 'enum', 'values' => ['off', 'warn', 'fail'], 'default' => 'warn'],

@@ -13,22 +13,22 @@ final class PetContractTest extends TestCase
 {
     use ValidatesOpenApiSchema;
 
+    public function test_the_trait_validates_the_request_and_the_response(): void
+    {
+        $this->getJson('/pets')->assertOk();
+    }
+
     public function test_explicit_response_assertion(): void
     {
+        // Per-test switch. To validate only what a test asserts in the whole suite,
+        // set `laravel.auto_assert` / `laravel.auto_validate_request` to false in gesso.php.
+        config()->set('gesso.laravel.auto_assert', false);
+        config()->set('gesso.laravel.auto_validate_request', false);
+
         $response = $this->getJson('/pets');
 
         $response->assertOk();
         $this->assertOpenApiResponse($response);
-    }
-
-    public function test_automatic_request_and_response_validation(): void
-    {
-        // Per-test switch. To enable it for the whole suite, set
-        // `laravel.auto_assert` / `laravel.auto_validate_request` in gesso.php.
-        config()->set('gesso.laravel.auto_assert', true);
-        config()->set('gesso.laravel.auto_validate_request', true);
-
-        $this->getJson('/pets')->assertOk();
     }
 
     /** @return array<int, class-string> */

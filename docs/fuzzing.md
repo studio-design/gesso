@@ -569,7 +569,8 @@ $this->exploreInvalidEndpoint(
     seed: 7,
 )->each(function (ExploredCase $case): void {
     $form = $case->contentType === 'application/x-www-form-urlencoded';
-    $response = $this->call(
+    // The request is invalid on purpose; the trait still checks the response.
+    $response = $this->withoutRequestValidation()->call(
         'POST',
         $case->uri('/api'),
         parameters: $form ? $case->bodyAsFormFields() : [],
@@ -640,7 +641,7 @@ final class PostV1PetsRegressionA1b2c3dTest extends TestCase
 
     public function test_post_v1_pets_regression(): void
     {
-        $response = $this->call(
+        $response = $this->withoutValidation()->call(
             'POST',
             '/api/v1/pets',
             server: $this->transformHeadersToServerVars([
