@@ -208,6 +208,16 @@ final class OpenApiSpecLoader
     }
 
     /**
+     * @internal Doctor runs in a fresh loader scope and needs both views of the same read.
+     *
+     * @return array{spec: array<string, mixed>, source: array<string, mixed>}
+     */
+    public static function readWithSource(string $specName): array
+    {
+        return (self::$current ??= new SpecRepository())->readWithSource($specName, self::$httpClient, self::$requestFactory);
+    }
+
+    /**
      * Clear the cached specs and everything derived from them, keeping
      * basePath and stripPrefixes intact.
      *

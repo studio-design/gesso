@@ -34,7 +34,6 @@ use Studio\Gesso\Internal\CliDocuments;
 use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\ExampleScanner;
 use Studio\Gesso\Internal\FailureCatalogue;
-use Studio\Gesso\Internal\SpecDocumentDecoder;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\Internal\UnreferencedEnumScanner;
@@ -74,7 +73,6 @@ use function class_exists;
 use function compact;
 use function count;
 use function dirname;
-use function file_get_contents;
 use function filesize;
 use function filter_var;
 use function get_debug_type;
@@ -611,17 +609,14 @@ final class DoctorCommand
                 allowedRemoteRefHosts: $remoteRefHosts,
                 maxRemoteRefBytes: $maxRemoteRefBytes,
             );
-            $spec = OpenApiSpecLoader::load($name);
+            ['spec' => $spec, 'source' => $raw] = OpenApiSpecLoader::readWithSource($name);
             $version = OpenApiVersion::fromSpec($spec);
             $dialect = OpenApiSchemaDialect::fromSpec($spec, $version);
             [$operations, $responses] = $this->inspectStructure($spec, $version, $label, $issues);
             $reported = $this->inspectSchemas($spec, $version, $dialect, $label, $issues);
-            // The undecoded-`$ref` document tells a shared definition from a
-            // copy; the loader already parsed the same file, so this cannot fail.
-            $content = (string) file_get_contents($path);
-            $raw = $extension === 'json' ? SpecDocumentDecoder::decodeJson($content, $path) : SpecDocumentDecoder::decodeYaml($content, $path);
             $this->inspectExamples($spec, $raw, $version, $dialect, $label, $reported, $issues);
             $this->inspectUnreferencedEnums($spec, $raw, $path, $label, $issues);
+            unset($raw);
             $this->inspectSkippedFeatures($spec, $label, $acknowledgedSchemes, $issues);
 
             $specResults[] = [

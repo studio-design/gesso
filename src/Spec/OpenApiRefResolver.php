@@ -1555,10 +1555,13 @@ final class OpenApiRefResolver
         }
 
         $oasFields = !$isSchema && !$insideUserNamedMap && !$entriesAreSchemas;
-        foreach ($node as $key => &$child) {
+        // The decoded document is also the root for resolving references.
+        // A by-reference loop would copy every child away from that root.
+        // Write back only the branches that resolution actually changed.
+        foreach ($node as $key => $child) {
             if (!is_array($child)) {
                 if (is_bool($child) && $mediaPosition->acceptsBoolean($key, $context->version)) {
-                    $child = OpenApiSchemaConverter::booleanSchema($child);
+                    $node[$key] = OpenApiSchemaConverter::booleanSchema($child);
                 }
                 continue;
             }
@@ -1602,6 +1605,9 @@ final class OpenApiRefResolver
                     // the entry root while treating each entry's `value`
                     // field as opaque.
                     self::walkExamplesMap($child, $root, $chain, $context, $documentCache);
+                    if ($child !== $node[$key]) {
+                        $node[$key] = $child;
+                    }
 
                     continue;
                 }
@@ -1613,6 +1619,9 @@ final class OpenApiRefResolver
                         }
                     }
                     unset($alternative);
+                    if ($child !== $node[$key]) {
+                        $node[$key] = $child;
+                    }
 
                     continue;
                 }
@@ -1653,8 +1662,10 @@ final class OpenApiRefResolver
                 $childEntriesAreSchemas,
                 $position,
             );
+            if ($child !== $node[$key]) {
+                $node[$key] = $child;
+            }
         }
-        unset($child);
     }
 
     /**

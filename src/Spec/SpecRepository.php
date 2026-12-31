@@ -90,17 +90,24 @@ final class SpecRepository
     /** @return array<string, mixed> */
     public function load(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
     {
-        if (isset($this->cache[$specName])) {
-            return $this->cache[$specName];
-        }
+        return $this->cache[$specName] ??= $this->readWithSource($specName, $client, $requestFactory)['spec'];
+    }
 
+    /**
+     * Read once, keeping the source for the caller only. Normal loads cache
+     * just the resolved spec. Doctor also needs to see where each $ref was.
+     *
+     * @return array{spec: array<string, mixed>, source: array<string, mixed>}
+     */
+    public function readWithSource(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
+    {
         // A load makes many arrays and no cycles, so the garbage collector
         // would walk them again and again and free nothing.
         $collects = gc_enabled();
         gc_disable();
 
         try {
-            return $this->cache[$specName] = $this->read($specName, $client, $requestFactory);
+            return $this->read($specName, $client, $requestFactory);
         } finally {
             if ($collects) {
                 gc_enable();
@@ -236,7 +243,7 @@ final class SpecRepository
         );
     }
 
-    /** @return array<string, mixed> */
+    /** @return array{spec: array<string, mixed>, source: array<string, mixed>} */
     private function read(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
     {
         if (isset($this->remoteSpecs[$specName])) {
@@ -288,7 +295,7 @@ final class SpecRepository
         }
 
         try {
-            return $this->normalize($specName, OpenApiRefResolver::resolve(
+            $resolved = OpenApiRefResolver::resolve(
                 $decoded,
                 $canonicalPath,
                 $client,
@@ -297,7 +304,9 @@ final class SpecRepository
                 $this->allowedRemoteRefHosts,
                 $this->maxRemoteRefBytes,
                 [$this->requireBasePath()],
-            ));
+            );
+
+            return ['spec' => $this->normalize($specName, $resolved), 'source' => $decoded];
         } catch (InvalidOpenApiSpecException $e) {
             // The resolver is stateless and therefore cannot know which spec
             // produced the throw. Re-wrap once so consumers (e.g. the coverage
@@ -335,7 +344,7 @@ final class SpecRepository
      * URL as the base, so relative `$ref`s inside the document resolve
      * against it per RFC 3986.
      *
-     * @return array<string, mixed>
+     * @return array{spec: array<string, mixed>, source: array<string, mixed>}
      */
     private function loadRemoteSpec(string $specName, RemoteSpecSource $source, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
     {
@@ -393,7 +402,7 @@ final class SpecRepository
         self::assertSupportedDocument($document->decoded, $specName);
 
         try {
-            return $this->normalize(
+            $spec = $this->normalize(
                 $specName,
                 OpenApiRefResolver::resolve(
                     $document->decoded,
@@ -412,6 +421,8 @@ final class SpecRepository
                     $documentCache,
                 ),
             );
+
+            return ['spec' => $spec, 'source' => $document->decoded];
         } catch (InvalidOpenApiSpecException $e) {
             throw $e->withSpecName($specName);
         }
