@@ -170,7 +170,7 @@ final class RequestBodyValidator
 
         // When the actual request Content-Type is provided, handle content negotiation:
         // non-JSON types are checked for spec presence only, while JSON-compatible types
-        // fall through to schema validation against the first JSON media type in the spec.
+        // fall through to schema validation against their own key, else the first JSON one.
         if ($contentType !== null) {
             $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType);
 

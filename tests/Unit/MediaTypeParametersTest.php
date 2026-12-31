@@ -10,7 +10,9 @@ use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
 use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Fuzz\GeneratedResponseCase;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
+use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
 use Studio\Gesso\OpenApiFakeResponse;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -19,6 +21,7 @@ use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 
 use function array_column;
 use function array_fill_keys;
+use function array_keys;
 use function is_int;
 
 /** Issue #1208: a media type key such as `application/json; charset=utf-8` was never matched. */
@@ -51,6 +54,9 @@ final class MediaTypeParametersTest extends TestCase
         yield 'second of two versions' => ['/versions', 'application/json; version=2', 'application/json; version=2', false];
         yield 'neither version' => ['/versions', 'application/json', 'application/json; version=1', true];
         yield 'bare key declared second' => ['/bare-second', 'application/json', 'application/json', false];
+        yield 'another JSON type with parameters first' => ['/other-type-first', 'application/json', 'application/json', true];
+        yield 'another JSON type first' => ['/other-type-first-bare', 'application/json', 'application/json; charset=utf-8', true];
+        yield 'the other JSON type itself' => ['/other-type-first', 'application/vnd.api+json', 'application/vnd.api+json; charset=utf-8', false];
         yield 'charset key declared first' => ['/bare-second', 'application/json; charset=utf-8', 'application/json; charset=utf-8', true];
     }
 
@@ -114,9 +120,33 @@ final class MediaTypeParametersTest extends TestCase
     }
 
     #[Test]
+    public function a_range_with_parameters_is_still_a_range(): void
+    {
+        $this->assertSame('text/plain', OpenApiFakeResponse::for(self::SPEC, 'GET', '/ranges', 201, 'text/plain; charset=utf-8')->contentType());
+        $this->assertSame('application/problem+json', OpenApiFakeResponse::for(self::SPEC, 'GET', '/ranges', 200, 'application/problem+json')->contentType());
+
+        $keys = [];
+        OpenApiResponseExplorer::exploreSpec(self::SPEC)
+            ->includeOperations(['getRange'])
+            ->mapResponse(
+                'getRange',
+                200,
+                static function (GeneratedResponseCase $case) use (&$keys): array {
+                    $keys[$case->contentType] = $case->replaySnippet();
+
+                    return $case->bodyAsArray() ?? [];
+                },
+                static fn(array $decoded): array => $decoded,
+            )
+            ->assertRoundTrips();
+        $this->assertSame(['application/*; charset=utf-8'], array_keys($keys));
+        $this->assertStringContainsString('200, NULL, seed:', $keys['application/*; charset=utf-8']);
+    }
+
+    #[Test]
     public function a_generated_request_uses_the_key_the_validator_selects(): void
     {
-        foreach (['/charset', '/versions', '/bare-second'] as $path) {
+        foreach (['/charset', '/versions', '/bare-second', '/other-type-first', '/other-type-first-bare'] as $path) {
             foreach (OpenApiEndpointExplorer::explore(self::SPEC, 'POST', $path, cases: 3, seed: 1) as $case) {
                 $result = (new OpenApiRequestValidator())->validate(self::SPEC, 'POST', $path, [], [], DecodedBody::present($case->body), $case->contentType);
                 $this->assertTrue($result->isValid(), $path . ': ' . $result->errorMessage());

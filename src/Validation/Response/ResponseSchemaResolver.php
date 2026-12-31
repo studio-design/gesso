@@ -416,7 +416,7 @@ final class ResponseSchemaResolver
                 );
             }
 
-            $jsonContentType = ContentTypeMatcher::findJsonContentTypeForResponse($responseContentType, $content);
+            $jsonContentType = ContentTypeMatcher::findJsonContentType($content, $responseContentType);
 
             // The fallback above is deliberate (a `+json` variant the spec
             // does not enumerate still validates against the first JSON key),
