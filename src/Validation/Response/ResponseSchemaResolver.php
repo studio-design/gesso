@@ -329,7 +329,7 @@ final class ResponseSchemaResolver
             $normalizedType = ContentTypeMatcher::normalizeMediaType($responseContentType);
 
             if (!ContentTypeMatcher::isJsonContentType($normalizedType)) {
-                $matchedKey = ContentTypeMatcher::findContentTypeKey($normalizedType, $content);
+                $matchedKey = ContentTypeMatcher::findContentTypeKey($responseContentType, $content);
                 if ($matchedKey !== null) {
                     if (isset($content[$matchedKey]['itemSchema'])) {
                         // Items are decoded by the wire type the adapters read the raw body by.
@@ -416,7 +416,7 @@ final class ResponseSchemaResolver
                 );
             }
 
-            $jsonContentType = ContentTypeMatcher::findJsonContentTypeForResponse($normalizedType, $content);
+            $jsonContentType = ContentTypeMatcher::findJsonContentType($content, $responseContentType);
 
             // The fallback above is deliberate (a `+json` variant the spec
             // does not enumerate still validates against the first JSON key),
@@ -426,7 +426,7 @@ final class ResponseSchemaResolver
             // shape mismatch alone (issue #435). `findContentTypeKey()` is the
             // "declared at all" question: an exact key, an `application/*`
             // range, or a full wildcard all count as declared.
-            if (ContentTypeMatcher::findContentTypeKey($normalizedType, $content) === null) {
+            if (ContentTypeMatcher::findContentTypeKey($responseContentType, $content) === null) {
                 $undeclaredJsonType = $normalizedType;
             }
         }

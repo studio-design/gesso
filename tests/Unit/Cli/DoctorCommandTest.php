@@ -1810,11 +1810,6 @@ class DoctorCommandTest extends TestCase
         );
         $this->assertTrue($this->runtimeResponse('--b--', 'multipart/mixed; boundary=b')->isSkipped());
 
-        $this->assertSkippedFeature(
-            $this->responseSpec(['application/jsonl; charset=utf-8' => ['itemSchema' => ['type' => 'object']]], '3.2.0'),
-            ['application/jsonl; charset=utf-8', 'itemSchema'],
-        );
-
         $operation = ['requestBody' => ['content' => ['application/json' => ['itemSchema' => ['type' => 'object']]]]];
         $this->assertSkippedFeature($this->operationSpec($operation, '3.2.0', 'post'), ['application/json', 'POST /pets request body', 'itemSchema']);
         $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('1'), 'application/json');
@@ -1861,22 +1856,20 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
-    public function reports_a_json_media_type_key_with_parameters(): void
+    public function a_json_media_type_key_with_parameters_is_enforced(): void
     {
         $schema = ['type' => 'object', 'required' => ['id']];
-        $this->assertSkippedFeature(
-            $this->responseSpec(['application/json; charset=utf-8' => ['schema' => $schema]]),
-            ['application/json; charset=utf-8', 'GET /pets response 200', 'media-type parameters'],
-        );
-        $this->assertTrue($this->runtimeResponse('{}', 'application/json')->isSkipped());
-
-        $operation = ['requestBody' => ['content' => ['application/json; charset=utf-8' => ['schema' => $schema]]]];
-        $this->assertSkippedFeature(
-            $this->operationSpec($operation, method: 'post'),
-            ['application/json; charset=utf-8', 'POST /pets request body', 'media-type parameters'],
-        );
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('{}'), 'application/json');
-        $this->assertTrue($result->isValid());
+        $content = ['application/json; charset=utf-8' => ['schema' => $schema]];
+        $stream = ['application/jsonl; charset=utf-8' => ['itemSchema' => ['type' => 'object']]];
+        foreach ([
+            $this->responseSpec($content),
+            $this->operationSpec(['requestBody' => ['content' => $content]], method: 'post'),
+            $this->responseSpec($stream, '3.2.0'),
+        ] as $spec) {
+            $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+            $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+            $this->assertSame([], $report['issues']);
+        }
     }
 
     #[Test]

@@ -815,7 +815,7 @@ class StubsCommandTest extends TestCase
         ]));
         $code = (string) file_get_contents($this->workDir . '/out/GetThingsTest.php');
 
-        // findJsonContentTypeForResponse() takes an exact match first and
+        // findJsonContentType() takes an exact match first and
         // otherwise the first literal JSON entry, so no Content-Type can ever
         // select the range. Stubbing it would validate the sibling's schema
         // and leave its own tuple uncovered, so it is reported instead.
