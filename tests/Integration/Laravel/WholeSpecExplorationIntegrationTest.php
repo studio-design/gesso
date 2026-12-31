@@ -137,6 +137,7 @@ class WholeSpecExplorationIntegrationTest extends TestCase
         // route that reads $request->cookie() rejects it.
         config()->set('gesso.spec.default', 'fuzz-cookie-parameters');
         config()->set('gesso.laravel.auto_assert', false);
+        config()->set('gesso.laravel.auto_validate_request', false);
 
         foreach ($this->exploreInvalidEndpoint('GET', '/c', [4], cases: 3, seed: 7) as $case) {
             $this->call('GET', $case->uri(), cookies: $case->cookies)->assertStatus(422);

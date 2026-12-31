@@ -126,9 +126,8 @@ names and need no rewrite: `withoutValidation()`,
 `withoutRequestValidation()`, `withoutResponseValidation()`, and
 `skipResponseCode()`.
 
-kirschbaum validates every request and response. Gesso does that only with
-`laravel.auto_assert` and `laravel.auto_validate_request` on, which
-`gesso config:migrate` proposes when it finds the package. The set does not
+kirschbaum validates every request and response. So does Gesso, unless
+`laravel.auto_assert` or `laravel.auto_validate_request` is `false`. The set does not
 rewrite these, because Gesso has no 1:1 equivalent:
 
 | kirschbaum | Gesso | Why it is manual |
@@ -147,7 +146,7 @@ Run [`gesso config:migrate`](../cli.md#migrate-a-configuration-configmigrate)
 first, while the `Spectator::using()` calls are still there: it turns a single
 spec name into `spec.default` and proposes `laravel.auto_assert` and
 `laravel.auto_validate_request`. Those two settings replace the assertions the
-set deletes; without them the migrated tests validate nothing.
+set deletes; with them off the migrated tests validate nothing.
 
 | Spectator | Gesso |
 | --- | --- |

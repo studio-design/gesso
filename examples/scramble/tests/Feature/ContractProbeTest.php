@@ -16,48 +16,36 @@ final class ContractProbeTest extends TestCase
 
     public function test_created_user_matches_generated_contract(): void
     {
-        $response = $this->postJson('/api/users', [
+        $this->postJson('/api/users', [
             'name' => 'Contract Probe',
             'email' => 'probe@example.test',
-        ]);
-        $response->assertCreated();
-        $this->assertOpenApiResponse($response);
+        ])->assertCreated();
     }
 
     public function test_validation_error_matches_generated_contract(): void
     {
-        $response = $this->postJson('/api/users', []);
-        $response->assertUnprocessable();
-        $this->assertOpenApiResponse($response);
+        $this->postJson('/api/users', [])->assertUnprocessable();
     }
 
     public function test_factory_backed_user_matches_generated_contract(): void
     {
         $user = User::factory()->create();
-        $response = $this->getJson('/api/users/' . $user->id);
-        $response->assertOk();
-        $this->assertOpenApiResponse($response);
+        $this->getJson('/api/users/' . $user->id)->assertOk();
     }
 
     public function test_authenticated_profile_matches_generated_contract(): void
     {
         $this->actingAs(User::factory()->create());
-        $response = $this->getJson('/api/profile');
-        $response->assertOk();
-        $this->assertOpenApiResponse($response);
+        $this->getJson('/api/profile')->assertOk();
     }
 
     public function test_unauthenticated_profile_matches_generated_contract(): void
     {
-        $response = $this->getJson('/api/profile');
-        $response->assertUnauthorized();
-        $this->assertOpenApiResponse($response);
+        $this->getJson('/api/profile')->assertUnauthorized();
     }
 
     public function test_missing_user_matches_generated_contract(): void
     {
-        $response = $this->getJson('/api/users/999999');
-        $response->assertNotFound();
-        $this->assertOpenApiResponse($response);
+        $this->getJson('/api/users/999999')->assertNotFound();
     }
 }

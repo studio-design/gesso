@@ -103,6 +103,7 @@ class AutoAssertIntegrationTest extends TestCase
     public function auto_assert_false_does_not_validate(): void
     {
         config()->set('gesso.laravel.auto_assert', false);
+        config()->set('gesso.laravel.auto_validate_request', false);
 
         $response = $this->get('/v1/pets?bad=1');
         $response->assertOk();
@@ -111,12 +112,12 @@ class AutoAssertIntegrationTest extends TestCase
     }
 
     #[Test]
-    public function auto_assert_not_set_defaults_to_skip(): void
+    public function the_trait_alone_validates_the_response(): void
     {
-        $response = $this->get('/v1/pets?bad=1');
-        $response->assertOk();
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('OpenAPI schema validation failed');
 
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
+        $this->get('/v1/pets?bad=1');
     }
 
     #[Test]
@@ -309,6 +310,8 @@ class AutoAssertIntegrationTest extends TestCase
     public function without_response_validation_skips_next_http_call(): void
     {
         config()->set('gesso.laravel.auto_assert', true);
+
+        config()->set('gesso.laravel.auto_validate_request', false);
 
         $response = $this->withoutResponseValidation()->get('/v1/pets?bad=1');
         $response->assertOk();

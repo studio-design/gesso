@@ -25,15 +25,37 @@ return [
 ];
 ```
 
-Add `ValidatesOpenApiSchema` to your base test case, then assert a normal Laravel response:
+Add `ValidatesOpenApiSchema` to the test case of your API tests:
 
 ```php
-$response = $this->getJson('/pets');
-$response->assertOk();
-$this->assertOpenApiResponse($response);
+use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
+
+abstract class ApiTestCase extends TestCase
+{
+    use ValidatesOpenApiSchema;
+}
 ```
 
-That is enough to validate. For the coverage report, the CI gates and the
+Every request that such a test sends is now checked against the document, and so
+is every response. A test needs no extra assertion:
+
+```php
+$this->getJson('/pets')->assertOk();
+```
+
+A request to a path that the document lacks fails with `GSO101`. Pages that are not
+part of the API, such as `GET /` in Laravel's `ExampleTest`, belong in a test case
+without the trait. For a single test use
+[`#[SkipOpenApi]`](../setup.md#opting-out-with-skipopenapi), and for a single call
+`$this->withoutValidation()`. A test that signs in with `actingAs()` sends no
+credentials; Gesso
+[stands in for them](../setup.md#auto-inject-dummy-credentials).
+
+To check only the responses you name, set `laravel.auto_assert` and
+`laravel.auto_validate_request` to `false` in `gesso.php` and call
+`$this->assertOpenApiResponse($response)`.
+
+For the coverage report, the CI gates and the
 baselines, register the PHPUnit extension in `phpunit.xml`:
 
 ```xml
@@ -48,7 +70,7 @@ The complete [`examples/laravel`](https://github.com/studio-design/gesso/tree/ma
 composer test
 ```
 
-Its second test switches on `auto_assert` and `auto_validate_request` for one test, demonstrating validation without an explicit assertion; set `laravel.auto_assert` / `laravel.auto_validate_request` in `gesso.php` to enable them suite-wide. The PHPUnit extension prints coverage for both tests.
+Its first test relies on the trait alone, and its second one switches the automatic validation off and asserts explicitly. The PHPUnit extension prints coverage for both tests.
 
 To send a body a PHP array cannot express (the empty object `{}`), use
 `$this->jsonRaw('PATCH', '/pets/1', '{}')`; see

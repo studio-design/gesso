@@ -37,13 +37,18 @@ report. Register it in `phpunit.xml`, before `</phpunit>`:
 ```
 
 `pest --init` wrote a `pest()->extend(...)` block to `tests/Pest.php`. Add
-`ValidatesOpenApiSchema` to that block; the expectations need it:
+`ValidatesOpenApiSchema` to that block. It checks every request and response of
+the tests in the folder, and the expectations need it:
 
 ```php
 pest()->extend(Tests\TestCase::class)
     ->use(Studio\Gesso\Laravel\ValidatesOpenApiSchema::class)
     ->in('Feature');
 ```
+
+Laravel's `tests/Feature/ExampleTest.php` requests `GET /`, which an API document
+usually lacks, so it now fails with `GSO101`. Delete it, or put
+`$this->withoutValidation()` before the call.
 
 Check a response of your application:
 
@@ -52,7 +57,7 @@ Check a response of your application:
 // tests/Feature/PetsTest.php
 
 it('lists pets as documented', function () {
-    expect($this->getJson('/api/pets'))->toMatchOpenApiResponse();
+    $this->getJson('/api/pets')->assertOk();
 });
 ```
 

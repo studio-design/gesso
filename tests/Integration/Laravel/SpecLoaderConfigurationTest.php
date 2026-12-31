@@ -53,11 +53,9 @@ final class SpecLoaderConfigurationTest extends TestCase
     {
         Route::get('/prefixed/v1/pets', static fn(): array => ['data' => [['id' => 'one', 'name' => 'Fido', 'tag' => null]]]);
 
-        $response = $this->getJson('/prefixed/v1/pets');
-
         $this->expectException(ExpectationFailedException::class);
         $this->expectExceptionMessage('/data/0/id');
-        $this->assertOpenApiResponse($response);
+        $this->getJson('/prefixed/v1/pets');
     }
 
     #[Test]

@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Unit\Config;
 use const JSON_THROW_ON_ERROR;
 
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Cli\StubsCommand;
 use Studio\Gesso\Config\ConfigMigrator;
@@ -217,9 +218,12 @@ final class ConfigMigratorTest extends TestCase
         $this->assertSame([
             'spec' => ['base_path' => 'openapi', 'default' => 'front'],
             'validation' => ['max_errors' => 5, 'skip_response_codes' => []],
-            'laravel' => ['auto_assert' => false, 'auto_validate_request' => true],
+            // v2 sent no credentials of its own, and request validation is on.
+            'laravel' => ['auto_assert' => false, 'auto_validate_request' => true, 'auto_inject_dummy_credentials' => false],
         ], $result['config']);
-        $this->assertSame(['laravel.auto_assert: config/gesso.php overrides the value from gesso.php (false replaces true).'], $result['warnings']);
+        $this->assertSame('laravel.auto_assert: config/gesso.php overrides the value from gesso.php (false replaces true).', $result['warnings'][0]);
+        $this->assertStringStartsWith('laravel.auto_assert: in Gesso 3.0 ValidatesOpenApiSchema validates every request and response by default', $result['warnings'][1]);
+        $this->assertCount(2, $result['warnings']);
     }
 
     /** The guide says to delete the file, so a name that never was a flat key counts too. */
@@ -323,6 +327,39 @@ final class ConfigMigratorTest extends TestCase
         $this->assertSame(['5\d\d'], $result['config']['validation']['skip_response_codes'] ?? null);
     }
 
+    /** The trait validated nothing in v2 until a switch was set. */
+    #[Test]
+    #[TestWith(['{"require": {"laravel/framework": "^13.0"}}'])]
+    #[TestWith(['{"require-dev": {"orchestra/testbench": "^11.0"}}'])]
+    public function a_v2_laravel_project_keeps_automatic_validation_off(string $composer): void
+    {
+        file_put_contents($this->dir . '/composer.json', $composer);
+        file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
+            . '<parameter name="specs" value="front"/></bootstrap></extensions></phpunit>');
+
+        $result = ConfigMigrator::scan($this->dir);
+
+        // The credentials too: an explicit request assertion fills them in with the switches off.
+        $this->assertSame(
+            ['auto_assert' => false, 'auto_validate_request' => false, 'auto_inject_dummy_credentials' => false],
+            $result['config']['laravel'] ?? null,
+        );
+        $this->assertStringContainsString('laravel.auto_assert, laravel.auto_validate_request: in Gesso 3.0', implode("\n", $result['warnings']));
+    }
+
+    /** The other package's trait validated both sides, and the proposal replaces it. */
+    #[Test]
+    public function a_v2_project_leaving_a_validating_trait_keeps_validating(): void
+    {
+        file_put_contents($this->dir . '/composer.json', '{"require-dev": {"kirschbaum-development/laravel-openapi-validator": "^3.0"}}');
+        file_put_contents($this->dir . '/config/gesso.php', "<?php return ['default_spec' => 'front'];");
+
+        $this->assertSame(
+            ['auto_assert' => true, 'auto_validate_request' => true, 'auto_inject_dummy_credentials' => false],
+            ConfigMigrator::scan($this->dir)['config']['laravel'] ?? null,
+        );
+    }
+
     /** v2 let the published Laravel config win over gesso.php, so its default must too. */
     #[Test]
     public function a_published_v2_default_overrides_gesso_php(): void
@@ -342,7 +379,7 @@ final class ConfigMigratorTest extends TestCase
 
         $result = ConfigMigrator::scan($this->dir);
 
-        $this->assertSame(['validation' => ['skip_response_codes' => ['5\d\d']]], $result['config']);
+        $this->assertSame(['validation' => ['skip_response_codes' => ['5\d\d']], 'laravel' => ['auto_assert' => false, 'auto_validate_request' => false, 'auto_inject_dummy_credentials' => false]], $result['config']);
         $this->assertCount(1, $result['findings']);
     }
 
@@ -351,7 +388,7 @@ final class ConfigMigratorTest extends TestCase
     {
         file_put_contents($this->dir . '/config/gesso.php', '<?php return ["skip_response_codes" => \Studio\Gesso\OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES, "validation" => ["skip_response_codes" => []]];');
 
-        $this->assertSame(['validation' => ['skip_response_codes' => []]], ConfigMigrator::scan($this->dir)['config']);
+        $this->assertSame(['validation' => ['skip_response_codes' => []], 'laravel' => ['auto_assert' => false, 'auto_validate_request' => false, 'auto_inject_dummy_credentials' => false]], ConfigMigrator::scan($this->dir)['config']);
     }
 
     #[Test]

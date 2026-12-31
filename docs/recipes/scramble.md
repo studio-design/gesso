@@ -89,8 +89,8 @@ Scramble puts `/api` in `servers[].url` and writes `/users` in `paths`, while
 Laravel receives `/api/users`. Gesso matches the two through the
 [server base path](../setup.md#server-base-paths), so no prefix setting is needed.
 
-Add `Studio\Gesso\Laravel\ValidatesOpenApiSchema` to your test class, then assert
-the real response after its expected status:
+Add `Studio\Gesso\Laravel\ValidatesOpenApiSchema` to your test class. It checks
+every request and response of the class; assert the expected status as usual:
 
 ```php
 namespace Tests\Feature;
@@ -104,17 +104,16 @@ final class UserContractTest extends TestCase
 
     public function test_invalid_user_matches_contract(): void
     {
-        $response = $this->postJson('/api/users', []);
-        $response->assertUnprocessable();
-        $this->assertOpenApiResponse($response);
+        $this->postJson('/api/users', [])->assertUnprocessable();
     }
 }
 ```
 
-With Pest, `expect($response)->toMatchOpenApiResponse()` makes the same check; see
+The empty request does not match the document, and passes because the document
+describes the 422 that answers it. With Pest the trait works the same way; see
 the [Pest quickstart](../quickstarts/pest.md).
 
-The example uses explicit response assertions. Its `actingAs()` test exercises
+The example's `actingAs()` test exercises
 Laravel's authentication middleware and the documented response; it does not
 prove token validation or enforce an OpenAPI security scheme.
 

@@ -54,6 +54,7 @@ class RuleRejectionIntegrationTest extends TestCase
         OpenApiCoverageTracker::current()->resetOn();
         ValidationOutput::reset();
         config()->set('gesso.spec.default', 'petstore-3.0');
+        config()->set('gesso.laravel.auto_assert', false);
         config()->set('gesso.laravel.auto_validate_request', true);
         $stderr = fopen('php://memory', 'w+');
         $this->assertNotFalse($stderr);
