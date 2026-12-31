@@ -7,9 +7,9 @@
 # path repository, so a shipped file that needs an excluded one passes the rest
 # of CI and breaks installs. This script builds the same archive with
 # `git archive` (which honours `export-ignore` too), installs it into a fresh
-# copy of the core quickstart through a Composer `artifact` repository, and
-# runs `gesso --version`, `gesso doctor`, a generated stub and the quickstart's
-# test against the installed copy.
+# copy of the core quickstart through a Composer `artifact` repository,
+# checks the agent guide and skill, and runs the CLI, a generated stub and
+# the quickstart's test against the installed copy.
 #
 # Usage: scripts/verify-installed-archive.sh [<git ref>]   (default: HEAD)
 # Needs git, php, composer, jq, zip and unzip. Leaves its work directory in place and
@@ -87,6 +87,15 @@ fi
 
 echo "--- gesso doctor"
 vendor/bin/gesso doctor --spec=openapi/petstore.json
+
+echo "--- coding agent guide, skill and failure lookup"
+for file in docs/agents.md resources/boost/skills/gesso-openapi-contract-testing/SKILL.md; do
+    if [ ! -s "vendor/studio-design/gesso/${file}" ]; then
+        echo "Missing or empty in the installed archive: ${file}" >&2
+        exit 1
+    fi
+done
+vendor/bin/gesso explain GSO212 --format=json | jq -e '.code == "GSO212"' > /dev/null
 
 echo "--- gesso stubs"
 vendor/bin/gesso stubs --spec=openapi/petstore.json --spec-name=petstore --output-dir=tests/Contract

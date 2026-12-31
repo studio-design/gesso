@@ -1,9 +1,13 @@
 # Core quickstart
 
+From `examples/core` in a Gesso checkout, run the example against the local
+library through its Composer path repository.
+
 ```bash
-composer require --dev "studio-design/gesso:^3.0@beta" phpunit/phpunit
 composer install
 composer test
 ```
 
-The passing test validates a response through the framework-independent API. The PHPUnit extension prints endpoint coverage when the suite finishes.
+Expect one validated response and zero skips. The test requires `Success`
+and prints a JSON diagnostic on a skip or mismatch. To use the published
+package in your own project, follow the [Core guide](../../docs/quickstarts/core.md).
