@@ -53,6 +53,9 @@ $argv = \array_values(\array_diff($argv, ['--json']));
 $asJson && \ob_start();
 $metrics = [];
 $calls = isset($argv[1]) ? \max(1, (int) $argv[1]) : 1_000;
+// CI also ends a round after this many milliseconds: one call takes from 10 µs
+// to 100 ms depending on the row, so no number of calls suits them all.
+$roundNs = isset($argv[2]) ? (int) $argv[2] * 1_000_000 : \PHP_INT_MAX;
 $rounds = 5;
 
 $pet = [
@@ -192,15 +195,17 @@ $run = static function (string $path, array $body) use ($strictRequired): void {
         throw new RuntimeException("The benchmark body for {$path} did not validate.");
     }
 };
-$median = static function (callable $call) use ($calls, $rounds): float {
+$median = static function (callable $call) use ($calls, $roundNs, $rounds): float {
     $call();
     $samples = [];
     for ($round = 0; $round < $rounds; $round++) {
+        $i = 0;
         $start = \hrtime(true);
-        for ($i = 0; $i < $calls; $i++) {
+        do {
             $call();
-        }
-        $samples[] = (\hrtime(true) - $start) / 1e3 / $calls;
+            $i++;
+        } while ($i < $calls && \hrtime(true) - $start < $roundNs);
+        $samples[] = (\hrtime(true) - $start) / 1e3 / $i;
     }
     \sort($samples);
 
@@ -208,7 +213,7 @@ $median = static function (callable $call) use ($calls, $rounds): float {
 };
 
 $hasFeature = \class_exists(SchemaBranchTracker::class);
-\printf("PHP %s, %d calls x %d rounds, median microseconds per call\n", \PHP_VERSION, $calls, $rounds);
+\printf("PHP %s, %d calls%s x %d rounds, median microseconds per call\n", \PHP_VERSION, $calls, isset($argv[2]) ? " or {$argv[2]} ms" : '', $rounds);
 $fresh = static function (): void {
     SchemaBranchTracker::resetCurrent();
     SchemaBranchTracker::current()->setRecording(true);
