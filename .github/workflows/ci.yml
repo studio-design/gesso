@@ -338,6 +338,12 @@ jobs:
         working-directory: examples/scramble
         run: composer verify
 
+      - name: Verify the same scenarios with single-line JSON under a coding agent
+        working-directory: examples/scramble
+        env:
+          AI_AGENT: '1'
+        run: composer verify
+
   docs:
     name: Documentation site
     runs-on: ubuntu-latest
