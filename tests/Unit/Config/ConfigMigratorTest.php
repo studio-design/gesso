@@ -7,6 +7,7 @@ namespace Studio\Gesso\Tests\Unit\Config;
 use const JSON_THROW_ON_ERROR;
 
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Cli\StubsCommand;
 use Studio\Gesso\Config\ConfigMigrator;
@@ -328,9 +329,11 @@ final class ConfigMigratorTest extends TestCase
 
     /** The trait validated nothing in v2 until a switch was set. */
     #[Test]
-    public function a_v2_laravel_project_keeps_automatic_validation_off(): void
+    #[TestWith(['{"require": {"laravel/framework": "^13.0"}}'])]
+    #[TestWith(['{"require-dev": {"orchestra/testbench": "^11.0"}}'])]
+    public function a_v2_laravel_project_keeps_automatic_validation_off(string $composer): void
     {
-        file_put_contents($this->dir . '/composer.json', '{"require": {"laravel/framework": "^13.0"}}');
+        file_put_contents($this->dir . '/composer.json', $composer);
         file_put_contents($this->dir . '/phpunit.xml', '<phpunit><extensions><bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension">'
             . '<parameter name="specs" value="front"/></bootstrap></extensions></phpunit>');
 

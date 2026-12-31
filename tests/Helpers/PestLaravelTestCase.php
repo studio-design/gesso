@@ -34,6 +34,9 @@ class PestLaravelTestCase extends TestCase
         OpenApiSpecLoader::configure(dirname(__DIR__) . '/fixtures/specs');
         OpenApiCoverageTracker::current()->resetOn();
         config()->set('gesso.spec.default', 'petstore-3.0');
+        // The expectations are the subject, so nothing is validated before them.
+        config()->set('gesso.laravel.auto_assert', false);
+        config()->set('gesso.laravel.auto_validate_request', false);
     }
 
     protected function tearDown(): void

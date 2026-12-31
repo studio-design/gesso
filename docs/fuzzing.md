@@ -641,7 +641,7 @@ final class PostV1PetsRegressionA1b2c3dTest extends TestCase
 
     public function test_post_v1_pets_regression(): void
     {
-        $response = $this->call(
+        $response = $this->withoutValidation()->call(
             'POST',
             '/api/v1/pets',
             server: $this->transformHeadersToServerVars([

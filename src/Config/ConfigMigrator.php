@@ -175,7 +175,7 @@ final class ConfigMigrator
     /** Whether phpunit.xml registers the Gesso extension, which in v2 loaded `front` without `specs`. */
     private bool $gessoExtensionRegistered = false;
 
-    /** Whether the project is a Laravel application, whose trait v2 left off by default. */
+    /** Whether the project is a Laravel application or package, whose trait v2 left off by default. */
     private bool $laravel = false;
 
     private function __construct(private readonly string $root) {}
@@ -187,7 +187,9 @@ final class ConfigMigrator
     {
         $migrator = new self(rtrim($root, '/\\'));
         $composer = $migrator->readComposer();
-        $migrator->laravel = self::requirement($composer, 'laravel/framework') !== null || is_file($migrator->root . '/config/gesso.php');
+        $migrator->laravel = self::requirement($composer, 'laravel/framework') !== null ||
+            self::requirement($composer, 'orchestra/testbench') !== null ||
+            is_file($migrator->root . '/config/gesso.php');
         $migrator->checkTestRunnerVersions($composer);
         $migrator->scanCompetitors($composer);
         $migrator->readExistingGessoPhp();
