@@ -569,7 +569,8 @@ $this->exploreInvalidEndpoint(
     seed: 7,
 )->each(function (ExploredCase $case): void {
     $form = $case->contentType === 'application/x-www-form-urlencoded';
-    $response = $this->call(
+    // The request is invalid on purpose; the trait still checks the response.
+    $response = $this->withoutRequestValidation()->call(
         'POST',
         $case->uri('/api'),
         parameters: $form ? $case->bodyAsFormFields() : [],

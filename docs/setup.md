@@ -202,7 +202,8 @@ return [
         'skip_response_codes' => [],          // e.g. ['5\d\d'] to skip server errors
     ],
     'laravel' => [
-        'auto_assert' => false,
+        'auto_assert' => true,            // the default: check every response
+        'auto_validate_request' => true,  // the default: check every request
     ],
 ];
 ```
@@ -211,7 +212,7 @@ return [
 application root. Since 3.0 Laravel no longer reads the flat keys of a v2
 `config/gesso.php`: one still present fails at boot naming its `gesso.php` key.
 In a test, override a setting under the same path, for example
-`config()->set('gesso.laravel.auto_assert', true)`. See [Laravel route parity](laravel-route-parity.md) for filters,
+`config()->set('gesso.laravel.auto_assert', false)`. See [Laravel route parity](laravel-route-parity.md) for filters,
 JSON output, and CI exit codes.
 
 With `spec.default` set, use the trait — no per-class override needed:
@@ -225,9 +226,8 @@ class GetPetsTest extends TestCase
 
     public function test_list_pets(): void
     {
-        $response = $this->get('/api/v1/pets');
-        $response->assertOk();
-        $this->assertOpenApiResponse($response);
+        // The trait checks the request and the response.
+        $this->get('/api/v1/pets')->assertOk();
     }
 }
 ```
@@ -597,15 +597,7 @@ Notes:
 
 ## Auto-assert every response
 
-Forgetting `$this->assertOpenApiResponse($response)` in a test means the contract is silently unchecked. Enable `laravel.auto_assert` to validate every response produced by Laravel's HTTP helpers automatically — just include the trait:
-
-```php
-// gesso.php
-return [
-    'spec' => ['default' => 'front'],
-    'laravel' => ['auto_assert' => true],
-];
-```
+Forgetting `$this->assertOpenApiResponse($response)` in a test would leave the contract silently unchecked. In Laravel the trait therefore validates every response produced by the HTTP helpers (`laravel.auto_assert`):
 
 ```php
 use Studio\Gesso\Laravel\ValidatesOpenApiSchema;
@@ -624,12 +616,14 @@ class GetPetsTest extends TestCase
 
 Notes:
 
-- Defaults to `false` so existing test suites keep their explicit-assert behavior.
+- Defaults to `true` since 3.0. Set `laravel.auto_assert` to `false` to validate only what a test asserts explicitly.
+- A response to a path, method or status that the document lacks fails. Leave a call or a test out with [`withoutValidation()`](#per-request-skip-with-withoutvalidation) or [`#[SkipOpenApi]`](#opting-out-with-skipopenapi).
+- An explicit assertion with other terms than the automatic one (another spec, `skipResponseCodes:`) runs after it. Put `withoutResponseValidation()` or `skipResponseCode()` before the call.
 - Auto-assert hooks into `MakesHttpRequests::createTestResponse()`. Responses you construct manually (outside `$this->get()`, `$this->post()`, etc.) are not touched.
 - Idempotency is keyed on the `(spec, method, path)` tuple. Calling `assertOpenApiResponse($response)` after auto-assert with the matching signature is a no-op. Calling it with a different `method`/`path` — or a different `#[OpenApiSpec]` — runs validation again.
 - When auto-assert fails, the exception is thrown from inside `$this->get(...)`, so any chained assertion on the same line (`$this->get(...)->assertOk()`) will not run. This is usually what you want — the schema failure takes precedence over status-code checks.
 - `auto_assert` accepts boolean-compatible values (`true`/`false`/`"1"`/`"0"`/`"true"`/`"false"`) so an environment-driven value works. Unrecognized values fail the test loudly with a clear message, not silently.
-- Streamed responses (`StreamedResponse`, binary downloads) cause `getContent()` to return `false`, which fails auto-assert with a clear message. If you enable `auto_assert` on tests that exercise streams, scope the config change per-test or fall back to explicit manual asserts.
+- Streamed responses (`StreamedResponse`, binary downloads) cause `getContent()` to return `false`, which fails auto-assert with a clear message. Put `withoutResponseValidation()` before a call that streams.
 
 ## Opting out with `#[SkipOpenApi]`
 
@@ -783,7 +777,7 @@ already sends raw JSON.
 
 ## Auto-validate every request
 
-Request-side contract drift (missing query params, body-shape divergence, absent security headers) goes undetected unless the test explicitly checks for it. Enable `laravel.auto_validate_request` to run `OpenApiRequestValidator` against every request Laravel's HTTP helpers dispatch:
+Request-side contract drift (missing query params, body-shape divergence, absent security headers) would go undetected unless the test explicitly checks for it. In Laravel the trait therefore runs `OpenApiRequestValidator` against every request the HTTP helpers dispatch. Both keys below default to `true` since 3.0:
 
 ```php
 // gesso.php
@@ -791,7 +785,7 @@ return [
     'spec' => ['default' => 'front'],
     'laravel' => [
         'auto_validate_request' => true,
-        'auto_inject_dummy_credentials' => true, // optional — see below
+        'auto_inject_dummy_credentials' => true, // see below
     ],
 ];
 ```
@@ -800,10 +794,10 @@ Validation covers path / query / header parameters, request body (JSON Schema), 
 
 Notes:
 
-- Independent of `auto_assert` — either side can be enabled on its own. Both default to `false` for backward compatibility.
+- Independent of `auto_assert` — either side can be switched off on its own.
 - `withoutRequestValidation()` and `#[SkipOpenApi]` both opt a single call (or a whole test) out of request validation, with the same per-request semantics already documented for response-side auto-assert.
 - `auto_validate_request` accepts boolean-compatible values (`"true"`, `"1"`, etc.) like `auto_assert`. Unrecognized values fail the test loudly.
-- Coverage is recorded for every matched request path, so enabling auto-validate-request without auto-assert still lights up your coverage report.
+- Coverage is recorded for every matched request path, so auto-validate-request without auto-assert still lights up your coverage report.
 
 ## Skip request validation when the response is a documented 4xx
 
@@ -897,7 +891,7 @@ Notes:
 
 ## Auto-inject dummy credentials
 
-When `auto_validate_request=true`, endpoints whose spec declares an enforceable security scheme (`http` + `bearer`, or `apiKey` in header / cookie / query) fail the security check unless the test supplies the credential. For test suites that authenticate via `actingAs()` or middleware bypass — and therefore never set real credentials — set `auto_inject_dummy_credentials=true` to auto-inject fixed dummy values into the validator's view of the request:
+When `auto_validate_request=true`, endpoints whose spec declares an enforceable security scheme (`http` + `bearer`, or `apiKey` in header / cookie / query) fail the security check unless the test supplies the credential. Test suites that authenticate via `actingAs()` or middleware bypass never set real credentials, so `auto_inject_dummy_credentials`, which defaults to `true` since 3.0, puts fixed dummy values into the validator's view of the request:
 
 ```php
 class SecureEndpointTest extends TestCase
@@ -920,6 +914,7 @@ Notes:
 - **Injected kinds**: `Authorization: Bearer test-token` for `http` + `bearer`, and a fixed `test-api-key` value for every `apiKey` scheme (header / cookie / query) the operation declares. `oauth2`, `openIdConnect`, `mutualTLS`, and non-bearer `http` schemes are silent-passed by the validator and therefore not injected.
 - **Never overrides non-empty user values**: if the test already set a non-empty value for the credential slot — an `Authorization` header in any case, the named cookie, or the named query / header parameter — the user's value wins, even when it is deliberately malformed. Empty-string values count as absent and are injected over, matching the validator's own missing-credential definition.
 - **Requires `auto_validate_request=true`** — the inject is a sub-feature of request validation. Setting the inject flag alone has no effect.
+- **What it hides**: a request without credentials to a secured operation passes the request check, so an endpoint that forgot its middleware is not reported. The [`ignored_auth`](contract-checks.md#ignored_auth) contract check finds it. Set the key to `false` where tests send real credentials.
 - **Bearer only**: set `laravel.auto_inject_dummy_credentials = 'bearer'` to inject only HTTP Bearer credentials (the behavior of v2's removed `auto_inject_dummy_bearer` key); `true` also injects `apiKey` schemes.
 
 ## Acknowledging an unvalidatable security scheme

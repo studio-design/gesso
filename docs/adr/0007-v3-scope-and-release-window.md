@@ -307,3 +307,22 @@ need no amendment.
    The built-in request-downgrade defaults stay different per entry point
    (2026-12-07). A package split, and an `opis/json-schema` major without
    evidence, stay unauthorized.
+
+### 2026-12-31 — the Laravel trait validates by default
+
+The owner decided on 2026-12-31 that three defaults change before GA, beyond
+rule 2 ([#1206](https://github.com/studio-design/gesso/issues/1206)):
+`laravel.auto_assert`, `laravel.auto_validate_request` and
+`laravel.auto_inject_dummy_credentials` are `true`.
+
+- **Why now.** A suite with the trait and no assertion was green whatever the
+  application returned. After GA the change would need a major.
+- **Why the credentials.** A test that uses `actingAs()` sends none, so request
+  validation alone would fail every test of a secured operation. The other
+  Laravel package that validates by default does the same.
+- **Unknown paths still fail.** A path scope would be additive and can follow.
+- **Migration.** `UPGRADING.md` has a section, and `gesso config:migrate` writes
+  the v2 values for a Laravel project in which it finds a v2 source. As with the
+  2026-12-25 items, it cannot detect a project already on `gesso.php`.
+- **Release window.** GA waits for this change, on the terms of item 5 of the
+  2026-12-25 amendment.

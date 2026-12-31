@@ -71,6 +71,7 @@ final class ConfigMigrateCliIntegrationTest extends TestCase
             'validation' => ['skip_response_codes' => ['5\d\d']],
             'laravel' => [
                 'auto_assert' => true,
+                'auto_validate_request' => false,
                 'auto_inject_dummy_credentials' => 'bearer',
                 'route_parity' => ['external_operation_ids' => ['healthCheck']],
             ],

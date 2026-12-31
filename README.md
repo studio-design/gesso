@@ -16,11 +16,11 @@ lists the documented responses that no test has covered. It works with Laravel,
 Symfony, PSR-7 messages, and PHPUnit without a framework.
 
 ```php
+use ValidatesOpenApiSchema; // in the Laravel test case
+
 public function test_list_pets(): void
 {
-    $response = $this->getJson('/pets');
-
-    $this->assertOpenApiResponse($response);
+    $this->getJson('/pets')->assertOk(); // the request and the response are checked here
 }
 ```
 
@@ -111,19 +111,19 @@ prints the report:
 </extensions>
 ```
 
-**3. Assert in a test.** Add the trait of your framework to the test case:
+**3. Add the trait of your framework to the test case:**
 
 | | Trait | Assertion |
 | --- | --- | --- |
-| Laravel | `Studio\Gesso\Laravel\ValidatesOpenApiSchema` | `$this->assertOpenApiResponse($response)` |
+| Laravel | `Studio\Gesso\Laravel\ValidatesOpenApiSchema` | none: every request and response of the test is checked |
 | Symfony | `Studio\Gesso\Symfony\OpenApiAssertions` | `$this->assertOpenApiExchange($client)` |
 | PSR-7 | `Studio\Gesso\Psr7\OpenApiAssertions` | `$this->assertOpenApiExchange($request, $response)` |
 | Pest | [the plugin](docs/pest-plugin.md) | `expect($response)->toMatchOpenApiResponse()` |
 
-Laravel and Symfony can also check every request and response without an assertion in
-each test: set [`laravel.auto_assert` and `laravel.auto_validate_request`](docs/setup.md),
-or use [`ValidatesOpenApiExchanges`](docs/contract-testing-symfony.md#automatic-validation)
-in Symfony.
+In Laravel a request to a path that the document lacks fails too; see
+[how to leave a call or a test out](docs/setup.md#opting-out-with-skipopenapi). Symfony
+can check every exchange with
+[`ValidatesOpenApiExchanges`](docs/contract-testing-symfony.md#automatic-validation).
 
 ## What it does
 

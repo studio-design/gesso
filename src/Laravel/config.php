@@ -37,10 +37,12 @@ return [
     // ],
 
     // 'laravel' => [
-    //     'auto_assert' => false,
-    //     'auto_validate_request' => false,
-    //     // false, true (Bearer and API keys), or 'bearer' (Bearer only).
-    //     'auto_inject_dummy_credentials' => false,
+    //     // ValidatesOpenApiSchema validates every response and every request.
+    //     'auto_assert' => true,
+    //     'auto_validate_request' => true,
+    //     // Stands in for credentials an actingAs() test does not send:
+    //     // true (Bearer and API keys), 'bearer' (Bearer only), or false.
+    //     'auto_inject_dummy_credentials' => true,
     //     // 'off', 'warn' (STDERR), or 'fail': a #[SkipOpenApi] without a reason.
     //     'require_skip_reason' => 'warn',
     //     // 'off', 'warn' (STDERR), or 'fail': a spec-valid request that a Laravel

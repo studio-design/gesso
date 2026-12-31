@@ -37,6 +37,8 @@ class AutoValidateRequestIntegrationTest extends TestCase
         OpenApiSpecLoader::configure(dirname(__DIR__, 2) . '/fixtures/specs');
         OpenApiCoverageTracker::current()->resetOn();
         config()->set('gesso.spec.default', 'petstore-3.0');
+        // The request side alone, unless a test turns the response side on.
+        config()->set('gesso.laravel.auto_assert', false);
     }
 
     protected function tearDown(): void
@@ -143,6 +145,7 @@ class AutoValidateRequestIntegrationTest extends TestCase
     #[Test]
     public function json_raw_headers_override_the_json_defaults(): void
     {
+        config()->set('gesso.laravel.auto_validate_request', false);
         $seen = null;
         Route::post('/echo-content-type', static function (Request $request) use (&$seen) {
             $seen = [$request->header('Content-Type'), $request->header('Accept'), $request->getContent()];
@@ -154,6 +157,23 @@ class AutoValidateRequestIntegrationTest extends TestCase
             ->assertNoContent();
 
         $this->assertSame(['application/merge-patch+json', 'application/json', '{"a":1}'], $seen);
+    }
+
+    #[Test]
+    public function the_trait_alone_validates_the_request(): void
+    {
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('OpenAPI request validation failed');
+
+        $this->postJson('/v1/pets', ['not_name' => 'x']);
+    }
+
+    #[Test]
+    public function the_trait_alone_fills_in_credentials_the_test_does_not_send(): void
+    {
+        $this->get('/v1/secure/bearer')->assertOk();
+
+        $this->assertArrayHasKey('GET /v1/secure/bearer', OpenApiCoverageTracker::current()->getCoveredOn()['petstore-3.0'] ?? []);
     }
 
     #[Test]
@@ -216,9 +236,9 @@ class AutoValidateRequestIntegrationTest extends TestCase
     #[Test]
     public function auto_inject_off_still_fails_bearer_endpoint_without_header(): void
     {
-        // Default off: the test-author must set a real Authorization header
-        // or opt into auto-inject. Confirms the feature is gated.
+        // Switched off, the test must send a real Authorization header.
         config()->set('gesso.laravel.auto_validate_request', true);
+        config()->set('gesso.laravel.auto_inject_dummy_credentials', false);
 
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('Authorization header is missing');

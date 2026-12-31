@@ -29,7 +29,9 @@ it('skips body validation for an undocumented status via skipResponseCodes', fun
     // defined". The skipResponseCodes named argument tells the validator to
     // accept the undocumented status and skip body validation for this single
     // call (the standard `skip_response_codes` config still applies on top).
-    $response = $this->getJson('/v1/health');
+    // The trait would check the response first, on its own terms, so this call
+    // opts out of that.
+    $response = $this->withoutValidation()->getJson('/v1/health');
 
     expect($response)->toMatchOpenApiResponse(skipResponseCodes: ['503']);
 });
