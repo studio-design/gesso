@@ -146,11 +146,14 @@ $drift = checkSuite('drift', 6, 3);
 foreach ($drift->xpath('//failure') as $failure) {
     $text = (string) $failure;
     $start = \strpos($text, "\n{");
-    $end = \strrpos($text, "\n}");
-    ensure($start !== false && $end !== false, 'Expected a structured Gesso validation failure');
-    $result = \json_decode(\substr($text, $start + 1, $end - $start + 1), true, flags: \JSON_THROW_ON_ERROR);
+    ensure($start !== false, 'Expected a structured Gesso validation failure');
+    // PHPUnit separates the trace with a blank line. The JSON above it can
+    // be pretty-printed or a single line when a coding agent is detected.
+    [$document] = \explode("\n\n", \substr($text, $start + 1), 2);
+    $result = \json_decode($document, true, flags: \JSON_THROW_ON_ERROR);
     $issue = $result['issues'][0] ?? [];
-    ensure(($issue['category'] ?? null) === 'response.body' &&
+    ensure(($issue['code'] ?? null) === 'GSO212' &&
+        ($issue['category'] ?? null) === 'response.body' &&
         ($issue['instance_path'] ?? null) === '/data/id' &&
         ($issue['keyword'] ?? null) === 'type', 'Expected an id type mismatch');
 }
