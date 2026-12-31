@@ -591,6 +591,9 @@ final class ConfigMigrator
             return;
         }
         $config = $this->evaluate($file);
+        if (is_array($config)) {
+            $this->warnAboutExpressions($file);
+        }
         $values = [];
         $prefix = is_array($config) ? ($config['path_prefix'] ?? null) : self::literal($path, 'path_prefix');
         if (is_string($prefix) && trim($prefix, '/') !== '') {
@@ -617,11 +620,28 @@ final class ConfigMigrator
     private function translateKirschbaumConfig(): void
     {
         $file = 'config/openapi_validator.php';
-        $specPath = null;
+        $specPath = $prefix = null;
         if (is_file($this->root . '/' . $file)) {
             $config = $this->evaluate($file);
+            if (is_array($config)) {
+                $this->warnAboutExpressions($file);
+            }
             $specPath = is_array($config) ? ($config['spec_path'] ?? null) : self::literal($this->root . '/' . $file, 'spec_path');
-            $this->finding('competitor-config', $file, null, 'laravel-openapi-validator configuration.', 'spec_path is translated into spec.base_path + spec.default; delete the file with the package');
+            $prefix = is_array($config) ? ($config['api_prefix'] ?? null) : self::literal($this->root . '/' . $file, 'api_prefix');
+            $isUrl = is_string($specPath) && preg_match('~^https?://~i', $specPath) === 1;
+            $this->finding(
+                'competitor-config',
+                $file,
+                null,
+                'laravel-openapi-validator configuration.',
+                ($isUrl
+                    ? 'spec_path is a URL and spec.base_path is a local directory: save the document there, or set it up as a remote spec (docs/setup.md#remote-spec-sources-opt-in); api_prefix is translated into spec.strip_prefixes; '
+                    : 'spec_path and api_prefix are translated into spec.base_path + spec.default and spec.strip_prefixes; ')
+                . 'delete the file with the package',
+            );
+            if ($isUrl) {
+                $specPath = null;
+            }
         } elseif (is_file($this->root . '/openapi.yaml')) {
             $specPath = $this->root . '/openapi.yaml';
         }
@@ -629,6 +649,9 @@ final class ConfigMigrator
         $values = ['laravel.auto_assert' => true, 'laravel.auto_validate_request' => true, 'validation.skip_response_codes' => ['5\d\d']];
         if (is_string($specPath) && $specPath !== '') {
             $values += $this->specLocation($specPath);
+        }
+        if (is_string($prefix) && trim($prefix, '/') !== '') {
+            $values['spec.strip_prefixes'] = ['/' . trim($prefix, '/')];
         }
         $this->addLayer('laravel-openapi-validator', $values);
     }
@@ -766,11 +789,16 @@ final class ConfigMigrator
             }
         }
         $this->finding('laravel-config', $file, null, 'config/gesso.php is the v2 Laravel configuration.', 'delete it once gesso.php is written, then run php artisan config:clear');
-        if ($this->hasExpressions($file)) {
-            $this->warnings[] = 'config/gesso.php calls env() or other functions; the proposal holds their current values as literals. Re-wrap any value that must stay environment-driven by hand, for example getenv(\'X\') ?: \'default\' (env() is not available when PHPUnit reads gesso.php).';
-        }
+        $this->warnAboutExpressions($file);
         $this->addLayer($file, $values);
         $this->addLayer($file, $nested, dropDefaults: false);
+    }
+
+    private function warnAboutExpressions(string $file): void
+    {
+        if ($this->hasExpressions($file)) {
+            $this->warnings[] = $file . ' calls env() or other functions; the proposal holds their current values as literals. Re-wrap any value that must stay environment-driven by hand, for example getenv(\'X\') ?: \'default\' (env() is not available when PHPUnit reads gesso.php).';
+        }
     }
 
     /**
