@@ -1735,12 +1735,12 @@ trait ValidatesOpenApiSchema
 
     private function isAutoAssertEnabled(): bool
     {
-        return $this->resolveBoolConfig('laravel.auto_assert');
+        return $this->resolveBoolConfig('laravel.auto_assert', true);
     }
 
     private function isAutoValidateRequestEnabled(): bool
     {
-        return $this->resolveBoolConfig('laravel.auto_validate_request');
+        return $this->resolveBoolConfig('laravel.auto_validate_request', true);
     }
 
     /** `'bearer'` injects HTTP Bearer only; `true` every inject-eligible scheme. */
@@ -1750,7 +1750,7 @@ trait ValidatesOpenApiSchema
             return 'bearer';
         }
 
-        return $this->resolveBoolConfig('laravel.auto_inject_dummy_credentials');
+        return $this->resolveBoolConfig('laravel.auto_inject_dummy_credentials', true);
     }
 
     /**
@@ -1760,9 +1760,9 @@ trait ValidatesOpenApiSchema
      * explicit cast. Anything else raises a loud PHPUnit failure so a typo
      * is not silently read as "off".
      *
-     * `$default` is returned when the key is entirely absent (most flags
-     * default off, but `enforce_discriminator` defaults on — Issue #262); an
-     * explicit `null` value still coerces to false.
+     * `$default` is returned when the key is entirely absent, as it is when
+     * the service provider is not registered; an explicit `null` value still
+     * coerces to false.
      */
     private function resolveBoolConfig(string $key, bool $default = false): bool
     {

@@ -6,4 +6,4 @@ composer install
 composer test
 ```
 
-The fixture covers explicit response assertions and the `auto_assert` / `auto_validate_request` switches. Settings live in [`gesso.php`](gesso.php) beside `phpunit.xml.dist` (there is no `config/gesso.php` to publish); its PHPUnit extension prints endpoint coverage.
+The fixture covers the automatic validation of the trait, and explicit response assertions with the `auto_assert` / `auto_validate_request` switches off. Settings live in [`gesso.php`](gesso.php) beside `phpunit.xml.dist` (there is no `config/gesso.php` to publish); its PHPUnit extension prints endpoint coverage.

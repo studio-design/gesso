@@ -799,6 +799,44 @@ parameters or a published Laravel config) that did not set one, and for a
 project coming from `kirschbaum-development/laravel-openapi-validator`. A
 project already on `gesso.php`, including a 3.0 beta, gets no change from it.
 
+### The Laravel trait validates every call
+
+`laravel.auto_assert`, `laravel.auto_validate_request` and
+`laravel.auto_inject_dummy_credentials` now default to `true`; they were
+`false`. A test case with `ValidatesOpenApiSchema` checks every request it sends
+and every response it gets, without `assertOpenApiResponse()`. Before, a suite
+with the trait and no assertion was green whatever the application returned.
+
+Tests that passed can now fail because
+
+- the document lacks the path, method or status (`GSO101`, `GSO102`, `GSO203`);
+- the request does not match the document, which nothing checked before. A
+  documented 422 or 400 still excuses the invalid request that caused it;
+- an assertion with its own terms, such as `toMatchOpenApiResponse(spec: 'admin')`,
+  now runs after the automatic check. Put `withoutValidation()` before the call.
+
+Leave a test out with `#[SkipOpenApi(reason: '…')]` and a call with
+`withoutValidation()`, or record the failures in a
+[violation baseline](docs/baseline.md). To keep the old behaviour, add this to
+`gesso.php`:
+
+```php
+'laravel' => [
+    'auto_assert' => false,
+    'auto_validate_request' => false,
+    'auto_inject_dummy_credentials' => false,
+],
+```
+
+The third line matters with the other two as well: `toMatchOpenApiRequest()` and
+`expectInvalidRequest()` run with the switches off, and no longer report missing
+credentials (`GSO107`) while it is `true`.
+
+`gesso config:migrate` writes these lines for a Laravel project in which it finds
+v2 settings (PHPUnit extension parameters or a published `config/gesso.php`) that
+did not set the keys. A v2 project without either, and a project already on
+`gesso.php`, including a 3.0 beta, get no change from it and have to add them.
+
 ### 405 responses need an `Allow` header
 
 The `unsupported_method` contract check now fails a 405 that has no `Allow`

@@ -318,7 +318,9 @@ final class StubRenderer
             }
             $body[] = '';
         }
-        $body[] = '$response = $this->call(';
+        // A reduced body, like a negative case, may violate the request schema,
+        // and the assertion below names the spec to check the response against.
+        $body[] = '$response = $this->withoutValidation()->call(';
         $body[] = '    ' . $this->literal($case->method->value) . ',';
         $body[] = '    ' . $this->literal($case->uri($this->requestPrefix)) . ',';
         if ($form !== null) {

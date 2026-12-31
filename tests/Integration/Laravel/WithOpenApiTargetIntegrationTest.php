@@ -38,6 +38,9 @@ class WithOpenApiTargetIntegrationTest extends TestCase
         OpenApiSpecLoader::configure(dirname(__DIR__, 2) . '/fixtures/specs');
         OpenApiCoverageTracker::current()->resetOn();
         config()->set('gesso.spec.default', 'webhooks-callbacks-3.1');
+        // The target validates without the switches.
+        config()->set('gesso.laravel.auto_assert', false);
+        config()->set('gesso.laravel.auto_validate_request', false);
     }
 
     protected function tearDown(): void

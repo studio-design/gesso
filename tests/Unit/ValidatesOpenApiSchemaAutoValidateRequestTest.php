@@ -146,6 +146,7 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
         // Authorization header must fail request validation — proves that the
         // security-side of the validator is wired through.
         $GLOBALS['__openapi_testing_config']['gesso.laravel.auto_validate_request'] = true;
+        $GLOBALS['__openapi_testing_config']['gesso.laravel.auto_inject_dummy_credentials'] = false;
 
         $request = Request::create('/v1/secure/bearer', 'GET');
 
@@ -169,13 +170,12 @@ class ValidatesOpenApiSchemaAutoValidateRequestTest extends TestCase
     }
 
     #[Test]
-    public function auto_validate_request_not_set_defaults_to_skip(): void
+    public function auto_validate_request_not_set_validates(): void
     {
         $request = $this->makeJsonRequest('POST', '/v1/pets', ['not_name' => 'x']);
 
+        $this->expectException(AssertionFailedError::class);
         $this->maybeAutoValidateOpenApiRequest($request, HttpMethod::POST, '/v1/pets');
-
-        $this->assertArrayNotHasKey('petstore-3.0', OpenApiCoverageTracker::current()->getCoveredOn());
     }
 
     #[Test]
