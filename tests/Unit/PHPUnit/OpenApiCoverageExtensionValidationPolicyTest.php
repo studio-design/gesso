@@ -15,6 +15,7 @@ use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\Deprecations;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\PHPUnit\ExtensionParameters;
 use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
@@ -75,6 +76,7 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
         ValidationPolicyDefaults::reset();
         SchemaValueValidator::configureCacheMemory(null);
         SchemaValidatorRunner::configureSharedBudget(null);
+        YamlDocumentCache::configure(false);
         SchemaBranchTracker::resetCurrent();
         TrafficRecorder::resetCurrent();
         TestIndexTracker::resetCurrent();
@@ -203,6 +205,19 @@ class OpenApiCoverageExtensionValidationPolicyTest extends TestCase
         $this->bootstrap();
 
         $this->assertSame(SchemaValueValidator::DEFAULT_MAX_CACHED_BYTES, self::fuzzCacheBudget());
+    }
+
+    #[Test]
+    public function the_yaml_spec_cache_is_on_unless_it_is_turned_off(): void
+    {
+        $this->bootstrap();
+        $this->assertStringStartsWith(sys_get_temp_dir() . '/gesso-yaml', (string) YamlDocumentCache::directory());
+
+        $this->bootstrap(['spec_cache_dir' => '/elsewhere']);
+        $this->assertStringStartsWith('/elsewhere/gesso-yaml', (string) YamlDocumentCache::directory());
+
+        $this->bootstrap(['spec_cache' => false]);
+        $this->assertNull(YamlDocumentCache::directory());
     }
 
     #[Test]

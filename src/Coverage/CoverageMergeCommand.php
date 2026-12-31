@@ -28,6 +28,7 @@ use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Internal\TerminalText;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\PHPUnit\CoverageReportSubscriber;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -707,7 +708,9 @@ final class CoverageMergeCommand
             if (($options['config'] ?? null) === '') {
                 throw new InvalidGessoConfigurationException('--config must name a gesso.php file.');
             }
-            $shared = ConfigurationBridge::phpunit(GessoConfig::load($options['config'] ?? null, detectSpec: !isset($options['spec_base_path'])));
+            $config = GessoConfig::load($options['config'] ?? null, detectSpec: !isset($options['spec_base_path']));
+            YamlDocumentCache::useConfig($config);
+            $shared = ConfigurationBridge::phpunit($config);
         } catch (InvalidGessoConfigurationException $e) {
             $this->writeStderr('[Gesso] FATAL: ' . FailureCatalogue::tag($e->failureCode) . " {$e->getMessage()}\n");
 

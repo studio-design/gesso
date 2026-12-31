@@ -75,6 +75,8 @@ final class GessoConfigTest extends TestCase
             'spec.default',
             'spec.names',
             'spec.strip_prefixes',
+            'spec.cache',
+            'spec.cache_dir',
             'validation.format',
             'validation.max_errors',
             'validation.enforce_discriminator',
@@ -679,6 +681,8 @@ final class GessoConfigTest extends TestCase
                 'default' => 'front',
                 'names' => ['front', 'admin'],
                 'strip_prefixes' => ['/api'],
+                'cache' => true,
+                'cache_dir' => 'var/cache',
             ],
             'validation' => [
                 'format' => 'json',

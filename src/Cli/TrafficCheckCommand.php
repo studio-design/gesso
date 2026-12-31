@@ -26,6 +26,7 @@ use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Internal\TerminalText;
 use Studio\Gesso\Internal\ToolVersion;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiVersion;
@@ -162,6 +163,7 @@ final class TrafficCheckCommand
 
         try {
             $config = GessoConfig::load($options['config'] ?? null);
+            YamlDocumentCache::useConfig($config);
         } catch (InvalidGessoConfigurationException $e) {
             return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage());
         }
