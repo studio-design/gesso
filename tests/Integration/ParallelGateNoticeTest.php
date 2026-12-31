@@ -93,6 +93,18 @@ final class ParallelGateNoticeTest extends TestCase
         );
     }
 
+    #[Test]
+    public function a_generating_run_names_the_generating_merge(): void
+    {
+        $this->assertStringContainsString(
+            'Run `GESSO_BASELINE_GENERATE=1 vendor/bin/gesso coverage:merge` to get',
+            $this->bootstrap(
+                ['min_response_coverage' => '90', 'baseline_file' => sys_get_temp_dir() . '/gesso-never-written.json'],
+                environment: ['GESSO_BASELINE_GENERATE' => '1'],
+            ),
+        );
+    }
+
     /** `coverage:merge` alone would read ./gesso.php and miss the gate. */
     #[Test]
     public function a_configuration_file_elsewhere_is_part_of_the_command(): void
@@ -118,15 +130,18 @@ final class ParallelGateNoticeTest extends TestCase
         $this->assertSame("tests ran\n", $this->bootstrap($settings, $throughParatest, $partial, $shard));
     }
 
-    /** @param array<string, string> $settings */
-    private function bootstrap(array $settings, bool $throughParatest = true, bool $partial = false, string $shard = ''): string
+    /**
+     * @param array<string, string> $settings
+     * @param array<string, string> $environment
+     */
+    private function bootstrap(array $settings, bool $throughParatest = true, bool $partial = false, string $shard = '', array $environment = []): string
     {
         $process = proc_open(
             [PHP_BINARY, '-r', self::BOOTSTRAP, '--', (string) json_encode((object) $settings), $throughParatest ? '1' : '0', $partial ? '1' : '0'],
             [2 => ['pipe', 'w']],
             $pipes,
             __DIR__ . '/../..',
-            ['GESSO_SIDECAR_TOKEN' => $shard, 'TEST_TOKEN' => ''] + getenv(),
+            $environment + ['GESSO_SIDECAR_TOKEN' => $shard, 'TEST_TOKEN' => ''] + getenv(),
         );
         $this->assertTrue(is_resource($process));
         $stderr = (string) stream_get_contents($pipes[2]);

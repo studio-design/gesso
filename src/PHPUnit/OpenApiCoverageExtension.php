@@ -774,7 +774,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             'strict.additional_properties.run' => $strictAdditionalPropertiesMode !== StrictAdditionalPropertiesMode::Off,
             'baseline.coverage' => $full && $coverageBaseline !== null,
             'baseline_stale.violations' => $full && ViolationBaselineEnforcer::current() !== null && $baselineStaleMode === BaselineStaleMode::Fail,
-        ])), $full, $parameters->configFile);
+        ])), $full, $generationRequested, $parameters->configFile);
 
         // Issue #402: on enforcement runs, verify that every planned test
         // finished with no defects — the stale gate must not report unhit
@@ -968,7 +968,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
      *
      * @param list<string> $gates `gesso.php` keys
      */
-    private static function notePendingParallelGates(array $gates, bool $full, ?string $configFile): void
+    private static function notePendingParallelGates(array $gates, bool $full, bool $generating, ?string $configFile): void
     {
         if ($gates === [] || trim((string) getenv('GESSO_SIDECAR_TOKEN')) !== '' || !self::isBootstrappedByParatest()) {
             return;
@@ -978,9 +978,11 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         $config = $configFile === null || realpath($configFile) === realpath(GessoConfig::FILENAME)
             ? ''
             : ' --config=' . escapeshellarg($configFile);
+        // The merge of a generating run has to generate too, or it refuses the staged baseline.
+        $environment = $generating ? 'GESSO_BASELINE_GENERATE=1 ' : '';
         // Merging a partial run would hold a part of the suite to the threshold of the whole.
         $action = $full
-            ? "Run `vendor/bin/gesso coverage:merge{$config}` to get the coverage report and the result."
+            ? "Run `{$environment}vendor/bin/gesso coverage:merge{$config}` to get the coverage report and the result."
             : 'Run the same selection without the parallel option to evaluate it.';
         register_shutdown_function(static function () use ($gates, $action): void {
             Diagnostics::stderr(sprintf("[Gesso] NOTE: this parallel run did not evaluate %s. %s\n", implode(', ', $gates), $action));
