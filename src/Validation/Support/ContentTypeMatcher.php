@@ -61,9 +61,8 @@ final class ContentTypeMatcher
         }
 
         foreach ($content as $contentType => $_mediaType) {
-            $mediaType = self::normalizeMediaType((string) $contentType);
-            if (self::isJsonContentType($mediaType)) {
-                return self::findKey($mediaType, $content, $wireType);
+            if (self::isJsonContentType(self::normalizeMediaType((string) $contentType))) {
+                return (string) $contentType;
             }
         }
 

@@ -100,6 +100,15 @@ final class MediaTypeParametersTest extends TestCase
         $this->assertSame(['application/json; charset=utf-8' => ResponseCoverageState::Validated], $states['/charset']);
     }
 
+    #[Test]
+    public function the_fallback_is_the_first_json_key(): void
+    {
+        $content = ['application/json; version=1' => [], 'application/json' => []];
+
+        $this->assertSame('application/json; version=1', ContentTypeMatcher::findJsonContentType($content));
+        $this->assertSame('application/json; version=1', ContentTypeMatcher::findJsonContentType($content, 'application/vnd.api+json'));
+    }
+
     /** @param list<string> $keys */
     #[DataProvider('provideNon_json_keys_match_the_same_wayCases')]
     #[Test]
