@@ -7375,20 +7375,7 @@
             }
         },
         "trait_composition": {
-            "constants": {
-                "DUMMY_API_KEY_VALUE": {
-                    "visibility": "private",
-                    "final": false,
-                    "value": "test-api-key",
-                    "attributes": []
-                },
-                "DUMMY_BEARER_TOKEN": {
-                    "visibility": "private",
-                    "final": false,
-                    "value": "test-token",
-                    "attributes": []
-                }
-            },
+            "constants": [],
             "properties": {
                 "expectInvalidNextRequest": {
                     "visibility": "private",
@@ -7420,14 +7407,6 @@
                     "static": false,
                     "readonly": false,
                     "default": null,
-                    "attributes": []
-                },
-                "skipNextRequestValidation": {
-                    "visibility": "private",
-                    "type": "bool",
-                    "static": false,
-                    "readonly": false,
-                    "default": false,
                     "attributes": []
                 },
                 "skipNextResponseCodes": {
@@ -8014,16 +7993,6 @@
                     "abstract": false,
                     "returns_reference": false,
                     "return_type": "Studio\\Gesso\\OpenApiResponseValidator",
-                    "attributes": [],
-                    "parameters": []
-                },
-                "getSecuritySchemeIntrospector": {
-                    "visibility": "private",
-                    "static": false,
-                    "final": false,
-                    "abstract": false,
-                    "returns_reference": false,
-                    "return_type": "Studio\\Gesso\\Validation\\Request\\SecuritySchemeIntrospector",
                     "attributes": [],
                     "parameters": []
                 },
@@ -8632,28 +8601,6 @@
                             "type": "array|string|int",
                             "optional": true,
                             "variadic": true,
-                            "by_reference": false,
-                            "default": {
-                                "unavailable": true
-                            },
-                            "attributes": []
-                        }
-                    ]
-                },
-                "slotIsAlreadyPopulated": {
-                    "visibility": "private",
-                    "static": true,
-                    "final": false,
-                    "abstract": false,
-                    "returns_reference": false,
-                    "return_type": "bool",
-                    "attributes": [],
-                    "parameters": [
-                        {
-                            "name": "value",
-                            "type": "mixed",
-                            "optional": false,
-                            "variadic": false,
                             "by_reference": false,
                             "default": {
                                 "unavailable": true
@@ -13279,6 +13226,50 @@
                         {
                             "name": "assertResponse",
                             "type": "bool",
+                            "optional": false,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": {
+                                "unavailable": true
+                            },
+                            "attributes": []
+                        },
+                        {
+                            "name": "dummyCredentials",
+                            "type": "string|bool",
+                            "optional": false,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": {
+                                "unavailable": true
+                            },
+                            "attributes": []
+                        }
+                    ]
+                },
+                "withOpenApiDummyCredentials": {
+                    "visibility": "private",
+                    "static": false,
+                    "final": false,
+                    "abstract": false,
+                    "returns_reference": false,
+                    "return_type": "Symfony\\Component\\HttpFoundation\\Request",
+                    "attributes": [],
+                    "parameters": [
+                        {
+                            "name": "request",
+                            "type": "Symfony\\Component\\HttpFoundation\\Request",
+                            "optional": false,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": {
+                                "unavailable": true
+                            },
+                            "attributes": []
+                        },
+                        {
+                            "name": "mode",
+                            "type": "string|bool",
                             "optional": false,
                             "variadic": false,
                             "by_reference": false,

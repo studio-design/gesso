@@ -8,6 +8,7 @@ use LogicException;
 use PHPUnit\Framework\Attributes\After;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\PostCondition;
+use Studio\Gesso\Internal\DummyCredentials;
 use Studio\Gesso\Internal\RejectionProbe;
 use Studio\Gesso\Internal\Symfony\ExchangeListener;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
@@ -22,8 +23,10 @@ use Symfony\Component\HttpFoundation\Response;
  * `KernelBrowser`, API Platform's test client, or `$kernel->handle()` with
  * a `terminate()` — without a per-test assertion.
  *
- * Needs {@see GessoBundle} in the test kernel and `symfony.auto_assert`
- * and/or `symfony.auto_validate_request` on in `gesso.php`. A violation fails
+ * Needs {@see GessoBundle} in the test kernel. `symfony.auto_assert` and
+ * `symfony.auto_validate_request` in `gesso.php` switch a side off, and
+ * `symfony.auto_inject_dummy_credentials` stands in for the credentials that a
+ * `loginUser()` test does not send. A violation fails
  * the test at the `$client->request(...)` line. `#[SkipOpenApi]` on the method
  * or class, or `withoutValidation()` before a request, opts out; the explicit
  * {@see OpenApiAssertions} methods always run.
@@ -144,7 +147,7 @@ trait ValidatesOpenApiExchanges
         $this->skipNextResponseValidation = false;
     }
 
-    private function validateOpenApiExchange(Request $request, Response $response, bool $validateRequest, bool $assertResponse): void
+    private function validateOpenApiExchange(Request $request, Response $response, bool $validateRequest, bool $assertResponse, bool|string $dummyCredentials): void
     {
         $skipRequest = $this->skipThisRequestValidation;
         $skipResponse = $this->skipThisResponseValidation;
@@ -158,7 +161,7 @@ trait ValidatesOpenApiExchanges
         // downgrades the request failure as in assertOpenApiExchange().
         // A contract check's probe violates the request side on purpose.
         if ($validateRequest && !$skipRequest && !RejectionProbe::inFlight()) {
-            $this->assertOpenApiRequest($request, $response->getStatusCode());
+            $this->assertOpenApiRequest($this->withOpenApiDummyCredentials($request, $dummyCredentials), $response->getStatusCode());
         }
         if ($assertResponse && !$skipResponse && !(RejectionProbe::inFlight() && RejectionProbe::isUndocumented(
             $this->resolveOpenApiSpec(),
@@ -168,5 +171,25 @@ trait ValidatesOpenApiExchanges
         ))) {
             $this->assertOpenApiResponse($response, $request);
         }
+    }
+
+    /** The request itself stays as the application saw it. */
+    private function withOpenApiDummyCredentials(Request $request, bool|string $mode): Request
+    {
+        $headers = $request->headers->all();
+        $cookies = $request->cookies->all();
+        $query = $request->query->all();
+        $missing = DummyCredentials::missing($mode, $this->resolveOpenApiSpec(), $request->getMethod(), $request->getPathInfo(), $headers, $cookies, $query);
+        if ($missing === []) {
+            return $request;
+        }
+
+        DummyCredentials::fill($missing, $headers, $cookies, $query);
+        $view = clone $request;
+        $view->headers->replace($headers);
+        $view->cookies->replace($cookies);
+        $view->query->replace($query);
+
+        return $view;
     }
 }

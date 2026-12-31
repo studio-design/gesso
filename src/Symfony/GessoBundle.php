@@ -52,7 +52,7 @@ final class GessoBundle extends AbstractBundle
         // exchange before a violation is thrown.
         $configurator->services()
             ->set('gesso.exchange_listener', ExchangeListener::class)
-            ->args([$validateRequest, $assertResponse])
+            ->args([$validateRequest, $assertResponse, $config->boolOrString('symfony.auto_inject_dummy_credentials')])
             ->tag('kernel.event_listener', ['event' => 'kernel.terminate', 'priority' => -2048])
             // Ahead of every framework kernel.request listener, which can throw.
             ->tag('kernel.event_listener', ['event' => 'kernel.request', 'method' => 'onRequest', 'priority' => 4096]);
