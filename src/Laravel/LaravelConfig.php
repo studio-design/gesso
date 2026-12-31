@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Laravel;
 
+use Illuminate\Contracts\Foundation\Application;
 use LogicException;
+use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Internal\FailureCatalogue;
+use Studio\Gesso\Internal\SpecPath;
 
 use function implode;
+use function is_array;
 use function is_numeric;
+use function is_string;
 use function sprintf;
+use function trim;
 
 /**
  * Reads the `gesso` config namespace, which {@see GessoServiceProvider} fills
@@ -63,6 +69,44 @@ final class LaravelConfig
         $maxErrors = self::get('validation.max_errors', 20);
 
         return is_numeric($maxErrors) ? (int) $maxErrors : 20;
+    }
+
+    /**
+     * Absolute paths (POSIX, UNC, drive letter) are used as-is; others resolve
+     * under the application. Unset, it is the application's `openapi/`.
+     */
+    public static function specBasePath(Application $application): string
+    {
+        $basePath = self::get('spec.base_path') ?? 'openapi';
+        if (!is_string($basePath) || trim($basePath) === '') {
+            throw new InvalidGessoConfigurationException('gesso.spec.base_path must be a non-empty directory path.');
+        }
+        $basePath = trim($basePath);
+
+        return SpecPath::isAbsolute($basePath) ? $basePath : $application->basePath($basePath);
+    }
+
+    /** @return array{string, list<string>} the base path and the prefixes for OpenApiSpecLoader::configure() */
+    public static function specLoader(Application $application): array
+    {
+        $basePath = self::specBasePath($application);
+
+        $stripPrefixes = self::get('spec.strip_prefixes', []);
+        if (!is_array($stripPrefixes)) {
+            throw new InvalidGessoConfigurationException('gesso.spec.strip_prefixes must be an array of strings.');
+        }
+
+        $normalizedPrefixes = [];
+        foreach ($stripPrefixes as $prefix) {
+            if (!is_string($prefix) || trim($prefix) === '') {
+                throw new InvalidGessoConfigurationException(
+                    'gesso.spec.strip_prefixes must contain only non-empty strings.',
+                );
+            }
+            $normalizedPrefixes[] = $prefix;
+        }
+
+        return [$basePath, $normalizedPrefixes];
     }
 
     public static function rejectRemovedKeys(): void

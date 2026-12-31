@@ -86,7 +86,7 @@ final class GessoRulesCommand extends Command
             // Read first: a broken file is reported before rules() runs.
             $baseline = $baselinePath === null || $generate ? [] : $this->readBaseline($baselinePath);
             $specNames = $this->specNames();
-            [$basePath, $stripPrefixes] = $this->loaderConfiguration($application);
+            [$basePath, $stripPrefixes] = LaravelConfig::specLoader($application);
             $specs = OpenApiSpecLoader::using(static function () use ($basePath, $stripPrefixes, $specNames): array {
                 OpenApiSpecLoader::configure($basePath, $stripPrefixes);
 

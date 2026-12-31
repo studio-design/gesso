@@ -76,8 +76,8 @@ return [
 ];
 ```
 
-Register the PHPUnit extension too. It configures the runtime spec loader;
-Gesso's Artisan commands read the same file through Laravel.
+Register the PHPUnit extension too. It writes the coverage report
+and evaluates the coverage gates.
 
 ```xml
 <extensions>

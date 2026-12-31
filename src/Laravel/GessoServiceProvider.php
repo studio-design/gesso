@@ -14,6 +14,7 @@ use Studio\Gesso\Laravel\Commands\GessoConfigMigrateCommand;
 use Studio\Gesso\Laravel\Commands\GessoRulesCommand;
 use Studio\Gesso\Laravel\Commands\OpenApiRoutesCommand;
 use Studio\Gesso\Laravel\Commands\OpenApiStubsCommand;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
 
@@ -31,6 +32,9 @@ class GessoServiceProvider extends ServiceProvider
 {
     private const CONFIG_KEY = 'gesso';
     private const LEGACY_CONFIG_KEY = 'openapi-contract-testing';
+
+    /** @var null|array{array{string, list<string>}, null|array<string, mixed>} what the provider asked of the loader, and the loader's state after it */
+    private static ?array $loaderConfiguration = null;
 
     public function register(): void
     {
@@ -80,6 +84,8 @@ class GessoServiceProvider extends ServiceProvider
         SchemaValueValidator::configureCacheMemory(self::nonNegativeInt(LaravelConfig::get('fuzz.cache_memory_mb')));
         SchemaValidatorRunner::configureSharedBudget(self::nonNegativeInt(LaravelConfig::get('validation.schema_cache_kb')));
 
+        $this->configureSpecLoader();
+
         $this->publishes([
             __DIR__ . '/config.php' => $this->app->basePath(GessoConfig::FILENAME),
         ], self::CONFIG_KEY);
@@ -113,6 +119,29 @@ class GessoServiceProvider extends ServiceProvider
         }
 
         return $base;
+    }
+
+    /**
+     * Give the loader `spec.base_path` and `spec.strip_prefixes`, so a suite
+     * validates without the PHPUnit extension (issue #1205). A configuration
+     * from the extension or a bootstrap script wins. One from an earlier
+     * application in this process is kept with its loaded specs, unless the
+     * settings differ.
+     */
+    private function configureSpecLoader(): void
+    {
+        $current = OpenApiSpecLoader::exportConfiguration();
+        if ($current !== null && $current !== (self::$loaderConfiguration[1] ?? null)) {
+            return;
+        }
+
+        $wanted = LaravelConfig::specLoader($this->app);
+        if ($current !== null && $wanted === (self::$loaderConfiguration[0] ?? null)) {
+            return;
+        }
+
+        OpenApiSpecLoader::configure(...$wanted);
+        self::$loaderConfiguration = [$wanted, OpenApiSpecLoader::exportConfiguration()];
     }
 
     /** `php artisan [options] gesso:config-migrate` — the console has no resolved command yet during register(). */

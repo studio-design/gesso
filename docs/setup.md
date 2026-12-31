@@ -131,7 +131,8 @@ Relative paths in `gesso.php` resolve against that file's directory.
 | `validation.enforce_discriminator` | No | `true` | When `true` (default), `discriminator` + `mapping` is enforced via `if`/`then` lowering so a body that lies about its type fails. Set to `false` to strip `discriminator` without enforcing (no warning either). See [Schema features → discriminator](supported-features.md#schema-features) |
 | `validation.acknowledged_unvalidatable_schemes` | No | `[]` | `components.securitySchemes` names acknowledged as unvalidatable. Suppresses the one-shot `[security]` silent-pass warning for exactly those schemes; every other unvalidatable scheme keeps warning. See [Acknowledging an unvalidatable security scheme](#acknowledging-an-unvalidatable-security-scheme) |
 
-*Not required if you call `OpenApiSpecLoader::configure()` manually.
+*Not required if you call `OpenApiSpecLoader::configure()` manually. Laravel
+without the extension uses the application's `openapi/` directory when it is unset.
 
 **Set at least one of the two; an omitted one is derived from the other. There
 is no built-in spec name.
@@ -172,8 +173,12 @@ No matching path found in 'petstore' spec for GET /api/pets
 
 Laravel reads the same root `gesso.php` as the PHPUnit extension, so the spec
 directory, prefixes, and validation policy are written once and `gesso:routes`
-and runtime validation compare the same paths. Laravel-only switches live under
-`laravel`:
+and runtime validation compare the same paths. The service provider gives
+`spec.base_path` and `spec.strip_prefixes` to the spec loader, so assertions work
+without the extension; a loader that the extension or a bootstrap script has
+configured is left as it is. Without the extension there is no coverage report, and
+`coverage`, `strict`, `baseline`, `baseline_stale`, `enum_drift` and `validation.format` have no
+effect on the test run. Laravel-only switches live under `laravel`:
 
 ```php
 <?php // gesso.php, at the application root
