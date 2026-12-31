@@ -116,6 +116,7 @@ final class UnresolvedRefConfinementTest extends TestCase
         yield 'tags' => [['tags' => $broken], false];
         yield 'one tag' => [['tags' => [$broken]], false];
         yield 'info' => [['info' => $broken], false];
+        yield 'data of the document under the name of the list' => [[UnresolvedRef::LIST_KEY => []], false];
         yield 'custom methods of another path' => [['paths' => [
             '/a' => ['get' => ['responses' => ['200' => ['description' => 'ok']]]],
             '/z' => ['additionalOperations' => $broken],
@@ -249,6 +250,7 @@ final class UnresolvedRefConfinementTest extends TestCase
         $this->assertCount(count(UnresolvedRef::in(OpenApiSpecLoader::loadConfined(self::SPEC))), $messages);
         $this->assertContains('Unresolvable $ref: target not found for #/components/schemas/OnlyUnused', $messages);
         $this->assertContains('Unresolvable $ref: target not found for #/components/schemas/OnlySibling', $messages);
+        $this->assertContains('Unresolvable $ref: target not found for #/components/schemas/OnlyAliasSibling', $messages);
         $this->assertContains('Unresolvable $ref: target not found for #/components/responses/Nope', $messages);
     }
 

@@ -1563,8 +1563,10 @@ final class OpenApiRefResolver
             $implicitSchemaName = $captureImplicitSchemaName
                 ? self::implicitSchemaNameFromRef($ref)
                 : null;
-            if ($siblings !== null && !isset($node[UnresolvedRefConfinement::MARK])) {
+            if ($siblings !== null) {
                 self::walk($siblings, $root, $chain, false, $context, $documentCache, isSchema: true);
+            }
+            if ($siblings !== null && !($node[UnresolvedRefConfinement::MARK] ?? null) instanceof UnresolvedRef) {
                 $node = self::mergeRefSiblings($node, $siblings, $context->schemaDialect());
                 // The node now mixes the target with the siblings, so no
                 // single declaration names it, nor what it inherits.

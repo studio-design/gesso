@@ -91,8 +91,9 @@ final class SpecRepository
     public function load(string $specName, ?ClientInterface $client, ?RequestFactoryInterface $requestFactory): array
     {
         $spec = $this->loadConfined($specName, $client, $requestFactory);
-        if (isset($spec[UnresolvedRef::LIST_KEY])) {
-            throw UnresolvedRef::in($spec)[0]->exception($specName);
+        $broken = UnresolvedRef::in($spec)[0] ?? null;
+        if ($broken !== null) {
+            throw $broken->exception($specName);
         }
 
         return $spec;

@@ -78,6 +78,16 @@ final class TrafficRecorderTest extends TestCase
         parent::tearDown();
     }
 
+    /** The operation that declares `pin` as `format: password` cannot be read, so its name is unknown. */
+    #[Test]
+    public function a_document_with_a_broken_reference_is_not_recorded(): void
+    {
+        $result = (new OpenApiRequestValidator())->validate('refs-confined', 'POST', '/request', ['pin' => '4711'], [], DecodedBody::absent());
+
+        $this->assertFalse($result->isValid());
+        $this->assertSame([], glob($this->dir . '/*'));
+    }
+
     #[Test]
     public function a_response_is_recorded_with_its_json_types_intact(): void
     {

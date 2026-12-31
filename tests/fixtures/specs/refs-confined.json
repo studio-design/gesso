@@ -52,7 +52,17 @@
                             }
                         }
                     }
-                }
+                },
+                "parameters": [
+                    {
+                        "name": "pin",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "password"
+                        }
+                    }
+                ]
             }
         },
         "/shared-one": {
@@ -198,7 +208,12 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Alias"
+                                    "$ref": "#/components/schemas/Alias",
+                                    "properties": {
+                                        "y": {
+                                            "$ref": "#/components/schemas/OnlyAliasSibling"
+                                        }
+                                    }
                                 }
                             }
                         }

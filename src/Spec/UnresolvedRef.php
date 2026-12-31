@@ -59,8 +59,11 @@ final readonly class UnresolvedRef
      */
     public static function in(array $spec): array
     {
+        $refs = $spec[self::LIST_KEY] ?? null;
+
+        // A document may use the name for its own data.
         /** @var list<self> */
-        return $spec[self::LIST_KEY] ?? [];
+        return is_array($refs) && ($refs[0] ?? null) instanceof self ? $refs : [];
     }
 
     /**
