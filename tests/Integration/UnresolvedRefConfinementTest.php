@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration;
 
+use const E_USER_WARNING;
 use const JSON_THROW_ON_ERROR;
 
 use Closure;
@@ -11,7 +12,16 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Baseline\CoverageBaselineEntry;
+use Studio\Gesso\Baseline\CoverageBaselineEvaluator;
 use Studio\Gesso\Cli\DoctorCommand;
+use Studio\Gesso\Coverage\ConsoleCoverageRenderer;
+use Studio\Gesso\Coverage\EndpointCoverageState;
+use Studio\Gesso\Coverage\HtmlCoverageRenderer;
+use Studio\Gesso\Coverage\JsonCoverageRenderer;
+use Studio\Gesso\Coverage\JUnitCoverageRenderer;
+use Studio\Gesso\Coverage\MarkdownCoverageRenderer;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\SdkExerciseCoverageReportBuilder;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
 use Studio\Gesso\DecodedBody;
@@ -23,10 +33,12 @@ use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
 use Studio\Gesso\OpenApiValidationResult;
+use Studio\Gesso\PHPUnit\ConsoleOutput;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Spec\UnresolvedRefConfinement;
+use Studio\Gesso\Tests\Helpers\AssertsJsonDocumentSchema;
 
 use function array_column;
 use function array_filter;
@@ -38,15 +50,24 @@ use function is_array;
 use function json_decode;
 use function json_encode;
 use function mkdir;
+use function restore_error_handler;
 use function rmdir;
+use function set_error_handler;
 use function sprintf;
+use function str_contains;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
 
-/** A broken `$ref` fails the operations that reach it and no other (issue #1210). */
+/**
+ * A broken `$ref` fails the operations that reach it and no other (issue #1210).
+ *
+ * @phpstan-import-type CoverageResult from OpenApiCoverageTracker
+ */
 final class UnresolvedRefConfinementTest extends TestCase
 {
+    use AssertsJsonDocumentSchema;
+
     private const SPEC = 'refs-confined';
     private const SPECS = __DIR__ . '/../fixtures/specs';
 
@@ -55,10 +76,12 @@ final class UnresolvedRefConfinementTest extends TestCase
         parent::setUp();
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure(self::SPECS);
+        OpenApiCoverageTracker::current()->resetOn();
     }
 
     protected function tearDown(): void
     {
+        OpenApiCoverageTracker::current()->resetOn();
         OpenApiSpecLoader::reset();
         parent::tearDown();
     }
@@ -251,6 +274,49 @@ final class UnresolvedRefConfinementTest extends TestCase
     }
 
     #[Test]
+    public function every_coverage_report_names_the_operations_that_cannot_be_validated(): void
+    {
+        $this->response('GET', '/a', '{"id":1}');
+        $this->response('GET', '/b', '{"id":1}');
+        $results = [self::SPEC => $this->coverage()];
+        $rows = array_column($results[self::SPEC]['endpoints'], null, 'endpoint');
+        $error = 'Unresolvable $ref: target not found for #/components/responses/Nope';
+
+        $this->assertSame($error, $rows['GET /b']['specError'] ?? null);
+        $this->assertNotSame(EndpointCoverageState::AllCovered, $rows['GET /b']['state']);
+        $this->assertSame([], $rows['GET /b']['unexpectedObservations']);
+        $this->assertArrayNotHasKey('specError', $rows['GET /a']);
+        $this->assertArrayHasKey('POST #/webhooks/broken', $rows);
+
+        $this->assertStringContainsString('14 cannot be validated', ConsoleCoverageRenderer::render($results));
+        $this->assertStringContainsString('GET /b  (cannot be validated: ' . $error . ')', ConsoleCoverageRenderer::render($results));
+        $this->assertStringContainsString('14 cannot be validated', ConsoleCoverageRenderer::render($results, ConsoleOutput::SUMMARY));
+        $this->assertStringContainsString('Cannot be validated: `' . $error . '`', MarkdownCoverageRenderer::render($results));
+        $this->assertStringContainsString('Cannot be validated: <code>' . $error . '</code>', HtmlCoverageRenderer::render($results));
+        $this->assertStringContainsString('<failure type="UnvalidatableOperation" message="GET /b cannot be validated: ' . $error . '"/>', JUnitCoverageRenderer::render($results));
+
+        $json = self::assertMatchesPublishedSchema('coverage', JsonCoverageRenderer::render($results));
+        $endpoints = array_column($json['specs'][self::SPEC]['endpoints'], null, 'endpoint');
+        $this->assertSame($error, $endpoints['GET /b']['spec_error']);
+        $this->assertArrayNotHasKey('spec_error', $endpoints['GET /a']);
+    }
+
+    /** Removing the entry would fail the run once the reference is fixed. */
+    #[Test]
+    public function a_coverage_baseline_keeps_the_entries_of_an_operation_that_cannot_be_validated(): void
+    {
+        $results = [self::SPEC => $this->coverage()];
+        $baseline = CoverageBaselineEvaluator::collect($results);
+        $baseline->add(CoverageBaselineEntry::create(self::SPEC, 'GET', '/b', '200', 'application/json'));
+        $baseline->add($gone = CoverageBaselineEntry::create(self::SPEC, 'GET', '/gone', '200', 'application/json'));
+
+        $verdict = CoverageBaselineEvaluator::evaluate($baseline, $results);
+
+        $this->assertSame([], $verdict['regressions']);
+        $this->assertSame([$gone], $verdict['stale']);
+    }
+
+    #[Test]
     public function the_sdk_report_counts_only_the_operations_it_can_read(): void
     {
         $endpoints = array_unique(array_column(SdkExerciseCoverageReportBuilder::build(self::SPEC, new SdkExerciseCoverageTracker())['responses'], 'endpoint'));
@@ -346,6 +412,19 @@ final class UnresolvedRefConfinementTest extends TestCase
         }
 
         return $marks;
+    }
+
+    /** @return CoverageResult */
+    private function coverage(): array
+    {
+        // The Path Item that is itself broken has no row, and a warning.
+        set_error_handler(static fn(int $severity, string $message): bool => str_contains($message, '/path-item'), E_USER_WARNING);
+
+        try {
+            return OpenApiCoverageTracker::current()->computeCoverageOn(self::SPEC);
+        } finally {
+            restore_error_handler();
+        }
     }
 
     private function request(string $method, string $path): OpenApiValidationResult

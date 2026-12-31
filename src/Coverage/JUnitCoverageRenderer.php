@@ -25,6 +25,7 @@ use function strval;
  *  - {@see ResponseCoverageState::Skipped}:   `<testcase>` with `<skipped>` (CI yellow)
  *  - {@see ResponseCoverageState::Uncovered}: `<testcase>` with `<failure type="UncoveredResponse">` (CI red)
  *  - Unexpected observation (status / content-type not in spec): `<testcase>` with `<failure type="UnexpectedObservation">`
+ *  - Endpoint that reaches a broken `$ref`: one `<testcase>` with `<failure type="UnvalidatableOperation">`
  *  - Endpoint with neither declared responses nor unexpected observations recorded:
  *    one synthetic `<testcase>` with `<skipped>` so the structural gap stays visible
  *    in CI dashboards instead of the endpoint disappearing entirely.
@@ -361,6 +362,16 @@ final class JUnitCoverageRenderer
     private static function renderSyntheticCase(DOMDocument $doc, string $classname, array $endpoint): array
     {
         $tc = self::baseTestcase($doc, $classname, $endpoint['endpoint']);
+
+        if (isset($endpoint['specError'])) {
+            $failEl = $doc->createElement('failure');
+            $failEl->setAttribute('type', 'UnvalidatableOperation');
+            $failEl->setAttribute('message', sprintf('%s cannot be validated: %s', $endpoint['endpoint'], $endpoint['specError']));
+            $tc->appendChild($failEl);
+            self::appendSystemOut($doc, $tc, $endpoint, hits: 0);
+
+            return ['element' => $tc, 'isFailure' => true, 'isSkipped' => false];
+        }
 
         $skipEl = $doc->createElement('skipped');
         $skipEl->setAttribute(
