@@ -53,6 +53,25 @@ the name in `spec.names` when there is exactly one. `spec.strip_prefixes`
 controls matching, independently of the `--request-prefix` option used to
 generate test requests.
 
+## A document in the project root
+
+A project whose only document is `openapi.yaml`, `openapi.yml` or `openapi.json`
+in its root does not have to name it. The root is the directory of `gesso.php`,
+or the one where it would be. While `spec.base_path`, `spec.default` and
+`spec.names` are all unset, or there is no `gesso.php`, Gesso reads the file as
+though this were written:
+
+```php
+'spec' => ['base_path' => '.', 'default' => 'openapi'],
+```
+
+The PHPUnit extension, Laravel and its commands, Symfony's `gesso:routes`,
+`gesso doctor` and `coverage:merge` all follow this rule. Two of the three files
+in the root are an error that names them. Set `spec.default` when the
+document has another name or is in another directory. A test or a command that
+names another spec, for example with `--spec`, also needs `spec.base_path`:
+while the file in the root is used, other names are looked up beside it.
+
 ## Discovery and relative paths
 
 - PHPUnit resolves the `config` parameter relative to the selected PHPUnit XML
@@ -88,8 +107,10 @@ throws, each naming its `gesso.php` key. The full mapping is in
 `vendor/bin/gesso doctor --spec=… --emit-config > gesso.php`
 ([doctor](doctor.md#generate-a-gessophp)) generates a starting file.
 
-Omitted keys keep their documented defaults. There is no built-in spec name:
-with neither `spec.names` nor `spec.default` set, the PHPUnit extension,
+Omitted keys keep their documented defaults. Without
+`spec.names`, `spec.default` and `spec.base_path`,
+[the document in the project root](#a-document-in-the-project-root) is used.
+Otherwise, with neither `spec.names` nor `spec.default` set, the PHPUnit extension,
 `coverage:merge` and `doctor` stop and list the documents found in
 `spec.base_path`. An omitted `spec.base_path`
 keeps the programmatic loader setup (and `openapi/` for the Artisan commands).

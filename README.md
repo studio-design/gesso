@@ -102,6 +102,9 @@ return [
 ];
 ```
 
+A single `openapi.yaml`, `openapi.yml` or `openapi.json` in the project root needs no
+`gesso.php`.
+
 **2. Register the extension in `phpunit.xml`.** It reads `gesso.php` beside it and
 prints the report:
 

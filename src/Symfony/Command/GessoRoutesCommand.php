@@ -144,7 +144,7 @@ final class GessoRoutesCommand extends Command
 
         $path = $this->projectDir . '/' . GessoConfig::FILENAME;
 
-        return is_file($path) ? GessoConfig::load($path) : GessoConfig::fromArray([], $this->projectDir);
+        return is_file($path) ? GessoConfig::load($path) : GessoConfig::unconfigured($this->projectDir);
     }
 
     /** @return list<string> */
@@ -160,8 +160,11 @@ final class GessoRoutesCommand extends Command
 
         $default = trim((string) $config->string('spec.default'));
         if ($default === '') {
+            $basePath = $config->string('spec.base_path');
+
             throw new InvalidArgumentException('No OpenAPI spec selected. Pass --spec or set spec.default in gesso.php. '
-                . ConfigurationBridge::specDocumentsSentence($config->string('spec.base_path') ?? $this->projectDir . '/openapi'));
+                . ConfigurationBridge::specDocumentsSentence($basePath ?? $this->projectDir . '/openapi')
+                . ($basePath === null ? ' ' . GessoConfig::rootSpecSentence($this->projectDir) : ''));
         }
 
         return [$default];

@@ -29,6 +29,7 @@ use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Config\ConfigurationBridge;
+use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\CoverageThresholdEvaluator;
@@ -338,7 +339,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         $specs = $parameters->has('specs') ? $parameters->strings('specs') : [];
         if ($specs === []) {
             $message = 'no OpenAPI spec selected: neither spec.names nor spec.default is set.';
-            $documents = ConfigurationBridge::specDocumentsSentence($basePath);
+            $documents = $basePath === null ? GessoConfig::rootSpecSentence($parameters->directory) : ConfigurationBridge::specDocumentsSentence($basePath);
             Diagnostics::stderr(
                 '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . ' ' . rtrim("{$message} {$documents}") . "\n"
                 . "  Action: set 'spec' => ['default' => '<name>'] in gesso.php.\n",

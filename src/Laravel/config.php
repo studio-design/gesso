@@ -12,7 +12,8 @@ return [
         // Directory containing the named spec files (api.json, api.yaml, …).
         'base_path' => 'openapi',
         // Spec used when no #[OpenApiSpec] attribute or openApiSpec() override picks one.
-        // Set this or 'names'; an omitted one is derived from the other.
+        // Set this or 'names'; an omitted one is derived from the other. Delete the
+        // whole section to use the openapi.yaml, .yml or .json in this directory.
         // 'default' => 'api',
         // Specs PHPUnit loads and reports coverage for; also what gesso:routes compares.
         // With several names, set 'default' too.

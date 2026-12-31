@@ -13,6 +13,7 @@ use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\FailureCatalogue;
 
 use function array_key_exists;
+use function dirname;
 use function getcwd;
 use function implode;
 use function is_array;
@@ -40,7 +41,7 @@ final readonly class ExtensionParameters
     ];
 
     /** @param array<string, bool|float|int|list<string>|string> $shared */
-    private function __construct(private array $shared) {}
+    private function __construct(private array $shared, public readonly string $directory = '.') {}
 
     public static function load(ParameterCollection $parameters, ?string $directory = null): self
     {
@@ -56,14 +57,14 @@ final readonly class ExtensionParameters
             if (preg_match('~^(?:/|[A-Za-z]:[/\\\\]|\\\\\\\\)~', $path) !== 1) {
                 $path = rtrim($directory, '/\\') . '/' . $path;
             }
-            $config = $explicit || is_file($path) ? GessoConfig::load($path) : GessoConfig::defaults();
+            $config = $explicit || is_file($path) ? GessoConfig::load($path) : GessoConfig::unconfigured(dirname($path));
         } catch (InvalidGessoConfigurationException $e) {
             Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage() . "\n");
 
             throw $e;
         }
 
-        return new self(ConfigurationBridge::phpunit($config));
+        return new self(ConfigurationBridge::phpunit($config), dirname($path));
     }
 
     /** @internal Test seam: settings from an already-validated configuration. */

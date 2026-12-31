@@ -53,6 +53,7 @@ use function count;
 use function ctype_digit;
 use function explode;
 use function filemtime;
+use function getcwd;
 use function getenv;
 use function implode;
 use function in_array;
@@ -706,7 +707,7 @@ final class CoverageMergeCommand
             if (($options['config'] ?? null) === '') {
                 throw new InvalidGessoConfigurationException('--config must name a gesso.php file.');
             }
-            $shared = ConfigurationBridge::phpunit(GessoConfig::load($options['config'] ?? null));
+            $shared = ConfigurationBridge::phpunit(GessoConfig::load($options['config'] ?? null, detectSpec: !isset($options['spec_base_path'])));
         } catch (InvalidGessoConfigurationException $e) {
             $this->writeStderr('[Gesso] FATAL: ' . FailureCatalogue::tag($e->failureCode) . " {$e->getMessage()}\n");
 
@@ -821,7 +822,7 @@ final class CoverageMergeCommand
         }
 
         if ($specBasePath === null) {
-            $this->writeStderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . " --spec-base-path is required\n");
+            $this->writeStderr('[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . ' --spec-base-path is required. ' . GessoConfig::rootSpecSentence(getcwd() ?: '.') . "\n");
 
             return self::EXIT_USAGE;
         }

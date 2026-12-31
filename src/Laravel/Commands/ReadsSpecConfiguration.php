@@ -6,6 +6,7 @@ namespace Studio\Gesso\Laravel\Commands;
 
 use InvalidArgumentException;
 use Studio\Gesso\Config\ConfigurationBridge;
+use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Laravel\LaravelConfig;
 
@@ -26,7 +27,8 @@ trait ReadsSpecConfiguration
         $defaultSpec = ConfigurationBridge::specSelection(LaravelConfig::get('spec.names'), LaravelConfig::get('spec.default'))[1];
         if ($defaultSpec === null) {
             throw new InvalidArgumentException('No OpenAPI spec selected. Pass --spec or set spec.default in gesso.php. '
-                . ConfigurationBridge::specDocumentsSentence(LaravelConfig::specBasePath($this->laravel)));
+                . ConfigurationBridge::specDocumentsSentence(LaravelConfig::specBasePath($this->laravel))
+                . (LaravelConfig::get('spec.base_path') === null ? ' ' . GessoConfig::rootSpecSentence($this->laravel->basePath()) : ''));
         }
 
         return trim($defaultSpec);

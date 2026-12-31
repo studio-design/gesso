@@ -19,8 +19,11 @@ use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
 use Studio\Gesso\Validation\Support\StatusCodePatternSet;
 use Throwable;
 
+use function array_filter;
 use function array_is_list;
 use function array_key_exists;
+use function array_values;
+use function count;
 use function ctype_digit;
 use function dirname;
 use function explode;
@@ -75,6 +78,9 @@ final class GessoConfig
 {
     /** Conventional file name, at the project root. */
     public const FILENAME = 'gesso.php';
+
+    /** Used from the project root while nothing selects a spec. */
+    private const ROOT_SPECS = ['openapi.yaml', 'openapi.yml', 'openapi.json'];
 
     /**
      * The frozen key set. A nested array mirrors the shape of `gesso.php`
@@ -228,10 +234,10 @@ final class GessoConfig
      * {@see self::load()} for a framework that boots: nothing of Gesso's
      * catches the error there, so its message carries the failure code.
      */
-    public static function loadAtBoot(string $path): self
+    public static function loadAtBoot(string $path, bool $detectSpec = true): self
     {
         try {
-            return self::load($path);
+            return self::load($path, $detectSpec);
         } catch (InvalidGessoConfigurationException $e) {
             throw new InvalidGessoConfigurationException(FailureCatalogue::describe($e), $e->failureCode, $e);
         }
@@ -244,8 +250,10 @@ final class GessoConfig
      * `--config` must not degrade to "no configuration". The conventional
      * location being empty is not: a project that configures nothing is
      * running on documented defaults.
+     *
+     * @param bool $detectSpec whether {@see self::ROOT_SPECS} may stand in for an unset spec
      */
-    public static function load(?string $path = null): self
+    public static function load(?string $path = null, bool $detectSpec = true): self
     {
         $requested = $path !== null;
         $path ??= (getcwd() ?: '.') . '/' . self::FILENAME;
@@ -258,7 +266,7 @@ final class GessoConfig
                 );
             }
 
-            return self::defaults();
+            return self::unconfigured(dirname($path), $detectSpec);
         }
 
         $absolute = realpath($path) ?: $path;
@@ -282,7 +290,33 @@ final class GessoConfig
             ));
         }
 
-        return self::fromArray($raw, dirname($absolute), $absolute);
+        return self::fromArray($detectSpec ? self::withRootSpec($raw, dirname($absolute)) : $raw, dirname($absolute), $absolute);
+    }
+
+    /** A project directory without a `gesso.php`. */
+    public static function unconfigured(string $directory, bool $detectSpec = true): self
+    {
+        return self::fromArray($detectSpec ? self::withRootSpec([], $directory) : [], $directory);
+    }
+
+    /**
+     * Whether a `spec` section says which document to use, or where it is.
+     *
+     * @param array<array-key, mixed> $spec
+     */
+    public static function selectsSpec(array $spec): bool
+    {
+        return isset($spec['base_path']) || isset($spec['default']) || ($spec['names'] ?? []) !== [];
+    }
+
+    /** Why no document was found in a project directory, for a "no spec selected" message. */
+    public static function rootSpecSentence(string $directory): string
+    {
+        $found = self::rootSpecs($directory);
+
+        return $found === []
+            ? 'The project root has no openapi.yaml, openapi.yml or openapi.json to use instead.'
+            : sprintf('The project root has %s; Gesso uses one only when it is the only one.', implode(' and ', $found));
     }
 
     /**
@@ -426,6 +460,30 @@ final class GessoConfig
     public function sourcePath(): ?string
     {
         return $this->sourcePath;
+    }
+
+    /**
+     * Issue #1220: a project that says nothing about its spec uses the one
+     * document in its root, as though the file had named it.
+     *
+     * @param array<array-key, mixed> $raw
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function withRootSpec(array $raw, string $directory): array
+    {
+        $spec = array_key_exists('spec', $raw) ? $raw['spec'] : [];
+        if (is_array($spec) && !self::selectsSpec($spec) && count(self::rootSpecs($directory)) === 1) {
+            $raw['spec'] = ['base_path' => $directory, 'default' => 'openapi'] + $spec;
+        }
+
+        return $raw;
+    }
+
+    /** @return list<string> */
+    private static function rootSpecs(string $directory): array
+    {
+        return array_values(array_filter(self::ROOT_SPECS, static fn(string $file): bool => is_file($directory . '/' . $file)));
     }
 
     /**
