@@ -130,8 +130,8 @@ Lists stay arrays, including patterns containing commas:
 
 For dummy request credentials, use `laravel.auto_inject_dummy_credentials`:
 `true` (the default) fills missing Bearer and API-key credentials, `'bearer'`
-fills only missing HTTP Bearer credentials, and `false` disables injection. All modes require
-`laravel.auto_validate_request => true`. Injection changes only the validator's
+fills only missing HTTP Bearer credentials, and `false` disables injection. It applies to
+automatic and explicit request checks. Injection changes only the validator's
 view, never the dispatched request, and never replaces a populated credential.
 A missing API key still fails in `'bearer'` mode, including operations that
 require both Bearer and an API key.

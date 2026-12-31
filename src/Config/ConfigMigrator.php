@@ -486,12 +486,8 @@ final class ConfigMigrator
         $off = array_keys(array_intersect_key($flat, ['laravel.auto_assert' => 1, 'laravel.auto_validate_request' => 1]), false, true);
         if ($off !== []) {
             $this->warnings[] = implode(', ', $off) . ': in Gesso 3.0 ValidatesOpenApiSchema validates every request and response '
-                . 'by default; the proposal keeps the v2 value (false). Delete the line to validate them.';
-        }
-        // Without request validation the credentials have no effect, and the
-        // line would stay behind to fail actingAs() tests once it is on.
-        if ($flat['laravel.auto_validate_request'] === false && $flat['laravel.auto_inject_dummy_credentials'] === false) {
-            unset($flat['laravel.auto_inject_dummy_credentials']);
+                . 'by default; the proposal keeps the v2 value (false). Delete the line to validate them, and '
+                . 'laravel.auto_inject_dummy_credentials => false with it unless the tests send credentials.';
         }
 
         return $filled;

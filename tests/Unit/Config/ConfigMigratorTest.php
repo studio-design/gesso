@@ -336,7 +336,11 @@ final class ConfigMigratorTest extends TestCase
 
         $result = ConfigMigrator::scan($this->dir);
 
-        $this->assertSame(['auto_assert' => false, 'auto_validate_request' => false], $result['config']['laravel'] ?? null);
+        // The credentials too: an explicit request assertion fills them in with the switches off.
+        $this->assertSame(
+            ['auto_assert' => false, 'auto_validate_request' => false, 'auto_inject_dummy_credentials' => false],
+            $result['config']['laravel'] ?? null,
+        );
         $this->assertStringContainsString('laravel.auto_assert, laravel.auto_validate_request: in Gesso 3.0', implode("\n", $result['warnings']));
     }
 
@@ -372,7 +376,7 @@ final class ConfigMigratorTest extends TestCase
 
         $result = ConfigMigrator::scan($this->dir);
 
-        $this->assertSame(['validation' => ['skip_response_codes' => ['5\d\d']], 'laravel' => ['auto_assert' => false, 'auto_validate_request' => false]], $result['config']);
+        $this->assertSame(['validation' => ['skip_response_codes' => ['5\d\d']], 'laravel' => ['auto_assert' => false, 'auto_validate_request' => false, 'auto_inject_dummy_credentials' => false]], $result['config']);
         $this->assertCount(1, $result['findings']);
     }
 
@@ -381,7 +385,7 @@ final class ConfigMigratorTest extends TestCase
     {
         file_put_contents($this->dir . '/config/gesso.php', '<?php return ["skip_response_codes" => \Studio\Gesso\OpenApiResponseValidator::DEFAULT_SKIP_RESPONSE_CODES, "validation" => ["skip_response_codes" => []]];');
 
-        $this->assertSame(['validation' => ['skip_response_codes' => []], 'laravel' => ['auto_assert' => false, 'auto_validate_request' => false]], ConfigMigrator::scan($this->dir)['config']);
+        $this->assertSame(['validation' => ['skip_response_codes' => []], 'laravel' => ['auto_assert' => false, 'auto_validate_request' => false, 'auto_inject_dummy_credentials' => false]], ConfigMigrator::scan($this->dir)['config']);
     }
 
     #[Test]

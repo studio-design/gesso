@@ -821,16 +821,21 @@ Leave a test out with `#[SkipOpenApi(reason: '…')]` and a call with
 `gesso.php`:
 
 ```php
-'laravel' => ['auto_assert' => false, 'auto_validate_request' => false],
+'laravel' => [
+    'auto_assert' => false,
+    'auto_validate_request' => false,
+    'auto_inject_dummy_credentials' => false,
+],
 ```
+
+The third line matters with the other two as well: `toMatchOpenApiRequest()` and
+`expectInvalidRequest()` run with the switches off, and no longer report missing
+credentials (`GSO107`) while it is `true`.
 
 `gesso config:migrate` writes these lines for a Laravel project in which it finds
 v2 settings (PHPUnit extension parameters or a published `config/gesso.php`) that
 did not set the keys. A v2 project without either, and a project already on
 `gesso.php`, including a 3.0 beta, get no change from it and have to add them.
-
-A suite that had only `auto_validate_request` on and expects `GSO107` for missing
-credentials sets `auto_inject_dummy_credentials` to `false`.
 
 ### 405 responses need an `Allow` header
 

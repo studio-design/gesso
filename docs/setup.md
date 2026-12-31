@@ -913,7 +913,7 @@ Notes:
 - **View-only rewrite**: the Symfony `Request` itself is not modified; Laravel has already dispatched by the time the trait runs. The inject exists purely to prevent the security check from false-failing.
 - **Injected kinds**: `Authorization: Bearer test-token` for `http` + `bearer`, and a fixed `test-api-key` value for every `apiKey` scheme (header / cookie / query) the operation declares. `oauth2`, `openIdConnect`, `mutualTLS`, and non-bearer `http` schemes are silent-passed by the validator and therefore not injected.
 - **Never overrides non-empty user values**: if the test already set a non-empty value for the credential slot — an `Authorization` header in any case, the named cookie, or the named query / header parameter — the user's value wins, even when it is deliberately malformed. Empty-string values count as absent and are injected over, matching the validator's own missing-credential definition.
-- **Requires `auto_validate_request=true`** — the inject is a sub-feature of request validation. Setting the inject flag alone has no effect.
+- **Applies to every request check of the trait**: the automatic one, `expectInvalidRequest()`, and Pest's `toMatchOpenApiRequest()`, also with `auto_validate_request` off.
 - **What it hides**: a request without credentials to a secured operation passes the request check, so an endpoint that forgot its middleware is not reported. The [`ignored_auth`](contract-checks.md#ignored_auth) contract check finds it. Set the key to `false` where tests send real credentials.
 - **Bearer only**: set `laravel.auto_inject_dummy_credentials = 'bearer'` to inject only HTTP Bearer credentials (the behavior of v2's removed `auto_inject_dummy_bearer` key); `true` also injects `apiKey` schemes.
 
