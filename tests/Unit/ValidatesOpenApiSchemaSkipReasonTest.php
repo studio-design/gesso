@@ -345,12 +345,12 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
 
     #[Test]
     #[SkipOpenApi(reason: 'legacy shape')]
-    public function a_spec_the_path_matcher_cannot_compile_records_the_skip_as_unmatched(): void
+    public function a_path_template_the_matcher_refuses_records_the_skip_as_unmatched(): void
     {
         $this->mode('fail');
         $GLOBALS['__openapi_testing_config']['gesso.spec.default'] = 'adjacent-placeholders';
 
-        $this->dispatchGet('/v1/pets');
+        $this->dispatchGet('/files/report.pdf');
 
         $this->assertSame(
             [['operation' => null, 'reason' => 'legacy shape', 'requests' => 1]],
@@ -359,7 +359,7 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
     }
 
     #[Test]
-    public function a_spec_the_path_matcher_cannot_compile_still_reaches_the_reason_check(): void
+    public function a_path_template_the_matcher_refuses_still_reaches_the_reason_check(): void
     {
         $this->mode('fail');
         $GLOBALS['__openapi_testing_config']['gesso.spec.default'] = 'adjacent-placeholders';
@@ -367,7 +367,7 @@ class ValidatesOpenApiSchemaSkipReasonTest extends TestCase
         $this->expectException(AssertionFailedError::class);
         $this->expectExceptionMessage('[GSO002]');
 
-        $this->dispatchGet('/v1/pets');
+        $this->dispatchGet('/files/report.pdf');
     }
 
     #[Test]

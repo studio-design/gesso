@@ -1099,8 +1099,7 @@ class DoctorCommandTest extends TestCase
 
         foreach ($templates as $template) {
             try {
-                new OpenApiPathMatcher([$template]);
-                $runtimeAccepts = true;
+                $runtimeAccepts = (new OpenApiPathMatcher([$template]))->match((string) preg_replace('/\{[^{}]+\}/', 'xy', $template)) === $template;
             } catch (InvalidArgumentException) {
                 $runtimeAccepts = false;
             }

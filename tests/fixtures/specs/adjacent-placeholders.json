@@ -1,7 +1,7 @@
 {
     "openapi": "3.0.3",
     "info": {
-        "title": "A path template the matcher cannot compile",
+        "title": "A path template the matcher refuses",
         "version": "1.0.0"
     },
     "paths": {

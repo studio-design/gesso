@@ -1363,29 +1363,12 @@ final class ContractCheckPlan
     /** @param list<string> $templates */
     private function compileCollisionMatcher(array $templates): ?OpenApiPathMatcher
     {
-        if ($templates === []) {
-            return null;
-        }
+        // No request validates against a refused template (e.g. duplicate
+        // placeholder names), so it cannot collide either.
+        $refused = array_keys((new OpenApiPathMatcher($templates))->refusals());
+        $usable = array_values(array_diff($templates, $refused));
 
-        try {
-            return new OpenApiPathMatcher($templates);
-        } catch (InvalidArgumentException) {
-            // At least one template cannot compile (e.g. duplicate placeholder
-            // names). Such a template cannot route a request, so it cannot
-            // collide either; retry with the ones the matcher accepts.
-        }
-
-        $compilable = [];
-        foreach ($templates as $template) {
-            try {
-                new OpenApiPathMatcher([$template]);
-                $compilable[] = $template;
-            } catch (InvalidArgumentException) {
-                continue;
-            }
-        }
-
-        return $compilable === [] ? null : new OpenApiPathMatcher($compilable);
+        return $usable === [] ? null : new OpenApiPathMatcher($usable);
     }
 
     private function generationFailureMessage(
