@@ -216,7 +216,12 @@
                                 "schema": {
                                     "$ref": "#/components/schemas/Missing",
                                     "type": "object",
-                                    "description": "with siblings"
+                                    "description": "with siblings",
+                                    "properties": {
+                                        "y": {
+                                            "$ref": "#/components/schemas/OnlySibling"
+                                        }
+                                    }
                                 }
                             }
                         }

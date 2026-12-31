@@ -1549,6 +1549,10 @@ final class OpenApiRefResolver
                 self::resolveRef($node, $ref, $root, $chain, $context, $documentCache, $isSchema, $mediaPosition);
             } catch (InvalidOpenApiSpecException $e) {
                 $node = self::unresolved($e);
+                // For the references in them that fail too.
+                if ($siblings !== null) {
+                    self::walk($siblings, $root, $chain, false, $context, $documentCache, isSchema: true);
+                }
 
                 return;
             }

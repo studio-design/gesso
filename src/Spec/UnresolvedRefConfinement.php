@@ -65,9 +65,9 @@ final class UnresolvedRefConfinement
                 continue;
             }
             [$sealed, $ref] = $run->seal($value);
-            // Every operation depends on the rest of the root, `servers` or
-            // `security` for example. The parts of `components` do not.
-            if ($ref !== null && ($key !== 'components' || !is_array($sealed))) {
+            // Every operation depends on these. The rest of the root is not
+            // read, and a part of `components` only by what refers to it.
+            if ($ref !== null && (in_array($key, ['servers', 'security'], true) || ($key === 'components' && $sealed === $ref))) {
                 throw $ref->exception();
             }
             if ($key === 'components' && is_array($sealed) && is_array($value)) {
@@ -153,8 +153,12 @@ final class UnresolvedRefConfinement
                 $pathItem[$method] = $shared ?? $this->seal($pathItem[$method])[1] ?? $pathItem[$method];
             }
         }
-        foreach (is_array($pathItem['additionalOperations'] ?? null) ? $pathItem['additionalOperations'] : [] as $method => $operation) {
-            $pathItem['additionalOperations'][$method] = $shared ?? $this->seal($operation)[1] ?? $operation;
+        $additional = $pathItem['additionalOperations'] ?? null;
+        if (is_array($additional)) {
+            foreach ($additional as $method => $operation) {
+                $additional[$method] = $shared ?? $this->seal($operation)[1] ?? $operation;
+            }
+            $pathItem['additionalOperations'] = $additional[self::MARK] ?? $additional;
         }
 
         return $pathItem;

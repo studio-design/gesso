@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Integration;
 
+use const JSON_THROW_ON_ERROR;
+
 use Closure;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,6 +35,7 @@ use function count;
 use function file_put_contents;
 use function is_array;
 use function json_decode;
+use function json_encode;
 use function mkdir;
 use function rmdir;
 use function sprintf;
@@ -100,6 +103,23 @@ final class UnresolvedRefConfinementTest extends TestCase
     {
         yield 'remote references are off' => ['https://example.test/pet.json', InvalidOpenApiSpecReason::RemoteRefDisallowed];
         yield 'a file outside the allowed root' => ['../../Unit/Spec/RecursiveSchemaTest.php', InvalidOpenApiSpecReason::LocalRefOutsideAllowedRoot];
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, bool}> */
+    public static function provideA_broken_reference_at_a_root_field_counts_when_operations_read_itCases(): iterable
+    {
+        $broken = ['$ref' => './not-there.json'];
+        yield 'components' => [['components' => $broken], true];
+        yield 'servers' => [['servers' => [$broken]], true];
+        yield 'security' => [['security' => [$broken]], true];
+        yield 'a section of components' => [['components' => ['schemas' => $broken]], false];
+        yield 'tags' => [['tags' => $broken], false];
+        yield 'one tag' => [['tags' => [$broken]], false];
+        yield 'info' => [['info' => $broken], false];
+        yield 'custom methods of another path' => [['paths' => [
+            '/a' => ['get' => ['responses' => ['200' => ['description' => 'ok']]]],
+            '/z' => ['additionalOperations' => $broken],
+        ]], false];
     }
 
     #[DataProvider('provideAn_operation_that_reaches_no_broken_reference_validatesCases')]
@@ -228,7 +248,36 @@ final class UnresolvedRefConfinementTest extends TestCase
         $messages = array_column(array_filter($report['issues'], static fn(array $issue): bool => $issue['category'] === 'references'), 'message');
         $this->assertCount(count(UnresolvedRef::in(OpenApiSpecLoader::loadConfined(self::SPEC))), $messages);
         $this->assertContains('Unresolvable $ref: target not found for #/components/schemas/OnlyUnused', $messages);
+        $this->assertContains('Unresolvable $ref: target not found for #/components/schemas/OnlySibling', $messages);
         $this->assertContains('Unresolvable $ref: target not found for #/components/responses/Nope', $messages);
+    }
+
+    /** @param array<string, mixed> $fields */
+    #[DataProvider('provideA_broken_reference_at_a_root_field_counts_when_operations_read_itCases')]
+    #[Test]
+    public function a_broken_reference_at_a_root_field_counts_when_operations_read_it(array $fields, bool $refused): void
+    {
+        $directory = sys_get_temp_dir() . '/gesso-confined-' . uniqid('', true);
+        mkdir($directory);
+        file_put_contents($directory . '/spec.json', json_encode($fields + [
+            'openapi' => '3.2.0',
+            'info' => ['title' => 't', 'version' => '1'],
+            'paths' => ['/a' => ['get' => ['responses' => ['200' => ['description' => 'ok']]]]],
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            OpenApiSpecLoader::configure($directory);
+            $result = (new OpenApiResponseValidator())->validate('spec', 'GET', '/a', 200, DecodedBody::absent());
+            $this->assertFalse($refused);
+            $this->assertTrue($result->isValid());
+            $this->assertSame([], self::marks(OpenApiSpecLoader::loadConfined('spec')));
+        } catch (InvalidOpenApiSpecException $e) {
+            $this->assertTrue($refused);
+            $this->assertSame(InvalidOpenApiSpecReason::LocalRefNotFound, $e->reason);
+        } finally {
+            unlink($directory . '/spec.json');
+            rmdir($directory);
+        }
     }
 
     #[DataProvider('provideA_failure_that_is_no_defect_of_the_document_refuses_all_of_itCases')]
