@@ -60,6 +60,8 @@ final class IntegerNamedSchemaMapTest extends TestCase
         }
         yield 'dependentRequired' => ['3.1.0', '{"dependentRequired":{"0":["a"]}}', '{"0":1,"a":1}', '{"0":1}'];
         yield 'dependentSchemas' => ['3.1.0', '{"dependentSchemas":{"0":{"required":["a"]}}}', '{"0":1,"a":1}', '{"0":1}'];
+        yield 'dependentRequired of a name like a keyword' => ['3.1.0', '{"dependentRequired":{"properties":["a"]}}', '{"properties":1,"a":1}', '{"properties":1}'];
+        yield 'dependencies of a name like a keyword' => ['3.0.3', '{"dependencies":{"properties":["a"]}}', '{"properties":1,"a":1}', '{"properties":1}'];
         yield 'data keeps its list' => ['3.1.0', '{"const":{"properties":["a"]}}', '{"properties":["a"]}', '{"properties":{"0":"a"}}'];
     }
 

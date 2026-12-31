@@ -227,7 +227,7 @@ final class SpecDocumentDecoder
                 $properties[$key] = self::normalizeValue(
                     $child,
                     false,
-                    $isKeyword && in_array($key, OpenApiRefResolver::USER_NAMED_MAP_KEYS, true),
+                    $isKeyword && (in_array($key, OpenApiRefResolver::USER_NAMED_MAP_KEYS, true) || isset(ObjectConverter::SCHEMA_MAP_KEYWORDS[$key])),
                     $isData || ($isKeyword && ($key === 'enum' || in_array($key, self::DATA_KEYS, true))),
                 );
             }
