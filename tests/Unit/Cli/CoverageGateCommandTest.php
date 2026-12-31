@@ -199,7 +199,6 @@ class CoverageGateCommandTest extends TestCase
             return self::recursiveSpec([$name => [
                 'type' => 'object',
                 'properties' => array_map(static fn(mixed $property): mixed => $property === 'node' ? $node : $property, $properties),
-                'x-related' => ['schema' => $node],
             ]], $name);
         };
 

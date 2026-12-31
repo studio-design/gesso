@@ -234,12 +234,12 @@ class OpenApiRefResolverTest extends TestCase
             'paths' => [
                 '/pets' => ['get' => ['operationId' => 'listPets']],
             ],
-            'x-alias' => ['$ref' => '#/paths/~1pets'],
+            'alias' => ['$ref' => '#/paths/~1pets'],
         ];
 
         $resolved = OpenApiRefResolver::resolve($spec);
 
-        $this->assertSame(['get' => ['operationId' => 'listPets']], $resolved['x-alias']);
+        $this->assertSame(['get' => ['operationId' => 'listPets']], $resolved['alias']);
     }
 
     #[Test]
@@ -253,7 +253,7 @@ class OpenApiRefResolverTest extends TestCase
                     'Pet' => ['type' => 'object', 'required' => ['id']],
                 ],
             ],
-            'x-holder' => [
+            'holder' => [
                 '$ref' => '#/components/schemas/Pet',
                 'description' => 'ignored per OAS 3.0',
                 'example' => 'ignored too',
@@ -262,7 +262,7 @@ class OpenApiRefResolverTest extends TestCase
 
         $resolved = OpenApiRefResolver::resolve($spec);
 
-        $this->assertSame(['type' => 'object', 'required' => ['id']], $resolved['x-holder']);
+        $this->assertSame(['type' => 'object', 'required' => ['id']], $resolved['holder']);
     }
 
     #[Test]
@@ -289,7 +289,7 @@ class OpenApiRefResolverTest extends TestCase
             ],
         ];
 
-        $this->assertSame($spec, OpenApiRefResolver::resolve($spec));
+        $this->assertSame($spec, self::withoutOrigins(OpenApiRefResolver::resolve($spec)));
     }
 
     #[Test]
@@ -311,13 +311,13 @@ class OpenApiRefResolverTest extends TestCase
                     ],
                 ],
             ],
-            'x-alias' => ['$ref' => '#/paths/~1pets/parameters/0'],
+            'alias' => ['$ref' => '#/paths/~1pets/parameters/0'],
         ];
 
         $resolved = OpenApiRefResolver::resolve($spec);
 
-        $this->assertSame('petId', $resolved['x-alias']['name']);
-        $this->assertSame('path', $resolved['x-alias']['in']);
+        $this->assertSame('petId', $resolved['alias']['name']);
+        $this->assertSame('path', $resolved['alias']['in']);
     }
 
     #[Test]
@@ -331,10 +331,10 @@ class OpenApiRefResolverTest extends TestCase
                     'AnyShape' => [],
                 ],
             ],
-            'x-alias' => ['$ref' => '#/components/schemas/AnyShape'],
+            'alias' => ['$ref' => '#/components/schemas/AnyShape'],
         ];
 
-        $this->assertSame([], OpenApiRefResolver::resolve($spec)['x-alias']);
+        $this->assertSame([], OpenApiRefResolver::resolve($spec)['alias']);
     }
 
     #[Test]
@@ -349,12 +349,12 @@ class OpenApiRefResolverTest extends TestCase
                     'ペット' => ['type' => 'string'],
                 ],
             ],
-            'x-alias' => ['$ref' => '#/components/schemas/%E3%83%9A%E3%83%83%E3%83%88'],
+            'alias' => ['$ref' => '#/components/schemas/%E3%83%9A%E3%83%83%E3%83%88'],
         ];
 
         $this->assertSame(
             ['type' => 'string'],
-            OpenApiRefResolver::resolve($spec)['x-alias'],
+            OpenApiRefResolver::resolve($spec)['alias'],
         );
     }
 
@@ -376,14 +376,14 @@ class OpenApiRefResolverTest extends TestCase
                     ],
                 ],
             ],
-            'x-alias' => ['$ref' => '#/components/schemas/Named'],
+            'alias' => ['$ref' => '#/components/schemas/Named'],
         ];
 
         $resolved = OpenApiRefResolver::resolve($spec);
 
         $this->assertSame(
             ['type' => 'object', 'required' => ['id']],
-            $resolved['x-alias']['allOf'][0],
+            $resolved['alias']['allOf'][0],
         );
     }
 
@@ -543,7 +543,6 @@ class OpenApiRefResolverTest extends TestCase
                     ],
                 ],
             ],
-            'x-alias' => ['$ref' => '#/components/schemas/A'],
         ];
 
         $resolved = OpenApiRefResolver::resolve($spec);
@@ -552,7 +551,6 @@ class OpenApiRefResolverTest extends TestCase
         $this->assertSame('#/components/schemas/C', $schemas['A']['properties']['next']['properties']['next']['$ref']);
         $this->assertSame('#/components/schemas/A', $schemas['B']['properties']['next']['properties']['next']['$ref']);
         $this->assertSame('#/components/schemas/B', $schemas['C']['properties']['next']['properties']['next']['$ref']);
-        $this->assertSame('#/components/schemas/B', $resolved['x-alias']['properties']['next']['$ref']);
     }
 
     #[Test]
@@ -710,7 +708,7 @@ class OpenApiRefResolverTest extends TestCase
         // unboundedly before cycle detection kicks in; reject with a specific
         // message so the author sees the real problem.
         $spec = [
-            'x-bad' => ['$ref' => '#/'],
+            'bad' => ['$ref' => '#/'],
         ];
 
         $this->expectException(InvalidOpenApiSpecException::class);
@@ -913,7 +911,7 @@ class OpenApiRefResolverTest extends TestCase
                     ],
                 ],
             ],
-            'x-alias' => ['$ref' => '#/components/schemas/Holder'],
+            'alias' => ['$ref' => '#/components/schemas/Holder'],
         ];
 
         $resolved = OpenApiRefResolver::resolve($spec);
@@ -925,7 +923,7 @@ class OpenApiRefResolverTest extends TestCase
                     '$ref' => ['type' => 'string'],
                 ],
             ],
-            $resolved['x-alias'],
+            $resolved['alias'],
         );
     }
 
@@ -945,7 +943,7 @@ class OpenApiRefResolverTest extends TestCase
                     ],
                 ],
             ],
-            'x-alias' => ['$ref' => '#/components/schemas/PatternHolder'],
+            'alias' => ['$ref' => '#/components/schemas/PatternHolder'],
         ];
 
         $resolved = OpenApiRefResolver::resolve($spec);
@@ -957,7 +955,7 @@ class OpenApiRefResolverTest extends TestCase
                     '$ref' => ['type' => 'string'],
                 ],
             ],
-            $resolved['x-alias'],
+            $resolved['alias'],
         );
     }
 
@@ -972,7 +970,7 @@ class OpenApiRefResolverTest extends TestCase
             ],
         ];
 
-        $this->assertSame($spec, OpenApiRefResolver::resolve($spec));
+        $this->assertSame($spec, self::withoutOrigins(OpenApiRefResolver::resolve($spec)));
     }
 
     #[Test]
@@ -986,7 +984,7 @@ class OpenApiRefResolverTest extends TestCase
             ],
         ];
 
-        $this->assertSame($spec, OpenApiRefResolver::resolve($spec));
+        $this->assertSame($spec, self::withoutOrigins(OpenApiRefResolver::resolve($spec)));
     }
 
     #[Test]
@@ -1026,7 +1024,7 @@ class OpenApiRefResolverTest extends TestCase
                     'Pet' => ['type' => 'object', 'required' => ['id']],
                 ],
             ],
-            'x-alias' => [
+            'alias' => [
                 'type' => 'object',
                 'additionalProperties' => ['$ref' => '#/components/schemas/Pet'],
             ],
@@ -1036,7 +1034,7 @@ class OpenApiRefResolverTest extends TestCase
 
         $this->assertSame(
             ['type' => 'object', 'required' => ['id']],
-            $resolved['x-alias']['additionalProperties'],
+            $resolved['alias']['additionalProperties'],
         );
     }
 
@@ -1064,7 +1062,7 @@ class OpenApiRefResolverTest extends TestCase
                     ],
                 ],
             ],
-            'x-alias' => ['$ref' => '#/components/schemas/Holder'],
+            'alias' => ['$ref' => '#/components/schemas/Holder'],
         ];
 
         $resolved = OpenApiRefResolver::resolve($spec);
@@ -1081,7 +1079,7 @@ class OpenApiRefResolverTest extends TestCase
                     ],
                 ],
             ],
-            $resolved['x-alias'],
+            $resolved['alias'],
         );
     }
 
@@ -1093,7 +1091,7 @@ class OpenApiRefResolverTest extends TestCase
         // Object (non-string $ref), the resolver must still throw — otherwise
         // the one-level reset would widen into a broader silent-pass hole.
         $spec = [
-            'x-holder' => [
+            'holder' => [
                 'properties' => [
                     '$ref' => [
                         '$ref' => ['not', 'a', 'string'],
@@ -1495,7 +1493,7 @@ class OpenApiRefResolverTest extends TestCase
                     ],
                 ],
             ],
-            'x-alias' => ['$ref' => '#/components/schemas/Settings'],
+            'alias' => ['$ref' => '#/components/schemas/Settings'],
         ];
 
         $resolved = OpenApiRefResolver::resolve($spec);
@@ -1507,18 +1505,15 @@ class OpenApiRefResolverTest extends TestCase
                     'default' => ['type' => 'string'],
                 ],
             ],
-            $resolved['x-alias'],
+            $resolved['alias'],
         );
     }
 
     #[Test]
     public function resolves_ref_inside_example_object_non_value_field(): void
     {
-        // Pins the documented scope of the Example Object carve-out: only
-        // the `value` field is opaque. Other array-shaped fields (typically
-        // a vendor extension like `x-shared`) must still have `$ref`s
-        // resolved so the carve-out cannot accidentally widen into
-        // "skip everything except `$ref` inside an examples-map entry".
+        // Pins the scope of the Example Object carve-out: `value` and `x-`
+        // extensions are opaque, other array-shaped fields are not.
         $spec = [
             'components' => [
                 'schemas' => [
@@ -1535,9 +1530,9 @@ class OpenApiRefResolverTest extends TestCase
                                 'schema' => ['type' => 'string'],
                                 'examples' => [
                                     'Foo' => [
-                                        'summary' => 'with vendor extension',
+                                        'summary' => 'with another field',
                                         'value' => ['plain' => 'data'],
-                                        'x-shared' => ['$ref' => '#/components/schemas/Label'],
+                                        'other' => ['$ref' => '#/components/schemas/Label'],
                                     ],
                                 ],
                             ],
@@ -1550,7 +1545,7 @@ class OpenApiRefResolverTest extends TestCase
         $resolved = OpenApiRefResolver::resolve($spec);
 
         $entry = $resolved['paths']['/pets']['get']['parameters'][0]['examples']['Foo'];
-        $this->assertSame(['type' => 'string'], $entry['x-shared']);
+        $this->assertSame(['type' => 'string'], $entry['other']);
         // Sanity: value still opaque.
         $this->assertSame(['plain' => 'data'], $entry['value']);
     }
@@ -1838,17 +1833,77 @@ class OpenApiRefResolverTest extends TestCase
     }
 
     #[Test]
-    public function a_boolean_schema_resolves_below_an_extension_field(): void
+    public function an_extension_keeps_its_value(): void
     {
-        $anything = ['$ref' => '#/components/schemas/Anything'];
-        $resolved = OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'components' => ['schemas' => [
-            'Anything' => true,
-            'Pet' => ['type' => 'object', 'x-related' => ['oneOf' => [$anything], 'schema' => $anything]],
-        ]]]);
+        $data = ['$ref' => '#/nope', 'schema' => ['$ref' => 5], 'content' => ['application/json' => ['schema' => false]]];
+        $spec = [
+            'openapi' => '3.1.0',
+            'x-root' => $data,
+            'paths' => [
+                'x-paths' => $data,
+                '/pets' => [
+                    'x-path-item' => $data,
+                    'get' => [
+                        'x-operation' => $data,
+                        'x-list' => [$data],
+                        'parameters' => [['name' => 'q', 'in' => 'query', 'x-parameter' => $data, 'examples' => ['one' => ['value' => 1, 'x-example' => $data]]]],
+                        'responses' => ['200' => ['description' => 'ok'], 'x-responses' => $data],
+                    ],
+                ],
+            ],
+            'components' => ['x-components' => $data, 'schemas' => ['Pet' => ['type' => 'object', 'x-schema' => $data]]],
+        ];
 
-        $related = $resolved['components']['schemas']['Pet']['x-related'];
-        $this->assertArrayNotHasKey('$ref', $related['oneOf'][0]);
-        $this->assertSame([], $related['schema']);
+        $this->assertSame($spec, self::withoutOrigins(OpenApiRefResolver::resolve($spec)));
+    }
+
+    #[Test]
+    public function a_name_that_starts_like_an_extension_still_resolves(): void
+    {
+        $tag = ['$ref' => '#/components/schemas/x-tag'];
+        $header = ['schema' => $tag];
+        $media = ['schema' => $tag, 'encoding' => ['x-part' => ['headers' => ['x-part-header' => $header]]]];
+        $response = ['description' => 'ok', 'headers' => ['x-rate-limit' => $header], 'content' => ['x-world/x-vrml' => $media]];
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve([
+            'openapi' => '3.0.3',
+            'paths' => ['/pets' => ['get' => [
+                'responses' => ['200' => $response],
+                'callbacks' => ['x-event' => ['{$url}' => ['post' => ['responses' => ['200' => $response]]]]],
+            ]]],
+            'components' => [
+                'responses' => ['x-ok' => $response],
+                'schemas' => [
+                    'x-tag' => ['type' => 'string'],
+                    'Pet' => ['properties' => ['x-tag' => $tag], 'dependencies' => ['x-tag' => $tag]],
+                ],
+            ],
+        ]));
+
+        $string = ['type' => 'string'];
+        $responses = [
+            $resolved['paths']['/pets']['get']['responses']['200'],
+            $resolved['paths']['/pets']['get']['callbacks']['x-event']['{$url}']['post']['responses']['200'],
+            $resolved['components']['responses']['x-ok'],
+        ];
+        foreach ($responses as $actual) {
+            $this->assertSame($string, $actual['headers']['x-rate-limit']['schema']);
+            $this->assertSame($string, $actual['content']['x-world/x-vrml']['schema']);
+            $this->assertSame($string, $actual['content']['x-world/x-vrml']['encoding']['x-part']['headers']['x-part-header']['schema']);
+        }
+        $this->assertSame($string, $resolved['components']['schemas']['Pet']['properties']['x-tag']);
+        $this->assertSame($string, $resolved['components']['schemas']['Pet']['dependencies']['x-tag']);
+    }
+
+    #[Test]
+    public function a_reference_into_an_extension_resolves(): void
+    {
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve([
+            'openapi' => '3.1.0',
+            'x-shared' => ['Pet' => ['properties' => ['name' => ['$ref' => '#/x-shared/Name']]], 'Name' => ['type' => 'string']],
+            'components' => ['schemas' => ['Pet' => ['$ref' => '#/x-shared/Pet']]],
+        ]));
+
+        $this->assertSame(['type' => 'string'], $resolved['components']['schemas']['Pet']['properties']['name']);
     }
 
     #[Test]

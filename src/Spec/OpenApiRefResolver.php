@@ -125,6 +125,8 @@ final class OpenApiRefResolver
         'paths',
         'webhooks',
         'definitions',
+        'dependencies',
+        'encoding',
     ];
 
     /**
@@ -1566,6 +1568,13 @@ final class OpenApiRefResolver
                 continue;
             }
 
+            // An extension's value "can be any valid JSON value": a `$ref`
+            // key in it is data, not a Reference Object. A reference from
+            // elsewhere into the extension still resolves its target.
+            if ((!$insideUserNamedMap || $mediaPosition === MediaPosition::ExtensibleMap) && str_starts_with((string) $key, 'x-')) {
+                continue;
+            }
+
             // Inside a user-named map, keys are arbitrary names chosen by
             // the spec author — a property literally named `default` is a
             // property, not a JSON Schema default-value declaration. Skip
@@ -1615,7 +1624,7 @@ final class OpenApiRefResolver
                 if (in_array($key, ['oneOf', 'anyOf'], true) && array_is_list($child)) {
                     foreach ($child as &$alternative) {
                         if (is_array($alternative)) {
-                            self::walk($alternative, $root, $chain, false, $context, $documentCache, true, true, mediaPosition: $mediaPosition === MediaPosition::Extension ? $mediaPosition : MediaPosition::Other);
+                            self::walk($alternative, $root, $chain, false, $context, $documentCache, true, true);
                         }
                     }
                     unset($alternative);
@@ -1644,9 +1653,6 @@ final class OpenApiRefResolver
                 $childEntriesAreSchemas = false;
             } elseif ($isSchema && !$insideUserNamedMap) {
                 [$childIsSchema, $childEntriesAreSchemas] = self::subschemaPosition($key, $child);
-                if (!$childIsSchema && !$childEntriesAreSchemas && str_starts_with((string) $key, 'x-')) {
-                    $position = MediaPosition::Extension;
-                }
             } else {
                 [$childIsSchema, $childEntriesAreSchemas] = self::childSchemaPosition($key, $child, $insideUserNamedMap, false, false);
             }
@@ -1780,15 +1786,12 @@ final class OpenApiRefResolver
 
             // Example Object: walk children EXCEPT `value` (opaque). The
             // `$insidePropertiesMap` argument is deliberately false here —
-            // an Example Object's children are not a properties map, so a
-            // child literally named `$ref` (unusual, but legal in a vendor
-            // extension like `x-shared: { $ref: '#/...' }`) is a real
-            // Reference Object that must resolve.
+            // an Example Object's children are not a properties map.
             foreach ($entry as $childKey => &$child) {
                 if (!is_array($child)) {
                     continue;
                 }
-                if ($childKey === 'value') {
+                if ($childKey === 'value' || str_starts_with((string) $childKey, 'x-')) {
                     continue;
                 }
                 self::walk($child, $root, $chain, false, $context, $documentCache);
@@ -2004,7 +2007,7 @@ final class OpenApiRefResolver
         bool $targetIsSchema,
         MediaPosition $mediaPosition,
     ): void {
-        if (!$targetIsSchema && $mediaPosition !== MediaPosition::Extension && in_array($chainKey, $chain, true)) {
+        if (!$targetIsSchema && in_array($chainKey, $chain, true)) {
             throw new InvalidOpenApiSpecException(
                 InvalidOpenApiSpecReason::CircularRef,
                 sprintf('Circular $ref detected: %s', self::diagnosticRefChain([...$chain, $chainKey])),
@@ -2294,7 +2297,7 @@ final class OpenApiRefResolver
         // the document root replaces the node, and walking continues against
         // that root.
         $chainKey = $absoluteUri;
-        if (!$targetIsSchema && $mediaPosition !== MediaPosition::Extension && in_array($chainKey, $chain, true)) {
+        if (!$targetIsSchema && in_array($chainKey, $chain, true)) {
             throw new InvalidOpenApiSpecException(
                 InvalidOpenApiSpecReason::CircularRef,
                 sprintf('Circular $ref detected: %s', self::diagnosticRefChain([...$chain, $chainKey])),
@@ -2363,14 +2366,13 @@ final class OpenApiRefResolver
         if (isset(self::$walking[$memoKey])) {
             self::$reached = min(self::$reached, self::$walking[$memoKey]);
 
-            return self::recursive($memoKey, $originContext, $internalRef, $mediaPosition)->reference();
+            return self::recursive($memoKey, $originContext, $internalRef)->reference();
         }
 
-        $tracked = $targetIsSchema || $mediaPosition === MediaPosition::Extension;
         $depth = count($chain);
         $outerReached = self::$reached;
         self::$reached = PHP_INT_MAX;
-        if ($tracked) {
+        if ($targetIsSchema) {
             self::$walking[$memoKey] = $depth;
         }
         self::walk(
@@ -2395,8 +2397,8 @@ final class OpenApiRefResolver
         if ($reached <= $depth) {
             // It leads back to itself, or to a target that led here.
             self::closeCycle($depth);
-            if ($tracked) {
-                self::recursive($memoKey, $originContext, $internalRef, $mediaPosition)->resolveTo($target);
+            if ($targetIsSchema) {
+                self::recursive($memoKey, $originContext, $internalRef)->resolveTo($target);
                 if ($reached < $depth) {
                     self::$open[$memoKey] = $reached;
                 }
@@ -2446,12 +2448,11 @@ final class OpenApiRefResolver
         }
     }
 
-    private static function recursive(#[SensitiveParameter] string $memoKey, RefResolutionContext $context, string $internalRef, MediaPosition $mediaPosition): RecursiveSchema
+    private static function recursive(#[SensitiveParameter] string $memoKey, RefResolutionContext $context, string $internalRef): RecursiveSchema
     {
         return self::$recursive[$memoKey] ??= RecursiveSchema::at(
             (string) self::originFile($context),
             self::originPointer($internalRef),
-            $mediaPosition !== MediaPosition::Extension,
             self::$recursiveNames,
         );
     }
@@ -2611,7 +2612,7 @@ final class OpenApiRefResolver
                 continue;
             }
 
-            if (!$insideUserNamedMap && ($key === 'examples' || in_array($key, self::ALWAYS_OPAQUE_KEYS, true))) {
+            if (!$insideUserNamedMap && ($key === 'examples' || in_array($key, self::ALWAYS_OPAQUE_KEYS, true) || str_starts_with((string) $key, 'x-'))) {
                 continue;
             }
 

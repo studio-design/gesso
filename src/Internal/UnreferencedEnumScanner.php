@@ -172,7 +172,7 @@ final class UnreferencedEnumScanner
             $queue[] = $this->target($node['$ref'], $document);
         }
         foreach ($node as $key => $child) {
-            if (!is_array($child) || (!$insideUserNamedMap && in_array($key, self::OPAQUE_KEYS, true))) {
+            if (!is_array($child) || (!$insideUserNamedMap && (in_array($key, self::OPAQUE_KEYS, true) || str_starts_with((string) $key, 'x-')))) {
                 continue;
             }
             if (array_key_exists('enum', $child)) {
