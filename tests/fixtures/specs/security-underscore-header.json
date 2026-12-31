@@ -1,0 +1,32 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "API key header with an underscore",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/keyed": {
+      "get": {
+        "security": [
+          {
+            "key": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "ok"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "key": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X_API_KEY"
+      }
+    }
+  }
+}

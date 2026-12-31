@@ -32,10 +32,6 @@ return [
         'base_path' => 'openapi',
         'default' => 'api',
     ],
-    'symfony' => [
-        'auto_assert' => true,
-        'auto_validate_request' => true,
-    ],
 ];
 ```
 

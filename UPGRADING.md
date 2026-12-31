@@ -837,6 +837,10 @@ v2 settings (PHPUnit extension parameters or a published `config/gesso.php`) tha
 did not set the keys. A v2 project without either, and a project already on
 `gesso.php`, including a 3.0 beta, get no change from it and have to add them.
 
+Symfony's `ValidatesOpenApiExchanges` is new in 3.0 and works the same way. In the
+betas up to beta.8 it validated nothing until `symfony.auto_assert` or
+`symfony.auto_validate_request` was `true`; both now default to `true`.
+
 ### 405 responses need an `Allow` header
 
 The `unsupported_method` contract check now fails a 405 that has no `Allow`

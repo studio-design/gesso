@@ -308,7 +308,7 @@ need no amendment.
    (2026-12-07). A package split, and an `opis/json-schema` major without
    evidence, stay unauthorized.
 
-### 2026-12-31 — the Laravel trait validates by default
+### 2026-12-31 — the framework traits validate by default
 
 The owner decided on 2026-12-31 that three defaults change before GA, beyond
 rule 2 ([#1206](https://github.com/studio-design/gesso/issues/1206)):
@@ -324,5 +324,8 @@ rule 2 ([#1206](https://github.com/studio-design/gesso/issues/1206)):
 - **Migration.** `UPGRADING.md` has a section, and `gesso config:migrate` writes
   the v2 values for a Laravel project in which it finds a v2 source. As with the
   2026-12-25 items, it cannot detect a project already on `gesso.php`.
+- **Symfony.** `symfony.auto_assert` and `symfony.auto_validate_request` change
+  with them, and `symfony.auto_inject_dummy_credentials` is new for the sake of
+  `loginUser()`. No v2 release has the trait, so nothing migrates.
 - **Release window.** GA waits for this change, on the terms of item 5 of the
   2026-12-25 amendment.
