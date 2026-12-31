@@ -27,6 +27,7 @@ use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
+use Studio\Gesso\Internal\RejectionProbe;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
@@ -595,7 +596,8 @@ trait ValidatesOpenApiSchema
             return;
         }
 
-        if ($skipRequest) {
+        // A contract check's probe violates the request side on purpose.
+        if ($skipRequest || RejectionProbe::inFlight()) {
             return;
         }
 
@@ -679,6 +681,15 @@ trait ValidatesOpenApiSchema
                 CleanTraceAssert::fail($message);
             }
 
+            return;
+        }
+
+        if (RejectionProbe::inFlight() && RejectionProbe::isUndocumented(
+            $this->resolveOpenApiSpec(),
+            $method !== null ? $method->value : app('request')->getMethod(),
+            $path ?? app('request')->getPathInfo(),
+            $response->getStatusCode(),
+        )) {
             return;
         }
 
