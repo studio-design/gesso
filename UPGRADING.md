@@ -519,7 +519,10 @@ request with a body. Before, the body was validated against the first JSON key,
 and passed when it fitted. Every other undeclared content type failed already.
 
 Add the media type to the document, or send the documented one. A key of
-`application/*` or `*/*` still covers every JSON type.
+`application/*` or `*/*` covers every JSON type.
+
+A JSON body that `*/*` covers is now validated against the schema of that key.
+Before, a request with such a body passed and a response was skipped.
 
 An undeclared response content type is reported under the issue category
 `response.content_type` (`GSO205`), no longer under `response.body`. Entries for

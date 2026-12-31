@@ -28,45 +28,31 @@ final class ContentTypeMatcher
     }
 
     /**
-     * Find the JSON-compatible content type key in the spec's `content` map
-     * for a JSON-flavoured message, or for one whose Content-Type is unknown.
+     * Find the first JSON-compatible content type key in the spec's `content`
+     * map, for a message whose Content-Type is unknown.
+     * {@see findContentTypeKey()} answers for a known one.
      *
      * Resolution priority (most-specific first):
-     *   1. The media type of the message. This is what lets multi-JSON specs
-     *      (`application/json` AND `application/problem+json`) validate each
-     *      Content-Type against its own schema.
-     *   2. Only when that is unknown: the first `application/json` or `+json`
-     *      structured-syntax suffix (RFC 6838)
-     *   3. `application/*` — the only range that can plausibly carry JSON
+     *   1. Literal `application/json` or any `+json` structured-syntax suffix (RFC 6838)
+     *   2. `application/*` — the only range that can plausibly carry JSON
      *
      * `*&#47;*` and other `<type>/*` ranges (`text/*`, `image/*`, `multipart/*`)
      * are intentionally NOT returned: they cover non-JSON media types, and
-     * routing through JSON schema validation against them would re-introduce
-     * the silent-pass class this method is meant to eliminate. Callers that
-     * need general content-type matching (not JSON-specific) should use
-     * {@see findContentTypeKey()} instead.
+     * nothing says that this message is JSON.
      *
-     * Matching is case-insensitive and ignores media-type parameters, except
-     * between keys that differ only in them: see {@see findKey()}.
+     * Matching is case-insensitive and ignores media-type parameters.
      *
      * @param array<string, mixed> $content
-     * @param string $wireType the message's Content-Type, parameters included, when it is known
      */
-    public static function findJsonContentType(array $content, string $wireType = ''): ?string
+    public static function findJsonContentType(array $content): ?string
     {
-        if ($wireType !== '') {
-            $key = self::findKey(self::normalizeMediaType($wireType), $content, $wireType);
-
-            return $key ?? self::findKey('application/*', $content, $wireType);
-        }
-
         foreach ($content as $contentType => $_mediaType) {
             if (self::isJsonContentType(self::normalizeMediaType((string) $contentType))) {
                 return (string) $contentType;
             }
         }
 
-        return self::findKey('application/*', $content, $wireType);
+        return self::findKey('application/*', $content, '');
     }
 
     /**

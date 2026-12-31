@@ -319,6 +319,7 @@ final class ResponseSchemaResolver
         // negotiation: a type no key declares is a failure, a non-JSON type is
         // checked for spec presence only, and a JSON one selects the schema of
         // its own key.
+        $matchedKey = null;
         if ($responseContentType !== null) {
             $normalizedType = ContentTypeMatcher::normalizeMediaType($responseContentType);
 
@@ -411,7 +412,7 @@ final class ResponseSchemaResolver
             }
         }
 
-        $jsonContentType = ContentTypeMatcher::findJsonContentType($content, $responseContentType ?? '');
+        $jsonContentType = $matchedKey ?? ContentTypeMatcher::findJsonContentType($content);
 
         // No JSON-compatible content type is defined. A declared `itemSchema`
         // stream stays a loud dedicated outcome; everything else is the

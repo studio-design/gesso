@@ -172,6 +172,7 @@ final class RequestBodyValidator
         // negotiation: a type no key declares is a failure, a non-JSON type is
         // checked for spec presence only, and a JSON one selects the schema of
         // its own key.
+        $matchedKey = null;
         if ($contentType !== null) {
             $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType);
             $isJson = ContentTypeMatcher::isJsonContentType($normalizedType);
@@ -262,7 +263,7 @@ final class RequestBodyValidator
             }
         }
 
-        $jsonContentType = ContentTypeMatcher::findJsonContentType($content, $contentType ?? '');
+        $jsonContentType = $matchedKey ?? ContentTypeMatcher::findJsonContentType($content);
 
         // `requestBody.required` constrains whether a body is present on the
         // wire; it does not depend on the selected media-type entry declaring

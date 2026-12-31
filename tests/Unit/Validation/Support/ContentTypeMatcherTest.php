@@ -200,22 +200,22 @@ class ContentTypeMatcherTest extends TestCase
 
         $this->assertSame(
             'application/problem+json',
-            ContentTypeMatcher::findJsonContentType($content, 'application/problem+json'),
+            ContentTypeMatcher::findContentTypeKey('application/problem+json', $content),
         );
     }
 
     #[Test]
-    public function find_json_content_type_does_not_answer_for_an_undeclared_type(): void
+    public function find_content_type_key_does_not_answer_for_an_undeclared_json_type(): void
     {
         $content = [
             'application/json' => ['schema' => ['type' => 'object']],
             'application/problem+json' => ['schema' => ['type' => 'object']],
         ];
 
-        $this->assertNull(ContentTypeMatcher::findJsonContentType($content, 'application/vnd.example.v1+json'));
+        $this->assertNull(ContentTypeMatcher::findContentTypeKey('application/vnd.example.v1+json', $content));
         $this->assertSame(
             'application/*',
-            ContentTypeMatcher::findJsonContentType($content + ['application/*' => []], 'application/vnd.example.v1+json'),
+            ContentTypeMatcher::findContentTypeKey('application/vnd.example.v1+json', $content + ['application/*' => []]),
         );
     }
 
@@ -231,7 +231,7 @@ class ContentTypeMatcherTest extends TestCase
 
         $this->assertSame(
             'Application/Problem+JSON',
-            ContentTypeMatcher::findJsonContentType($content, 'application/problem+json'),
+            ContentTypeMatcher::findContentTypeKey('application/problem+json', $content),
         );
     }
 
@@ -244,7 +244,7 @@ class ContentTypeMatcherTest extends TestCase
         $content = ['text/html' => ['schema' => ['type' => 'string']]];
 
         $this->assertNull(
-            ContentTypeMatcher::findJsonContentType($content, 'application/json'),
+            ContentTypeMatcher::findContentTypeKey('application/json', $content),
         );
     }
 }

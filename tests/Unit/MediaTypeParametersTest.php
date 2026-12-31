@@ -57,6 +57,8 @@ final class MediaTypeParametersTest extends TestCase
         yield 'another JSON type with parameters first' => ['/other-type-first', 'application/json', 'application/json', true];
         yield 'another JSON type first' => ['/other-type-first-bare', 'application/json', 'application/json; charset=utf-8', true];
         yield 'the other JSON type itself' => ['/other-type-first', 'application/vnd.api+json', 'application/vnd.api+json; charset=utf-8', false];
+        yield 'full wildcard' => ['/any', 'application/json', '*/*', true];
+        yield 'full wildcard beside another JSON type' => ['/json-or-any', 'application/problem+json', '*/*', true];
         yield 'charset key declared first' => ['/bare-second', 'application/json; charset=utf-8', 'application/json; charset=utf-8', true];
     }
 

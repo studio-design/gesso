@@ -1162,9 +1162,8 @@ class StubsCommandTest extends TestCase
     public function an_unsendable_request_body_does_not_block_the_response_only_adapter(): void
     {
         $spec = $this->writeInlineSpec('unsendable', ['/things' => ['post' => [
-            // Nothing validates against `text/*`: findJsonContentType() only
-            // falls back to `application/*`, so no JSON type selects it, and
-            // the form types the non-JSON route can still check are not
+            // Nothing a client sends validates against `text/*`: JSON types
+            // are `application/…`, and the form types the non-JSON route can still check are not
             // covered by a `text` range either.
             'requestBody' => ['required' => true, 'content' => ['text/*' => ['schema' => ['type' => 'object']]]],
             'responses' => ['200' => ['content' => ['application/json' => ['schema' => ['type' => 'object']]]]],
