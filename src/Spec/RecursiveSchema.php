@@ -14,7 +14,6 @@ use function array_push;
 use function array_search;
 use function array_slice;
 use function array_values;
-use function array_walk_recursive;
 use function explode;
 use function implode;
 use function is_array;
@@ -99,14 +98,18 @@ final class RecursiveSchema implements JsonSerializable
      */
     public static function in(array $schema): ?string
     {
-        $ref = null;
-        array_walk_recursive($schema, static function (mixed $value) use (&$ref): void {
+        // array_walk_recursive takes its input by reference and separates
+        // shared subtrees, even when the callback only reads them.
+        foreach ($schema as $value) {
             if ($value instanceof self) {
-                $ref ??= $value->ref;
+                return $value->ref;
             }
-        });
+            if (is_array($value) && ($ref = self::in($value)) !== null) {
+                return $ref;
+            }
+        }
 
-        return $ref;
+        return null;
     }
 
     /** The last segment of a pointer, without a character a JSON Pointer or a URI fragment would escape. */

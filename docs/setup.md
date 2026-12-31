@@ -96,6 +96,12 @@ The extension reads `gesso.php` beside the selected PHPUnit XML file; the
 `config` parameter points it elsewhere. Each key is listed in
 [Shared configuration](configuration.md#settings).
 
+The extension leaves PHP's memory limit alone. In the Laravel benchmark with
+[GitHub's 14 MiB JSON document](cli.md#memory-limit), PHPUnit 13 on PHP 8.5
+reported a peak of about 125 MiB for the whole process with coverage enabled.
+Allow room for your own application and tests. For example, run
+`php -d memory_limit=256M vendor/bin/phpunit` if `128M` is too tight.
+
 The extension's only phpunit.xml parameter is `config`. Since 3.0 any other
 `<parameter>` aborts the run naming its `gesso.php` key (see
 [`UPGRADING.md`](https://github.com/studio-design/gesso/blob/main/UPGRADING.md#configuration)).

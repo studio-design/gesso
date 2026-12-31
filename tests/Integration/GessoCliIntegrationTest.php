@@ -167,6 +167,36 @@ final class GessoCliIntegrationTest extends TestCase
     }
 
     #[Test]
+    public function doctor_keeps_repeated_references_shared_under_a_memory_limit(): void
+    {
+        $fields = $paths = [];
+        for ($i = 0; $i < 300; $i++) {
+            $fields["field{$i}"] = ['type' => 'string'];
+            $paths["/item{$i}"] = ['get' => ['responses' => ['200' => [
+                'description' => 'ok',
+                'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Item']]],
+            ]]]];
+        }
+        $spec = sys_get_temp_dir() . '/gesso-shared-' . uniqid('', true) . '.json';
+        file_put_contents($spec, json_encode([
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'shared', 'version' => '1'],
+            'paths' => $paths,
+            'components' => ['schemas' => ['Item' => ['type' => 'object', 'properties' => $fields]]],
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            // Copying all 300 × 300 fields during a read-only scan takes over 32M.
+            [$exit, $stdout, $stderr] = $this->runCli(['doctor', '--format=json', '--spec=' . $spec], ['memory_limit=32M']);
+            $this->assertSame(0, $exit, $stderr);
+            $report = json_decode($stdout, true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame(300, $report['summary']['responses']);
+        } finally {
+            unlink($spec);
+        }
+    }
+
+    #[Test]
     public function coverage_merge_uses_the_gesso_invocation_in_help_and_usage_errors(): void
     {
         [$helpExit, $helpStdout, $helpStderr] = $this->runCli(['coverage:merge', '--help']);
