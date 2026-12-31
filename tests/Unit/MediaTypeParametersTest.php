@@ -154,6 +154,15 @@ final class MediaTypeParametersTest extends TestCase
     }
 
     #[Test]
+    public function a_case_of_a_full_wildcard_replays_with_a_json_type(): void
+    {
+        $cases = OpenApiResponseExplorer::explore(self::SPEC, 'POST', '/any', 200, 'application/json')->cases;
+
+        $this->assertSame('*/*', $cases[0]->contentType);
+        $this->assertStringContainsString("200, 'application/json', seed:", $cases[0]->replaySnippet());
+    }
+
+    #[Test]
     public function a_generated_request_uses_the_key_the_validator_selects(): void
     {
         foreach (['/charset', '/versions', '/bare-second', '/other-type-first', '/other-type-first-bare'] as $path) {

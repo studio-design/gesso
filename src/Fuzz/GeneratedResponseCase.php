@@ -137,9 +137,12 @@ final readonly class GeneratedResponseCase
             throw new LogicException('GeneratedResponseCase replay metadata does not identify an operation response or component schema.');
         }
 
-        $replayContentType = ContentTypeMatcher::normalizeMediaType($this->contentType) === 'application/*'
-            ? null
-            : $this->contentType;
+        // A range is not a Content-Type: name one that selects it.
+        $replayContentType = match (ContentTypeMatcher::normalizeMediaType($this->contentType)) {
+            'application/*' => null,
+            '*/*' => 'application/json',
+            default => $this->contentType,
+        };
 
         return sprintf(
             'OpenApiResponseExplorer::explore(%s, %s, %s, %d, %s, seed: %d%s)->cases[%d]',
