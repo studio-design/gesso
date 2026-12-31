@@ -2663,9 +2663,13 @@ class DoctorCommandTest extends TestCase
             'paths' => ['/pets' => ['get' => [
                 'x-code' => ['$ref' => '#/nope'],
                 'x-sample' => ['$ref' => './missing.json'],
-                'responses' => ['200' => ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Status']]]]],
+                'responses' => [
+                    'x-debug' => ['$ref' => './missing.json'],
+                    'default' => ['description' => 'OK', 'content' => ['x-world/x-scene+json' => ['schema' => ['$ref' => '#/components/schemas/Status']]]],
+                ],
             ]]],
-            'components' => ['schemas' => ['Status' => ['type' => 'string', 'enum' => ['a', 'b']]]],
+            'webhooks' => ['x-event' => ['post' => ['responses' => ['200' => ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Kind']]]]]]]],
+            'components' => ['schemas' => ['Status' => ['type' => 'string', 'enum' => ['a', 'b']], 'Kind' => ['type' => 'string', 'enum' => ['c']]]],
         ], JSON_THROW_ON_ERROR));
 
         $report = $this->runJsonDoctor($spec, $exit);

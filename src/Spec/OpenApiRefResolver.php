@@ -127,6 +127,9 @@ final class OpenApiRefResolver
         'definitions',
         'dependencies',
         'encoding',
+        'content',
+        'mediaTypes',
+        'additionalOperations',
     ];
 
     /**
@@ -1645,8 +1648,7 @@ final class OpenApiRefResolver
             $position = $oasFields || $mediaPosition !== MediaPosition::Other
                 ? $mediaPosition->child($key, $context->version, $oasFields)
                 : MediaPosition::Other;
-            $childInsideUserNamedMap = $position === MediaPosition::MediaMap ||
-                (!$insideUserNamedMap && in_array($key, self::USER_NAMED_MAP_KEYS, true));
+            $childInsideUserNamedMap = !$insideUserNamedMap && in_array($key, self::USER_NAMED_MAP_KEYS, true);
             if ($entriesAreSchemas) {
                 // Most of a document; it needs no call.
                 $childIsSchema = true;

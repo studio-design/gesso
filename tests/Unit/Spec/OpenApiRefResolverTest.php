@@ -1866,7 +1866,7 @@ class OpenApiRefResolverTest extends TestCase
         $response = ['description' => 'ok', 'headers' => ['x-rate-limit' => $header], 'content' => ['x-world/x-vrml' => $media]];
         $resolved = self::withoutOrigins(OpenApiRefResolver::resolve([
             'openapi' => '3.0.3',
-            'paths' => ['/pets' => ['get' => [
+            'paths' => ['/pets' => ['additionalOperations' => ['x-purge' => ['responses' => ['200' => $response]]], 'get' => [
                 'responses' => ['200' => $response],
                 'callbacks' => ['x-event' => ['{$url}' => ['post' => ['responses' => ['200' => $response]]]]],
             ]]],
@@ -1883,6 +1883,7 @@ class OpenApiRefResolverTest extends TestCase
         $responses = [
             $resolved['paths']['/pets']['get']['responses']['200'],
             $resolved['paths']['/pets']['get']['callbacks']['x-event']['{$url}']['post']['responses']['200'],
+            $resolved['paths']['/pets']['additionalOperations']['x-purge']['responses']['200'],
             $resolved['components']['responses']['x-ok'],
         ];
         foreach ($responses as $actual) {
@@ -1892,6 +1893,20 @@ class OpenApiRefResolverTest extends TestCase
         }
         $this->assertSame($string, $resolved['components']['schemas']['Pet']['properties']['x-tag']);
         $this->assertSame($string, $resolved['components']['schemas']['Pet']['dependencies']['x-tag']);
+    }
+
+    #[Test]
+    public function an_id_below_a_media_type_named_like_an_extension_is_a_resource(): void
+    {
+        $resolved = self::withoutOrigins(OpenApiRefResolver::resolve([
+            'openapi' => '3.1.0',
+            'components' => [
+                'responses' => ['Scene' => ['content' => ['x-world/x-vrml' => ['schema' => ['$id' => 'https://example.test/scene', 'type' => 'string']]]]],
+                'schemas' => ['Scene' => ['$ref' => 'https://example.test/scene']],
+            ],
+        ]));
+
+        $this->assertSame(['type' => 'string'], $resolved['components']['schemas']['Scene']);
     }
 
     #[Test]
