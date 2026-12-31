@@ -175,7 +175,7 @@ final class RequestBodyValidator
             $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType);
 
             if (!ContentTypeMatcher::isJsonContentType($normalizedType)) {
-                $matchedKey = ContentTypeMatcher::findContentTypeKey($normalizedType, $content);
+                $matchedKey = ContentTypeMatcher::findContentTypeKey($contentType, $content);
                 if ($matchedKey !== null) {
                     if ($required) {
                         $presenceFailure = self::checkRequiredBody($requestBody, $specName, $method, $matchedPath, $matchedKey, $bodyPresence);
@@ -263,7 +263,7 @@ final class RequestBodyValidator
             // the same regardless of the specific JSON media type.
         }
 
-        $jsonContentType = ContentTypeMatcher::findJsonContentType($content);
+        $jsonContentType = ContentTypeMatcher::findJsonContentType($content, $contentType ?? '');
 
         // `requestBody.required` constrains whether a body is present on the
         // wire; it does not depend on the selected media-type entry declaring

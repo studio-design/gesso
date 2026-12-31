@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Studio\Gesso\Tests\Unit;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Studio\Gesso\Coverage\OpenApiCoverageTracker;
+use Studio\Gesso\Coverage\ResponseCoverageState;
+use Studio\Gesso\DecodedBody;
+use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
+use Studio\Gesso\OpenApiFakeResponse;
+use Studio\Gesso\OpenApiRequestValidator;
+use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Validation\Support\ContentTypeMatcher;
+
+use function array_column;
+use function array_fill_keys;
+use function is_int;
+
+/** Issue #1208: a media type key such as `application/json; charset=utf-8` was never matched. */
+final class MediaTypeParametersTest extends TestCase
+{
+    private const SPEC = 'media-type-parameters';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        OpenApiSpecLoader::reset();
+        OpenApiSpecLoader::configure(__DIR__ . '/../fixtures/specs');
+        OpenApiCoverageTracker::resetCurrent();
+    }
+
+    protected function tearDown(): void
+    {
+        OpenApiCoverageTracker::resetCurrent();
+        OpenApiSpecLoader::reset();
+        parent::tearDown();
+    }
+
+    /** @return iterable<string, array{string, string, string, bool}> path, Content-Type, the selected key, whether its `id` is an integer */
+    public static function provideThe_body_is_validated_against_the_matching_keyCases(): iterable
+    {
+        yield 'message without parameters' => ['/charset', 'application/json', 'application/json; charset=utf-8', true];
+        yield 'message with the same parameters' => ['/charset', 'application/json;charset="UTF-8"', 'application/json; charset=utf-8', true];
+        yield 'message with other parameters' => ['/charset', 'application/json; charset=latin1', 'application/json; charset=utf-8', true];
+        yield 'first of two versions' => ['/versions', 'application/json; version=1', 'application/json; version=1', true];
+        yield 'second of two versions' => ['/versions', 'application/json; version=2', 'application/json; version=2', false];
+        yield 'neither version' => ['/versions', 'application/json', 'application/json; version=1', true];
+        yield 'bare key declared second' => ['/bare-second', 'application/json', 'application/json', false];
+        yield 'charset key declared first' => ['/bare-second', 'application/json; charset=utf-8', 'application/json; charset=utf-8', true];
+    }
+
+    /** @return iterable<string, array{list<string>, string, ?string}> */
+    public static function provideNon_json_keys_match_the_same_wayCases(): iterable
+    {
+        yield 'parameters on the key' => [['text/plain; charset=utf-8'], 'text/plain', 'text/plain; charset=utf-8'];
+        yield 'equal parameters in another order' => [['text/csv; header=absent', 'text/csv; header=present; charset=utf-8'], 'text/csv; charset=utf-8; header=present', 'text/csv; header=present; charset=utf-8'];
+        yield 'an exact type before a range' => [['text/*; charset=utf-8', 'text/plain; charset=latin1'], 'text/plain; charset=utf-8', 'text/plain; charset=latin1'];
+        yield 'a range with parameters' => [['text/*; charset=utf-8'], 'text/html', 'text/*; charset=utf-8'];
+        yield 'another type' => [['text/plain; charset=utf-8'], 'text/html', null];
+    }
+
+    #[DataProvider('provideThe_body_is_validated_against_the_matching_keyCases')]
+    #[Test]
+    public function the_body_is_validated_against_the_matching_key(string $path, string $contentType, string $key, bool $integer): void
+    {
+        $valid = DecodedBody::present(['id' => $integer ? 1 : 'x']);
+        $wrong = DecodedBody::present(['id' => $integer ? 'x' : 1]);
+
+        $response = (new OpenApiResponseValidator())->validate(self::SPEC, 'POST', $path, 200, $valid, $contentType);
+        $this->assertTrue($response->isValid());
+        $this->assertFalse($response->isSkipped());
+        $this->assertSame($key, $response->matchedContentType());
+        $this->assertFalse((new OpenApiResponseValidator())->validate(self::SPEC, 'POST', $path, 200, $wrong, $contentType)->isValid());
+
+        $request = new OpenApiRequestValidator();
+        $this->assertTrue($request->validate(self::SPEC, 'POST', $path, [], [], $valid, $contentType)->isValid());
+        $this->assertFalse($request->validate(self::SPEC, 'POST', $path, [], [], $wrong, $contentType)->isValid());
+    }
+
+    #[Test]
+    public function a_validated_body_covers_the_key_as_the_document_spells_it(): void
+    {
+        (new OpenApiResponseValidator())->validate(self::SPEC, 'POST', '/charset', 200, DecodedBody::present(['id' => 1]), 'application/json');
+
+        $states = [];
+        foreach (OpenApiCoverageTracker::current()->computeCoverageOn(self::SPEC)['endpoints'] as $endpoint) {
+            $states[$endpoint['path']] = array_column($endpoint['responses'], 'state', 'contentTypeKey');
+        }
+        $this->assertSame(['application/json; charset=utf-8' => ResponseCoverageState::Validated], $states['/charset']);
+    }
+
+    /** @param list<string> $keys */
+    #[DataProvider('provideNon_json_keys_match_the_same_wayCases')]
+    #[Test]
+    public function non_json_keys_match_the_same_way(array $keys, string $contentType, ?string $expected): void
+    {
+        $this->assertSame($expected, ContentTypeMatcher::findContentTypeKey($contentType, array_fill_keys($keys, [])));
+    }
+
+    #[Test]
+    public function a_fake_of_one_version_validates_as_that_version(): void
+    {
+        foreach (['application/json; version=1' => true, 'application/json; version=2' => false] as $contentType => $integer) {
+            $fake = OpenApiFakeResponse::for(self::SPEC, 'POST', '/versions', 200, $contentType);
+
+            $this->assertSame($contentType, $fake->contentType());
+            $this->assertSame($integer, is_int($fake->body()['id']));
+        }
+    }
+
+    #[Test]
+    public function a_generated_request_uses_the_key_the_validator_selects(): void
+    {
+        foreach (['/charset', '/versions', '/bare-second'] as $path) {
+            foreach (OpenApiEndpointExplorer::explore(self::SPEC, 'POST', $path, cases: 3, seed: 1) as $case) {
+                $result = (new OpenApiRequestValidator())->validate(self::SPEC, 'POST', $path, [], [], DecodedBody::present($case->body), $case->contentType);
+                $this->assertTrue($result->isValid(), $path . ': ' . $result->errorMessage());
+            }
+        }
+    }
+}

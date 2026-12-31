@@ -260,9 +260,9 @@ final class StubGenerator
             }
             $normalizedCandidate = ContentTypeMatcher::normalizeMediaType($candidate);
             $matched = match (true) {
-                !ContentTypeMatcher::isJsonContentType($normalizedCandidate) => ContentTypeMatcher::findContentTypeKey($normalizedCandidate, $siblings),
-                $forRequest => ContentTypeMatcher::findJsonContentType($siblings),
-                default => ContentTypeMatcher::findJsonContentTypeForResponse($normalizedCandidate, $siblings),
+                !ContentTypeMatcher::isJsonContentType($normalizedCandidate) => ContentTypeMatcher::findContentTypeKey($candidate, $siblings),
+                $forRequest => ContentTypeMatcher::findJsonContentType($siblings, $candidate),
+                default => ContentTypeMatcher::findJsonContentTypeForResponse($candidate, $siblings),
             };
             if ($matched === $declared) {
                 return $candidate;
