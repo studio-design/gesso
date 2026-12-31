@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Laravel\Commands;
 
-use Illuminate\Contracts\Foundation\Application;
 use InvalidArgumentException;
 use Studio\Gesso\Config\ConfigurationBridge;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
-use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Laravel\LaravelConfig;
 
 use function array_filter;
@@ -28,25 +26,10 @@ trait ReadsSpecConfiguration
         $defaultSpec = ConfigurationBridge::specSelection(LaravelConfig::get('spec.names'), LaravelConfig::get('spec.default'))[1];
         if ($defaultSpec === null) {
             throw new InvalidArgumentException('No OpenAPI spec selected. Pass --spec or set spec.default in gesso.php. '
-                . ConfigurationBridge::specDocumentsSentence($this->configuredSpecBasePath($this->laravel)));
+                . ConfigurationBridge::specDocumentsSentence(LaravelConfig::specBasePath($this->laravel)));
         }
 
         return trim($defaultSpec);
-    }
-
-    /**
-     * Absolute paths (POSIX, UNC, drive letter) are used as-is; others resolve
-     * under the application. Unset, it is the application's `openapi/`.
-     */
-    private function configuredSpecBasePath(Application $application): string
-    {
-        $basePath = LaravelConfig::get('spec.base_path') ?? 'openapi';
-        if (!is_string($basePath) || trim($basePath) === '') {
-            throw new InvalidGessoConfigurationException('gesso.spec.base_path must be a non-empty directory path.');
-        }
-        $basePath = trim($basePath);
-
-        return SpecPath::isAbsolute($basePath) ? $basePath : $application->basePath($basePath);
     }
 
     /** @return list<string> */
@@ -58,29 +41,6 @@ trait ReadsSpecConfiguration
         }
 
         return $specs !== [] ? $specs : [$this->configuredDefaultSpec()];
-    }
-
-    /** @return array{string, list<string>} */
-    private function loaderConfiguration(Application $application): array
-    {
-        $basePath = $this->configuredSpecBasePath($application);
-
-        $stripPrefixes = LaravelConfig::get('spec.strip_prefixes', []);
-        if (!is_array($stripPrefixes)) {
-            throw new InvalidGessoConfigurationException('gesso.spec.strip_prefixes must be an array of strings.');
-        }
-
-        $normalizedPrefixes = [];
-        foreach ($stripPrefixes as $prefix) {
-            if (!is_string($prefix) || trim($prefix) === '') {
-                throw new InvalidGessoConfigurationException(
-                    'gesso.spec.strip_prefixes must contain only non-empty strings.',
-                );
-            }
-            $normalizedPrefixes[] = $prefix;
-        }
-
-        return [$basePath, $normalizedPrefixes];
     }
 
     private function nullableStringOption(string $name): ?string

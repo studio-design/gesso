@@ -2,14 +2,13 @@
 
 ```bash
 composer require --dev "studio-design/gesso:^3.0@beta" phpunit/phpunit
+# If your document is YAML:
+composer require --dev symfony/yaml
 ```
 
-Put the shared settings in the application-root `gesso.php` — the PHPUnit
-extension and the Laravel service provider both read it, so there is no
-`config/gesso.php` to publish — and register the extension in `phpunit.xml`.
-The extension is what configures the spec loader for the runtime validator;
-Laravel uses `spec.default` for assertions and `spec.base_path` for the
-`gesso:routes` and `gesso:stubs` Artisan commands:
+Put the settings in `gesso.php` in the application root. The Laravel service
+provider and the PHPUnit extension both read it, so there is no
+`config/gesso.php` to publish:
 
 ```php
 <?php
@@ -26,18 +25,21 @@ return [
 ];
 ```
 
-```xml
-<extensions>
-    <bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension"/>
-</extensions>
-```
-
 Add `ValidatesOpenApiSchema` to your base test case, then assert a normal Laravel response:
 
 ```php
 $response = $this->getJson('/pets');
 $response->assertOk();
 $this->assertOpenApiResponse($response);
+```
+
+That is enough to validate. For the coverage report, the CI gates and the
+baselines, register the PHPUnit extension in `phpunit.xml`:
+
+```xml
+<extensions>
+    <bootstrap class="Studio\Gesso\PHPUnit\OpenApiCoverageExtension"/>
+</extensions>
 ```
 
 The complete [`examples/laravel`](https://github.com/studio-design/gesso/tree/main/examples/laravel) fixture installs and runs in CI:

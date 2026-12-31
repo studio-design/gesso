@@ -14,6 +14,7 @@ use Studio\Gesso\Cli\StubsCommand;
 use Studio\Gesso\Internal\ArgvParser;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\LegacyIdentity;
+use Studio\Gesso\Laravel\LaravelConfig;
 use Studio\Gesso\Stubs\StubRenderer;
 
 use function implode;
@@ -120,7 +121,7 @@ final class OpenApiStubsCommand extends Command
         if ($spec === '') {
             $spec = $this->configuredDefaultSpec();
         }
-        $basePath = $this->configuredSpecBasePath($application);
+        $basePath = LaravelConfig::specBasePath($application);
 
         // A spec name is resolved under spec_base_path first — names carrying a
         // dot (`petstore-3.0`) are common enough that guessing "looks like a

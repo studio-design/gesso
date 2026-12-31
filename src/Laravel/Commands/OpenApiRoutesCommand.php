@@ -15,6 +15,7 @@ use JsonException;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Internal\RouteParity\RouteParityResult;
+use Studio\Gesso\Laravel\LaravelConfig;
 use Studio\Gesso\Laravel\RouteParity\LaravelRouteParityAnalyzer;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Throwable;
@@ -66,7 +67,7 @@ final class OpenApiRoutesCommand extends Command
 
         try {
             $specNames = $this->specNames();
-            [$basePath, $stripPrefixes] = $this->loaderConfiguration($application);
+            [$basePath, $stripPrefixes] = LaravelConfig::specLoader($application);
             $specs = OpenApiSpecLoader::using(static function () use ($basePath, $stripPrefixes, $specNames): array {
                 OpenApiSpecLoader::configure($basePath, $stripPrefixes);
 
