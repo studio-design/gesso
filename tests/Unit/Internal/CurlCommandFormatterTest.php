@@ -20,11 +20,12 @@ final class CurlCommandFormatterTest extends TestCase
     public function test_only_complete_reproduction_commands_fit_the_byte_budget(): void
     {
         $limit = CurlCommandFormatter::MAX_COMMAND_BYTES;
-        $prefix = CurlCommandFormatter::format('POST', '/', [], 'x', 'application/json');
-        $body = str_repeat('x', $limit - strlen($prefix) + 1);
+        $prefix = CurlCommandFormatter::format('POST', '/', [], '""', 'application/json');
+        $body = '"' . str_repeat('x', $limit - strlen($prefix)) . '"';
         $this->assertSame($limit, strlen(CurlCommandFormatter::format('POST', '/', [], $body, 'application/json')));
-        $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('POST', '/', [], $body . 'x', 'application/json'));
-        $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('POST', '/', [], str_repeat("'", 2048), 'application/json'));
+        $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('POST', '/', [], $body . ' ', 'application/json'));
+        $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('POST', '/', [], '"' . str_repeat("'", 2048) . '"', 'application/json'));
+        $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('POST', '/', [], '{"token":1}', 'application/json', maxBytes: 40));
         $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('GET', '/' . $body, ['X-Large' => $body], null, null));
         $this->assertSame(CurlCommandFormatter::OMITTED, CurlCommandFormatter::format('GET', '/', ['X-Trace' => array_fill(0, 12, str_repeat('x', 512))], null, null));
     }
@@ -220,6 +221,52 @@ final class CurlCommandFormatterTest extends TestCase
 
         $this->assertStringContainsString('--data \'{"name":"Snowy"}\'', $plain);
         $this->assertStringContainsString('--data \'{"name":"Snowy"}\'', $vendor);
+    }
+
+    #[Test]
+    public function test_redacts_json_members_inside_lists_and_preserves_other_values(): void
+    {
+        $body = '[{"Password":"first","api_key":2,"token":{"items":[{"name":"inside"}]},"keep":{}},'
+            . '{"pass\u0077ord":"second","amount":1.00,"id":123456789012345678901,"list":[]}]';
+        $command = CurlCommandFormatter::format('POST', '/', ['content-length' => strlen($body)], $body, 'application/vnd.example+json; charset=utf-8');
+
+        $this->assertSame(
+            'curl -X POST \'/\' --data \'[{"Password":"<redacted>","api_key":"<redacted>","token":"<redacted>","keep":{}},'
+                . '{"pass\u0077ord":"<redacted>","amount":1.00,"id":123456789012345678901,"list":[]}]\'',
+            $command,
+        );
+    }
+
+    #[Test]
+    public function test_redacts_each_occurrence_of_a_configured_json_name_and_honours_opt_out(): void
+    {
+        $body = '{"pin":"first", "pin" : [1, 2], "note":"\"pin\":true","token":"visible"}';
+        ValidationPolicyDefaults::configureRedactNames(['PIN']);
+
+        try {
+            $this->assertSame(
+                'curl -X POST \'/\' --data \'{"pin":"<redacted>", "pin" : "<redacted>", "note":"\"pin\":true","token":"visible"}\'',
+                CurlCommandFormatter::format('POST', '/', [], $body, 'application/json'),
+            );
+            $this->assertSame(
+                "curl -X POST '/' --data '{$body}'",
+                CurlCommandFormatter::format('POST', '/', [], $body, 'application/json', redact: false),
+            );
+        } finally {
+            ValidationPolicyDefaults::reset();
+        }
+    }
+
+    #[Test]
+    public function test_omits_only_the_body_when_json_cannot_be_parsed(): void
+    {
+        $tooDeep = str_repeat('[', 512) . '{"password":"value"}' . str_repeat(']', 512);
+        foreach (['{"password":"partial"', '{"token":"bad' . "\xff" . '"}', 'not JSON', $tooDeep] as $body) {
+            $this->assertSame(
+                "curl -X POST '/login' -H 'Accept: application/json'",
+                CurlCommandFormatter::format('POST', '/login', ['Accept' => 'application/json', 'Content-Length' => strlen($body)], $body, 'application/json'),
+            );
+        }
     }
 
     #[Test]
