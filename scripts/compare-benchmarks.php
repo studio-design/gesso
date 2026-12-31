@@ -12,22 +12,26 @@ declare(strict_types=1);
 // as n/a; a failure on the head fails the job.
 
 // Smaller than each script's defaults, so one pass of all of them takes about
-// 35 seconds on a laptop. Scripts not listed run with their defaults.
+// 30 seconds on ubuntu-latest. Scripts not listed run with their defaults.
 const CI_ARGS = [
     'body-borrow' => ['10000', '300'],
-    'fuzz-value-checks' => ['20', '30'],
+    'fuzz-value-checks' => ['10', '10'],
     'path-matcher-reuse' => ['276', '200'],
-    'schema-branches' => ['10'],
+    'schema-branches' => ['20', '2'],
+    'schema-dialect-pipeline' => ['2000'],
+    'schema-location-cache' => ['100', '200'],
     'sequential-item-streams' => ['1000'],
+    'shared-schema-cache' => ['100', '200'],
     'spec-load-shared-schema' => ['400', '128'],
+    'test-index' => ['2000'],
 ];
 
 // The one metric that fails the job: the peak memory of each validate-response
 // row, held to the ±1% of design note §7.7. Time is reported, never gated.
 // null turns the gate off.
-// Null spread (unchanged code against itself, 10 runs of 5 pairs on
-// ubuntu-latest, https://github.com/studio-design/gesso/actions/runs/48478632058):
-// every memory row 0.00%, time up to 6.99%.
+// Null spread (unchanged code against itself, 10 runs of 3 pairs on
+// ubuntu-latest, https://github.com/studio-design/gesso/actions/runs/52907183922):
+// every memory row 0.00%, time up to 22.27%.
 const GATE_SCRIPT = 'validate-response';
 const GATE_SUFFIX = 'peak (bytes)';
 const GATE_PERCENT = 1.0;

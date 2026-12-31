@@ -50,13 +50,14 @@ line. To measure under other settings, give them as `-d` options to this command
 ## On pull requests
 
 The Benchmarks workflow runs every `benchmarks/*.php` on the base and the head
-of a pull request that touches `src/`, `benchmarks/` or `composer.json`: on one
-runner, interleaved, five runs per side, with smaller arguments than the
+of a pull request that touches `src/`, one of those scripts or `composer.json`:
+on one runner, interleaved, three runs per side, with smaller arguments than the
 defaults. The job summary gives the medians and the change per metric. Run
-against itself ten times, unchanged code moved peak memory by 0.00% on every row and time by up
-to 6.99%
-([run](https://github.com/studio-design/gesso/actions/runs/48478632058)). So only the peak memory of
-this script's rows fails the job, above +1%; time is reported, not gated. The
+against itself ten times, unchanged code moved peak memory by 0.00% on every
+row. Nine time values in ten moved by less than 2.2%, but one moved by 22%
+([run](https://github.com/studio-design/gesso/actions/runs/52907183922)). So
+only the peak memory of this script's rows fails the job, above +1%; time is
+reported, not gated. Run the job again before trusting a single slow row. The
 check is not required. To compare locally, check out the base and the head in
 two directories with paths of the same length, copy the head's
 `benchmarks/*.php` into the base, and run

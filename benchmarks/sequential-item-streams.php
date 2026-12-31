@@ -104,7 +104,8 @@ $before = \memory_get_usage();
 $mustPass($raw);
 $peak = \memory_get_peak_usage() - $before;
 
-$calls = \max(1, \intdiv(20_000, $records));
+// A round validates 20,000 records, or 2,000 with the argument CI gives (1,000).
+$calls = \max(1, \intdiv(\min(20_000, 2 * $maxRecords), $records));
 $samples = [];
 for ($round = 0; $round < $rounds; $round++) {
     $start = \hrtime(true);

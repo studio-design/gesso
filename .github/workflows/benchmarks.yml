@@ -10,7 +10,7 @@ on:
     branches: [main, 2.x, 1.x]
     paths:
       - 'src/**'
-      - 'benchmarks/**'
+      - 'benchmarks/*.php'
       - 'composer.json'
       - 'scripts/compare-benchmarks.php'
       - '.github/workflows/benchmarks.yml'
@@ -84,5 +84,9 @@ jobs:
       - name: Use the head's benchmark scripts on both trees
         run: cp head/benchmarks/*.php base/benchmarks/
 
+      # Takes about 3 minutes. If the benchmarks outgrow the limit, cut CI_ARGS in
+      # scripts/compare-benchmarks.php instead of raising it. It is set on the
+      # step because a job that runs out of time is cancelled, not failed.
       - name: Compare
-        run: php head/scripts/compare-benchmarks.php base head --pairs=5 >> "$GITHUB_STEP_SUMMARY"
+        timeout-minutes: 7
+        run: php head/scripts/compare-benchmarks.php base head --pairs=3 >> "$GITHUB_STEP_SUMMARY"
