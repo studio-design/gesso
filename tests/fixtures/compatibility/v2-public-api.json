@@ -7409,6 +7409,14 @@
                     "default": null,
                     "attributes": []
                 },
+                "skipNextRequestValidation": {
+                    "visibility": "private",
+                    "type": "bool",
+                    "static": false,
+                    "readonly": false,
+                    "default": false,
+                    "attributes": []
+                },
                 "skipNextResponseCodes": {
                     "visibility": "private",
                     "type": "array",
@@ -12278,6 +12286,57 @@
                     "return_type": "Studio\\Gesso\\OpenApiResponseValidator",
                     "attributes": [],
                     "parameters": []
+                },
+                "validateSymfonyOpenApiRequest": {
+                    "visibility": "private",
+                    "static": false,
+                    "final": false,
+                    "abstract": false,
+                    "returns_reference": false,
+                    "return_type": "void",
+                    "attributes": [],
+                    "parameters": [
+                        {
+                            "name": "request",
+                            "type": "Symfony\\Component\\HttpFoundation\\Request",
+                            "optional": false,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": {
+                                "unavailable": true
+                            },
+                            "attributes": []
+                        },
+                        {
+                            "name": "responseStatusCode",
+                            "type": "?int",
+                            "optional": false,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": {
+                                "unavailable": true
+                            },
+                            "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
+                        },
+                        {
+                            "name": "dummyCredentials",
+                            "type": "string|bool",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": false,
+                            "attributes": []
+                        }
+                    ]
                 }
             }
         }
@@ -13247,13 +13306,13 @@
                         }
                     ]
                 },
-                "withOpenApiDummyCredentials": {
+                "validateSymfonyOpenApiRequest": {
                     "visibility": "private",
                     "static": false,
                     "final": false,
                     "abstract": false,
                     "returns_reference": false,
-                    "return_type": "Symfony\\Component\\HttpFoundation\\Request",
+                    "return_type": "void",
                     "attributes": [],
                     "parameters": [
                         {
@@ -13268,14 +13327,32 @@
                             "attributes": []
                         },
                         {
-                            "name": "mode",
-                            "type": "string|bool",
+                            "name": "responseStatusCode",
+                            "type": "?int",
                             "optional": false,
                             "variadic": false,
                             "by_reference": false,
                             "default": {
                                 "unavailable": true
                             },
+                            "attributes": []
+                        },
+                        {
+                            "name": "target",
+                            "type": "?Studio\\Gesso\\OpenApiPathItem",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": null,
+                            "attributes": []
+                        },
+                        {
+                            "name": "dummyCredentials",
+                            "type": "string|bool",
+                            "optional": true,
+                            "variadic": false,
+                            "by_reference": false,
+                            "default": false,
                             "attributes": []
                         }
                     ]

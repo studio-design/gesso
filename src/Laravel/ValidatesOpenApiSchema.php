@@ -108,8 +108,6 @@ trait ValidatesOpenApiSchema
     /** @internal Per-test-case validator cache. */
     private ?OpenApiRequestValidator $requestValidator = null;
 
-    /** @internal Per-test-case cache. */
-
     // Per-request skip flags set by withoutRequestValidation() /
     // withoutResponseValidation() / withoutValidation(). Consumed (and reset)
     // on the next auto-assert attempt, so the flag covers exactly one HTTP

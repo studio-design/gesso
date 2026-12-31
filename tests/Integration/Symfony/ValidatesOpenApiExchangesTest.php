@@ -188,6 +188,16 @@ final class ValidatesOpenApiExchangesTest extends ExchangeWebTestCase
         $client->request('GET', $path);
     }
 
+    /** Symfony's HeaderBag cannot hold the name, so the values must not pass through one. */
+    #[Test]
+    #[OpenApiSpec('security-underscore-header')]
+    public function an_api_key_header_with_an_underscore_is_filled_in(): void
+    {
+        $this->clientAnswering(static fn(): Response => new Response('', 204), ['project' => 'defaults'])->request('GET', '/keyed');
+
+        $this->assertResponseStatusCodeSame(204);
+    }
+
     #[Test]
     public function an_explicit_assertion_gets_no_credentials(): void
     {
