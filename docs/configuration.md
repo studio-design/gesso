@@ -42,7 +42,7 @@ it as the `gesso` config namespace under the same key paths
 (`config('gesso.spec.default')`, `config('gesso.laravel.auto_assert')`). Keep
 the usual `ValidatesOpenApiSchema` trait and assertions in your tests;
 override a setting per test with, for example,
-`config()->set('gesso.laravel.auto_assert', true)`.
+`config()->set('gesso.laravel.auto_assert', false)`.
 `php artisan vendor:publish --tag=gesso` writes a starter root `gesso.php`.
 
 `spec.names` lists the specs PHPUnit must load and include in coverage (and
@@ -129,9 +129,9 @@ Lists stay arrays, including patterns containing commas:
 ```
 
 For dummy request credentials, use `laravel.auto_inject_dummy_credentials`:
-`false` disables injection, `true` fills missing Bearer and API-key credentials,
-and `'bearer'` fills only missing HTTP Bearer credentials. All modes require
-`laravel.auto_validate_request => true`. Injection changes only the validator's
+`true` (the default) fills missing Bearer and API-key credentials, `'bearer'`
+fills only missing HTTP Bearer credentials, and `false` disables injection. It applies to
+automatic and explicit request checks. Injection changes only the validator's
 view, never the dispatched request, and never replaces a populated credential.
 A missing API key still fails in `'bearer'` mode, including operations that
 require both Bearer and an API key.
@@ -167,8 +167,8 @@ require both Bearer and an API key.
 | `enum_drift.enabled` / `.scan_namespaces` / `.fail_on_drift` | [Enum drift](enum-drift.md) |
 | `fuzz.cache_memory_mb` | [Memory the explorers keep parsed schemas in](fuzzing.md#memory-for-large-schemas), in megabytes (default `16`) ([experimental](versioning.md#experimental-surfaces)) |
 | `phpunit.default_testsuite_as_full` | [Partial-run opt-in](ci.md#default_testsuite_as_full-opt-in) |
-| `laravel.auto_assert` / `laravel.auto_validate_request` | Laravel automatic validation |
-| `laravel.auto_inject_dummy_credentials` | `false`, `true`, or `'bearer'` |
+| `laravel.auto_assert` / `laravel.auto_validate_request` | [Laravel automatic validation](setup.md#auto-assert-every-response) of responses and requests (both default `true`) |
+| `laravel.auto_inject_dummy_credentials` | `true` (default), `'bearer'`, or `false`: [stand in for credentials a test does not send](setup.md#auto-inject-dummy-credentials) |
 | `laravel.require_skip_reason` | `off`, `warn` (default), or `fail` for a [`#[SkipOpenApi]` without a reason](setup.md#requiring-a-reason) |
 | `laravel.rule_rejections` | `off` (default), `warn`, or `fail` for a [spec-valid request a validation rule rejects](setup.md#report-spec-valid-requests-a-validation-rule-rejects) |
 | `laravel.route_parity.external_operation_ids` / `.external_openapi_paths` / `.excluded_route_names` | [Route parity](laravel-route-parity.md) filters |
