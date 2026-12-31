@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Tests\Unit\Psr7;
 
+use const JSON_THROW_ON_ERROR;
+
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\Utils;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\UriInterface;
@@ -19,8 +22,13 @@ use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Psr7\OpenApiAssertions;
 use Studio\Gesso\Psr7\RequestReproduction;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\ValidationOutputFormat;
 
 use function array_keys;
+use function explode;
+use function getenv;
+use function json_decode;
+use function putenv;
 use function str_repeat;
 
 final class OpenApiAssertionsTest extends TestCase
@@ -114,21 +122,35 @@ final class OpenApiAssertionsTest extends TestCase
     }
 
     #[Test]
-    public function request_assertion_failure_includes_curl_with_json_body(): void
+    #[TestWith([ValidationOutputFormat::Text])]
+    #[TestWith([ValidationOutputFormat::Agent])]
+    #[TestWith([ValidationOutputFormat::Json])]
+    public function request_assertion_failure_includes_curl_with_redacted_json_body(ValidationOutputFormat $format): void
     {
         $request = new Request(
             'POST',
             'https://example.test/widgets/42',
             ['Content-Type' => 'application/json'],
-            '{"message":123}',
+            '{"message":123,"accounts":[{"api_key":"fixture-credential"}]}',
         );
+
+        $previous = getenv('GESSO_VALIDATION_FORMAT');
+        putenv('GESSO_VALIDATION_FORMAT=' . $format->value);
 
         try {
             $this->assertOpenApiRequest($request);
             $this->fail('Expected the PSR-7 request assertion to fail.');
         } catch (AssertionFailedError $e) {
-            $this->assertStringContainsString('Reproduce: curl -X POST', $e->getMessage());
-            $this->assertStringContainsString('--data \'{"message":123}\'', $e->getMessage());
+            $message = $e->getMessage();
+            $this->assertStringNotContainsString('fixture-credential', $message);
+            if ($format === ValidationOutputFormat::Json) {
+                $message = json_decode(explode("\n", $message, 2)[1], true, flags: JSON_THROW_ON_ERROR)['reproduce_command'];
+            } else {
+                $this->assertStringContainsString('Reproduce: curl -X POST', $message);
+            }
+            $this->assertStringContainsString('--data \'{"message":123,"accounts":[{"api_key":"<redacted>"}]}\'', $message);
+        } finally {
+            putenv($previous === false ? 'GESSO_VALIDATION_FORMAT' : 'GESSO_VALIDATION_FORMAT=' . $previous);
         }
     }
 

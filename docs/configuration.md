@@ -195,7 +195,8 @@ wins. Key names follow
 
 Failure output replaces a value with `<redacted>` when its field name contains
 one of the `validation.redact_names` substrings (case-insensitive). This covers
-the curl reproduce command's headers, query and form fields, and the `actual`
+the [curl reproduction command](setup.md#reproduction-commands-in-failure-output)'s
+headers, query parameters, form fields and nested JSON fields, and the `actual`
 excerpt of a schema issue. The default is `authorization`, `cookie`, `api_key`,
 `api-key`, `apikey`, `token`, `secret`, `password`, and `passwd`.
 
@@ -206,9 +207,10 @@ excerpt of a schema issue. The default is `authorization`, `cookie`, `api_key`,
 ],
 ```
 
-Three things are redacted regardless of this list: values of a schema with
-`format: password`, URL userinfo (`user:pass@`), and PHP's decoded
-`php-auth-*` server variables.
+Regardless of this list, Gesso redacts URL userinfo (`user:pass@`) and PHP's
+decoded `php-auth-*` server variables. The `actual` excerpt also respects
+`format: password`. The curl command uses field names, so include any custom
+credential names in the list.
 
 ## Recorded traffic
 
