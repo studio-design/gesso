@@ -537,8 +537,9 @@ because each issue line already names its side after ` | `. The
 agent line layout may gain fields in minor releases; parse the `json` format
 when you need a stable contract.
 
-Header and query values that look sensitive are redacted before the command
-is rendered:
+The built-in curl command uses the
+[configured field names](configuration.md#redacted-values) to redact values.
+The defaults apply across text, agent and JSON failure reports.
 
 - `Authorization`, `Proxy-Authorization`, and `Cookie` header values, plus
   any header whose name contains `api-key` / `api_key` / `apikey`, `token`,
@@ -546,17 +547,17 @@ is rendered:
 - Query-string values whose parameter name matches the same pattern are
   redacted too (OpenAPI supports `apiKey` security in query parameters).
 - URL userinfo (`https://user:pass@host`) becomes `https://<redacted>@host`.
-- The request body is rendered only for JSON and
-  `application/x-www-form-urlencoded` content types. Form field values whose
-  name matches the same pattern are redacted; a JSON body is **not**. A body
-  can itself carry credentials (a login password, a token refresh payload),
-  so treat the failure output as sensitive as a whole —
-  the redaction keeps header and query secrets out of CI logs, it does not
-  make the output safe to share.
+- For `application/x-www-form-urlencoded`, matching form fields are redacted.
+- For `application/json` and `+json`, matching fields are redacted at every
+  depth, including inside arrays. For example, `{"user":{"password":"demo","id":42}}`
+  becomes `{"user":{"password":"<redacted>","id":42}}`. If the JSON cannot
+  be parsed, the command omits `--data`. Other media types omit the body too.
+  When redaction changes or drops the body, curl computes its own length.
 
-Redaction in adapter failure output cannot be disabled. Only the fuzzing
-API's `ExploredCase::curlSnippet(redactSensitiveHeaders: false)` opts out,
-for local debugging ([fuzzing.md](fuzzing.md)). The command is rendered only
+Treat failure output as sensitive. A secret in a scalar body or under a name
+outside the configured list can still appear. The fuzzing API's
+`ExploredCase::curlSnippet(redactSensitiveHeaders: false)` opts out for
+local debugging ([fuzzing.md](fuzzing.md)). The command is rendered only
 when an assertion actually fails, so a passing PSR-7 assertion never
 re-reads the body stream for output — validation itself still decodes
 seekable streams (and restores the cursor) either way.

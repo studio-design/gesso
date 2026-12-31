@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use const JSON_THROW_ON_ERROR;
+
 use Closure;
 use stdClass;
 use Studio\Gesso\Validation\Support\ValidationPolicyDefaults;
@@ -17,8 +19,11 @@ use function in_array;
 use function is_array;
 use function is_scalar;
 use function is_string;
+use function json_decode;
+use function json_validate;
 use function preg_match;
 use function preg_replace;
+use function preg_replace_callback;
 use function rawurldecode;
 use function sprintf;
 use function str_contains;
@@ -30,8 +35,7 @@ use function trim;
 
 /**
  * Renders a one-line curl command that reproduces an HTTP request, with
- * sensitive header values redacted by default so the command stays safe to
- * print into CI logs and test failure output.
+ * values under sensitive names redacted by default.
  *
  * @internal Not part of the package's public API. Do not use from user code.
  */
@@ -89,9 +93,30 @@ final class CurlCommandFormatter
         $safeMethod = preg_match('/^[A-Za-z0-9-]+$/', $method) === 1 ? $method : escapeshellarg($method);
         $command = sprintf('curl -X %s %s', $safeMethod, escapeshellarg($uri));
 
+        $bodyChanged = false;
+        if ($body === '' || !self::rendersBody($contentType)) {
+            $body = null;
+        }
+        if ($body !== null) {
+            if (strlen($body) > $maxBytes) {
+                return self::OMITTED;
+            }
+            if ($redact) {
+                $safeBody = self::mime((string) $contentType) === 'application/x-www-form-urlencoded'
+                    ? self::redactPairs($body)
+                    : self::redactJson($body);
+                $bodyChanged = $body !== $safeBody;
+                $body = $safeBody;
+            }
+        }
+
         foreach ($headers as $name => $value) {
             if (strlen((string) $name) > $maxBytes) {
                 return self::OMITTED;
+            }
+            // Let curl calculate the length of the body it will actually send.
+            if ($bodyChanged && strtolower($name) === 'content-length') {
+                continue;
             }
             foreach (is_array($value) ? $value : [$value] as $single) {
                 $rendered = $redact && self::isSensitiveName($name)
@@ -110,14 +135,7 @@ final class CurlCommandFormatter
             $command .= ' -b ' . escapeshellarg($cookies);
         }
 
-        if ($body !== null && $body !== '' && self::rendersBody($contentType)) {
-            if (strlen($body) > $maxBytes) {
-                return self::OMITTED;
-            }
-            // Form fields can carry credentials such as OAuth client_secret.
-            if ($redact && self::mime((string) $contentType) === 'application/x-www-form-urlencoded') {
-                $body = self::redactPairs($body);
-            }
+        if ($body !== null) {
             $command .= ' --data ' . escapeshellarg($body);
         }
 
@@ -207,6 +225,48 @@ final class CurlCommandFormatter
         }
 
         return implode('&', $pairs);
+    }
+
+    /**
+     * Validate first, then read only member names. Decoding and re-encoding
+     * the whole body would collapse duplicate keys and round large numbers.
+     * Invalid JSON or a PCRE error leaves the body out of the command.
+     */
+    private static function redactJson(string $body): ?string
+    {
+        if (!json_validate($body)) {
+            return null;
+        }
+
+        // A complete quoted string (with a colon only for a member name),
+        // an unquoted scalar, or one punctuation/whitespace character.
+        $tokens = <<<'REGEX'
+            ~("(?:[^"\\]++|\\.)*+")(\s*+:\s*+)?|[^"{}\[\],\s]++|.~s
+            REGEX;
+        $hiddenDepth = null;
+
+        return preg_replace_callback($tokens, static function (array $token) use (&$hiddenDepth): string {
+            if ($hiddenDepth === null) {
+                if (isset($token[2]) && self::isSensitiveName(json_decode($token[1], flags: JSON_THROW_ON_ERROR))) {
+                    $hiddenDepth = 0;
+                }
+
+                return $token[0];
+            }
+
+            // Replace one value, including all of a nested object or list.
+            $hiddenDepth += match ($token[0]) {
+                '{', '[' => 1,
+                '}', ']' => -1,
+                default => 0,
+            };
+            if ($hiddenDepth > 0) {
+                return '';
+            }
+            $hiddenDepth = null;
+
+            return '"' . self::REDACTED_PLACEHOLDER . '"';
+        }, $body);
     }
 
     /**
