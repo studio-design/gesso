@@ -29,22 +29,56 @@ return [
 </extensions>
 ```
 
-Copy the minimal [`examples/core`](https://github.com/studio-design/gesso/tree/main/examples/core) project. Its test validates a JSON response without a framework adapter. The validator records the coverage observation itself, so this is the whole test — the endpoint coverage table appears without any tracker call:
+Save the [example spec](https://github.com/studio-design/gesso/blob/main/examples/core/openapi/petstore.json)
+as `openapi/petstore.json` and the following test as `tests/PetContractTest.php`.
+The validator records coverage automatically.
+
+Require `Success` when the test must actually check the response. A skipped
+response also returns `true` from `isValid()`. The diagnostic below includes
+`skip_reason` for a skip and the failure codes and JSON pointers for a mismatch.
 
 ```php
-$result = (new OpenApiResponseValidator())->validate(
-    'petstore', 'GET', '/pets', 200,
-    DecodedBody::present([['id' => 1, 'name' => 'Fido']]),
-    'application/json',
-);
+<?php
 
-self::assertTrue($result->isValid(), $result->errorMessage());
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+use Studio\Gesso\DecodedBody;
+use Studio\Gesso\JsonValidationResultRenderer;
+use Studio\Gesso\OpenApiResponseValidator;
+use Studio\Gesso\OpenApiValidationOutcome;
+
+final class PetContractTest extends TestCase
+{
+    public function test_pet_list_matches_the_contract(): void
+    {
+        $result = (new OpenApiResponseValidator())->validate(
+            'petstore', 'GET', '/pets', 200,
+            DecodedBody::present([['id' => 1, 'name' => 'Fido']]),
+            'application/json',
+        );
+
+        $diagnostic = $result->outcome() === OpenApiValidationOutcome::Success
+            ? ''
+            : JsonValidationResultRenderer::render($result);
+
+        self::assertSame(OpenApiValidationOutcome::Success, $result->outcome(), $diagnostic);
+    }
+}
 ```
 
-Run it:
+Run `vendor/bin/phpunit tests/PetContractTest.php`. To try the
+[complete example](https://github.com/studio-design/gesso/tree/main/examples/core)
+in a Gesso checkout, run these commands in `examples/core`.
 
 ```bash
+composer install
 composer test
 ```
 
-The PHPUnit extension prints the endpoint coverage report after the passing test. For applications using PSR-7 messages, continue with the [PSR-7 guide](../psr7.md) — `OpenApiPsr7Validator` records coverage itself.
+Expect one covered response and zero skips. To check the failure path,
+temporarily change the integer `1` to the string `'bad'`. The diagnostic
+should show [GSO212](../failure-codes.md#gso212) at `/0/id`. Restore the
+integer and run the test again.
+
+For applications using PSR-7 messages, continue with the [PSR-7 guide](../psr7.md). `OpenApiPsr7Validator` records coverage itself.
