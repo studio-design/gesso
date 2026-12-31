@@ -14,6 +14,7 @@ use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
+use Studio\Gesso\Validation\Support\ObjectConverter;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 use Throwable;
@@ -215,9 +216,10 @@ final class SpecDocumentDecoder
                     continue;
                 }
                 // The reverse collapse: a Links map `{"0": …}` becomes the same
-                // list as a malformed `links: […]`. Tag the JSON array as an
-                // object so LinkFollower can still reject it.
-                if ($isKeyword && $key === 'links' && is_array($child) && $child !== [] && array_is_list($child)) {
+                // list as a malformed `links: […]`, and so do `properties` and
+                // the other maps of a schema. Tag the JSON array as an object
+                // so LinkFollower and the schema validator can still reject it.
+                if ($isKeyword && ($key === 'links' || isset(ObjectConverter::SCHEMA_MAP_KEYWORDS[$key])) && is_array($child) && $child !== [] && array_is_list($child)) {
                     $properties[$key] = (object) self::normalizeValue($child, false);
 
                     continue;

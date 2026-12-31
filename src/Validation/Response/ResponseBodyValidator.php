@@ -130,7 +130,7 @@ final class ResponseBodyValidator
     {
         return $this->runner->acceptsAt(
             $scope === null ? null : $resolution->schemaLocation($scope),
-            static fn(): mixed => ObjectConverter::convert($resolution->convertedSchema()),
+            static fn(): mixed => ObjectConverter::convertSchema($resolution->convertedSchema()),
             $body,
         );
     }
@@ -146,7 +146,7 @@ final class ResponseBodyValidator
     {
         return $this->runner->acceptsAt(
             $scope === null ? null : $resolution->schemaLocation($scope, 'schema-branch:' . $key),
-            static fn(): mixed => ObjectConverter::convert($resolution->convert($branch)),
+            static fn(): mixed => ObjectConverter::convertSchema($resolution->convert($branch)),
             $value,
         );
     }
@@ -238,9 +238,9 @@ final class ResponseBodyValidator
             $raw,
             $kind,
             $scope === null ? null : $resolution->schemaLocation($scope, 'itemSchema'),
-            static fn(): mixed => ObjectConverter::convert($resolution->convert($itemSchema)),
+            static fn(): mixed => ObjectConverter::convertSchema($resolution->convert($itemSchema)),
             $scope === null ? null : $resolution->schemaLocation($scope),
-            $schema === null ? null : static fn(): mixed => ObjectConverter::convert($resolution->convert($schema)),
+            $schema === null ? null : static fn(): mixed => ObjectConverter::convertSchema($resolution->convert($schema)),
         );
         $errors = [];
         foreach ($violations as $violation) {
@@ -258,7 +258,7 @@ final class ResponseBodyValidator
         // Keep in step with accepts().
         return $this->runner->validateAt(
             $scope === null ? null : $resolution->schemaLocation($scope),
-            static fn(): mixed => ObjectConverter::convert($resolution->convertedSchema()),
+            static fn(): mixed => ObjectConverter::convertSchema($resolution->convertedSchema()),
             $data,
         );
     }

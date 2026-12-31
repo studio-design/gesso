@@ -1144,7 +1144,7 @@ final class DoctorCommand
             if (!UnparsableSchemaScreen::mayFail($converted)) {
                 continue;
             }
-            $object = ObjectConverter::convert($converted);
+            $object = ObjectConverter::convertSchema($converted);
             if (!is_object($object)) {
                 continue;
             }
