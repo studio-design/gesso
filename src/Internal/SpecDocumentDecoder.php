@@ -191,11 +191,10 @@ final class SpecDocumentDecoder
                 return $value;
             }
 
-            $normalized = [];
+            // Most leaf maps contain only scalars. Keep their storage shared
+            // with the decoded document until a child actually needs replacing.
             foreach ($properties as $key => $child) {
                 if (!is_array($child) && !is_object($child)) {
-                    $normalized[$key] = $child;
-
                     continue;
                 }
 
@@ -213,19 +212,17 @@ final class SpecDocumentDecoder
                             $child->{$name} = self::dateString($member);
                         }
                     }
-                    $normalized[$key] = $child;
-
                     continue;
                 }
                 // The reverse collapse: a Links map `{"0": …}` becomes the same
                 // list as a malformed `links: […]`. Tag the JSON array as an
                 // object so LinkFollower can still reject it.
                 if ($isKeyword && $key === 'links' && is_array($child) && $child !== [] && array_is_list($child)) {
-                    $normalized[$key] = (object) self::normalizeValue($child, false);
+                    $properties[$key] = (object) self::normalizeValue($child, false);
 
                     continue;
                 }
-                $normalized[$key] = self::normalizeValue(
+                $properties[$key] = self::normalizeValue(
                     $child,
                     false,
                     $isKeyword && in_array($key, OpenApiRefResolver::USER_NAMED_MAP_KEYS, true),
@@ -233,7 +230,7 @@ final class SpecDocumentDecoder
                 );
             }
 
-            return $normalized;
+            return $properties;
         }
 
         if ($value instanceof DateTimeInterface) {
@@ -244,12 +241,13 @@ final class SpecDocumentDecoder
             return $value;
         }
 
-        $normalized = [];
         foreach ($value as $key => $child) {
-            $normalized[$key] = self::normalizeValue($child, false, isData: $isData);
+            if (is_array($child) || is_object($child)) {
+                $value[$key] = self::normalizeValue($child, false, isData: $isData);
+            }
         }
 
-        return $normalized;
+        return $value;
     }
 
     /**

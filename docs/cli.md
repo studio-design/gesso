@@ -22,6 +22,20 @@ subcommands share. Each command's own page has its full option list.
 `gesso --help` lists the commands, and `gesso --version` prints the installed
 version. `--help` on a subcommand prints that command's usage, including its exit codes.
 
+## Memory limit
+
+Gesso leaves PHP's `memory_limit` unchanged. With `128M`, `doctor` checked
+[GitHub's 14 MiB REST API description](https://github.com/github/rest-api-description/blob/f95a79452bdf3101fda195f9f088f469158c705a/descriptions/api.github.com/api.github.com.json)
+(1,307 operations) on PHP 8.4 and 8.5. A larger reference graph or parsing
+YAML can need more memory. This command overrides `php.ini` for one run.
+
+```bash
+php -d memory_limit=256M vendor/bin/gesso doctor --spec=openapi/root.yaml
+```
+
+The [PHPUnit extension](setup.md#2-configure-the-phpunit-extension) shares
+its memory budget with the application and test runner.
+
 ## Installed version
 
 `gesso --version` and the `tool.version` field of every JSON document report
