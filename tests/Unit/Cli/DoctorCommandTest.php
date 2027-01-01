@@ -1810,11 +1810,6 @@ class DoctorCommandTest extends TestCase
         );
         $this->assertTrue($this->runtimeResponse('--b--', 'multipart/mixed; boundary=b')->isSkipped());
 
-        $this->assertSkippedFeature(
-            $this->responseSpec(['application/jsonl; charset=utf-8' => ['itemSchema' => ['type' => 'object']]], '3.2.0'),
-            ['application/jsonl; charset=utf-8', 'itemSchema'],
-        );
-
         $operation = ['requestBody' => ['content' => ['application/json' => ['itemSchema' => ['type' => 'object']]]]];
         $this->assertSkippedFeature($this->operationSpec($operation, '3.2.0', 'post'), ['application/json', 'POST /pets request body', 'itemSchema']);
         $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('1'), 'application/json');
@@ -1861,22 +1856,20 @@ class DoctorCommandTest extends TestCase
     }
 
     #[Test]
-    public function reports_a_json_media_type_key_with_parameters(): void
+    public function a_json_media_type_key_with_parameters_is_enforced(): void
     {
         $schema = ['type' => 'object', 'required' => ['id']];
-        $this->assertSkippedFeature(
-            $this->responseSpec(['application/json; charset=utf-8' => ['schema' => $schema]]),
-            ['application/json; charset=utf-8', 'GET /pets response 200', 'media-type parameters'],
-        );
-        $this->assertTrue($this->runtimeResponse('{}', 'application/json')->isSkipped());
-
-        $operation = ['requestBody' => ['content' => ['application/json; charset=utf-8' => ['schema' => $schema]]]];
-        $this->assertSkippedFeature(
-            $this->operationSpec($operation, method: 'post'),
-            ['application/json; charset=utf-8', 'POST /pets request body', 'media-type parameters'],
-        );
-        $result = (new OpenApiRequestValidator())->validateWithoutRecording('parity', 'POST', '/pets', [], [], DecodedBody::present('{}'), 'application/json');
-        $this->assertTrue($result->isValid());
+        $content = ['application/json; charset=utf-8' => ['schema' => $schema]];
+        $stream = ['application/jsonl; charset=utf-8' => ['itemSchema' => ['type' => 'object']]];
+        foreach ([
+            $this->responseSpec($content),
+            $this->operationSpec(['requestBody' => ['content' => $content]], method: 'post'),
+            $this->responseSpec($stream, '3.2.0'),
+        ] as $spec) {
+            $report = $this->runJsonDoctor($this->writeSpec('parity.json', (string) json_encode($spec, JSON_THROW_ON_ERROR)), $exit);
+            $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+            $this->assertSame([], $report['issues']);
+        }
     }
 
     #[Test]
@@ -2660,6 +2653,31 @@ class DoctorCommandTest extends TestCase
     }
 
     /** Dereferencing replaces every `$ref` with a copy of its target (#1173). */
+    /** The value of an extension is data (issue #1212): the scan for unused enums does not follow it either. */
+    #[Test]
+    public function a_ref_inside_an_extension_is_not_a_reference(): void
+    {
+        $spec = $this->writeSpec('extension.json', (string) json_encode([
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'Test', 'version' => '1'],
+            'paths' => ['/pets' => ['get' => [
+                'x-code' => ['$ref' => '#/nope'],
+                'x-sample' => ['$ref' => './missing.json'],
+                'responses' => [
+                    'x-debug' => ['$ref' => './missing.json'],
+                    'default' => ['description' => 'OK', 'content' => ['x-world/x-scene+json' => ['schema' => ['$ref' => '#/components/schemas/Status']]]],
+                ],
+            ]]],
+            'webhooks' => ['x-event' => ['post' => ['responses' => ['200' => ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Kind']]]]]]]],
+            'components' => ['schemas' => ['Status' => ['type' => 'string', 'enum' => ['a', 'b']], 'Kind' => ['type' => 'string', 'enum' => ['c']]]],
+        ], JSON_THROW_ON_ERROR));
+
+        $report = $this->runJsonDoctor($spec, $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([], $report['issues']);
+    }
+
     #[Test]
     public function an_enum_component_an_operation_holds_a_copy_of_counts_as_referenced(): void
     {

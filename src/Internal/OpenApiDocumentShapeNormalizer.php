@@ -323,8 +323,8 @@ final class OpenApiDocumentShapeNormalizer
             return $value;
         }
 
-        // `encoding` (property names) and server `variables` are named maps too.
-        if (in_array($key, [...OpenApiRefResolver::USER_NAMED_MAP_KEYS, 'encoding', 'variables'], true)) {
+        // Server `variables` are a named map too.
+        if (in_array($key, [...OpenApiRefResolver::USER_NAMED_MAP_KEYS, 'variables'], true)) {
             return self::normalizeNamedMap($value);
         }
 

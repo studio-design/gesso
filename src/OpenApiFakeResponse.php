@@ -118,7 +118,7 @@ final readonly class OpenApiFakeResponse
         // The shared resolver falls back to the first JSON media type for an
         // undeclared JSON Content-Type (a validation policy); an explicit
         // fake selection must name a declared one.
-        $explicitKey = $contentType === null ? null : ContentTypeMatcher::findContentTypeKey(ContentTypeMatcher::normalizeMediaType($contentType), $content);
+        $explicitKey = $contentType === null ? null : ContentTypeMatcher::findContentTypeKey($contentType, $content);
         if ($contentType !== null && $explicitKey === null) {
             throw new InvalidArgumentException(sprintf(
                 "Media type '%s' is not declared for %s %s %d in '%s' spec.",
@@ -135,7 +135,8 @@ final readonly class OpenApiFakeResponse
             return new self($status, self::declaredHeaders($responseSpec, $version, $dialect, $method, $matchedPath), null, null, '');
         }
         $key = $explicitKey ?? $resolution->contentType ?? (string) array_key_first($content);
-        $wireType = $contentType !== null ? ContentTypeMatcher::normalizeMediaType($contentType) : self::wireType($key);
+        // A key's own parameters stay: they may tell it apart from a sibling.
+        $wireType = $contentType !== null && (!str_contains($key, ';') || str_contains($key, '*')) ? ContentTypeMatcher::normalizeMediaType($contentType) : self::wireType($key);
 
         $media = is_array($content[$key] ?? null) ? $content[$key] : [];
         [$body, $hasExample] = self::example($media);

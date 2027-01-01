@@ -554,10 +554,7 @@ final class FormBodyDecoder
             return true;
         }
 
-        return ContentTypeMatcher::findContentTypeKey(
-            ContentTypeMatcher::normalizeMediaType($partContentType),
-            array_fill_keys($candidates, true),
-        ) !== null;
+        return ContentTypeMatcher::findContentTypeKey($partContentType, array_fill_keys($candidates, true)) !== null;
     }
 
     /**

@@ -163,11 +163,9 @@ Everything the spec pins down is filled in:
   by both — it only validates responses and never builds a request, so no
   `requestBody` can cost it an operation.
 
-  A request media type is resolved the way `RequestBodyValidator` does, which
-  is not how responses resolve. Its JSON route has no exact-match preference,
-  so only the first JSON key (or `application/*`) is ever selected by a JSON
-  Content-Type. And forms are the one non-JSON family it still checks against a
-  schema, which makes `multipart/form-data` the way to reach a `multipart/*`
+  A request media type is resolved the way `RequestBodyValidator` does. It
+  differs from responses in one point: forms are the one non-JSON family it
+  still checks against a schema, which makes `multipart/form-data` the way to reach a `multipart/*`
   range — unreachable through every other route. Where several media types are
   declared, the one whose schema is actually enforced wins: an operation
   offering both `application/xml` and `multipart/form-data` is stubbed through

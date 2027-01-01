@@ -982,11 +982,7 @@ final class DoctorCommand
             $normalized = ContentTypeMatcher::normalizeMediaType($mediaType);
             $hasSchema = isset($mediaTypeSpec['schema']);
             $reason = null;
-            if ($hasSchema && strtolower($mediaType) !== $normalized && in_array($mediaType, $jsonKeys, true)) {
-                // The runtime matches JSON keys literally, so a key carrying
-                // media-type parameters (`; charset=utf-8`) is never selected.
-                $reason = 'carries media-type parameters, which runtime validation does not match against a JSON body';
-            } elseif (in_array($mediaType, $jsonKeys, true)) {
+            if (in_array($mediaType, $jsonKeys, true)) {
                 // A JSON key validates `schema`; `itemSchema` alone is skipped.
                 if (!$hasSchema && isset($mediaTypeSpec['itemSchema'])) {
                     $reason = $version === OpenApiVersion::V3_2 && str_contains($normalized, '*')
@@ -998,11 +994,10 @@ final class DoctorCommand
                     $reason = 'validates JSON bodies only; a non-JSON body it matches declares a schema the JSON Schema engine does not evaluate';
                 }
             } elseif (isset($mediaTypeSpec['itemSchema'])) {
-                // The runtime decodes the items of an exactly matched 3.2
-                // sequential key; a key with parameters is never matched.
+                // The runtime decodes the items of a matched 3.2 sequential key.
                 $reason = match (true) {
                     $version !== OpenApiVersion::V3_2 => 'uses `itemSchema`, which is validated in OpenAPI 3.2 documents only',
-                    SequentialBodyDecoder::kind(strtolower($mediaType)) !== null => null,
+                    SequentialBodyDecoder::kind($normalized) !== null => null,
                     // A range validates the items of a sequential Content-Type it matches.
                     str_contains($normalized, '*') => self::RANGE_ITEM_SCHEMA,
                     default => 'uses `itemSchema` on a media type whose items are not decoded',

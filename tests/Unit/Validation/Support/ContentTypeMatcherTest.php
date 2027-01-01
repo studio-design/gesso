@@ -200,7 +200,7 @@ class ContentTypeMatcherTest extends TestCase
 
         $this->assertSame(
             'application/problem+json',
-            ContentTypeMatcher::findJsonContentTypeForResponse('application/problem+json', $content),
+            ContentTypeMatcher::findJsonContentType($content, 'application/problem+json'),
         );
     }
 
@@ -216,7 +216,7 @@ class ContentTypeMatcherTest extends TestCase
 
         $this->assertSame(
             'application/json',
-            ContentTypeMatcher::findJsonContentTypeForResponse('application/vnd.example.v1+json', $content),
+            ContentTypeMatcher::findJsonContentType($content, 'application/vnd.example.v1+json'),
         );
     }
 
@@ -232,7 +232,7 @@ class ContentTypeMatcherTest extends TestCase
 
         $this->assertSame(
             'Application/Problem+JSON',
-            ContentTypeMatcher::findJsonContentTypeForResponse('application/problem+json', $content),
+            ContentTypeMatcher::findJsonContentType($content, 'application/problem+json'),
         );
     }
 
@@ -245,7 +245,7 @@ class ContentTypeMatcherTest extends TestCase
         $content = ['text/html' => ['schema' => ['type' => 'string']]];
 
         $this->assertNull(
-            ContentTypeMatcher::findJsonContentTypeForResponse('application/json', $content),
+            ContentTypeMatcher::findJsonContentType($content, 'application/json'),
         );
     }
 
@@ -260,11 +260,11 @@ class ContentTypeMatcherTest extends TestCase
 
         $this->assertSame(
             'application/json',
-            ContentTypeMatcher::findJsonContentTypeForResponse('application/json', $content),
+            ContentTypeMatcher::findJsonContentType($content, 'application/json'),
         );
         $this->assertSame(
             'application/json',
-            ContentTypeMatcher::findJsonContentTypeForResponse('application/vnd.foo+json', $content),
+            ContentTypeMatcher::findJsonContentType($content, 'application/vnd.foo+json'),
         );
     }
 }

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Internal;
 
+use const ARRAY_FILTER_USE_KEY;
+
 use Studio\Gesso\Spec\OpenApiRefResolver;
 
+use function array_filter;
 use function array_key_exists;
 use function array_map;
 use function array_pop;
@@ -87,7 +90,7 @@ final class UnreferencedEnumScanner
             $visited[$key] = true;
             $node = $scanner->node($document, $segments);
             if (is_array($node)) {
-                $scanner->collectRefs($node, $document, false, $queue);
+                $scanner->collectRefs($node, $document, $segments === ['webhooks'], $queue);
             }
         }
 
@@ -161,7 +164,7 @@ final class UnreferencedEnumScanner
     /**
      * Queue the target of every `$ref` in `$node` and keep every enum schema
      * inside it, skipping the opaque values the resolver does not descend into
-     * (`examples` holds no schema).
+     * (`examples` and `x-` extensions hold no schema).
      *
      * @param array<mixed> $node
      * @param list<array{0: string, 1: list<string>}> $queue
@@ -172,8 +175,12 @@ final class UnreferencedEnumScanner
             $queue[] = $this->target($node['$ref'], $document);
         }
         foreach ($node as $key => $child) {
-            if (!is_array($child) || (!$insideUserNamedMap && in_array($key, self::OPAQUE_KEYS, true))) {
+            if (!is_array($child) || (!$insideUserNamedMap && (in_array($key, self::OPAQUE_KEYS, true) || str_starts_with((string) $key, 'x-')))) {
                 continue;
+            }
+            // Only an operation's `responses` is walked, whose `x-` keys are extensions.
+            if (!$insideUserNamedMap && $key === 'responses') {
+                $child = array_filter($child, static fn(int|string $status): bool => !str_starts_with((string) $status, 'x-'), ARRAY_FILTER_USE_KEY);
             }
             if (array_key_exists('enum', $child)) {
                 $this->inline[serialize($child)] = true;

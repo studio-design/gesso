@@ -492,13 +492,13 @@ class OpenApiRefResolverExternalRefsTest extends TestCase
         ]]]]]];
         $elsewhere = ['$ref' => './user.json'];
 
-        $schemaFirst = self::withoutOrigins(OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'paths' => $schemaSite, 'x-meta' => $elsewhere], $rootPath));
-        $schemaLast = self::withoutOrigins(OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'x-meta' => $elsewhere, 'paths' => $schemaSite], $rootPath));
+        $schemaFirst = self::withoutOrigins(OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'paths' => $schemaSite, 'meta' => $elsewhere], $rootPath));
+        $schemaLast = self::withoutOrigins(OpenApiRefResolver::resolve(['openapi' => '3.1.0', 'meta' => $elsewhere, 'paths' => $schemaSite], $rootPath));
 
         foreach ([$schemaFirst, $schemaLast] as $resolved) {
             $schema = $resolved['paths']['/users']['get']['responses']['200']['content']['application/json']['schema'];
             $this->assertSame(['type' => 'string', 'minLength' => 4], $schema['properties']['name']);
-            $this->assertSame(['type' => 'string'], $resolved['x-meta']['properties']['name']);
+            $this->assertSame(['type' => 'string'], $resolved['meta']['properties']['name']);
         }
     }
 
