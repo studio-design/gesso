@@ -2653,6 +2653,31 @@ class DoctorCommandTest extends TestCase
     }
 
     /** Dereferencing replaces every `$ref` with a copy of its target (#1173). */
+    /** The value of an extension is data (issue #1212): the scan for unused enums does not follow it either. */
+    #[Test]
+    public function a_ref_inside_an_extension_is_not_a_reference(): void
+    {
+        $spec = $this->writeSpec('extension.json', (string) json_encode([
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'Test', 'version' => '1'],
+            'paths' => ['/pets' => ['get' => [
+                'x-code' => ['$ref' => '#/nope'],
+                'x-sample' => ['$ref' => './missing.json'],
+                'responses' => [
+                    'x-debug' => ['$ref' => './missing.json'],
+                    'default' => ['description' => 'OK', 'content' => ['x-world/x-scene+json' => ['schema' => ['$ref' => '#/components/schemas/Status']]]],
+                ],
+            ]]],
+            'webhooks' => ['x-event' => ['post' => ['responses' => ['200' => ['description' => 'OK', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Kind']]]]]]]],
+            'components' => ['schemas' => ['Status' => ['type' => 'string', 'enum' => ['a', 'b']], 'Kind' => ['type' => 'string', 'enum' => ['c']]]],
+        ], JSON_THROW_ON_ERROR));
+
+        $report = $this->runJsonDoctor($spec, $exit);
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit);
+        $this->assertSame([], $report['issues']);
+    }
+
     #[Test]
     public function an_enum_component_an_operation_holds_a_copy_of_counts_as_referenced(): void
     {

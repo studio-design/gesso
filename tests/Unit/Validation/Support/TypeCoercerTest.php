@@ -231,7 +231,7 @@ class TypeCoercerTest extends TestCase
     public function a_recursive_member_that_two_keywords_describe_is_coerced_in_linear_time(): void
     {
         $names = [];
-        $node = RecursiveSchema::at('', '/components/schemas/Node', true, $names);
+        $node = RecursiveSchema::at('', '/components/schemas/Node', $names);
         $schema = ['type' => 'object', 'properties' => ['n' => ['type' => 'integer'], 'next' => $node->reference()], 'patternProperties' => ['^next$' => $node->reference()]];
         $node->resolveTo($schema);
         $sent = ['n' => '1'];

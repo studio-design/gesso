@@ -6,9 +6,6 @@ namespace Studio\Gesso\Spec;
 
 use Studio\Gesso\OpenApiVersion;
 
-use function is_string;
-use function str_starts_with;
-
 /**
  * The media position belongs to the reference site. An external file
  * containing a Media Type Object has no surrounding content map of its own.
@@ -21,7 +18,10 @@ enum MediaPosition
     case MediaMap;
     case MediaType;
     case ObjectOnly;
-    case Extension;
+    case Components;
+
+    /** A map whose `x-` keys are extensions, not names: `paths`, and `responses` of an operation. */
+    case ExtensibleMap;
 
     public function allowsBooleanTarget(OpenApiVersion $version): bool
     {
@@ -42,9 +42,6 @@ enum MediaPosition
         if ($this === self::MediaMap) {
             return self::MediaType;
         }
-        if ($this === self::Extension || ($isKeyword && is_string($key) && str_starts_with($key, 'x-'))) {
-            return self::Extension;
-        }
         if (!$isKeyword) {
             return self::Other;
         }
@@ -53,6 +50,9 @@ enum MediaPosition
             'content' => self::MediaMap,
             'mediaTypes' => $version === OpenApiVersion::V3_2 ? self::MediaMap : self::Other,
             'schema', 'itemSchema' => $this->acceptsBoolean($key, $version) ? self::Other : self::ObjectOnly,
+            'components' => self::Components,
+            'paths' => self::ExtensibleMap,
+            'responses' => $this === self::Components ? self::Other : self::ExtensibleMap,
             default => self::Other,
         };
     }
