@@ -130,6 +130,11 @@ an error that lists the documents found in `spec.base_path`. An empty
 `spec.names` counts as not set; before, it loaded no spec and the run went on.
 To keep the old behaviour, add `front` to `spec.names` in `gesso.php`.
 
+With `spec.base_path` not set either, a single `openapi.yaml`, `openapi.yml` or
+`openapi.json` in the project root is used instead of the error. A project that
+keeps such a file next to the specs it tests should set `spec.base_path`, also
+when it only passes `--spec` to `gesso:routes` or `gesso:stubs`.
+
 With `spec.default` set to another name, no `spec.names`, and a `front`
 document on disk, coverage, enum binding and `doctor` now read the default spec
 instead of `front`, without an error. Set `spec.names` to keep `front` there.

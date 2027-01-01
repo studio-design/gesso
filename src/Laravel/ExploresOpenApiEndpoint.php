@@ -151,7 +151,7 @@ trait ExploresOpenApiEndpoint
     {
         $specName = $this->resolveOpenApiSpec();
         if ($specName === '') {
-            CleanTraceAssert::fail(self::EMPTY_SPEC_MESSAGE);
+            CleanTraceAssert::fail(self::emptySpecMessage());
         }
 
         try {

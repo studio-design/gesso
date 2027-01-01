@@ -1,1 +1,1 @@
-[OpenAPI Coverage] FATAL: [GSO901] --spec-base-path is required
+[OpenAPI Coverage] FATAL: [GSO901] --spec-base-path is required. The project root has no openapi.yaml, openapi.yml or openapi.json to use instead.

@@ -6,24 +6,9 @@ composer require --dev "studio-design/gesso:^3.0@beta" phpunit/phpunit
 composer require --dev symfony/yaml
 ```
 
-Put the settings in `gesso.php` in the application root. The Laravel service
-provider and the PHPUnit extension both read it, so there is no
-`config/gesso.php` to publish:
-
-```php
-<?php
-// gesso.php, beside phpunit.xml
-
-declare(strict_types=1);
-
-return [
-    'spec' => [
-        'base_path' => 'openapi',
-        'default' => 'petstore',
-        'names' => ['petstore'],
-    ],
-];
-```
+Put your OpenAPI document in the application root as `openapi.yaml`, `openapi.yml`
+or `openapi.json`. A document [with another name or place](#a-document-elsewhere)
+needs a `gesso.php`.
 
 Add `ValidatesOpenApiSchema` to the test case of your API tests:
 
@@ -54,6 +39,28 @@ credentials; Gesso
 To check only the responses you name, set `laravel.auto_assert` and
 `laravel.auto_validate_request` to `false` in `gesso.php` and call
 `$this->assertOpenApiResponse($response)`.
+
+## A document elsewhere
+
+Name the document in `gesso.php` in the application root. The Laravel service
+provider and the PHPUnit extension both read it, so there is no
+`config/gesso.php` to publish:
+
+```php
+<?php
+// gesso.php, beside phpunit.xml
+
+declare(strict_types=1);
+
+return [
+    'spec' => [
+        'base_path' => 'openapi',
+        'default' => 'petstore',
+    ],
+];
+```
+
+## Coverage
 
 For the coverage report, the CI gates and the
 baselines, register the PHPUnit extension in `phpunit.xml`:

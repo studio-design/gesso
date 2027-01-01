@@ -9,6 +9,7 @@ use const NAN;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use Studio\Gesso\Config\ConfigurationBridge;
@@ -173,6 +174,21 @@ final class GessoConfigTest extends TestCase
         yield 'string' => ['x'];
     }
 
+    /** @return iterable<string, array{list<string>, ?string, ?string}> */
+    public static function provideThe_only_document_in_the_root_stands_in_for_an_unset_specCases(): iterable
+    {
+        yield 'yaml, no gesso.php' => [['openapi.yaml'], null, 'openapi'];
+        yield 'yml, no gesso.php' => [['openapi.yml'], null, 'openapi'];
+        yield 'json, no gesso.php' => [['openapi.json'], null, 'openapi'];
+        yield 'gesso.php without a spec' => [['openapi.yaml'], "['coverage' => ['console_report' => 'all']]", 'openapi'];
+        yield 'gesso.php with only prefixes' => [['openapi.yaml'], "['spec' => ['strip_prefixes' => ['/api']]]", 'openapi'];
+        yield 'two documents' => [['openapi.yaml', 'openapi.json'], null, null];
+        yield 'another name' => [['api.yaml'], null, null];
+        yield 'default set' => [['openapi.yaml'], "['spec' => ['default' => 'front']]", 'front'];
+        yield 'base path set' => [['openapi.yaml'], "['spec' => ['base_path' => 'specs']]", null];
+        yield 'names set' => [['openapi.yaml'], "['spec' => ['names' => ['a', 'b']]]", null];
+    }
+
     #[Test]
     public function the_key_set_is_the_one_adr_0005_froze(): void
     {
@@ -184,6 +200,41 @@ final class GessoConfigTest extends TestCase
         foreach (self::frozenKeyPaths() as $path) {
             $this->assertFalse($config->has($path), $path);
         }
+    }
+
+    /** @param list<string> $documents */
+    #[Test]
+    #[DataProvider('provideThe_only_document_in_the_root_stands_in_for_an_unset_specCases')]
+    public function the_only_document_in_the_root_stands_in_for_an_unset_spec(array $documents, ?string $config, ?string $default): void
+    {
+        $dir = $this->tempDir();
+        foreach ($documents as $document) {
+            file_put_contents($this->paths[] = $dir . '/' . $document, '{}');
+        }
+        $loaded = $config === null
+            ? GessoConfig::unconfigured($dir)
+            : GessoConfig::load($this->writeRaw('<?php return ' . $config . ';', $dir));
+
+        $this->assertSame($default, $loaded->string('spec.default'));
+        if ($default === 'openapi') {
+            $this->assertSame(realpath($dir), realpath((string) $loaded->string('spec.base_path')));
+            $this->assertTrue($loaded->has('spec.base_path'));
+        }
+        $this->assertNull(GessoConfig::unconfigured($dir, detectSpec: false)->string('spec.default'));
+    }
+
+    #[Test]
+    #[TestWith(["['spec' => null]"])]
+    #[TestWith(["['spec' => ['default' => []]]"])]
+    #[TestWith(["['spec' => ['base_path' => []]]"])]
+    #[TestWith(["['spec' => ['names' => 5]]"])]
+    public function a_document_in_the_root_does_not_hide_a_wrong_setting(string $config): void
+    {
+        $dir = $this->tempDir();
+        file_put_contents($this->paths[] = $dir . '/openapi.yaml', '{}');
+
+        $this->expectException(InvalidGessoConfigurationException::class);
+        GessoConfig::load($this->writeRaw('<?php return ' . $config . ';', $dir));
     }
 
     #[Test]
