@@ -57,6 +57,8 @@ final class MediaTypeParametersTest extends TestCase
         yield 'another JSON type with parameters first' => ['/other-type-first', 'application/json', 'application/json', true];
         yield 'another JSON type first' => ['/other-type-first-bare', 'application/json', 'application/json; charset=utf-8', true];
         yield 'the other JSON type itself' => ['/other-type-first', 'application/vnd.api+json', 'application/vnd.api+json; charset=utf-8', false];
+        yield 'full wildcard' => ['/any', 'application/json', '*/*', true];
+        yield 'full wildcard beside another JSON type' => ['/json-or-any', 'application/problem+json', '*/*', true];
         yield 'charset key declared first' => ['/bare-second', 'application/json; charset=utf-8', 'application/json; charset=utf-8', true];
     }
 
@@ -101,12 +103,11 @@ final class MediaTypeParametersTest extends TestCase
     }
 
     #[Test]
-    public function the_fallback_is_the_first_json_key(): void
+    public function the_first_json_key_answers_for_an_unknown_type(): void
     {
         $content = ['application/json; version=1' => [], 'application/json' => []];
 
         $this->assertSame('application/json; version=1', ContentTypeMatcher::findJsonContentType($content));
-        $this->assertSame('application/json; version=1', ContentTypeMatcher::findJsonContentType($content, 'application/vnd.api+json'));
     }
 
     /** @param list<string> $keys */
@@ -150,6 +151,15 @@ final class MediaTypeParametersTest extends TestCase
             ->assertRoundTrips();
         $this->assertSame(['application/*; charset=utf-8'], array_keys($keys));
         $this->assertStringContainsString('200, NULL, seed:', $keys['application/*; charset=utf-8']);
+    }
+
+    #[Test]
+    public function a_case_of_a_full_wildcard_replays_with_a_json_type(): void
+    {
+        $cases = OpenApiResponseExplorer::explore(self::SPEC, 'POST', '/any', 200, 'application/json')->cases;
+
+        $this->assertSame('*/*', $cases[0]->contentType);
+        $this->assertStringContainsString("200, 'application/json', seed:", $cases[0]->replaySnippet());
     }
 
     #[Test]

@@ -130,6 +130,11 @@ an error that lists the documents found in `spec.base_path`. An empty
 `spec.names` counts as not set; before, it loaded no spec and the run went on.
 To keep the old behaviour, add `front` to `spec.names` in `gesso.php`.
 
+With `spec.base_path` not set either, a single `openapi.yaml`, `openapi.yml` or
+`openapi.json` in the project root is used instead of the error. A project that
+keeps such a file next to the specs it tests should set `spec.base_path`, also
+when it only passes `--spec` to `gesso:routes` or `gesso:stubs`.
+
 With `spec.default` set to another name, no `spec.names`, and a `front`
 document on disk, coverage, enum binding and `doctor` now read the default spec
 instead of `front`, without an error. Set `spec.names` to keep `front` there.
@@ -510,6 +515,24 @@ A request with a JSON content type that the document declares is now validated
 against the schema of that type, as responses already were. Before, it was
 validated against the first JSON key of the operation. This only matters for an
 operation that declares several JSON types for its request body.
+
+### An undeclared JSON content type fails
+
+A response sent as `application/problem+json` now fails when the document
+declares only `application/json` for its status, and the reverse. So does a
+request with a body. Before, the body was validated against the first JSON key,
+and passed when it fitted. Every other undeclared content type failed already.
+
+Add the media type to the document, or send the documented one. A key of
+`application/*` or `*/*` covers every JSON type.
+
+A JSON body that `*/*` covers is now validated against the schema of that key.
+Before, a request with such a body passed and a response was skipped.
+
+An undeclared response content type is reported under the issue category
+`response.content_type` (`GSO205`), no longer under `response.body`. Entries for
+it in a violation baseline still apply. A baseline entry for a body error that
+came from the old fallback no longer matches; generate the baseline again.
 
 ### Streaming `itemSchema` bodies are validated
 

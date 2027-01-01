@@ -299,9 +299,8 @@ final class OpenApiFakeResponseTest extends TestCase
     public function explicit_undeclared_media_type_is_rejected(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage("Media type 'application/json' is not declared");
+        $this->expectExceptionMessage("Response Content-Type 'application/json' is not defined");
 
-        // The validator's JSON fallback would otherwise answer with text/csv.
         OpenApiFakeResponse::for('consumer-fake', 'GET', '/v1/export', 200, 'application/json');
     }
 

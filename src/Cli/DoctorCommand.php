@@ -124,6 +124,9 @@ final class DoctorCommand
     // A range validates the items of a sequential Content-Type it matches (#774).
     private const RANGE_ITEM_SCHEMA = 'decodes `itemSchema` items only from a JSON Lines, JSON text sequence or server-sent events body';
 
+    // A non-JSON body that a range matches is Skipped like any non-JSON schema.
+    private const RANGE_SCHEMA = 'validates JSON bodies only; a non-JSON body it matches declares a schema the JSON Schema engine does not evaluate';
+
     /** @param null|callable(string): void $stdoutWriter */
     public function __construct(
         private mixed $stdoutWriter = null,
@@ -217,17 +220,19 @@ final class DoctorCommand
         // `--emit-config > gesso.php` lets the shell truncate the default file
         // before doctor runs; an empty default file is not a config to read then.
         $default = GessoConfig::FILENAME;
-        if (!($options['emit_config'] ?? false) || isset($options['config']) || !is_file($default) || filesize($default) !== 0) {
-            try {
-                $options = self::withSharedDefaults($options, ConfigurationBridge::phpunit(GessoConfig::load($options['config'] ?? null)));
-            } catch (InvalidGessoConfigurationException $e) {
-                return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage(), self::USAGE_PREFIX);
-            }
+        $truncated = ($options['emit_config'] ?? false) && !isset($options['config']) && is_file($default) && filesize($default) === 0;
+
+        try {
+            $detectSpec = ($options['specs'] ?? []) === [];
+            $config = $truncated ? GessoConfig::unconfigured(getcwd() ?: '.', $detectSpec) : GessoConfig::load($options['config'] ?? null, $detectSpec);
+            $options = self::withSharedDefaults($options, ConfigurationBridge::phpunit($config));
+        } catch (InvalidGessoConfigurationException $e) {
+            return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage(), self::USAGE_PREFIX);
         }
         if (($options['specs'] ?? []) === [] && ($options['config_escaping_names'] ?? []) === []) {
             $basePath = $options['config_base_path'] ?? null;
             $message = $basePath === null
-                ? 'At least one --spec is required.'
+                ? 'At least one --spec is required. ' . GessoConfig::rootSpecSentence(getcwd() ?: '.')
                 : 'At least one --spec is required, or set spec.default in gesso.php. ' . ConfigurationBridge::specDocumentsSentence($basePath);
 
             return $this->usageError($message, self::USAGE_PREFIX);
@@ -989,9 +994,7 @@ final class DoctorCommand
                         ? self::RANGE_ITEM_SCHEMA
                         : 'uses `itemSchema` on a media type whose items are not decoded';
                 } elseif ($hasSchema && str_contains($normalized, '*')) {
-                    // `application/*` validates JSON bodies only; a non-JSON
-                    // body it matches is Skipped like any non-JSON schema.
-                    $reason = 'validates JSON bodies only; a non-JSON body it matches declares a schema the JSON Schema engine does not evaluate';
+                    $reason = self::RANGE_SCHEMA;
                 }
             } elseif (isset($mediaTypeSpec['itemSchema'])) {
                 // The runtime decodes the items of a matched 3.2 sequential key.
@@ -1005,6 +1008,8 @@ final class DoctorCommand
             } elseif ($hasSchema) {
                 if ($response && $normalized === FormBodyDecoder::MULTIPART) {
                     $reason = 'is a multipart response, which is not reassembled into parts and is not validated';
+                } elseif (str_contains($normalized, '*')) {
+                    $reason = self::RANGE_SCHEMA;
                 } elseif ($response ? $normalized !== FormBodyDecoder::URLENCODED : !FormBodyDecoder::isFormMediaType($normalized)) {
                     $reason = 'declares a non-JSON schema, which the JSON Schema engine does not evaluate';
                 }

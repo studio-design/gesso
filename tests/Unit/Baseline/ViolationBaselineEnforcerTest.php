@@ -117,25 +117,18 @@ class ViolationBaselineEnforcerTest extends TestCase
     }
 
     #[Test]
-    public function the_undeclared_content_type_note_does_not_block_suppression(): void
+    public function a_v2_baseline_still_covers_an_undeclared_content_type(): void
     {
-        // Issue #435: the note explains the body errors, it is not one of
-        // them. A baseline recorded before the note existed still covers the
-        // same failure, so an upgrade that changed no verdict must not turn
-        // a suppressed result into a reported one.
+        // v2 reported it as `response.body`.
         $baseline = new ViolationBaseline();
-        $baseline->add(new ViolationFingerprint('front', 'GET', '/v1/pets', '200', 'application/json', 'response.body', '', 'required'));
+        $baseline->add(new ViolationFingerprint('front', 'GET', '/v1/pets', '200', null, 'response.body', null, null));
         $enforcer = new ViolationBaselineEnforcer($baseline);
 
         $result = OpenApiValidationResult::failure(
-            ['[/] The required properties (data) are missing', "Note: response Content-Type 'application/problem+json' is not defined …"],
+            ["Response Content-Type 'text/html' is not defined …"],
             '/v1/pets',
             '200',
-            'application/json',
-            [
-                new ValidationIssue('response.body', '[/] The required properties (data) are missing', instancePath: '', keyword: 'required', method: 'GET', path: '/v1/pets', statusCode: '200', contentType: 'application/json'),
-                new ValidationIssue('response.content_type', "Note: response Content-Type 'application/problem+json' is not defined …", method: 'GET', path: '/v1/pets', statusCode: '200', contentType: 'application/json'),
-            ],
+            issues: [new ValidationIssue('response.content_type', "Response Content-Type 'text/html' is not defined …", method: 'GET', path: '/v1/pets', statusCode: '200')],
         );
 
         $this->assertTrue($enforcer->suppressesResult('front', $result, 'GET', '/v1/pets'));

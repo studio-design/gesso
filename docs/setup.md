@@ -141,7 +141,8 @@ Relative paths in `gesso.php` resolve against that file's directory.
 without the extension uses the application's `openapi/` directory when it is unset.
 
 **Set at least one of the two; an omitted one is derived from the other. There
-is no built-in spec name.
+is no built-in spec name, but a single `openapi.yaml`, `.yml` or `.json` in the
+project root [needs none of the three](configuration.md#a-document-in-the-project-root).
 
 ### Server base paths
 

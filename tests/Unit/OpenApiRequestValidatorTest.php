@@ -729,19 +729,23 @@ class OpenApiRequestValidatorTest extends TestCase
     }
 
     #[Test]
-    public function v30_vendor_json_content_type_validates_schema(): void
+    public function an_undeclared_json_content_type_fails(): void
     {
-        $result = $this->validator->validate(
-            'petstore-3.0',
-            'POST',
-            '/v1/pets',
-            [],
-            [],
-            DecodedBody::present(['name' => 'Fido']),
-            'application/vnd.api+json',
-        );
+        $result = $this->validator->validate('petstore-3.0', 'POST', '/v1/pets', [], [], DecodedBody::present(['name' => 'Fido']), 'application/vnd.api+json');
 
-        $this->assertTrue($result->isValid());
+        $this->assertSame([
+            "[request.body] Request Content-Type 'application/vnd.api+json' is not defined for POST /v1/pets in 'petstore-3.0' spec. Defined content types: application/json, text/plain",
+        ], array_map(static fn($issue) => '[' . $issue->category . '] ' . $issue->message, $result->issues()));
+    }
+
+    /** Test clients such as Laravel's getJson() name JSON on a request without a body. */
+    #[Test]
+    public function an_absent_optional_body_needs_no_declared_type(): void
+    {
+        $validate = fn(string $path, DecodedBody $body) => $this->validator->validate('media-type-parameters', 'POST', $path, [], [], $body, 'application/json');
+
+        $this->assertTrue($validate('/optional-form', DecodedBody::absent())->isValid());
+        $this->assertFalse($validate('/optional-form', DecodedBody::present(['id' => 1]))->isValid());
     }
 
     #[Test]
