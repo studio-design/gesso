@@ -63,8 +63,6 @@ report means what the test suite will actually enforce:
   `application/x-www-form-urlencoded` responses (an `application/*` range is
   reported too: it validates JSON bodies only);
 - `multipart/form-data` responses with a `schema`;
-- JSON media-type keys that carry parameters (`application/json; charset=utf-8`):
-  runtime validation matches JSON keys literally and never selects them;
 - callbacks nested in a webhook or callback operation, which no target
   address reaches, and `webhooks` in an OpenAPI 3.0 document.
 

@@ -467,10 +467,10 @@ final class OpenApiRequestValidator
         $content = $requestBody['content'];
 
         if ($contentType !== null && !ContentTypeMatcher::isJsonOrUnspecified($contentType)) {
-            return ContentTypeMatcher::findContentTypeKey(ContentTypeMatcher::normalizeMediaType($contentType), $content);
+            return ContentTypeMatcher::findContentTypeKey($contentType, $content);
         }
 
-        return ContentTypeMatcher::findJsonContentType($content);
+        return ContentTypeMatcher::findJsonContentType($content, $contentType ?? '');
     }
 
     /**

@@ -7,6 +7,8 @@ namespace Studio\Gesso\Validation\Request;
 use Studio\Gesso\Internal\AdvisoryWarning;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\SchemaContext;
+use Studio\Gesso\Validation\Support\ContentTypeMatcher;
+use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\NamedError;
 use Studio\Gesso\Validation\Support\ParameterContent;
 use Studio\Gesso\Validation\Support\ParameterStyleDeserializer;
@@ -16,7 +18,6 @@ use Studio\Gesso\Validation\Support\TypeCoercer;
 use function is_array;
 use function is_string;
 use function sprintf;
-use function strtolower;
 
 /**
  * @internal Not part of the package's public API. Do not use from user code.
@@ -157,7 +158,7 @@ final class QueryParameterValidator
         }
 
         [$mediaType, $schema] = $content;
-        if (strtolower($mediaType) !== 'application/x-www-form-urlencoded') {
+        if (ContentTypeMatcher::normalizeMediaType($mediaType) !== FormBodyDecoder::URLENCODED) {
             if (!isset(self::$warnedUnsupportedQueryStringMediaTypes[$mediaType])) {
                 self::$warnedUnsupportedQueryStringMediaTypes[$mediaType] = true;
                 AdvisoryWarning::raise(

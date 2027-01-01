@@ -170,12 +170,12 @@ final class RequestBodyValidator
 
         // When the actual request Content-Type is provided, handle content negotiation:
         // non-JSON types are checked for spec presence only, while JSON-compatible types
-        // fall through to schema validation against the first JSON media type in the spec.
+        // fall through to schema validation against their own key, else the first JSON one.
         if ($contentType !== null) {
             $normalizedType = ContentTypeMatcher::normalizeMediaType($contentType);
 
             if (!ContentTypeMatcher::isJsonContentType($normalizedType)) {
-                $matchedKey = ContentTypeMatcher::findContentTypeKey($normalizedType, $content);
+                $matchedKey = ContentTypeMatcher::findContentTypeKey($contentType, $content);
                 if ($matchedKey !== null) {
                     if ($required) {
                         $presenceFailure = self::checkRequiredBody($requestBody, $specName, $method, $matchedPath, $matchedKey, $bodyPresence);
@@ -263,7 +263,7 @@ final class RequestBodyValidator
             // the same regardless of the specific JSON media type.
         }
 
-        $jsonContentType = ContentTypeMatcher::findJsonContentType($content);
+        $jsonContentType = ContentTypeMatcher::findJsonContentType($content, $contentType ?? '');
 
         // `requestBody.required` constrains whether a body is present on the
         // wire; it does not depend on the selected media-type entry declaring

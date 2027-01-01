@@ -11,6 +11,7 @@ use JsonException;
 use LogicException;
 use Studio\Gesso\PHPUnit\CleanTraceAssert;
 use Studio\Gesso\Spec\OpenApiRefResolver;
+use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 
 use function array_is_list;
 use function array_key_exists;
@@ -18,7 +19,6 @@ use function is_array;
 use function json_decode;
 use function json_encode;
 use function sprintf;
-use function strtolower;
 use function var_export;
 
 /**
@@ -137,7 +137,7 @@ final readonly class GeneratedResponseCase
             throw new LogicException('GeneratedResponseCase replay metadata does not identify an operation response or component schema.');
         }
 
-        $replayContentType = strtolower($this->contentType) === 'application/*'
+        $replayContentType = ContentTypeMatcher::normalizeMediaType($this->contentType) === 'application/*'
             ? null
             : $this->contentType;
 

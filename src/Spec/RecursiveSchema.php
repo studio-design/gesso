@@ -40,20 +40,16 @@ final class RecursiveSchema implements JsonSerializable
     private function __construct(public readonly string $name, public readonly string $ref) {}
 
     /**
-     * @param bool $followed false below an `x-` field, where nothing follows the reference and it needs no name
      * @param array<string, true> $names those taken in the document
      */
-    public static function at(string $file, string $pointer, bool $followed, array &$names): self
+    public static function at(string $file, string $pointer, array &$names): self
     {
-        $name = '';
-        if ($followed) {
-            // A failure shows it: no query of a URL.
-            $base = self::definitionName($pointer === '' ? '/' . explode('?', $file)[0] : $pointer);
-            for ($name = $base, $i = 2; isset($names[$name]); $i++) {
-                $name = $base . '_' . $i;
-            }
-            $names[$name] = true;
+        // A failure shows it: no query of a URL.
+        $base = self::definitionName($pointer === '' ? '/' . explode('?', $file)[0] : $pointer);
+        for ($name = $base, $i = 2; isset($names[$name]); $i++) {
+            $name = $base . '_' . $i;
         }
+        $names[$name] = true;
 
         return new self($name, $file . '#' . $pointer);
     }

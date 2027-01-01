@@ -25,6 +25,7 @@ use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
 use Studio\Gesso\Internal\CurlCommandFormatter;
 use Studio\Gesso\Internal\Diagnostics;
+use Studio\Gesso\Internal\DummyCredentials;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
 use Studio\Gesso\Internal\RejectionProbe;
@@ -41,7 +42,6 @@ use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Symfony\HttpFoundationBody;
 use Studio\Gesso\Validation\Request\AcknowledgedSecuritySchemes;
-use Studio\Gesso\Validation\Request\SecuritySchemeIntrospector;
 use Studio\Gesso\Validation\Strict\ConfigEnumParser;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 use Studio\Gesso\Validation\Support\DiscriminatorEnforcement;
@@ -55,7 +55,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use WeakMap;
 
-use function array_key_first;
 use function array_merge;
 use function filter_var;
 use function function_exists;
@@ -69,7 +68,6 @@ use function is_string;
 use function preg_replace;
 use function sprintf;
 use function strlen;
-use function strtolower;
 use function strtoupper;
 use function trigger_error;
 use function trim;
@@ -80,18 +78,6 @@ trait ValidatesOpenApiSchema
     use OpenApiAssertionCore;
     use ResolvesOpenApiSpec;
     use SkipOpenApiResolver;
-
-    // Fixed dummy token injected when auto_inject_dummy_credentials is enabled and
-    // the endpoint spec requires bearerAuth but the test did not set one.
-    // A fixed string is sufficient because the value is never evaluated by
-    // anything downstream — the inject only silences the spec's security
-    // check. Making it configurable is a deliberate separate discussion.
-    private const DUMMY_BEARER_TOKEN = 'test-token';
-
-    // Counterpart to DUMMY_BEARER_TOKEN for apiKey schemes injected via
-    // auto_inject_dummy_credentials. The value avoids `=` and `;` so it is
-    // safe in cookie / query / header contexts without escaping concerns.
-    private const DUMMY_API_KEY_VALUE = 'test-api-key';
 
     /** @var null|WeakMap<TestResponse, array<string, true>> */
     private static ?WeakMap $validatedResponses = null;
@@ -121,9 +107,6 @@ trait ValidatesOpenApiSchema
 
     /** @internal Per-test-case validator cache. */
     private ?OpenApiRequestValidator $requestValidator = null;
-
-    /** @internal Per-test-case cache. */
-    private ?SecuritySchemeIntrospector $securitySchemeIntrospector = null;
 
     // Per-request skip flags set by withoutRequestValidation() /
     // withoutResponseValidation() / withoutValidation(). Consumed (and reset)
@@ -719,24 +702,6 @@ trait ValidatesOpenApiSchema
     }
 
     /**
-     * Treat a slot as populated only when it carries a non-empty string value,
-     * matching {@see Validation\Request\SecurityValidator::checkApiKeySatisfied()}'s
-     * "missing" definition.
-     *
-     * Symfony's HeaderBag exposes header values as `list<?string>` (array
-     * branch); CookieBag and ParameterBag (query) expose plain strings (scalar
-     * branch). The array branch peels the first element before applying the
-     * same string check so all three bag shapes converge on the same
-     * "absent vs populated" verdict.
-     */
-    private static function slotIsAlreadyPopulated(mixed $value): bool
-    {
-        $first = is_array($value) ? ($value[array_key_first($value) ?? ''] ?? null) : $value;
-
-        return is_string($first) && $first !== '';
-    }
-
-    /**
      * @internal #886: the dispatch method when it is HEAD, OPTIONS or TRACE.
      * {@see HttpMethod} does not list them (its cases are the
      * `unsupported_method` probe candidates), so the hooks receive `null`;
@@ -1020,32 +985,7 @@ trait ValidatesOpenApiSchema
         $credentials = $target === null
             ? $this->resolveAutoInjectCredentials($specName, $resolvedMethod, $resolvedPath, $headers, $cookies, $queryParams)
             : [];
-        foreach ($credentials as $credential) {
-            if ($credential['kind'] === 'bearer') {
-                // Lower-case the key so it round-trips through
-                // HeaderNormalizer::normalize() the same way Symfony's
-                // already-lowercased header bag does.
-                $headers['authorization'] = ['Bearer ' . self::DUMMY_BEARER_TOKEN];
-
-                continue;
-            }
-
-            $name = $credential['name'];
-            switch ($credential['in']) {
-                case 'header':
-                    $headers[strtolower($name)] = [self::DUMMY_API_KEY_VALUE];
-
-                    break;
-                case 'cookie':
-                    $cookies[$name] = self::DUMMY_API_KEY_VALUE;
-
-                    break;
-                case 'query':
-                    $queryParams[$name] = self::DUMMY_API_KEY_VALUE;
-
-                    break;
-            }
-        }
+        DummyCredentials::fill($credentials, $headers, $cookies, $queryParams);
 
         // The raw wire form, NOT Request::getQueryString(): Symfony's
         // normalization re-encodes and sorts pairs, which would corrupt the
@@ -1122,38 +1062,9 @@ trait ValidatesOpenApiSchema
         );
     }
 
-    private function getSecuritySchemeIntrospector(): SecuritySchemeIntrospector
-    {
-        return $this->securitySchemeIntrospector ??= new SecuritySchemeIntrospector();
-    }
-
     /**
-     * Determine which dummy credentials to splice into the validator's view of
-     * the request. Returns the list of inject targets the caller should write —
-     * empty list means "leave everything as the test set it up".
-     *
-     * `laravel.auto_inject_dummy_credentials` accepts true to inject bearer +
-     * every apiKey scheme (header / cookie / query), or 'bearer' to inject
-     * bearer only.
-     *
-     * Precondition: callers must already have gated on
-     * `auto_validate_request` being on. Without that gate this method would
-     * load the spec even when request validation is disabled, which is both
-     * wasteful and surfacing-time-dependent (the validator's error path is
-     * what makes the swallow below safe).
-     *
-     * Errors walking the spec (unreadable file, no matching path, missing
-     * operation) fall through as "do not inject" — the validator will surface
-     * the real error. We stay silent here so a broken spec produces exactly
-     * one failure, not a confusing cascade.
-     *
-     * Slots already populated by the test (Authorization header, named cookie,
-     * named query / header param) are filtered out — the test's intent always
-     * wins, even when the supplied value is malformed and would fail the
-     * security check on its own. Empty-string and empty-array values count as
-     * absent, mirroring {@see Validation\Request\SecurityValidator::checkApiKeySatisfied()}'s
-     * own missing-value definition so the inject path and the validation path
-     * agree on what "no credential" looks like.
+     * The credentials `laravel.auto_inject_dummy_credentials` adds to the
+     * validator's view of the request.
      *
      * @param array<string, mixed> $headers
      * @param array<string, mixed> $cookies
@@ -1169,69 +1080,7 @@ trait ValidatesOpenApiSchema
         array $cookies,
         array $queryParams,
     ): array {
-        $credentials = $this->autoInjectDummyCredentialsMode();
-
-        if ($credentials === false) {
-            return [];
-        }
-
-        try {
-            $spec = OpenApiSpecLoader::load($specName);
-        } catch (RuntimeException) {
-            // OpenApiSpecLoader throws RuntimeException on unreadable files,
-            // malformed JSON/YAML, unsupported extensions, etc. Swallow those
-            // and decline to inject — the validator re-loads the same spec
-            // immediately after and will surface the real error. Broader
-            // Throwable (TypeError, AssertionError, ...) keeps bubbling so
-            // programmer bugs are not silently downgraded to "missing auth".
-            return [];
-        }
-
-        $paths = $spec['paths'] ?? null;
-        if (!is_array($paths)) {
-            return [];
-        }
-
-        $matchedOperation = $this->matchOperation(OpenApiSpecLoader::pathMatcher($specName), $paths, $method, $path)['operation'] ?? null;
-        if ($matchedOperation === null) {
-            return [];
-        }
-
-        $introspector = $this->getSecuritySchemeIntrospector();
-
-        if ($credentials === true) {
-            $candidates = $introspector->injectableCredentialsFor($spec, $matchedOperation);
-        } else {
-            $candidates = $introspector->endpointAcceptsBearer($spec, $matchedOperation)
-                ? [['kind' => 'bearer']]
-                : [];
-        }
-
-        if ($candidates === []) {
-            return [];
-        }
-
-        $normalizedHeaders = HeaderNormalizer::normalize($headers);
-
-        $filtered = [];
-        foreach ($candidates as $candidate) {
-            $existing = match ($candidate['kind']) {
-                'bearer' => $normalizedHeaders['authorization'] ?? null,
-                'apiKey' => match ($candidate['in']) {
-                    'header' => $normalizedHeaders[strtolower($candidate['name'])] ?? null,
-                    'cookie' => $cookies[$candidate['name']] ?? null,
-                    'query' => $queryParams[$candidate['name']] ?? null,
-                },
-            };
-
-            if (self::slotIsAlreadyPopulated($existing)) {
-                continue;
-            }
-
-            $filtered[] = $candidate;
-        }
-
-        return $filtered;
+        return DummyCredentials::missing($this->autoInjectDummyCredentialsMode(), $specName, $method, $path, $headers, $cookies, $queryParams);
     }
 
     /**

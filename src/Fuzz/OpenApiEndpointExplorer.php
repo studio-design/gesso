@@ -22,6 +22,7 @@ use Studio\Gesso\Validation\Request\CollectionResult;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Request\RequestBodyValidationResult;
 use Studio\Gesso\Validation\Request\RequestBodyValidator;
+use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
 use Studio\Gesso\Validation\Support\ParameterStyle;
@@ -43,10 +44,7 @@ use function preg_match;
 use function preg_replace;
 use function sprintf;
 use function str_ends_with;
-use function strtok;
-use function strtolower;
 use function strtoupper;
-use function trim;
 use function ucfirst;
 
 /**
@@ -834,7 +832,12 @@ final class OpenApiEndpointExplorer
                 continue;
             }
 
-            $bare = strtolower(trim((string) strtok($mediaType, ';')));
+            $bare = ContentTypeMatcher::normalizeMediaType((string) $mediaType);
+            // Of keys that differ in parameters, the one the validator selects for the bare type.
+            $selected = $content[ContentTypeMatcher::findContentTypeKey($bare, $content) ?? $mediaType];
+            if (is_array($selected) && is_array($selected['schema'] ?? null)) {
+                $entry = $selected;
+            }
             if ($bare === 'application/json') {
                 return [$bare, $entry['schema']];
             }

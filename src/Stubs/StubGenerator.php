@@ -188,7 +188,7 @@ final class StubGenerator
      *
      * Which resolver decides that depends on the *substitute*, not on the
      * declared key: the runtime routes a JSON-flavoured Content-Type through
-     * {@see ContentTypeMatcher::findJsonContentTypeForResponse()} and anything
+     * {@see ContentTypeMatcher::findJsonContentType()} and anything
      * else through {@see ContentTypeMatcher::findContentTypeKey()}. The two
      * disagree on ranges — the JSON resolver skips `<type>/*` whenever a
      * literal JSON key exists, while the general one matches it in its second
@@ -197,10 +197,7 @@ final class StubGenerator
      * no `schema`: with one, that route ends in the "non-JSON media type
      * declaring a schema this engine cannot evaluate" skip instead.
      *
-     * The request side differs twice. Its JSON route is
-     * {@see ContentTypeMatcher::findJsonContentType()} with no exact-match
-     * preference, so only the first JSON key (or `application/*`) is ever
-     * selected by a JSON Content-Type. And forms are the one non-JSON family
+     * The request side differs once: forms are the one non-JSON family
      * {@see RequestBodyValidator} still checks against a schema, which makes a
      * form Content-Type worth trying for a schema-carrying range like
      * `multipart/*` — unreachable through every other route.
@@ -259,11 +256,9 @@ final class StubGenerator
                 continue;
             }
             $normalizedCandidate = ContentTypeMatcher::normalizeMediaType($candidate);
-            $matched = match (true) {
-                !ContentTypeMatcher::isJsonContentType($normalizedCandidate) => ContentTypeMatcher::findContentTypeKey($normalizedCandidate, $siblings),
-                $forRequest => ContentTypeMatcher::findJsonContentType($siblings),
-                default => ContentTypeMatcher::findJsonContentTypeForResponse($normalizedCandidate, $siblings),
-            };
+            $matched = ContentTypeMatcher::isJsonContentType($normalizedCandidate)
+                ? ContentTypeMatcher::findJsonContentType($siblings, $candidate)
+                : ContentTypeMatcher::findContentTypeKey($candidate, $siblings);
             if ($matched === $declared) {
                 return $candidate;
             }

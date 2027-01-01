@@ -112,18 +112,11 @@ Both forms record spec coverage.
 ## Automatic validation
 
 To validate every request a test makes without calling an assertion, register
-the bundle for the test environment and turn the switches on in `gesso.php`
-(read from `%kernel.project_dir%`):
+the bundle for the test environment:
 
 ```php
 // config/bundles.php
 Studio\Gesso\Symfony\GessoBundle::class => ['test' => true],
-
-// gesso.php
-'symfony' => [
-    'auto_assert' => true,           // validate each response
-    'auto_validate_request' => true, // validate each request
-],
 ```
 
 Then use `ValidatesOpenApiExchanges` in place of `OpenApiAssertions` (it
@@ -150,7 +143,29 @@ A violation fails the test at the `request()` line, even with
 `catchExceptions(true)`. The request is checked first, with the response
 status, so a documented 422 still downgrades an invalid request as in
 `assertOpenApiExchange()`. You can delete existing `assertOpenApiExchange()`
-calls; explicit assertions keep running either way.
+calls; explicit assertions keep running either way. A request to a path that the
+document lacks fails with `GSO101`.
+
+Three settings in `gesso.php` (read from `%kernel.project_dir%`) change what the
+trait does. These are the defaults:
+
+```php
+'symfony' => [
+    'auto_assert' => true,                   // validate each response
+    'auto_validate_request' => true,         // validate each request
+    'auto_inject_dummy_credentials' => true, // true, 'bearer', or false
+],
+```
+
+A test that signs in with `loginUser()` authenticates through the session and sends
+no `Authorization` header or API key, so an operation with a `security` requirement
+would fail the request check (`GSO107`). `auto_inject_dummy_credentials` puts fixed
+values for Bearer and API-key schemes into the validator's view of the request;
+`'bearer'` covers Bearer only. The request itself does not change, and a credential
+that the test sends is never replaced. An endpoint that forgot its access control is
+therefore not reported here: the
+[`ignored_auth`](contract-checks.md#ignored_auth) contract check finds it. The
+explicit assertions do not fill anything in.
 
 - `#[SkipOpenApi]` on the method or class turns it off for that test.
 - `withoutValidation()`, `withoutRequestValidation()`, and

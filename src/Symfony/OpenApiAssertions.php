@@ -11,6 +11,7 @@ use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\TrafficRecorder;
 use Studio\Gesso\DecodedBody;
 use Studio\Gesso\HttpMethod;
+use Studio\Gesso\Internal\DummyCredentials;
 use Studio\Gesso\Internal\OpenApiAssertionCore;
 use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\OpenApiPathItem;
@@ -210,63 +211,7 @@ trait OpenApiAssertions
         ?int $responseStatusCode = null,
         ?OpenApiPathItem $target = null,
     ): void {
-        $method = $this->resolveSymfonyHttpMethod($request);
-        $requestPath = $request->getPathInfo();
-        $path = $target?->address() ?? $requestPath;
-        $specName = $this->resolveSymfonyOpenApiSpec();
-
-        $contentType = $request->headers->get('Content-Type') ?? '';
-
-        $header = sprintf('OpenAPI request validation failed for %s %s (spec: %s)', $method->value, $path, $specName);
-        $reproduceCommand = fn(): string => $this->symfonyReproduceCommand($request);
-        $decodeFailureDemoted = false;
-        $decodedBody = $this->extractOrRecordBaselineViolation(
-            fn(): DecodedBody => $this->decodeOpenApiBody(fn(): DecodedBody => $this->extractSymfonyRequestBody($request, $contentType), $specName, $method->value, 'request.body', $header, $reproduceCommand),
-            $specName,
-            $method->value,
-            $path,
-            'request.body',
-            $decodeFailureDemoted,
-        );
-        // Issue #779: a demoted decode failure is not traffic to replay.
-        if ($decodeFailureDemoted) {
-            // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
-            // nothing never loads the recorder class (it showed in the peak-memory benchmark).
-            RunState::slots()->traffic?->describeAbsentBody($decodedBody, true, true);
-        }
-
-        // The raw wire form, NOT Request::getQueryString(): Symfony's
-        // normalization re-encodes and sorts pairs, which would corrupt the
-        // literal delimiters non-exploded query styles split on.
-        $rawQueryString = $request->server->get('QUERY_STRING');
-        $rawQueryString = is_string($rawQueryString) && $rawQueryString !== '' ? $rawQueryString : null;
-
-        $result = $this->symfonyRequestValidator()->validate(
-            $specName,
-            $method->value,
-            $requestPath,
-            $request->query->all(),
-            $request->headers->all(),
-            $decodedBody,
-            $contentType !== '' ? $contentType : null,
-            $request->cookies->all(),
-            $responseStatusCode,
-            $rawQueryString,
-            $target,
-        );
-
-        // Coverage recording happens inside OpenApiRequestValidator
-        // (issue #535); the adapter no longer records a second observation.
-
-        $this->assertSymfonyOpenApiResult(
-            $result,
-            $specName,
-            $method->value,
-            $path,
-            $header,
-            $reproduceCommand,
-            $decodeFailureDemoted ? 'request.body' : null,
-        );
+        $this->validateSymfonyOpenApiRequest($request, $responseStatusCode, $target);
     }
 
     /**
@@ -363,6 +308,83 @@ trait OpenApiAssertions
     protected function openApiSpecFallback(): string
     {
         return $this->openApiSpec();
+    }
+
+    /** @param bool|string $dummyCredentials what stands in for credentials the request lacks; see {@see DummyCredentials::missing()} */
+    private function validateSymfonyOpenApiRequest(
+        Request $request,
+        ?int $responseStatusCode,
+        ?OpenApiPathItem $target = null,
+        bool|string $dummyCredentials = false,
+    ): void {
+        $method = $this->resolveSymfonyHttpMethod($request);
+        $requestPath = $request->getPathInfo();
+        $path = $target?->address() ?? $requestPath;
+        $specName = $this->resolveSymfonyOpenApiSpec();
+
+        $contentType = $request->headers->get('Content-Type') ?? '';
+
+        $header = sprintf('OpenAPI request validation failed for %s %s (spec: %s)', $method->value, $path, $specName);
+        $reproduceCommand = fn(): string => $this->symfonyReproduceCommand($request);
+        $decodeFailureDemoted = false;
+        $decodedBody = $this->extractOrRecordBaselineViolation(
+            fn(): DecodedBody => $this->decodeOpenApiBody(fn(): DecodedBody => $this->extractSymfonyRequestBody($request, $contentType), $specName, $method->value, 'request.body', $header, $reproduceCommand),
+            $specName,
+            $method->value,
+            $path,
+            'request.body',
+            $decodeFailureDemoted,
+        );
+        // Issue #779: a demoted decode failure is not traffic to replay.
+        if ($decodeFailureDemoted) {
+            // Issue #779: the slot, not TrafficRecorder::current(), so a run that records
+            // nothing never loads the recorder class (it showed in the peak-memory benchmark).
+            RunState::slots()->traffic?->describeAbsentBody($decodedBody, true, true);
+        }
+
+        // The raw wire form, NOT Request::getQueryString(): Symfony's
+        // normalization re-encodes and sorts pairs, which would corrupt the
+        // literal delimiters non-exploded query styles split on.
+        $rawQueryString = $request->server->get('QUERY_STRING');
+        $rawQueryString = is_string($rawQueryString) && $rawQueryString !== '' ? $rawQueryString : null;
+
+        // Arrays, not the bags: HeaderBag turns the `_` of a header name into `-`.
+        $headers = $request->headers->all();
+        $cookies = $request->cookies->all();
+        $query = $request->query->all();
+        DummyCredentials::fill(
+            DummyCredentials::missing($dummyCredentials, $specName, $method->value, $requestPath, $headers, $cookies, $query),
+            $headers,
+            $cookies,
+            $query,
+        );
+
+        $result = $this->symfonyRequestValidator()->validate(
+            $specName,
+            $method->value,
+            $requestPath,
+            $query,
+            $headers,
+            $decodedBody,
+            $contentType !== '' ? $contentType : null,
+            $cookies,
+            $responseStatusCode,
+            $rawQueryString,
+            $target,
+        );
+
+        // Coverage recording happens inside OpenApiRequestValidator
+        // (issue #535); the adapter no longer records a second observation.
+
+        $this->assertSymfonyOpenApiResult(
+            $result,
+            $specName,
+            $method->value,
+            $path,
+            $header,
+            $reproduceCommand,
+            $decodeFailureDemoted ? 'request.body' : null,
+        );
     }
 
     private function resolveSymfonyHttpMethod(Request $request): HttpMethod

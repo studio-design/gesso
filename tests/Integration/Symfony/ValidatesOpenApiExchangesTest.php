@@ -6,6 +6,7 @@ namespace Studio\Gesso\Tests\Integration\Symfony;
 
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use stdClass;
 use Studio\Gesso\Attribute\OpenApiSpec;
@@ -143,6 +144,70 @@ final class ValidatesOpenApiExchangesTest extends ExchangeWebTestCase
 
         $this->assertSame(['petstore-3.0' => ['GET /v1/pets' => true]], OpenApiCoverageTracker::current()->getCoveredOn());
         $this->assertSame(['GET /v1/pets 200 application/json x1'], self::observedResponses());
+    }
+
+    #[Test]
+    public function the_trait_alone_validates_the_response(): void
+    {
+        $client = $this->clientAnswering(self::invalidPets(), ['project' => 'defaults']);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('OpenAPI schema validation failed for GET /v1/pets');
+        $client->request('GET', '/v1/pets');
+    }
+
+    #[Test]
+    public function the_trait_alone_validates_the_request(): void
+    {
+        $client = $this->clientAnswering(self::validPets(), ['project' => 'defaults']);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('OpenAPI request validation failed for GET /v1/pets/search');
+        $client->request('GET', '/v1/pets/search');
+    }
+
+    /** `loginUser()` authenticates through the session, so no credential is on the wire. */
+    #[Test]
+    #[TestWith(['/v1/secure/bearer'])]
+    #[TestWith(['/v1/secure/apikey-header'])]
+    #[TestWith(['/v1/secure/apikey-query'])]
+    #[TestWith(['/v1/secure/apikey-cookie'])]
+    public function credentials_a_test_does_not_send_are_filled_in(string $path): void
+    {
+        $answer = static fn(): Response => new Response('', 204);
+        $client = $this->clientAnswering($answer, ['project' => 'defaults']);
+        $this->withoutResponseValidation();
+        $client->request('GET', $path);
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertFalse($client->getRequest()->headers->has('authorization'));
+
+        $client = $this->clientAnswering($answer, ['project' => 'no-credentials']);
+        $this->withoutResponseValidation();
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('[GSO107]');
+        $client->request('GET', $path);
+    }
+
+    /** Symfony's HeaderBag cannot hold the name, so the values must not pass through one. */
+    #[Test]
+    #[OpenApiSpec('security-underscore-header')]
+    public function an_api_key_header_with_an_underscore_is_filled_in(): void
+    {
+        $this->clientAnswering(static fn(): Response => new Response('', 204), ['project' => 'defaults'])->request('GET', '/keyed');
+
+        $this->assertResponseStatusCodeSame(204);
+    }
+
+    #[Test]
+    public function an_explicit_assertion_gets_no_credentials(): void
+    {
+        $client = $this->clientAnswering(static fn(): Response => new Response('', 204), ['project' => 'defaults']);
+        $this->withoutResponseValidation();
+        $client->request('GET', '/v1/secure/bearer');
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('[GSO107]');
+        $this->assertOpenApiRequest($client->getRequest());
     }
 
     #[Test]

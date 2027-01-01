@@ -297,6 +297,11 @@ new leaves with no v2 spelling, next to the other baselines rather than under
 `laravel`, because the file and its stale mode work the same way. Only the
 Laravel `gesso:rules` command reads them; the PHPUnit extension does not.
 
+Amendment, 2026-12-31: `symfony.auto_inject_dummy_credentials` (#1206) is a new
+leaf with no v2 spelling. It takes the values of its `laravel` namesake, whose
+name it keeps, and defaults to `true` like it. It covers the automatic validation
+only: the explicit Symfony assertions never filled in credentials.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

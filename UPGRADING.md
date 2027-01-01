@@ -500,6 +500,17 @@ applies to references and to each record under OpenAPI 3.2
 Use `schema: {type: boolean}` to require a boolean **payload**. Keep
 object schemas when targeting OpenAPI 3.0.
 
+### Media type keys with parameters are matched
+
+A body is now validated against a key such as `application/json; charset=utf-8`.
+Before, a response to it was skipped and a request to it passed, whatever the
+body was. Fix the body or the schema that a new failure names.
+
+A request with a JSON content type that the document declares is now validated
+against the schema of that type, as responses already were. Before, it was
+validated against the first JSON key of the operation. This only matters for an
+operation that declares several JSON types for its request body.
+
 ### Streaming `itemSchema` bodies are validated
 
 In an OpenAPI 3.2 document, a body whose Content-Type is `application/jsonl`,
@@ -836,6 +847,10 @@ credentials (`GSO107`) while it is `true`.
 v2 settings (PHPUnit extension parameters or a published `config/gesso.php`) that
 did not set the keys. A v2 project without either, and a project already on
 `gesso.php`, including a 3.0 beta, get no change from it and have to add them.
+
+Symfony's `ValidatesOpenApiExchanges` is new in 3.0 and works the same way. In the
+betas up to beta.8 it validated nothing until `symfony.auto_assert` or
+`symfony.auto_validate_request` was `true`; both now default to `true`.
 
 ### 405 responses need an `Allow` header
 
