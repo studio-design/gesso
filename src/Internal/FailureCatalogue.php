@@ -377,10 +377,10 @@ final class FailureCatalogue
         ],
         'GSO205' => [
             'title' => 'Response media type is not declared',
-            'summary' => 'The response arrived as a JSON media type the spec does not declare for this status, so the body was checked against another JSON entry. Read it together with the body failure next to it.',
+            'summary' => 'The response arrived with a `Content-Type` the spec does not declare for this status, so there is no schema to check the body against.',
             'causes' => ['The application returns `application/problem+json` but the spec only declares `application/json`, or the reverse.'],
             'fix' => ['Spec wrong: declare the media type.', 'Implementation wrong: send the documented `Content-Type`.'],
-            'do_not' => 'Do not delete the `content` entry to make the body check go away.',
+            'do_not' => 'Do not delete the `content` entry to make this check go away.',
         ],
         'GSO210' => [
             'title' => 'Response body does not match its schema',

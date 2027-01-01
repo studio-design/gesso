@@ -60,8 +60,8 @@ report means what the test suite will actually enforce:
   JSON media type also declares `schema`;
 - non-JSON media types that declare a `schema`, except form request bodies
   (`application/x-www-form-urlencoded`, `multipart/form-data`) and
-  `application/x-www-form-urlencoded` responses (an `application/*` range is
-  reported too: it validates JSON bodies only);
+  `application/x-www-form-urlencoded` responses (an `application/*` or `*/*`
+  range is reported too: it validates JSON bodies only);
 - `multipart/form-data` responses with a `schema`;
 - callbacks nested in a webhook or callback operation, which no target
   address reaches, and `webhooks` in an OpenAPI 3.0 document.

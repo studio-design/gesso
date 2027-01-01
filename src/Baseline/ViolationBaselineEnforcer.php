@@ -196,7 +196,7 @@ final class ViolationBaselineEnforcer
         $artifactCategories = ViolationFingerprint::decodeFailureCategories($result->issues());
         $allBaselined = true;
         foreach ($result->issues() as $issue) {
-            if ($issue->category === $excludeCategory || ViolationFingerprint::isContextOnly($issue)) {
+            if ($issue->category === $excludeCategory) {
                 continue;
             }
             if (
