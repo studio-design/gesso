@@ -18,6 +18,7 @@ use Studio\Gesso\DecodedBody;
 use Studio\Gesso\Exception\InvalidOpenApiSpecException;
 use Studio\Gesso\Exception\InvalidOpenApiSpecReason;
 use Studio\Gesso\Fuzz\OpenApiEndpointExplorer;
+use Studio\Gesso\Internal\DummyCredentials;
 use Studio\Gesso\OpenApiPathItem;
 use Studio\Gesso\OpenApiRequestValidator;
 use Studio\Gesso\OpenApiResponseValidator;
@@ -181,6 +182,31 @@ final class UnresolvedRefConfinementTest extends TestCase
     }
 
     /** What keeps a broken reference from being read as a schema that accepts everything. */
+    #[Test]
+    public function a_broken_reference_elsewhere_leaves_the_dummy_credentials_working(): void
+    {
+        $operation = static fn(string $schema): array => ['get' => ['security' => [['token' => []]], 'responses' => ['200' => [
+            'description' => 'ok', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/' . $schema]]],
+        ]]]];
+        $dir = sys_get_temp_dir() . '/gesso-dummy-credentials-' . uniqid('', true);
+        mkdir($dir);
+        file_put_contents($dir . '/api.json', json_encode([
+            'openapi' => '3.1.0',
+            'info' => ['title' => 't', 'version' => '1'],
+            'paths' => ['/fine' => $operation('Ok'), '/broken' => $operation('Missing')],
+            'components' => ['schemas' => ['Ok' => ['type' => 'object']], 'securitySchemes' => ['token' => ['type' => 'http', 'scheme' => 'bearer']]],
+        ]));
+        OpenApiSpecLoader::configure($dir);
+
+        try {
+            $this->assertSame([['kind' => 'bearer']], DummyCredentials::missing(true, 'api', 'GET', '/fine', [], [], []));
+            $this->assertSame([], DummyCredentials::missing(true, 'api', 'GET', '/broken', [], [], []));
+        } finally {
+            unlink($dir . '/api.json');
+            rmdir($dir);
+        }
+    }
+
     #[Test]
     public function no_readable_operation_holds_an_unresolved_reference(): void
     {
