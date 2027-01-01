@@ -197,29 +197,32 @@ Choose by the workflow you need:
 - **[league/openapi-psr7-validator][league]**, when you need PSR-15 middleware for
   production, or a PSR-7 validator to build your own tooling on.
 - **[osteel/openapi-httpfoundation-testing][osteel]**, when you want a small bridge from
-  HttpFoundation to League's validator, or
-  **[laravel-openapi-validator][kirschbaum]**, when automatic validation of Laravel HTTP
-  tests is all you need.
+  HttpFoundation to League's validator.
+- **[laravel-openapi-validator][kirschbaum]**, when automatic validation of Laravel HTTP
+  tests is all you need, or your tests run on PHPUnit 11 or PHP 8.2.
+- **[symfony-openapi-validator][gertjuhh]**, when one assertion after a request of
+  Symfony's `WebTestCase` is all you need, or you are on an older PHP or Symfony.
 
-### Feature comparison (checked 2026-12-28)
+### Feature comparison (checked 2027-01-01)
 
-| Capability | **Gesso** | [Spectator v3.0.4][spectator] | [League 0.24][league] | [osteel v0.15][osteel] | [Kirschbaum 3.0.0][kirschbaum] |
-| --- | --- | --- | --- | --- | --- |
-| OpenAPI versions named by the project | [3.0, 3.1, 3.2](docs/supported-features.md) | [3.x][spectator-dependencies] | [3.0.x][league-readme] | [3+][osteel] via [League 0.24][osteel-composer] | [Via League 0.14–0.24][kirschbaum-composer] |
-| [Correct verdicts](docs/conformance.md#measured-against-leagueopenapi-psr7-validator) in the JSON Schema Test Suite, OpenAPI 3.0 / 3.1 | 438 of 457 / 1,238 of 1,313 | not measured | 397 of 457 / 842 of 1,313 | not measured | not measured |
-| Request + response validation | ✅ | [✅ Laravel][spectator] | [✅ PSR-7][league-readme] | [✅ HttpFoundation / PSR-7][osteel-readme] | [✅ Laravel HTTP tests][kirschbaum-readme] |
-| First-class integration | [Laravel, Symfony, Pest](docs/setup.md), [PSR-7](docs/psr7.md) | [Laravel][spectator] | [PSR-7, PSR-15 middleware][league-middleware] | [HttpFoundation, PSR-7][osteel-readme] | [Laravel auto-validation][kirschbaum-readme] |
-| Coverage granularity | [`method, path, status, content-type`](docs/coverage.md) | [`method, path` operation][spectator-coverage-source] | — | — | — |
-| Coverage reports and gates | [Markdown, JUnit XML, JSON, HTML](docs/ci.md#coverage-output-formats), [thresholds](docs/coverage.md#coverage-threshold-gate), [pull request gate](docs/coverage-gate.md) | [Text, JSON, minimum coverage gate][spectator-coverage] | — | — | — |
-| Parallel coverage merge | [Sidecar + merge CLI](docs/parallel.md) | — | — | — | — |
-| Adoption on an existing API | [Violation baseline](docs/baseline.md), [coverage baseline](docs/coverage-baseline.md) | — | — | — | — |
-| Route/spec parity | [Laravel](docs/laravel-route-parity.md) and [Symfony](docs/symfony-route-parity.md), text/JSON and CI gates | [Laravel, text/JSON][spectator-cli] | — | — | — |
-| CLI | [`doctor`](docs/doctor.md), [`stubs` for uncovered responses](docs/stubs.md), [`explain`, `coverage:gate` and more](docs/cli.md) | [`validate`, `coverage`, `routes`, `stubs`][spectator-cli] | — | — | — |
-| Failure output | [Codes, pointers, versioned JSON](docs/validation-json-schema.md) | [Annotated schema, JSON `{errors: [...]}`][spectator-errors] | [PHP exception hierarchy][league-errors] | [Wrapper exception][osteel-readme] | [PHPUnit failure with schema mismatch details][kirschbaum-failure-source] |
-| Generated requests and contract checks | [Endpoint and whole-spec generation](docs/fuzzing.md), [security and rejection checks](docs/contract-checks.md) | — | — | — | — |
-| Drift / under-description checks | [Enum drift](docs/enum-drift.md), [strict required](docs/strict-required.md), [undocumented properties](docs/strict-additional-properties.md) | — | — | — | — |
-| Coding agents | [Skill, `AGENTS.md` section](docs/agents.md), [codes with `explain`](docs/failure-codes.md) | [JSON errors for LLM toolchains][spectator-ai] | — | — | — |
-| Declared runtime floor | [PHP 8.3, Testbench 9–11 in development](composer.json) ([Laravel 11–12][testbench-compat], [13][testbench-11-composer]) | [PHP 8.3, Laravel 12+][spectator-composer] | [PHP 7.2][league-composer] | [PHP 8.0, HttpFoundation 5.0.9–8][osteel-composer] | [PHP 8.2, Illuminate 12–13][kirschbaum-composer] |
+| Capability | **Gesso** | [Spectator v3.0.4][spectator] | [League 0.24][league] | [osteel v0.15][osteel] | [Kirschbaum 3.1.0][kirschbaum] | [gertjuhh 0.2.7][gertjuhh] |
+| --- | --- | --- | --- | --- | --- | --- |
+| OpenAPI versions named by the project | [3.0, 3.1, 3.2](docs/supported-features.md) | [3.x][spectator-dependencies] | [3.0.x][league-readme] | [3+][osteel] via [League 0.24][osteel-composer] | [Via League 0.22–0.24][kirschbaum-composer] | [Via League 0.22][gertjuhh-composer] |
+| [Correct verdicts](docs/conformance.md#measured-against-leagueopenapi-psr7-validator) in the JSON Schema Test Suite, OpenAPI 3.0 / 3.1 | 438 of 457 / 1,238 of 1,313 | not measured | 397 of 457 / 842 of 1,313 | not measured | not measured | not measured |
+| Request + response validation | ✅ | [✅ Laravel][spectator] | [✅ PSR-7][league-readme] | [✅ HttpFoundation / PSR-7][osteel-readme] | [✅ Laravel HTTP tests][kirschbaum-readme] | [✅ Symfony `KernelBrowser`][gertjuhh-readme] |
+| First-class integration | [Laravel, Symfony, Pest](docs/setup.md), [PSR-7](docs/psr7.md) | [Laravel][spectator] | [PSR-7, PSR-15 middleware][league-middleware] | [HttpFoundation, PSR-7][osteel-readme] | [Laravel auto-validation][kirschbaum-readme] | [Symfony `WebTestCase`][gertjuhh-readme] |
+| Existing tests checked without an assertion | ✅ [Laravel](docs/setup.md) and [Symfony](docs/contract-testing-symfony.md#automatic-validation), on once the trait (in Symfony, also the bundle) is added | — | [Through the PSR-15 middleware][league-middleware] | — | [✅ Laravel, on once the trait is added][kirschbaum-readme] | — |
+| Coverage granularity | [`method, path, status, content-type`](docs/coverage.md) | [`method, path` operation][spectator-coverage-source] | — | — | — | — |
+| Coverage reports and gates | [Markdown, JUnit XML, JSON, HTML](docs/ci.md#coverage-output-formats), [thresholds](docs/coverage.md#coverage-threshold-gate), [pull request gate](docs/coverage-gate.md) | [Text, JSON, minimum coverage gate][spectator-coverage] | — | — | — | — |
+| Parallel coverage merge | [Sidecar + merge CLI](docs/parallel.md) | — | — | — | — | — |
+| Adoption on an existing API | [Violation baseline](docs/baseline.md), [coverage baseline](docs/coverage-baseline.md) | — | — | — | — | — |
+| Route/spec parity | [Laravel](docs/laravel-route-parity.md) and [Symfony](docs/symfony-route-parity.md), text/JSON and CI gates | [Laravel, text/JSON][spectator-cli] | — | — | — | — |
+| CLI | [`doctor`](docs/doctor.md), [`stubs` for uncovered responses](docs/stubs.md), [`explain`, `coverage:gate` and more](docs/cli.md) | [`validate`, `coverage`, `routes`, `stubs`][spectator-cli] | — | — | — | — |
+| Failure output | [Codes, pointers, versioned JSON](docs/validation-json-schema.md) | [Annotated schema, JSON `{errors: [...]}`][spectator-errors] | [PHP exception hierarchy][league-errors] | [Wrapper exception][osteel-readme] | [PHPUnit failure with schema mismatch details][kirschbaum-failure-source] | [PHPUnit failure with the field path][gertjuhh-failure-source] |
+| Generated requests and contract checks | [Endpoint and whole-spec generation](docs/fuzzing.md), [security and rejection checks](docs/contract-checks.md) | — | — | — | — | — |
+| Drift / under-description checks | [Enum drift](docs/enum-drift.md), [strict required](docs/strict-required.md), [undocumented properties](docs/strict-additional-properties.md) | — | — | — | — | — |
+| Coding agents | [Skill, `AGENTS.md` section](docs/agents.md), [codes with `explain`](docs/failure-codes.md) | [JSON errors for LLM toolchains][spectator-ai] | — | — | — | — |
+| Declared runtime floor | [PHP 8.3, Testbench 9–11 in development](composer.json) ([Laravel 11–12][testbench-compat], [13][testbench-11-composer]) | [PHP 8.3, Laravel 12+][spectator-composer] | [PHP 7.2][league-composer] | [PHP 8.0, HttpFoundation 5.0.9–8][osteel-composer] | [PHP 8.2, Illuminate 12–13][kirschbaum-composer] | [PHP 8.1, Symfony 5.4–8][gertjuhh-composer] |
 
 A check mark indicates support. A dash means the tagged documentation describes no equivalent.
 
@@ -227,7 +230,7 @@ A check mark indicates support. A dash means the tagged documentation describes 
 League and osteel need four to six times as long as Gesso, while Gesso needs more memory
 than League.
 
-We checked the linked READMEs, source files and Composer constraints on 2026-12-28.
+We checked the linked READMEs, source files and Composer constraints on 2027-01-01.
 The table covers [Gesso 3.0.0-beta.8](https://github.com/studio-design/gesso/releases/tag/v3.0.0-beta.8) and later changes on `main`, and the competitor tags in the header.
 [Recheck the comparison](docs/versioning.md#release-checklist) at least quarterly and before a release if three months have elapsed.
 
@@ -247,10 +250,14 @@ The table covers [Gesso 3.0.0-beta.8](https://github.com/studio-design/gesso/rel
 [osteel]: https://github.com/osteel/openapi-httpfoundation-testing/tree/v0.15
 [osteel-readme]: https://github.com/osteel/openapi-httpfoundation-testing/tree/v0.15#usage
 [osteel-composer]: https://github.com/osteel/openapi-httpfoundation-testing/blob/v0.15/composer.json
-[kirschbaum]: https://github.com/kirschbaum-development/laravel-openapi-validator/tree/3.0.0
-[kirschbaum-readme]: https://github.com/kirschbaum-development/laravel-openapi-validator/tree/3.0.0#usage
-[kirschbaum-composer]: https://github.com/kirschbaum-development/laravel-openapi-validator/blob/3.0.0/composer.json
-[kirschbaum-failure-source]: https://github.com/kirschbaum-development/laravel-openapi-validator/blob/3.0.0/src/ValidatesOpenApiSpec.php#L278-L288
+[kirschbaum]: https://github.com/kirschbaum-development/laravel-openapi-validator/tree/3.1.0
+[kirschbaum-readme]: https://github.com/kirschbaum-development/laravel-openapi-validator/tree/3.1.0#usage
+[kirschbaum-composer]: https://github.com/kirschbaum-development/laravel-openapi-validator/blob/3.1.0/composer.json
+[kirschbaum-failure-source]: https://github.com/kirschbaum-development/laravel-openapi-validator/blob/3.1.0/src/ValidatesOpenApiSpec.php#L307-L334
+[gertjuhh]: https://github.com/gertjuhh/symfony-openapi-validator/tree/0.2.7
+[gertjuhh-readme]: https://github.com/gertjuhh/symfony-openapi-validator/tree/0.2.7#usage
+[gertjuhh-composer]: https://github.com/gertjuhh/symfony-openapi-validator/blob/0.2.7/composer.json
+[gertjuhh-failure-source]: https://github.com/gertjuhh/symfony-openapi-validator/blob/0.2.7/src/OpenApiValidator.php#L69-L106
 [testbench-compat]: https://packages.tools/testbench#version-compatibility
 [testbench-11-composer]: https://github.com/orchestral/testbench/blob/v11.1.0/composer.json
 
