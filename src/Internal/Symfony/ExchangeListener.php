@@ -28,7 +28,7 @@ final class ExchangeListener
      * Process-wide because API Platform's test client reboots the kernel,
      * and with it this service, between requests.
      *
-     * @var null|Closure(Request, Response, bool, bool): void
+     * @var null|Closure(Request, Response, bool, bool, bool|string): void
      */
     private static ?Closure $validate = null;
 
@@ -39,18 +39,19 @@ final class ExchangeListener
     public function __construct(
         private readonly bool $validateRequest,
         private readonly bool $assertResponse,
+        private readonly bool|string $dummyCredentials,
     ) {}
 
     public function __invoke(TerminateEvent $event): void
     {
         if (self::$validate !== null) {
-            (self::$validate)($event->getRequest(), $event->getResponse(), $this->validateRequest, $this->assertResponse);
+            (self::$validate)($event->getRequest(), $event->getResponse(), $this->validateRequest, $this->assertResponse, $this->dummyCredentials);
         }
     }
 
     /**
      * @param null|Closure(): void $begin
-     * @param null|Closure(Request, Response, bool, bool): void $validate
+     * @param null|Closure(Request, Response, bool, bool, bool|string): void $validate
      */
     public static function listen(?Closure $begin, ?Closure $validate): void
     {

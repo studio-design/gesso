@@ -95,8 +95,9 @@
         }
     },
     "symfony": {
-        "auto_assert": false,
-        "auto_validate_request": false,
+        "auto_assert": true,
+        "auto_validate_request": true,
+        "auto_inject_dummy_credentials": true,
         "route_parity": {
             "external_operation_ids": [],
             "external_openapi_paths": [],

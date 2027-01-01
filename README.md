@@ -116,14 +116,13 @@ prints the report:
 | | Trait | Assertion |
 | --- | --- | --- |
 | Laravel | `Studio\Gesso\Laravel\ValidatesOpenApiSchema` | none: every request and response of the test is checked |
-| Symfony | `Studio\Gesso\Symfony\OpenApiAssertions` | `$this->assertOpenApiExchange($client)` |
+| Symfony | `Studio\Gesso\Symfony\ValidatesOpenApiExchanges`, with [the bundle](docs/contract-testing-symfony.md#automatic-validation) | none, as in Laravel |
+| Symfony, without the bundle | `Studio\Gesso\Symfony\OpenApiAssertions` | `$this->assertOpenApiExchange($client)` |
 | PSR-7 | `Studio\Gesso\Psr7\OpenApiAssertions` | `$this->assertOpenApiExchange($request, $response)` |
 | Pest | [the plugin](docs/pest-plugin.md) | `expect($response)->toMatchOpenApiResponse()` |
 
-In Laravel a request to a path that the document lacks fails too; see
-[how to leave a call or a test out](docs/setup.md#opting-out-with-skipopenapi). Symfony
-can check every exchange with
-[`ValidatesOpenApiExchanges`](docs/contract-testing-symfony.md#automatic-validation).
+Where every exchange is checked, a request to a path that the document lacks fails
+too; see [how to leave a call or a test out](docs/setup.md#opting-out-with-skipopenapi).
 
 ## What it does
 

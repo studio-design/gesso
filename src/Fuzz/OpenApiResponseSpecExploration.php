@@ -477,7 +477,7 @@ final class OpenApiResponseSpecExploration
                     }
 
                     foreach ($contentTypes as $contentType) {
-                        $requested = $contentType === 'application/*' ? null : $contentType;
+                        $requested = ContentTypeMatcher::normalizeMediaType($contentType) === 'application/*' ? null : $contentType;
                         $resolution = $resolver->resolveResponseSchema(
                             $operationResolution,
                             $target['wireStatus'],

@@ -124,6 +124,7 @@ final class GessoConfigTest extends TestCase
             'laravel.route_parity.excluded_route_names',
             'symfony.auto_assert',
             'symfony.auto_validate_request',
+            'symfony.auto_inject_dummy_credentials',
             'symfony.route_parity.external_operation_ids',
             'symfony.route_parity.external_openapi_paths',
             'symfony.route_parity.excluded_route_names',
@@ -677,6 +678,7 @@ final class GessoConfigTest extends TestCase
             'symfony' => [
                 'auto_assert' => true,
                 'auto_validate_request' => true,
+                'auto_inject_dummy_credentials' => 'bearer',
                 'route_parity' => [
                     'external_operation_ids' => ['legacy.show'],
                     'external_openapi_paths' => ['/legacy/*'],

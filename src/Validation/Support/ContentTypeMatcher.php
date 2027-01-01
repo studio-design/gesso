@@ -7,7 +7,9 @@ namespace Studio\Gesso\Validation\Support;
 use function count;
 use function explode;
 use function is_string;
+use function sort;
 use function str_ends_with;
+use function str_replace;
 use function strstr;
 use function strtolower;
 use function trim;
@@ -26,12 +28,15 @@ final class ContentTypeMatcher
     }
 
     /**
-     * Find the first JSON-compatible content type key in the spec's
-     * `content` map.
+     * Find the JSON-compatible content type key in the spec's `content` map
+     * for a JSON-flavoured message, or for one whose Content-Type is unknown.
      *
      * Resolution priority (most-specific first):
-     *   1. Literal `application/json` or any `+json` structured-syntax suffix (RFC 6838)
-     *   2. `application/*` — the only range that can plausibly carry JSON
+     *   1. The media type of the message. This is what lets multi-JSON specs
+     *      (`application/json` AND `application/problem+json`) validate each
+     *      Content-Type against its own schema.
+     *   2. The first `application/json` or `+json` structured-syntax suffix (RFC 6838)
+     *   3. `application/*` — the only range that can plausibly carry JSON
      *
      * `*&#47;*` and other `<type>/*` ranges (`text/*`, `image/*`, `multipart/*`)
      * are intentionally NOT returned: they cover non-JSON media types, and
@@ -40,28 +45,28 @@ final class ContentTypeMatcher
      * need general content-type matching (not JSON-specific) should use
      * {@see findContentTypeKey()} instead.
      *
-     * Matching is case-insensitive.
+     * Matching is case-insensitive and ignores media-type parameters, except
+     * between keys that differ only in them: see {@see findKey()}.
      *
      * @param array<string, mixed> $content
+     * @param string $wireType the message's Content-Type, parameters included, when it is known
      */
-    public static function findJsonContentType(array $content): ?string
+    public static function findJsonContentType(array $content, string $wireType = ''): ?string
     {
-        // Pass 1: literal JSON keys.
+        if ($wireType !== '') {
+            $key = self::findKey(self::normalizeMediaType($wireType), $content, $wireType);
+            if ($key !== null) {
+                return $key;
+            }
+        }
+
         foreach ($content as $contentType => $_mediaType) {
-            if (self::isJsonContentType(strtolower((string) $contentType))) {
+            if (self::isJsonContentType(self::normalizeMediaType((string) $contentType))) {
                 return (string) $contentType;
             }
         }
 
-        // Pass 2: only `application/*` — `text/*`, `image/*`, `multipart/*`,
-        // etc. cannot plausibly hold a JSON body, and `*&#47;*` is too broad.
-        foreach ($content as $contentType => $_mediaType) {
-            if (strtolower((string) $contentType) === 'application/*') {
-                return (string) $contentType;
-            }
-        }
-
-        return null;
+        return self::findKey('application/*', $content, $wireType);
     }
 
     /**
@@ -97,46 +102,6 @@ final class ContentTypeMatcher
     }
 
     /**
-     * Find the JSON-compatible content type key that best matches a given
-     * actual response Content-Type. Behaves like {@see findJsonContentType()}
-     * but prefers an exact spec key match before falling back to the first
-     * JSON key in the spec.
-     *
-     * Resolution priority (most-specific first):
-     *   1. Exact case-insensitive match between the response Content-Type
-     *      and a JSON-flavoured spec key (e.g. response
-     *      `application/problem+json` → spec key `application/problem+json`)
-     *   2. {@see findJsonContentType()} fallback (first JSON key, then
-     *      `application/*`)
-     *
-     * The exact-match-first preference is what allows multi-JSON specs
-     * (e.g. `application/json` AND `application/problem+json` for the same
-     * status) to validate each Content-Type against its own schema. Without
-     * it, a problem-details body would be wrongly judged against the first
-     * key's success-shape schema.
-     *
-     * `$normalizedResponseType` must be the response Content-Type stripped
-     * of parameters and lower-cased, as produced by
-     * {@see normalizeMediaType()}. Callers that pass non-JSON types should
-     * route to {@see findContentTypeKey()} instead — this method is only
-     * useful when the actual Content-Type is JSON-flavoured.
-     *
-     * @param array<string, mixed> $content
-     */
-    public static function findJsonContentTypeForResponse(
-        string $normalizedResponseType,
-        array $content,
-    ): ?string {
-        foreach ($content as $contentType => $_mediaType) {
-            if (strtolower((string) $contentType) === $normalizedResponseType) {
-                return (string) $contentType;
-            }
-        }
-
-        return self::findJsonContentType($content);
-    }
-
-    /**
      * Extract the media type portion before any parameters (e.g. charset),
      * and return it lower-cased.
      *
@@ -150,47 +115,28 @@ final class ContentTypeMatcher
     }
 
     /**
-     * Return the spec key (with the spec author's original casing) whose
-     * lower-cased form matches the given normalised content type, or null
-     * when no spec key matches. Used by coverage tracking to surface the
+     * Return the spec key (as the spec author spelled it) that matches the
+     * given Content-Type, or null when none does. Used by coverage tracking to surface the
      * spec's literal media-type keys (which may mix casings, e.g. petstore
      * declares both `Application/Problem+JSON` and `application/problem+json`).
      *
      * Resolution priority (most-specific first):
-     *   1. Exact case-insensitive match
+     *   1. The same media type; between keys that differ only in their
+     *      parameters, see {@see findKey()}
      *   2. `<type>/*` range matching `<type>/<subtype>` (e.g. `application/*`)
      *   3. `*&#47;*` full wildcard
      *
+     * @param string $wireType the message's Content-Type, parameters included
      * @param array<string, mixed> $content
      */
-    public static function findContentTypeKey(string $normalizedContentType, array $content): ?string
+    public static function findContentTypeKey(string $wireType, array $content): ?string
     {
-        // Pass 1: exact match.
-        foreach ($content as $specContentType => $_mediaType) {
-            if (strtolower((string) $specContentType) === $normalizedContentType) {
-                return (string) $specContentType;
-            }
-        }
+        $mediaType = self::normalizeMediaType($wireType);
+        $type = self::primaryType($mediaType);
 
-        // Pass 2: type-range match (`application/*` for `application/json`).
-        $type = self::primaryType($normalizedContentType);
-        if ($type !== null) {
-            $rangeKey = $type . '/*';
-            foreach ($content as $specContentType => $_mediaType) {
-                if (strtolower((string) $specContentType) === $rangeKey) {
-                    return (string) $specContentType;
-                }
-            }
-        }
-
-        // Pass 3: full wildcard.
-        foreach ($content as $specContentType => $_mediaType) {
-            if (strtolower((string) $specContentType) === '*/*') {
-                return (string) $specContentType;
-            }
-        }
-
-        return null;
+        return self::findKey($mediaType, $content, $wireType)
+            ?? ($type === null ? null : self::findKey($type . '/*', $content, $wireType))
+            ?? self::findKey('*/*', $content, $wireType);
     }
 
     /**
@@ -204,6 +150,64 @@ final class ContentTypeMatcher
     public static function isJsonContentType(string $lowerContentType): bool
     {
         return $lowerContentType === 'application/json' || str_ends_with($lowerContentType, '+json');
+    }
+
+    /**
+     * The key for a media type or range. Several keys may name the same one
+     * with other parameters (`application/json; version=2`): the key whose
+     * parameters equal those of the message wins, then the first.
+     *
+     * @param array<array-key, mixed> $content
+     */
+    private static function findKey(string $mediaType, array $content, string $wireType): ?string
+    {
+        // The usual case, on the path of every validated message: spelled alike.
+        if ($wireType === $mediaType && isset($content[$wireType])) {
+            return $wireType;
+        }
+
+        $keys = [];
+        foreach ($content as $key => $_mediaType) {
+            $key = (string) $key;
+            if ($key === $mediaType || self::normalizeMediaType($key) === $mediaType) {
+                $keys[] = $key;
+            }
+        }
+        if (count($keys) > 1) {
+            $parameters = self::parameters($wireType);
+            foreach ($keys as $key) {
+                if (self::parameters($key) === $parameters) {
+                    return $key;
+                }
+            }
+        }
+
+        return $keys[0] ?? null;
+    }
+
+    /**
+     * The parameters in a comparable form: neither their order, their case nor
+     * optional quotes tell two media types apart here.
+     *
+     * @return list<string>
+     */
+    private static function parameters(string $contentType): array
+    {
+        $parameters = strstr($contentType, ';');
+        if ($parameters === false) {
+            return [];
+        }
+
+        $list = [];
+        foreach (explode(';', strtolower(str_replace('"', '', $parameters))) as $parameter) {
+            $parameter = trim($parameter);
+            if ($parameter !== '') {
+                $list[] = $parameter;
+            }
+        }
+        sort($list);
+
+        return $list;
     }
 
     /**

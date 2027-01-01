@@ -203,8 +203,9 @@ final class GessoConfig
             ],
         ],
         'symfony' => [
-            'auto_assert' => ['type' => 'bool', 'default' => false],
-            'auto_validate_request' => ['type' => 'bool', 'default' => false],
+            'auto_assert' => ['type' => 'bool', 'default' => true],
+            'auto_validate_request' => ['type' => 'bool', 'default' => true],
+            'auto_inject_dummy_credentials' => ['type' => 'bool_enum', 'values' => ['bearer'], 'default' => true],
             'route_parity' => [
                 'external_operation_ids' => ['type' => 'strings', 'default' => []],
                 'external_openapi_paths' => ['type' => 'strings', 'default' => []],
