@@ -83,7 +83,7 @@ final class ConfigMigrateCliIntegrationTest extends TestCase
             'laravel' => ['auto_assert' => true, 'auto_validate_request' => true],
         ], ['competitor-config', 'competitor-package', 'competitor-usage'], ConfigMigrator::GUIDE_URL . '#spectator'];
         yield 'kirschbaum' => ['kirschbaum', [
-            'spec' => ['base_path' => 'openapi', 'default' => 'api'],
+            'spec' => ['base_path' => 'openapi', 'default' => 'api', 'strip_prefixes' => ['/api']],
             'validation' => ['skip_response_codes' => ['5\d\d']],
             'laravel' => ['auto_assert' => true, 'auto_validate_request' => true],
         ], ['competitor-config', 'competitor-package', 'competitor-usage'], 'replace with use ValidatesOpenApiSchema;'];
@@ -95,12 +95,41 @@ final class ConfigMigrateCliIntegrationTest extends TestCase
         ], ['competitor-package', 'competitor-usage'], '->validateResponseForOperation($method, $path, $response)'];
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function provideValues_a_competitor_config_computes_are_reportedCases(): iterable
+    {
+        yield 'kirschbaum' => ['kirschbaum', 'config/openapi_validator.php'];
+        yield 'Spectator' => ['spectator', 'config/spectator.php'];
+    }
+
     #[Test]
     public function spectator_invalid_assertions_point_to_the_expectations(): void
     {
         [, , $stderr] = $this->migrate(self::FIXTURES . '/spectator', []);
 
         $this->assertStringContainsString("26: ->assertInvalidRequest()\n    -> replace with \$this->expectInvalidRequest()", $stderr);
+    }
+
+    #[Test]
+    #[DataProvider('provideValues_a_competitor_config_computes_are_reportedCases')]
+    public function values_a_competitor_config_computes_are_reported(string $fixture, string $file): void
+    {
+        [, , $stderr] = $this->migrate(self::FIXTURES . '/' . $fixture, []);
+
+        $this->assertStringContainsString($file . ' calls env() or other functions', $stderr);
+    }
+
+    #[Test]
+    public function a_kirschbaum_spec_url_is_not_written_as_a_directory(): void
+    {
+        $project = $this->copyFixture('kirschbaum');
+        file_put_contents($project . '/config/openapi_validator.php', "<?php return ['spec_path' => 'https://my-app.test/docs/api.json', 'api_prefix' => 'api/'];");
+
+        [$exit, $stdout, $stderr] = $this->migrate($project, []);
+
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertSame(['strip_prefixes' => ['/api']], $this->evaluate($stdout)['spec']);
+        $this->assertStringContainsString('spec_path is a URL', $stderr);
     }
 
     #[Test]
