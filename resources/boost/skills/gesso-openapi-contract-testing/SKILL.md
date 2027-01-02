@@ -14,7 +14,7 @@ Open the page that a section below names. There is no need to read the package's
 - The OpenAPI document is the contract. When a response does not match it, fix the application. Change the document only when the task says that the API itself changes.
 - Settings go into `gesso.php` in the project root; `phpunit.xml` only registers the extension. An unknown setting stops the run, so take the names from `docs/configuration.md`.
 - Do not make a failure go away with `#[SkipOpenApi]`, `validation.skip_response_codes`, or a regenerated baseline.
-- Finish with a run of the whole suite. Coverage thresholds are not evaluated with `--filter`.
+- Finish with a run of the whole suite. Coverage thresholds are not evaluated with `--filter`, nor by a parallel run (`php artisan test --parallel`, `pest --parallel`, `paratest`) until `vendor/bin/gesso coverage:merge` has run after it. That command exits 1 on a miss.
 - With Pest, run `vendor/bin/pest` where a command below says `vendor/bin/phpunit`.
 - If Pest Test Impact Analysis is enabled, finish with `vendor/bin/pest --no-tia` so a spec-only edit cannot reuse old results. Check the process exit code even when PHPUnit writes JSON.
 
