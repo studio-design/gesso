@@ -6,6 +6,7 @@ namespace Studio\Gesso\Validation\Support;
 
 use function count;
 use function explode;
+use function is_array;
 use function is_string;
 use function sort;
 use function str_ends_with;
@@ -85,6 +86,36 @@ final class ContentTypeMatcher
         }
 
         return [];
+    }
+
+    /**
+     * The keys of a response that an SDK decodes as JSON, each with the
+     * Content-Type that selects it (null for the resolver's own choice).
+     *
+     * {@see findJsonContentTypes()}, or `*&#47;*` when there is none: a generator
+     * writes it for a handler that names no media type (issue #1230). A
+     * binary one is a download, which no SDK decodes.
+     *
+     * @param array<array-key, mixed> $content
+     *
+     * @return array<string, ?string>
+     */
+    public static function decodableContentTypes(array $content): array
+    {
+        $contentTypes = [];
+        foreach (self::findJsonContentTypes($content) as $contentType) {
+            $contentTypes[$contentType] = self::normalizeMediaType($contentType) === 'application/*' ? null : $contentType;
+        }
+        $wildcard = $contentTypes === [] ? self::findContentTypeKey('application/json', $content) : null;
+        if ($wildcard !== null) {
+            // Not an array for a recursive or boolean schema.
+            $schema = is_array($content[$wildcard]) ? $content[$wildcard]['schema'] ?? null : null;
+            if (!is_array($schema) || ($schema['format'] ?? null) !== 'binary') {
+                $contentTypes[$wildcard] = 'application/json';
+            }
+        }
+
+        return $contentTypes;
     }
 
     /**
