@@ -162,7 +162,7 @@ final class StrictRequiredPerCallChecker
         $responseId = sprintf('%s/%s', $statusKey, $contentTypeKey);
 
         try {
-            $spec = OpenApiSpecLoader::load($specName);
+            $spec = OpenApiSpecLoader::loadConfined($specName);
         } catch (InvalidOpenApiSpecException|SpecFileNotFoundException $e) {
             self::noteOnce(
                 'spec-load:' . $specName,

@@ -79,6 +79,10 @@ composer test
 
 Its first test relies on the trait alone, and its second one switches the automatic validation off and asserts explicitly. The PHPUnit extension prints coverage for both tests.
 
+`php artisan test --parallel` neither prints that report nor checks a coverage
+threshold. Run `vendor/bin/gesso coverage:merge` after it; see
+[Parallel test runners](../parallel.md).
+
 To send a body a PHP array cannot express (the empty object `{}`), use
 `$this->jsonRaw('PATCH', '/pets/1', '{}')`; see
 [raw JSON request bodies](../setup.md#raw-json-request-bodies-with-jsonraw).

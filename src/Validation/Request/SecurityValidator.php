@@ -6,6 +6,7 @@ namespace Studio\Gesso\Validation\Request;
 
 use stdClass;
 use Studio\Gesso\Internal\AdvisoryWarning;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Support\HeaderNormalizer;
 use Studio\Gesso\Validation\Support\NamedError;
 
@@ -196,6 +197,9 @@ final class SecurityValidator
         }
 
         $schemeDef = is_array($schemes) ? ($schemes[$schemeName] ?? null) : null;
+        if ($schemeDef instanceof UnresolvedRef) {
+            return self::pairDefects([SecurityRequirementDefect::malformedDefinition($schemeName, $schemeDef->message)]);
+        }
         if (!is_array($schemeDef)) {
             return self::pairDefects([SecurityRequirementDefect::undefinedScheme($schemeName)]);
         }

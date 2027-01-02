@@ -1201,7 +1201,7 @@ trait ValidatesOpenApiSchema
         }
 
         try {
-            $spec = OpenApiSpecLoader::load($specName);
+            $spec = OpenApiSpecLoader::loadConfined($specName);
         } catch (RuntimeException) {
             return;
         }

@@ -534,6 +534,15 @@ An undeclared response content type is reported under the issue category
 it in a violation baseline still apply. A baseline entry for a body error that
 came from the old fallback no longer matches; generate the baseline again.
 
+### SDK exploration covers `*/*` responses
+
+`OpenApiResponseExplorer::exploreSpec()` and `sdk_exercise` coverage now include
+a response whose only key for JSON is `*/*`, as they did for `application/*`.
+Before, exploration skipped it as unsupported and the coverage did not count it.
+The percentage can fall below a configured `coverage.min_coverage.sdk_exercise`,
+and `failOnUnmapped()` names such responses. Map them, or give the response the
+media type that the server sends.
+
 ### Streaming `itemSchema` bodies are validated
 
 In an OpenAPI 3.2 document, a body whose Content-Type is `application/jsonl`,
@@ -997,6 +1006,17 @@ $this->shouldSkipOpenApi();
 OpenApiCoverageTracker::current()->hasAnyCoverageOn('front');
 $this->findSkipOpenApiAttribute() !== null;
 ```
+
+### A broken `$ref` fails only the operations that reach it
+
+In 2.x one `$ref` without a target stopped the PHPUnit extension, or made every
+validation against the spec throw. Now the run starts with a `GSO305` warning,
+the operations that reach the reference fail, and the others are validated. A
+run in which no test calls such an operation passes, unless a coverage threshold
+fails: the operation counts as an endpoint that is not covered. If CI relied on the
+extension to reject a broken reference, add
+[`vendor/bin/gesso doctor`](docs/doctor.md) to it: it lists every one and exits
+non-zero. `OpenApiSpecLoader::load()` still throws.
 
 ### Failure results need issues
 

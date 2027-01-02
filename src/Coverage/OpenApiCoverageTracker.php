@@ -15,6 +15,7 @@ use Studio\Gesso\Internal\UnconstrainedSchema;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesReport;
 use Studio\Gesso\Validation\Strict\StrictRequiredReport;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
@@ -81,6 +82,7 @@ use function usort;
  *     unexpectedObservations: list<array{statusKey: string, contentTypeKey: string}>,
  *     attributeSkips: list<AttributeSkipEntry>,
  *     attributeSkippedRequestCount: int,
+ *     specError?: string,
  * }
  * @phpstan-type AttributeSkipEntry array{reason: ?string, requests: int}
  * @phpstan-type AttributeSkipBucket array{operations: array<string, list<AttributeSkipEntry>>, unmatched: list<AttributeSkipEntry>}
@@ -584,7 +586,7 @@ final class OpenApiCoverageTracker
      */
     public function computeCoverageOn(string $specName): array
     {
-        $spec = OpenApiSpecLoader::load($specName);
+        $spec = OpenApiSpecLoader::loadConfined($specName);
         $recordedEndpoints = $this->covered[$specName] ?? [];
         $endpoints = [];
 
@@ -609,7 +611,10 @@ final class OpenApiCoverageTracker
             $endpointKey = $declared['endpoint'];
             $recorded = $recordedEndpoints[$endpointKey] ?? null;
             $rows = self::buildResponseRows($declared['responses'], $recorded['responses'] ?? []);
-            $unexpected = self::collectUnexpectedObservations($declared['responses'], $recorded['responses'] ?? []);
+            // Without its declared responses, no observation is unexpected.
+            $unexpected = isset($declared['specError'])
+                ? []
+                : self::collectUnexpectedObservations($declared['responses'], $recorded['responses'] ?? []);
 
             $coveredCount = 0;
             $skippedCount = 0;
@@ -673,7 +678,7 @@ final class OpenApiCoverageTracker
                 'unexpectedObservations' => $unexpected,
                 'attributeSkips' => $attributeSkips,
                 'attributeSkippedRequestCount' => $attributeSkipCount,
-            ];
+            ] + (isset($declared['specError']) ? ['specError' => $declared['specError']] : []);
         }
 
         $unmatched = $skipBucket['unmatched'];
@@ -1002,6 +1007,9 @@ final class OpenApiCoverageTracker
      * catches structural errors at bootstrap, but it permits the permissive
      * shapes (`responses: 200` as scalar) that this walker rejects.
      *
+     * An operation that reaches a broken `$ref` keeps its entry, with the
+     * reason in `specError` and no responses: they cannot be read.
+     *
      * @param array<string, mixed> $spec
      *
      * @return list<array{
@@ -1010,6 +1018,7 @@ final class OpenApiCoverageTracker
      *     path: string,
      *     operationId: ?string,
      *     responses: list<DeclaredResponse>,
+     *     specError?: string,
      * }>
      */
     private static function collectDeclaredEndpoints(string $specName, array $spec): array
@@ -1024,7 +1033,7 @@ final class OpenApiCoverageTracker
         foreach ($pathItems->withPaths($spec) as $path => $methods) {
             $path = (string) $path;
             if (!is_array($methods)) {
-                self::warnMalformed($specName, sprintf('path %s is not an object (got %s); omitted from coverage', (string) $path, get_debug_type($methods)));
+                self::warnMalformed($specName, sprintf('path %s is not an object (got %s); omitted from coverage', (string) $path, MalformedSpecNode::describe($methods)));
 
                 continue;
             }
@@ -1037,6 +1046,18 @@ final class OpenApiCoverageTracker
                 $upper = $declaredOperation['method'];
                 $operation = $declaredOperation['operation'];
                 if (!OpenApiOperationResolver::isCoverageTracked($upper, $declaredOperation['location'])) {
+                    continue;
+                }
+                if ($operation instanceof UnresolvedRef) {
+                    $declared[] = [
+                        'endpoint' => self::endpointKey($upper, $path),
+                        'method' => $upper,
+                        'path' => $path,
+                        'operationId' => null,
+                        'responses' => [],
+                        'specError' => $operation->message,
+                    ];
+
                     continue;
                 }
                 if (MalformedSpecNode::isMalformed($operation)) {

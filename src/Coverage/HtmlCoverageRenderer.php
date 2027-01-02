@@ -298,6 +298,10 @@ final class HtmlCoverageRenderer
             ),
         ];
 
+        if (isset($endpoint['specError'])) {
+            $lines[] = sprintf('<p class="spec-error">Cannot be validated: <code>%s</code></p>', self::escape($endpoint['specError']));
+        }
+
         if ($endpoint['responses'] !== []) {
             $lines[] = '<table class="responses">';
             $lines[] = '<thead><tr><th>Status</th><th>Content type</th><th>State</th><th>Hits</th><th>Skip reason</th></tr></thead>';

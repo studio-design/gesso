@@ -107,7 +107,7 @@ Common causes:
 
 - The path, `spec.base_path`, or the name in `spec.names` is wrong.
 - The document was not generated before the command ran.
-- The document is not valid JSON or YAML, has a `$ref` that does not resolve, or declares an unsupported OpenAPI version or schema dialect.
+- The document is not valid JSON or YAML, has a `$ref` that does not resolve where the whole document is needed, or declares an unsupported OpenAPI version or schema dialect.
 
 How to fix:
 
@@ -168,7 +168,7 @@ Common causes:
 - A parameter declares both or neither of `schema` and `content`, or a `content` map without exactly one media type.
 - A parameter declares a `style` its location does not allow (for example `in: header` with `style: matrix`), or a non-string `style` / non-boolean `explode`.
 - In an OpenAPI 3.2 document, an array or object `in: cookie` parameter declares `explode: false`.
-- A `$ref` resolved to the wrong kind of object.
+- The operation reaches a `$ref` that cannot be resolved, or that resolved to the wrong kind of object.
 
 How to fix:
 
@@ -445,7 +445,7 @@ Validator issue category `response.spec`.
 Common causes:
 
 - `responses` is not an object.
-- A `$ref` resolved to the wrong kind of object.
+- The operation reaches a `$ref` that cannot be resolved, or that resolved to the wrong kind of object.
 
 How to fix:
 
@@ -707,7 +707,7 @@ Do not remove the dialect declaration if the schemas really depend on it.
 
 ### GSO305
 
-**Reference cannot be resolved.** A `$ref` points to a missing target, a file outside the allowed root, a remote document that is not allowed, or forms a cycle that never reaches another value.
+**Reference cannot be resolved.** A `$ref` points to a missing target, a file outside the allowed root, a remote document that is not allowed, or forms a cycle that never reaches another value. In a test run, a missing target fails only the operations that reach it, and the PHPUnit extension prints this code as a warning when the run starts.
 
 `gesso doctor` issue category `references`.
 

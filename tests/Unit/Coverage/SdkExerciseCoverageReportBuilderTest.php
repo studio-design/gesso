@@ -10,6 +10,8 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Studio\Gesso\Coverage\SdkExerciseCoverageReportBuilder;
 use Studio\Gesso\Coverage\SdkExerciseCoverageTracker;
+use Studio\Gesso\Fuzz\GeneratedResponseCase;
+use Studio\Gesso\Fuzz\OpenApiResponseExplorer;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 
 use function array_column;
@@ -47,6 +49,30 @@ final class SdkExerciseCoverageReportBuilderTest extends TestCase
             'sdk-exercise-coverage-malformed-media-type',
             "Malformed 'responses[200].content[\"application/json\"]'",
         ];
+    }
+
+    #[Test]
+    public function a_full_wildcard_counts_when_no_json_key_is_declared(): void
+    {
+        $spec = 'sdk-media-type-ranges';
+        $rows = static fn(): array => array_map(
+            static fn(array $row): string => "{$row['endpoint']} {$row['contentTypeKey']} " . ($row['exercised'] ? 'exercised' : 'open'),
+            SdkExerciseCoverageReportBuilder::build($spec, SdkExerciseCoverageTracker::current())['responses'],
+        );
+        SdkExerciseCoverageTracker::resetCurrent();
+        $this->assertSame(['GET /any */* open', 'GET /application application/* open', 'GET /both application/json open', 'GET /tree */* open'], $rows());
+
+        $decoder = static fn(GeneratedResponseCase $case): ?array => $case->bodyAsArray();
+        $exploration = OpenApiResponseExplorer::exploreSpec($spec, seed: 1);
+        foreach (['any', 'tree', 'application', 'both'] as $operation) {
+            $exploration = $exploration->mapResponse($operation, 200, $decoder, static fn(mixed $body): mixed => $body);
+        }
+        $exploration->assertRoundTrips();
+
+        $this->assertSame(['GET /any */* exercised', 'GET /application application/* exercised', 'GET /both application/json exercised', 'GET /tree */* exercised'], $rows());
+        // What a replay snippet names selects the same key.
+        $this->assertSame('*/*', OpenApiResponseExplorer::explore($spec, 'GET', '/any', 200, 'application/json', seed: 1)->cases[0]->contentType);
+        SdkExerciseCoverageTracker::resetCurrent();
     }
 
     #[Test]

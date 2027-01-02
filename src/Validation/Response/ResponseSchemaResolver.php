@@ -11,6 +11,7 @@ use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Support\BodyStructureInspector;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
@@ -71,7 +72,7 @@ final class ResponseSchemaResolver
      */
     public function locateOperation(string $specName, string $method, string $requestPath, ?OpenApiPathItem $target = null): ResponseOperationResolution
     {
-        $spec = OpenApiSpecLoader::load($specName);
+        $spec = OpenApiSpecLoader::loadConfined($specName);
 
         $version = OpenApiVersion::fromSpec($spec);
         $jsonSchemaDialect = OpenApiSchemaDialect::fromSpec($spec, $version);
@@ -498,6 +499,15 @@ final class ResponseSchemaResolver
         );
     }
 
+    private static function malformedNode(string $specName, string $method, string $matchedPath, string $label, mixed $node): ResponseOperationResolution
+    {
+        $message = $node instanceof UnresolvedRef
+            ? sprintf("%s %s in '%s' spec cannot be validated: %s", $method, $matchedPath, $specName, $node->message)
+            : sprintf("Malformed '%s' for %s %s in '%s' spec: expected object, got %s.", $label, $method, $matchedPath, $specName, MalformedSpecNode::describe($node));
+
+        return ResponseOperationResolution::malformedSpec($specName, $method, $message, $matchedPath);
+    }
+
     /**
      * The Path-Item half of stage 0, shared by `paths` matching and targets.
      * `$label` names the Path Item in malformed-node diagnostics
@@ -518,14 +528,7 @@ final class ResponseSchemaResolver
         string $jsonSchemaDialect,
     ): ResponseOperationResolution {
         if (MalformedSpecNode::isMalformed($pathSpec)) {
-            return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
-                "Malformed '%s' for %s %s in '%s' spec: expected object, got %s.",
-                $label,
-                $method,
-                $matchedPath,
-                $specName,
-                MalformedSpecNode::describe($pathSpec),
-            ), $matchedPath);
+            return self::malformedNode($specName, $method, $matchedPath, $label, $pathSpec);
         }
 
         /** @var array<string, mixed> $pathSpec */
@@ -543,15 +546,7 @@ final class ResponseSchemaResolver
         $operationLocation = $resolvedOperation['location'];
 
         if (MalformedSpecNode::isMalformed($operation)) {
-            return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
-                "Malformed '%s.%s' for %s %s in '%s' spec: expected object, got %s.",
-                $label,
-                $operationLocation,
-                $method,
-                $matchedPath,
-                $specName,
-                MalformedSpecNode::describe($operation),
-            ), $matchedPath);
+            return self::malformedNode($specName, $method, $matchedPath, $label . '.' . $operationLocation, $operation);
         }
 
         /** @var array<string, mixed> $operation */

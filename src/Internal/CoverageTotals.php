@@ -8,8 +8,11 @@ use Studio\Gesso\Coverage\EndpointCoverageState;
 use Studio\Gesso\Coverage\OpenApiCoverageTracker;
 use Studio\Gesso\Coverage\ResponseCoverageState;
 
+use function array_column;
+use function count;
 use function min;
 use function round;
+use function sprintf;
 
 /**
  * Arithmetic shared by the coverage renderers.
@@ -109,6 +112,22 @@ final class CoverageTotals
         }
 
         return $totals;
+    }
+
+    /**
+     * Issue #1210: `, N cannot be validated` for the operations that reach a
+     * broken `$ref`, or `''`, so the report of a sound document reads as before.
+     *
+     * @param array<array-key, CoverageResult> $results
+     */
+    public static function unreadableSuffix(array $results): string
+    {
+        $count = 0;
+        foreach ($results as $result) {
+            $count += count(array_column($result['endpoints'], 'specError'));
+        }
+
+        return $count > 0 ? sprintf(', %d cannot be validated', $count) : '';
     }
 
     /**
