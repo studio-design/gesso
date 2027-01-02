@@ -15,6 +15,7 @@ use GuzzleHttp\Psr7\HttpFactory;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use Studio\Gesso\Cli\DoctorCommand;
@@ -1286,6 +1287,30 @@ class DoctorCommandTest extends TestCase
 
         $this->assertSame(DoctorCommand::EXIT_OK, $exit, $stderr);
         $this->assertStringStartsWith('<?php', $stdout);
+    }
+
+    /** @param list<string> $specs */
+    #[Test]
+    #[TestWith([[], 'openapi'])]
+    #[TestWith([['specs/front.json'], 'front'])]
+    public function emit_config_redirected_into_gesso_php_knows_the_document_in_the_root(array $specs, string $name): void
+    {
+        mkdir($this->workDir . '/specs');
+        $this->writeSpec('openapi.json', $this->validSpec('/pets'));
+        $this->writeSpec('specs/front.json', $this->validSpec('/pets'));
+        $cwd = (string) getcwd();
+        chdir($this->workDir);
+
+        try {
+            file_put_contents('gesso.php', '');
+            [$exit, $stdout, $stderr] = $this->runDoctor(['specs' => $specs, 'emit_config' => true]);
+        } finally {
+            chdir($cwd);
+        }
+
+        $this->assertSame(DoctorCommand::EXIT_OK, $exit, $stderr);
+        $this->assertStringContainsString("'{$name}'", $stdout);
+        $this->assertStringContainsString($name === 'front' ? "'base_path' => 'specs'" : "'base_path' => '.'", $stdout);
     }
 
     #[Test]

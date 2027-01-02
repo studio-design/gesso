@@ -222,17 +222,19 @@ final class DoctorCommand
         // `--emit-config > gesso.php` lets the shell truncate the default file
         // before doctor runs; an empty default file is not a config to read then.
         $default = GessoConfig::FILENAME;
-        if (!($options['emit_config'] ?? false) || isset($options['config']) || !is_file($default) || filesize($default) !== 0) {
-            try {
-                $options = self::withSharedDefaults($options, ConfigurationBridge::phpunit(GessoConfig::load($options['config'] ?? null)));
-            } catch (InvalidGessoConfigurationException $e) {
-                return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage(), self::USAGE_PREFIX);
-            }
+        $truncated = ($options['emit_config'] ?? false) && !isset($options['config']) && is_file($default) && filesize($default) === 0;
+
+        try {
+            $detectSpec = ($options['specs'] ?? []) === [];
+            $config = $truncated ? GessoConfig::unconfigured(getcwd() ?: '.', $detectSpec) : GessoConfig::load($options['config'] ?? null, $detectSpec);
+            $options = self::withSharedDefaults($options, ConfigurationBridge::phpunit($config));
+        } catch (InvalidGessoConfigurationException $e) {
+            return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage(), self::USAGE_PREFIX);
         }
         if (($options['specs'] ?? []) === [] && ($options['config_escaping_names'] ?? []) === []) {
             $basePath = $options['config_base_path'] ?? null;
             $message = $basePath === null
-                ? 'At least one --spec is required.'
+                ? 'At least one --spec is required. ' . GessoConfig::rootSpecSentence(getcwd() ?: '.')
                 : 'At least one --spec is required, or set spec.default in gesso.php. ' . ConfigurationBridge::specDocumentsSentence($basePath);
 
             return $this->usageError($message, self::USAGE_PREFIX);

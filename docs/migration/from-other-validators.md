@@ -32,6 +32,17 @@ Keep the same PSR-7 messages and replace direct validator construction with `Ope
 
 Keep the Symfony `Request` and `Response` values and switch to `Symfony\OpenApiAssertions`, or the PSR-7 trait for PSR-7 messages. `validate($response, $path, $method)` becomes `assertOpenApiResponse($response, method: $method, path: $path)`, and a request needs only `assertOpenApiRequest($request)`. The [Rector set](rector.md#osteelopenapi-httpfoundation-testing) rewrites these calls and adds the trait. Validate the last `KernelBrowser` exchange with `assertOpenApiExchange()`.
 
+## gertjuhh/symfony-openapi-validator
+
+Replace the `OpenApiValidator` trait with `Studio\Gesso\Symfony\OpenApiAssertions`. The schema path of each call becomes `spec.base_path` and `spec.default` in `gesso.php`. With several schemas, name the others per test class or method with `#[OpenApiSpec('admin')]`.
+
+| Before | After |
+| --- | --- |
+| `self::assertOpenApiSchema('public/openapi.yaml', $client)` | `$this->assertOpenApiExchange($client)` |
+| `self::assertResponseAgainstOpenApiSchema('public/openapi.yaml', $client)` | `$this->assertOpenApiResponse($client->getResponse(), $client->getRequest())` |
+
+Gesso keeps a parsed document for the whole process, so `StaticOpenApiValidatorCache` and its cache pool are no longer needed. `config:migrate` and the Rector sets do not cover this package; change the calls by hand.
+
 ## kirschbaum-development/laravel-openapi-validator
 
 Add `ValidatesOpenApiSchema` to the Laravel base test case in place of the package's trait. Like that trait it validates every request and response; use per-request opt-outs for intentionally out-of-contract tests. `config:migrate` writes `auto_assert` and `auto_validate_request` out as `true` and translates `spec_path` to `spec.base_path` and `spec.default`. To swap the trait in every test, run the [Rector set](rector.md#kirschbaum-developmentlaravel-openapi-validator); it also lists what has no 1:1 rewrite.

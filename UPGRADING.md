@@ -130,6 +130,11 @@ an error that lists the documents found in `spec.base_path`. An empty
 `spec.names` counts as not set; before, it loaded no spec and the run went on.
 To keep the old behaviour, add `front` to `spec.names` in `gesso.php`.
 
+With `spec.base_path` not set either, a single `openapi.yaml`, `openapi.yml` or
+`openapi.json` in the project root is used instead of the error. A project that
+keeps such a file next to the specs it tests should set `spec.base_path`, also
+when it only passes `--spec` to `gesso:routes` or `gesso:stubs`.
+
 With `spec.default` set to another name, no `spec.names`, and a `front`
 document on disk, coverage, enum binding and `doctor` now read the default spec
 instead of `front`, without an error. Set `spec.names` to keep `front` there.
@@ -528,6 +533,15 @@ An undeclared response content type is reported under the issue category
 `response.content_type` (`GSO205`), no longer under `response.body`. Entries for
 it in a violation baseline still apply. A baseline entry for a body error that
 came from the old fallback no longer matches; generate the baseline again.
+
+### SDK exploration covers `*/*` responses
+
+`OpenApiResponseExplorer::exploreSpec()` and `sdk_exercise` coverage now include
+a response whose only key for JSON is `*/*`, as they did for `application/*`.
+Before, exploration skipped it as unsupported and the coverage did not count it.
+The percentage can fall below a configured `coverage.min_coverage.sdk_exercise`,
+and `failOnUnmapped()` names such responses. Map them, or give the response the
+media type that the server sends.
 
 ### Streaming `itemSchema` bodies are validated
 

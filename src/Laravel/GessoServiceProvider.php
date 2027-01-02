@@ -64,8 +64,9 @@ class GessoServiceProvider extends ServiceProvider
         }
 
         $path = $this->app->basePath(GessoConfig::FILENAME);
-        $shared = is_file($path) ? GessoConfig::loadAtBoot($path) : GessoConfig::defaults();
         $existing = $configuration->get(self::CONFIG_KEY, []);
+        $detectSpec = !is_array($existing['spec'] ?? null) || !GessoConfig::selectsSpec($existing['spec']);
+        $shared = is_file($path) ? GessoConfig::loadAtBoot($path, $detectSpec) : GessoConfig::unconfigured($this->app->basePath(), $detectSpec);
 
         // Values the app already set under the same key paths keep priority;
         // lists are replaced whole, never concatenated.

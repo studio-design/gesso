@@ -118,13 +118,11 @@ final class SdkExerciseCoverageReportBuilder
                     }
 
                     $content = $initialResolution->responseSpec['content'] ?? null;
-                    foreach (is_array($content) ? ContentTypeMatcher::findJsonContentTypes($content) : [] as $contentType) {
+                    foreach (is_array($content) ? ContentTypeMatcher::decodableContentTypes($content) : [] as $requested) {
                         $resolution = $resolver->resolveResponseSchema(
                             $operationResolution,
                             $target['wireStatus'],
-                            ContentTypeMatcher::normalizeMediaType($contentType) === 'application/*'
-                                ? null
-                                : $contentType,
+                            $requested,
                         );
                         $resolution->throwIfMalformed();
                         if ($resolution->outcome !== ResponseSchemaResolutionOutcome::Resolved ||

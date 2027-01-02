@@ -14,10 +14,15 @@ use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\PHPUnit\ExtensionParameters;
 
 use function fclose;
+use function file_put_contents;
 use function fopen;
+use function mkdir;
 use function rewind;
+use function rmdir;
 use function stream_get_contents;
 use function sys_get_temp_dir;
+use function uniqid;
+use function unlink;
 
 final class ExtensionParametersTest extends TestCase
 {
@@ -73,5 +78,24 @@ final class ExtensionParametersTest extends TestCase
         $parameters = ExtensionParameters::load(ParameterCollection::fromArray([]), sys_get_temp_dir() . '/gesso-no-config-here');
 
         $this->assertFalse($parameters->has('specs'));
+    }
+
+    #[Test]
+    public function the_document_in_the_project_root_is_used_without_a_configuration(): void
+    {
+        $dir = sys_get_temp_dir() . '/gesso-root-spec-' . uniqid('', true);
+        mkdir($dir);
+        file_put_contents($dir . '/openapi.yaml', "openapi: 3.1.0\n");
+
+        try {
+            $parameters = ExtensionParameters::load(ParameterCollection::fromArray([]), $dir);
+        } finally {
+            unlink($dir . '/openapi.yaml');
+            rmdir($dir);
+        }
+
+        $this->assertSame(['openapi'], $parameters->strings('specs'));
+        $this->assertSame('openapi', $parameters->get('default_spec'));
+        $this->assertSame($dir, $parameters->get('spec_base_path'));
     }
 }
