@@ -317,7 +317,7 @@ final class ExampleScanner
 
         try {
             $this->runner ??= new SchemaValidatorRunner(ValidationPolicyDefaults::maxErrors());
-            $violations = $this->runner->validateStructured(ObjectConverter::convert($converted), ObjectConverter::convert($value));
+            $violations = $this->runner->validateStructured(ObjectConverter::convertSchema($converted), ObjectConverter::convert($value));
         } catch (SchemaException $exception) {
             // Doctor reports a schema opis cannot parse as a structure error;
             // this keeps one its pre-screen let through from passing silently.

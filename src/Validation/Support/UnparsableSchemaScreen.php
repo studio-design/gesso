@@ -163,10 +163,10 @@ final class UnparsableSchemaScreen
         return is_array($value) && $value !== [] && !array_is_list($value) && self::clean($value);
     }
 
-    /** A JSON object as opis receives it. */
+    /** A JSON object as {@see ObjectConverter::convertSchema()} hands it to opis: a non-empty stdClass was a list. */
     private static function map(mixed $value): bool
     {
-        return $value instanceof stdClass || (is_array($value) && $value !== [] && !array_is_list($value));
+        return $value instanceof stdClass ? get_object_vars($value) === [] : is_array($value) && $value !== [];
     }
 
     /** @return array<mixed> */

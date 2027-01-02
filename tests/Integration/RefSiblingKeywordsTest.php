@@ -16,6 +16,7 @@ use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\StripsSchemaOrigins;
 use Studio\Gesso\Validation\Strict\StrictRequiredTracker;
 
+use function get_object_vars;
 use function json_encode;
 
 /**
@@ -786,7 +787,8 @@ class RefSiblingKeywordsTest extends TestCase
             $properties['properties'],
             'a malformed list never becomes a property named 0',
         );
-        $this->assertSame([['properties' => [['type' => 'integer']]]], $properties['allOf']);
+        // The decoder tags a list in place of a map as an object.
+        $this->assertSame([['type' => 'integer']], get_object_vars($properties['allOf'][0]['properties']));
 
         $allOf = $paths['/empty-allof']['get']['responses']['200']['content']['application/json']['schema'];
         $this->assertSame([], $allOf['allOf'][0]['allOf'], 'the empty branch list stays empty');

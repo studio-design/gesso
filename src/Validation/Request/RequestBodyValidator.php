@@ -317,7 +317,7 @@ final class RequestBodyValidator
 
         $violations = $this->runner->validateAt(
             self::schemaLocation($scope, $jsonContentType, $version, $discriminatorContext, $jsonSchemaDialect),
-            static fn(): mixed => ObjectConverter::convert(OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Request, $discriminatorContext, $jsonSchemaDialect)),
+            static fn(): mixed => ObjectConverter::convertSchema(OpenApiSchemaConverter::convert($schema, $version, SchemaContext::Request, $discriminatorContext, $jsonSchemaDialect)),
             ObjectConverter::forReading($bodyValue),
         );
 
@@ -706,7 +706,7 @@ final class RequestBodyValidator
         $itemSchema = $mediaTypeSpec['itemSchema'];
         /** @var null|array<string, mixed> $schema */
         $schema = $mediaTypeSpec['schema'] ?? null;
-        $convert = static fn(array $node): Closure => static fn(): mixed => ObjectConverter::convert(
+        $convert = static fn(array $node): Closure => static fn(): mixed => ObjectConverter::convertSchema(
             OpenApiSchemaConverter::convert($node, $version, SchemaContext::Request, $discriminatorContext, $jsonSchemaDialect),
         );
 
@@ -796,7 +796,7 @@ final class RequestBodyValidator
         // the runner remembers the location.
         $schemaObject = null;
         $build = static function () use (&$schemaObject, $convert): mixed {
-            return $schemaObject ??= ObjectConverter::convert($convert());
+            return $schemaObject ??= ObjectConverter::convertSchema($convert());
         };
 
         // An empty field map is an empty JSON object, not an empty array —
@@ -840,7 +840,7 @@ final class RequestBodyValidator
                 $unconditional = self::unconditionalSchema($convert());
                 $confirmed = $unconditional === null ? [] : self::violationsEveryReadingAgreesOn(
                     $violations,
-                    $this->runner->validateStructured(ObjectConverter::convert($unconditional), $dataObject),
+                    $this->runner->validateStructured(ObjectConverter::convertSchema($unconditional), $dataObject),
                 );
 
                 if (count($confirmed) !== count($violations)) {

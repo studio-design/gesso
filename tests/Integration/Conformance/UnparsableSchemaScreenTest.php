@@ -211,7 +211,7 @@ final class UnparsableSchemaScreenTest extends TestCase
         } catch (Throwable) {
             return;
         }
-        $object = ObjectConverter::convert($converted);
+        $object = ObjectConverter::convertSchema($converted);
         if (!is_object($object)) {
             return;
         }
@@ -237,7 +237,7 @@ final class UnparsableSchemaScreenTest extends TestCase
         }
         foreach ($instances as $instance) {
             try {
-                (new SchemaValidatorRunner(1))->validateStructured(ObjectConverter::convert($converted), ObjectConverter::convert($instance));
+                (new SchemaValidatorRunner(1))->validateStructured(ObjectConverter::convertSchema($converted), ObjectConverter::convert($instance));
             } catch (Throwable $exception) {
                 if (!in_array($exception::class, self::VALIDATION_ONLY, true)) {
                     $this->missed[] = sprintf('compile() passed but validating %s threw %s for %s %s', json_encode($instance, JSON_PARTIAL_OUTPUT_ON_ERROR), $exception::class, $label, json_encode($converted, JSON_PARTIAL_OUTPUT_ON_ERROR));

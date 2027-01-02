@@ -6,9 +6,11 @@ namespace Studio\Gesso\Validation\Support;
 
 use Opis\JsonSchema\Helper;
 use stdClass;
+use Studio\Gesso\Internal\SpecDocumentDecoder;
 
 use function array_is_list;
 use function array_map;
+use function array_values;
 use function get_object_vars;
 use function is_array;
 use function is_object;
@@ -18,6 +20,20 @@ use function is_object;
  */
 final class ObjectConverter
 {
+    /** Schema keywords whose value is a map from names to schemas or to lists of names. */
+    public const SCHEMA_MAP_KEYWORDS = [
+        'properties' => true,
+        'patternProperties' => true,
+        'dependencies' => true,
+        'dependentSchemas' => true,
+        'dependentRequired' => true,
+        '$defs' => true,
+        'definitions' => true,
+    ];
+
+    /** Schema keywords whose value is data. */
+    private const SCHEMA_DATA_KEYWORDS = ['const' => true, 'enum' => true, 'default' => true, 'example' => true, 'examples' => true];
+
     /**
      * Recursively convert PHP arrays to stdClass objects, matching the
      * behaviour of json_decode(json_encode($data)) without the intermediate
@@ -47,6 +63,39 @@ final class ObjectConverter
         foreach ($value as $key => $item) {
             // A call per scalar would cost more than the check.
             $object->{$key} = is_array($item) || is_object($item) ? self::convert($item) : $item;
+        }
+
+        return $object;
+    }
+
+    /**
+     * {@see self::convert()} for a schema. A map whose names are `0`, `1`, …
+     * is a list in PHP, so the keyword decides that it is an object. A list
+     * written in the document arrives as a non-empty stdClass from the
+     * {@see SpecDocumentDecoder} and stays a list, which opis rejects.
+     */
+    public static function convertSchema(mixed $schema): mixed
+    {
+        if (!is_array($schema)) {
+            return self::convert($schema);
+        }
+        if (array_is_list($schema)) {
+            return array_map(self::convertSchema(...), $schema);
+        }
+
+        $object = new stdClass();
+        foreach ($schema as $key => $item) {
+            if (!is_array($item) && !is_object($item)) {
+                $object->{$key} = $item;
+            } elseif (isset(self::SCHEMA_DATA_KEYWORDS[$key])) {
+                $object->{$key} = self::convert($item);
+            } elseif (!isset(self::SCHEMA_MAP_KEYWORDS[$key])) {
+                $object->{$key} = self::convertSchema($item);
+            } elseif ($item instanceof stdClass) {
+                $object->{$key} = array_values(get_object_vars($item)) ?: new stdClass();
+            } else {
+                $object->{$key} = (object) array_map(self::convertSchema(...), $item);
+            }
         }
 
         return $object;

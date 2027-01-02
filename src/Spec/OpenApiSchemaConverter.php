@@ -571,17 +571,7 @@ final class OpenApiSchemaConverter
      */
     private static function dropEmptySchemaMaps(array &$schema): void
     {
-        foreach (
-            [
-                'properties',
-                'patternProperties',
-                'dependencies',
-                'dependentSchemas',
-                'dependentRequired',
-                '$defs',
-                'definitions',
-            ] as $keyword
-        ) {
+        foreach (ObjectConverter::SCHEMA_MAP_KEYWORDS as $keyword => $_) {
             if (($schema[$keyword] ?? null) === []) {
                 unset($schema[$keyword]);
             }
@@ -734,7 +724,7 @@ final class OpenApiSchemaConverter
             }
 
             $properties[$name] = false;
-            $forbiddenNames[] = $name;
+            $forbiddenNames[] = (string) $name;
         }
 
         if ($forbiddenNames === []) {

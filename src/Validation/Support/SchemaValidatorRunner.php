@@ -420,7 +420,7 @@ final class SchemaValidatorRunner
     ): array {
         return [
             $scope === null ? null : serialize([$scope, $prefix, $version, $context, $jsonSchemaDialect]),
-            static fn(): mixed => ObjectConverter::convert(OpenApiSchemaConverter::convert($schema, $version, $context, null, $jsonSchemaDialect)),
+            static fn(): mixed => ObjectConverter::convertSchema(OpenApiSchemaConverter::convert($schema, $version, $context, null, $jsonSchemaDialect)),
             ObjectConverter::convert($value),
         ];
     }

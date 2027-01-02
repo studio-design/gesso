@@ -8,6 +8,7 @@ use stdClass;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiRefResolver;
 use Studio\Gesso\Spec\RecursiveSchema;
+use Studio\Gesso\Validation\Support\ObjectConverter;
 
 use function array_is_list;
 use function array_key_last;
@@ -339,7 +340,9 @@ final class OpenApiDocumentShapeNormalizer
             if (
                 $childKey === OpenApiRefResolver::SCHEMA_ORIGIN_EXTENSION ||
                 in_array($childKey, SpecDocumentDecoder::DATA_KEYS, true) ||
-                ($childKey === 'enum' && is_array($child) && array_is_list($child))
+                ($childKey === 'enum' && is_array($child) && array_is_list($child)) ||
+                // SpecDocumentDecoder tags a list here as a non-empty object.
+                (isset(ObjectConverter::SCHEMA_MAP_KEYWORDS[$childKey]) && $child instanceof stdClass && !self::isEmptyObject($child))
             ) {
                 continue;
             }
