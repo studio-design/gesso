@@ -37,6 +37,7 @@ use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\Internal\UnreferencedEnumScanner;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
@@ -46,6 +47,7 @@ use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Spec\RecursiveSchema;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Request\SchemeKind;
 use Studio\Gesso\Validation\Request\SecurityValidator;
@@ -68,6 +70,7 @@ use Throwable;
 use function array_filter;
 use function array_key_exists;
 use function array_map;
+use function array_pop;
 use function array_values;
 use function class_exists;
 use function compact;
@@ -123,6 +126,9 @@ final class DoctorCommand
 
     // A range validates the items of a sequential Content-Type it matches (#774).
     private const RANGE_ITEM_SCHEMA = 'decodes `itemSchema` items only from a JSON Lines, JSON text sequence or server-sent events body';
+
+    // A non-JSON body that a range matches is Skipped like any non-JSON schema.
+    private const RANGE_SCHEMA = 'validates JSON bodies only; a non-JSON body it matches declares a schema the JSON Schema engine does not evaluate';
 
     /** @param null|callable(string): void $stdoutWriter */
     public function __construct(
@@ -217,17 +223,20 @@ final class DoctorCommand
         // `--emit-config > gesso.php` lets the shell truncate the default file
         // before doctor runs; an empty default file is not a config to read then.
         $default = GessoConfig::FILENAME;
-        if (!($options['emit_config'] ?? false) || isset($options['config']) || !is_file($default) || filesize($default) !== 0) {
-            try {
-                $options = self::withSharedDefaults($options, ConfigurationBridge::phpunit(GessoConfig::load($options['config'] ?? null)));
-            } catch (InvalidGessoConfigurationException $e) {
-                return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage(), self::USAGE_PREFIX);
-            }
+        $truncated = ($options['emit_config'] ?? false) && !isset($options['config']) && is_file($default) && filesize($default) === 0;
+
+        try {
+            $detectSpec = ($options['specs'] ?? []) === [];
+            $config = $truncated ? GessoConfig::unconfigured(getcwd() ?: '.', $detectSpec) : GessoConfig::load($options['config'] ?? null, $detectSpec);
+            YamlDocumentCache::useConfig($config);
+            $options = self::withSharedDefaults($options, ConfigurationBridge::phpunit($config));
+        } catch (InvalidGessoConfigurationException $e) {
+            return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage(), self::USAGE_PREFIX);
         }
         if (($options['specs'] ?? []) === [] && ($options['config_escaping_names'] ?? []) === []) {
             $basePath = $options['config_base_path'] ?? null;
             $message = $basePath === null
-                ? 'At least one --spec is required.'
+                ? 'At least one --spec is required. ' . GessoConfig::rootSpecSentence(getcwd() ?: '.')
                 : 'At least one --spec is required, or set spec.default in gesso.php. ' . ConfigurationBridge::specDocumentsSentence($basePath);
 
             return $this->usageError($message, self::USAGE_PREFIX);
@@ -610,6 +619,16 @@ final class DoctorCommand
                 maxRemoteRefBytes: $maxRemoteRefBytes,
             );
             ['spec' => $spec, 'source' => $raw] = OpenApiSpecLoader::readWithSource($name);
+            $unresolved = UnresolvedRef::in($spec);
+            $last = array_pop($unresolved);
+            foreach ($unresolved as $ref) {
+                $e = $ref->exception();
+                $issues[] = $this->issue('error', $this->categoryForException($e), $label, $e->getMessage(), $this->suggestionForException($e));
+            }
+            if ($last !== null) {
+                // The other checks need every reference.
+                throw $last->exception();
+            }
             $version = OpenApiVersion::fromSpec($spec);
             $dialect = OpenApiSchemaDialect::fromSpec($spec, $version);
             [$operations, $responses] = $this->inspectStructure($spec, $version, $label, $issues);
@@ -674,12 +693,15 @@ final class DoctorCommand
             }
 
             foreach ($paths as $path => $pathItem) {
-                // Runtime compiles every `paths` key into one matcher, so a template
-                // the matcher rejects breaks validation for the whole spec.
+                // Runtime fails every request that matches a refused template,
+                // and every request of the document when one does not compile.
                 try {
-                    new OpenApiPathMatcher([(string) $path]);
+                    $refusals = (new OpenApiPathMatcher([(string) $path]))->refusals();
                 } catch (InvalidArgumentException $e) {
-                    $issues[] = $this->issue('error', 'structure', $label, $e->getMessage(), 'Put a literal between adjacent placeholders (`{a}-{b}`) and give each placeholder a unique name.');
+                    $refusals = [$e->getMessage()];
+                }
+                foreach ($refusals as $reason) {
+                    $issues[] = $this->issue('error', 'structure', $label, $reason, 'Put a literal between adjacent placeholders (`{a}-{b}`) and give each placeholder a unique name.');
                 }
                 if (MalformedSpecNode::isMalformed($pathItem)) {
                     $issues[] = $this->issue('error', 'structure', $label, sprintf('Path `%s` must be an object, got %s.', (string) $path, MalformedSpecNode::describe($pathItem)), null);
@@ -989,9 +1011,7 @@ final class DoctorCommand
                         ? self::RANGE_ITEM_SCHEMA
                         : 'uses `itemSchema` on a media type whose items are not decoded';
                 } elseif ($hasSchema && str_contains($normalized, '*')) {
-                    // `application/*` validates JSON bodies only; a non-JSON
-                    // body it matches is Skipped like any non-JSON schema.
-                    $reason = 'validates JSON bodies only; a non-JSON body it matches declares a schema the JSON Schema engine does not evaluate';
+                    $reason = self::RANGE_SCHEMA;
                 }
             } elseif (isset($mediaTypeSpec['itemSchema'])) {
                 // The runtime decodes the items of a matched 3.2 sequential key.
@@ -1005,6 +1025,8 @@ final class DoctorCommand
             } elseif ($hasSchema) {
                 if ($response && $normalized === FormBodyDecoder::MULTIPART) {
                     $reason = 'is a multipart response, which is not reassembled into parts and is not validated';
+                } elseif (str_contains($normalized, '*')) {
+                    $reason = self::RANGE_SCHEMA;
                 } elseif ($response ? $normalized !== FormBodyDecoder::URLENCODED : !FormBodyDecoder::isFormMediaType($normalized)) {
                     $reason = 'declares a non-JSON schema, which the JSON Schema engine does not evaluate';
                 }

@@ -18,6 +18,7 @@ use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSchemaConverter;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Request\CollectionResult;
 use Studio\Gesso\Validation\Request\ParameterCollector;
 use Studio\Gesso\Validation\Request\RequestBodyValidationResult;
@@ -592,10 +593,13 @@ final class OpenApiEndpointExplorer
             ));
         }
 
-        $spec = OpenApiSpecLoader::load($specName);
+        $spec = OpenApiSpecLoader::loadConfined($specName);
         /** @var array<string, mixed> $paths */
         $paths = is_array($spec['paths'] ?? null) ? $spec['paths'] : [];
 
+        if (($paths[$path] ?? null) instanceof UnresolvedRef) {
+            throw $paths[$path]->exception($specName);
+        }
         $matchedPath = self::resolveMatchedPath($paths, $methodUpper, $path, OpenApiSpecLoader::serverBasePaths($specName));
         if ($matchedPath === null) {
             throw new InvalidArgumentException(sprintf(
@@ -609,6 +613,9 @@ final class OpenApiEndpointExplorer
         $pathSpec = is_array($paths[$matchedPath] ?? null) ? $paths[$matchedPath] : [];
         $resolvedOperation = OpenApiOperationResolver::resolve($pathSpec, $methodUpper);
         $operation = $resolvedOperation['operation'];
+        if ($operation instanceof UnresolvedRef) {
+            throw $operation->exception($specName);
+        }
         if (!$resolvedOperation['found'] || !is_array($operation)) {
             throw new InvalidArgumentException(sprintf(
                 "Operation %s '%s' is not declared in OpenAPI spec '%s'.",

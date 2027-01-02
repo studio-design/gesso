@@ -66,7 +66,7 @@ final class MarkdownCoverageRenderer
                 );
                 $lines[] = '';
                 $lines[] = sprintf(
-                    '_responses: %d/%d covered (%s%%) — %d skipped, %d uncovered, %s%s%d partial endpoints, %d uncovered endpoints_',
+                    '_responses: %d/%d covered (%s%%) — %d skipped, %d uncovered, %s%s%d partial endpoints, %d uncovered endpoints%s_',
                     $result['responseCovered'],
                     $result['responseTotal'],
                     $responsePct,
@@ -77,6 +77,7 @@ final class MarkdownCoverageRenderer
                     $result['responseUnconstrained'] > 0 ? sprintf('%d unconstrained, ', $result['responseUnconstrained']) : '',
                     $result['endpointPartial'],
                     $result['endpointUncovered'],
+                    CoverageTotals::unreadableSuffix([$result]),
                 );
                 $lines[] = '';
 
@@ -217,9 +218,11 @@ final class MarkdownCoverageRenderer
         $lines = [$heading, ''];
 
         if ($endpoint['responses'] === []) {
-            $lines[] = $endpoint['requestReached']
-                ? '_request reached, no response definitions in spec_'
-                : '_no response definitions in spec_';
+            $lines[] = match (true) {
+                isset($endpoint['specError']) => 'Cannot be validated: `' . str_replace(['`', "\r", "\n"], ["'", ' ', ' '], $endpoint['specError']) . '`',
+                $endpoint['requestReached'] => '_request reached, no response definitions in spec_',
+                default => '_no response definitions in spec_',
+            };
             $lines[] = '';
 
             return $lines;
@@ -256,6 +259,9 @@ final class MarkdownCoverageRenderer
      */
     private static function endpointResponsesSummary(array $endpoint): string
     {
+        if (isset($endpoint['specError'])) {
+            return 'cannot be validated';
+        }
         if ($endpoint['totalResponseCount'] === 0) {
             return $endpoint['requestReached'] ? 'request only' : 'no spec entries';
         }

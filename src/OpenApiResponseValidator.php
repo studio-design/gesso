@@ -360,10 +360,7 @@ final class OpenApiResponseValidator
             );
         }
 
-        // Order is body errors first, headers second, and the
-        // undeclared-Content-Type note (issue #435) last of all — it explains
-        // the whole failure, so it must not be buried between the errors it
-        // annotates and a header error that has nothing to do with it. Tests
+        // Order is body errors first, headers second. Tests
         // that pin specific positions rely on this; reordering would silently
         // change diagnostic flow without breaking behaviour. Category tags
         // mirror the producing sub-validator (#282, stage 1).
@@ -373,11 +370,12 @@ final class OpenApiResponseValidator
         // the schema-error path; non-schema body errors (empty body, decode
         // failures) ship an empty list, so gate on the counts before pairing.
         $aligned = $bodyResult->violations !== [] && count($bodyResult->violations) === count($bodyResult->errors);
+        $bodyCategory = $resolution->outcome === ResponseSchemaResolutionOutcome::ContentTypeNotDeclared ? 'response.content_type' : 'response.body';
         foreach (array_values($bodyResult->errors) as $index => $message) {
             $violation = $aligned ? $bodyResult->violations[$index] : null;
             $truncated = $truncated || ($violation->truncated ?? false);
             $issues[] = new ValidationIssue(
-                'response.body',
+                $bodyCategory,
                 $message,
                 instancePath: $violation?->instancePath,
                 keyword: $violation?->keyword,
@@ -413,23 +411,6 @@ final class OpenApiResponseValidator
                 expected: $headerError->violation?->expected,
                 schemaOrigin: $headerError->violation?->origin,
                 properties: $headerError->violation?->properties,
-            );
-        }
-        // The response arrived as a JSON media type the spec does not declare
-        // for this status, so the body was checked against the first JSON key
-        // instead (issue #435). Alone, the resulting mismatch reads as "the
-        // body is wrong"; the note names the undeclared media type as a
-        // candidate cause. It rides along only when the body actually failed —
-        // the fallback itself stays a pass, which is the documented behaviour.
-        $contentTypeNote = $bodyResult->errors !== [] ? $resolution->contentTypeNote : null;
-        if ($contentTypeNote !== null) {
-            $issues[] = new ValidationIssue(
-                'response.content_type',
-                $contentTypeNote,
-                method: $method,
-                path: $matchedPath,
-                statusCode: $statusCodeStr,
-                contentType: $bodyResult->matchedContentType,
             );
         }
         $errors = array_map(static fn(ValidationIssue $issue): string => $issue->message, $issues);

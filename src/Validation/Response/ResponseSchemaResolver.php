@@ -11,6 +11,7 @@ use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiSchemaDialect;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Support\BodyStructureInspector;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DiscriminatorContext;
@@ -71,7 +72,7 @@ final class ResponseSchemaResolver
      */
     public function locateOperation(string $specName, string $method, string $requestPath, ?OpenApiPathItem $target = null): ResponseOperationResolution
     {
-        $spec = OpenApiSpecLoader::load($specName);
+        $spec = OpenApiSpecLoader::loadConfined($specName);
 
         $version = OpenApiVersion::fromSpec($spec);
         $jsonSchemaDialect = OpenApiSchemaDialect::fromSpec($spec, $version);
@@ -316,95 +317,15 @@ final class ResponseSchemaResolver
         }
 
         // When the actual response Content-Type is provided, handle content
-        // negotiation: non-JSON types are checked for spec presence only,
-        // while JSON-compatible types fall through to schema selection. For
-        // JSON-flavoured Content-Types we prefer the spec key that exactly
-        // matches before falling back to the first JSON key — this lets
-        // multi-JSON specs (e.g. `application/json` +
-        // `application/problem+json` for the same status) resolve each
-        // Content-Type to its own schema.
-        $jsonContentType = null;
-        $undeclaredJsonType = null;
+        // negotiation: a type no key declares is a failure, a non-JSON type is
+        // checked for spec presence only, and a JSON one selects the schema of
+        // its own key.
+        $matchedKey = null;
         if ($responseContentType !== null) {
             $normalizedType = ContentTypeMatcher::normalizeMediaType($responseContentType);
 
-            if (!ContentTypeMatcher::isJsonContentType($normalizedType)) {
-                $matchedKey = ContentTypeMatcher::findContentTypeKey($responseContentType, $content);
-                if ($matchedKey !== null) {
-                    if (isset($content[$matchedKey]['itemSchema'])) {
-                        // Items are decoded by the wire type the adapters read the raw body by.
-                        $kind = SequentialBodyDecoder::kind($normalizedType);
-                        if ($kind !== null && $operation->version === OpenApiVersion::V3_2) {
-                            return ResponseSchemaResolution::decodableItemSchemaStreaming(
-                                $matchedPath,
-                                $matchedResponseKey,
-                                $matchedKey,
-                                $responseSpec,
-                                $kind,
-                                $operation->version,
-                                $operation->jsonSchemaDialect,
-                                new DiscriminatorContext($operation->spec, DiscriminatorEnforcement::isEnabled()),
-                            );
-                        }
-
-                        return ResponseSchemaResolution::itemSchemaStreaming(
-                            $matchedPath,
-                            $matchedResponseKey,
-                            $matchedKey,
-                            $responseSpec,
-                            self::itemSchemaSkipReason(
-                                $normalizedType,
-                                $kind === null ? 'no item decoder exists for this media type' : 'the document is not OpenAPI 3.2',
-                            ),
-                        );
-                    }
-
-                    // A matched non-JSON media type that declares a `schema`
-                    // is an unvalidatable contract: OpenAPI permits a schema
-                    // on any media type, but this engine only evaluates JSON
-                    // Schema (issue #254). A non-JSON entry with no `schema`
-                    // has nothing to resolve — `isset` is deliberate: an
-                    // explicit `schema: null` was already rejected loudly by
-                    // the per-media-type guard above.
-                    if (isset($content[$matchedKey]['schema'])) {
-                        // A urlencoded body parses into fields the schema can
-                        // judge (issue #488); multipart would need a part parser.
-                        if ($normalizedType === FormBodyDecoder::URLENCODED) {
-                            /** @var array<string, mixed> $schema */
-                            $schema = $content[$matchedKey]['schema'];
-
-                            return ResponseSchemaResolution::formSchema(
-                                $matchedPath,
-                                $matchedResponseKey,
-                                $matchedKey,
-                                $responseSpec,
-                                $schema,
-                                $operation->version,
-                                $operation->jsonSchemaDialect,
-                                new DiscriminatorContext($operation->spec, DiscriminatorEnforcement::isEnabled()),
-                            );
-                        }
-
-                        return ResponseSchemaResolution::nonJsonSchema(
-                            $matchedPath,
-                            $matchedResponseKey,
-                            $matchedKey,
-                            $responseSpec,
-                            sprintf(
-                                $normalizedType === FormBodyDecoder::MULTIPART
-                                    ? "response Content-Type '%s' matched spec media type '%s', "
-                                      . 'which is a multipart response this validator does not reassemble into parts'
-                                    : "response Content-Type '%s' matched non-JSON spec media type '%s', "
-                                      . 'which declares a schema this validator cannot evaluate (JSON Schema engine only)',
-                                $normalizedType,
-                                $matchedKey,
-                            ),
-                        );
-                    }
-
-                    return ResponseSchemaResolution::missingSchema($matchedPath, $matchedResponseKey, $matchedKey, $responseSpec);
-                }
-
+            $matchedKey = ContentTypeMatcher::findContentTypeKey($responseContentType, $content);
+            if ($matchedKey === null) {
                 $defined = implode(', ', array_keys($content));
 
                 return ResponseSchemaResolution::contentTypeNotDeclared(
@@ -416,24 +337,83 @@ final class ResponseSchemaResolver
                 );
             }
 
-            $jsonContentType = ContentTypeMatcher::findJsonContentType($content, $responseContentType);
+            if (!ContentTypeMatcher::isJsonContentType($normalizedType)) {
+                if (isset($content[$matchedKey]['itemSchema'])) {
+                    // Items are decoded by the wire type the adapters read the raw body by.
+                    $kind = SequentialBodyDecoder::kind($normalizedType);
+                    if ($kind !== null && $operation->version === OpenApiVersion::V3_2) {
+                        return ResponseSchemaResolution::decodableItemSchemaStreaming(
+                            $matchedPath,
+                            $matchedResponseKey,
+                            $matchedKey,
+                            $responseSpec,
+                            $kind,
+                            $operation->version,
+                            $operation->jsonSchemaDialect,
+                            new DiscriminatorContext($operation->spec, DiscriminatorEnforcement::isEnabled()),
+                        );
+                    }
 
-            // The fallback above is deliberate (a `+json` variant the spec
-            // does not enumerate still validates against the first JSON key),
-            // but it can only produce a meaningful verdict when the two
-            // schemas agree. Remember that it fired so the validator can name
-            // the undeclared media type instead of reporting the resulting
-            // shape mismatch alone (issue #435). `findContentTypeKey()` is the
-            // "declared at all" question: an exact key, an `application/*`
-            // range, or a full wildcard all count as declared.
-            if (ContentTypeMatcher::findContentTypeKey($responseContentType, $content) === null) {
-                $undeclaredJsonType = $normalizedType;
+                    return ResponseSchemaResolution::itemSchemaStreaming(
+                        $matchedPath,
+                        $matchedResponseKey,
+                        $matchedKey,
+                        $responseSpec,
+                        self::itemSchemaSkipReason(
+                            $normalizedType,
+                            $kind === null ? 'no item decoder exists for this media type' : 'the document is not OpenAPI 3.2',
+                        ),
+                    );
+                }
+
+                // A matched non-JSON media type that declares a `schema`
+                // is an unvalidatable contract: OpenAPI permits a schema
+                // on any media type, but this engine only evaluates JSON
+                // Schema (issue #254). A non-JSON entry with no `schema`
+                // has nothing to resolve — `isset` is deliberate: an
+                // explicit `schema: null` was already rejected loudly by
+                // the per-media-type guard above.
+                if (isset($content[$matchedKey]['schema'])) {
+                    // A urlencoded body parses into fields the schema can
+                    // judge (issue #488); multipart would need a part parser.
+                    if ($normalizedType === FormBodyDecoder::URLENCODED) {
+                        /** @var array<string, mixed> $schema */
+                        $schema = $content[$matchedKey]['schema'];
+
+                        return ResponseSchemaResolution::formSchema(
+                            $matchedPath,
+                            $matchedResponseKey,
+                            $matchedKey,
+                            $responseSpec,
+                            $schema,
+                            $operation->version,
+                            $operation->jsonSchemaDialect,
+                            new DiscriminatorContext($operation->spec, DiscriminatorEnforcement::isEnabled()),
+                        );
+                    }
+
+                    return ResponseSchemaResolution::nonJsonSchema(
+                        $matchedPath,
+                        $matchedResponseKey,
+                        $matchedKey,
+                        $responseSpec,
+                        sprintf(
+                            $normalizedType === FormBodyDecoder::MULTIPART
+                                ? "response Content-Type '%s' matched spec media type '%s', "
+                                  . 'which is a multipart response this validator does not reassemble into parts'
+                                : "response Content-Type '%s' matched non-JSON spec media type '%s', "
+                                  . 'which declares a schema this validator cannot evaluate (JSON Schema engine only)',
+                            $normalizedType,
+                            $matchedKey,
+                        ),
+                    );
+                }
+
+                return ResponseSchemaResolution::missingSchema($matchedPath, $matchedResponseKey, $matchedKey, $responseSpec);
             }
         }
 
-        if ($jsonContentType === null) {
-            $jsonContentType = ContentTypeMatcher::findJsonContentType($content);
-        }
+        $jsonContentType = $matchedKey ?? ContentTypeMatcher::findJsonContentType($content);
 
         // No JSON-compatible content type is defined. A declared `itemSchema`
         // stream stays a loud dedicated outcome; everything else is the
@@ -486,17 +466,6 @@ final class ResponseSchemaResolver
             $operation->version,
             $operation->jsonSchemaDialect,
             $discriminatorContext,
-            $undeclaredJsonType === null ? null : sprintf(
-                "Note: response Content-Type '%s' is not defined for %s %s (status %d) in '%s' spec; "
-                . "the reported body errors come from validating it against '%s'. Defined content types: %s",
-                $undeclaredJsonType,
-                $method,
-                $matchedPath,
-                $statusCode,
-                $specName,
-                $jsonContentType,
-                implode(', ', array_keys($content)),
-            ),
         );
     }
 
@@ -530,6 +499,15 @@ final class ResponseSchemaResolver
         );
     }
 
+    private static function malformedNode(string $specName, string $method, string $matchedPath, string $label, mixed $node): ResponseOperationResolution
+    {
+        $message = $node instanceof UnresolvedRef
+            ? sprintf("%s %s in '%s' spec cannot be validated: %s", $method, $matchedPath, $specName, $node->message)
+            : sprintf("Malformed '%s' for %s %s in '%s' spec: expected object, got %s.", $label, $method, $matchedPath, $specName, MalformedSpecNode::describe($node));
+
+        return ResponseOperationResolution::malformedSpec($specName, $method, $message, $matchedPath);
+    }
+
     /**
      * The Path-Item half of stage 0, shared by `paths` matching and targets.
      * `$label` names the Path Item in malformed-node diagnostics
@@ -550,14 +528,7 @@ final class ResponseSchemaResolver
         string $jsonSchemaDialect,
     ): ResponseOperationResolution {
         if (MalformedSpecNode::isMalformed($pathSpec)) {
-            return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
-                "Malformed '%s' for %s %s in '%s' spec: expected object, got %s.",
-                $label,
-                $method,
-                $matchedPath,
-                $specName,
-                MalformedSpecNode::describe($pathSpec),
-            ), $matchedPath);
+            return self::malformedNode($specName, $method, $matchedPath, $label, $pathSpec);
         }
 
         /** @var array<string, mixed> $pathSpec */
@@ -575,15 +546,7 @@ final class ResponseSchemaResolver
         $operationLocation = $resolvedOperation['location'];
 
         if (MalformedSpecNode::isMalformed($operation)) {
-            return ResponseOperationResolution::malformedSpec($specName, $method, sprintf(
-                "Malformed '%s.%s' for %s %s in '%s' spec: expected object, got %s.",
-                $label,
-                $operationLocation,
-                $method,
-                $matchedPath,
-                $specName,
-                MalformedSpecNode::describe($operation),
-            ), $matchedPath);
+            return self::malformedNode($specName, $method, $matchedPath, $label . '.' . $operationLocation, $operation);
         }
 
         /** @var array<string, mixed> $operation */

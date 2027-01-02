@@ -115,9 +115,8 @@ final readonly class OpenApiFakeResponse
         $responseSpec = $resolution->responseSpec ?? [];
         /** @var array<string, mixed> $content */
         $content = is_array($responseSpec['content'] ?? null) ? $responseSpec['content'] : [];
-        // The shared resolver falls back to the first JSON media type for an
-        // undeclared JSON Content-Type (a validation policy); an explicit
-        // fake selection must name a declared one.
+        // An explicit selection must name a declared media type, which a
+        // response without `content` has none of.
         $explicitKey = $contentType === null ? null : ContentTypeMatcher::findContentTypeKey($contentType, $content);
         if ($contentType !== null && $explicitKey === null) {
             throw new InvalidArgumentException(sprintf(

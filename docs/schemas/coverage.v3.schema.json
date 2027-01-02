@@ -128,7 +128,8 @@
         "total_response_count": { "type": "integer" },
         "unexpected_observations": { "type": "array", "items": { "$ref": "#/$defs/unexpectedObservation" } },
         "attribute_skipped_requests": { "type": "integer" },
-        "attribute_skips": { "type": "array", "items": { "$ref": "#/$defs/attributeSkip" } }
+        "attribute_skips": { "type": "array", "items": { "$ref": "#/$defs/attributeSkip" } },
+        "spec_error": { "type": "string", "description": "Why the operation cannot be validated: the broken reference it reaches. Its responses cannot be read, so \"responses\" is empty. Absent from an operation that can be validated. Added within version 3." }
       },
       "required": [
         "endpoint",

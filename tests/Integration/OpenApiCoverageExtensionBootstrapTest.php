@@ -19,6 +19,7 @@ use function proc_open;
 use function realpath;
 use function sprintf;
 use function stream_get_contents;
+use function substr_count;
 use function sys_get_temp_dir;
 use function tempnam;
 use function uniqid;
@@ -53,16 +54,15 @@ class OpenApiCoverageExtensionBootstrapTest extends TestCase
         parent::tearDown();
     }
 
+    /** Issue #1210: only the operations that reach the reference fail, so the run goes on. */
     #[Test]
-    public function phpunit_exits_non_zero_when_registered_spec_has_unresolvable_ref(): void
+    public function phpunit_warns_and_passes_when_no_test_reaches_an_unresolvable_ref(): void
     {
-        // Filter matches no real tests so we observe the bootstrap-only path:
-        // if the suite exited 0 here, the hard-fail contract is broken.
-        [$exit, $stderr] = $this->runPhpunit('refs-unresolvable', '--filter=DoesNotMatchAnyTest');
+        [$exit, $stderr] = $this->runPhpunit('refs-unresolvable', '--filter=PartialRunDecisionTest');
 
-        $this->assertNotSame(0, $exit, "Expected non-zero exit; stderr was:\n" . $stderr);
-        $this->assertStringContainsString('FATAL: [GSO011]', $stderr);
-        $this->assertStringContainsString('refs-unresolvable', $stderr);
+        $this->assertSame(0, $exit, $stderr);
+        $this->assertSame(1, substr_count($stderr, 'WARNING: [GSO305]'), $stderr);
+        $this->assertStringContainsString('1 operation cannot be validated', $stderr);
     }
 
     #[Test]

@@ -93,11 +93,13 @@ final class SpecDocumentDecoder
     }
 
     /**
+     * @param bool $cache whether {@see YamlDocumentCache} may keep the result; only for a local file
+     *
      * @return ($reference is true ? array<string, mixed>|bool : array<string, mixed>)
      *
      * @throws InvalidOpenApiSpecException on missing YAML library, parse failure, or non-mapping root
      */
-    public static function decodeYaml(string $content, string $context, bool $reference = false): array|bool
+    public static function decodeYaml(string $content, string $context, bool $reference = false, bool $cache = false): array|bool
     {
         if (!YamlAvailability::isAvailable()) {
             throw new InvalidOpenApiSpecException(
@@ -106,6 +108,12 @@ final class SpecDocumentDecoder
                 . 'Install it via: composer require --dev symfony/yaml',
                 ref: $context,
             );
+        }
+
+        $file = $cache ? YamlDocumentCache::fileFor($content) : null;
+        $cached = $file === null ? null : YamlDocumentCache::read($file);
+        if ($cached !== null) {
+            return $cached;
         }
 
         try {
@@ -135,7 +143,12 @@ final class SpecDocumentDecoder
             );
         }
 
-        return self::ensureMappingRoot(self::normalizeObjectMaps($decoded), $context);
+        $decoded = self::ensureMappingRoot(self::normalizeObjectMaps($decoded), $context);
+        if ($file !== null) {
+            YamlDocumentCache::write($file, $decoded);
+        }
+
+        return $decoded;
     }
 
     /**

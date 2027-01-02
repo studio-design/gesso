@@ -101,7 +101,8 @@ final readonly class ViolationFingerprint
             path: $issue->path ?? $fallbackPath,
             statusCode: $issue->statusCode,
             contentType: $issue->contentType,
-            category: $issue->category,
+            // An undeclared Content-Type was a `response.body` issue in v2; its baselines still apply.
+            category: $issue->category === 'response.content_type' ? 'response.body' : $issue->category,
             instancePath: $issue->instancePath === null
                 ? null
                 : self::canonicalizeInstancePath($issue->instancePath, $instancePathEncoded),
@@ -160,19 +161,6 @@ final readonly class ViolationFingerprint
         }
 
         return $categories;
-    }
-
-    /**
-     * Whether an issue explains a failure rather than being one. The
-     * undeclared-Content-Type note (issue #435) rides along with the body
-     * errors it accounts for, so fingerprinting it would make a baseline that
-     * already covers those errors stop suppressing them the moment the note
-     * appeared — a green suite turning red on an upgrade that changed no
-     * verdict. Context issues still reach `issues()` and the JSON document.
-     */
-    public static function isContextOnly(ValidationIssue $issue): bool
-    {
-        return $issue->category === 'response.content_type';
     }
 
     /**

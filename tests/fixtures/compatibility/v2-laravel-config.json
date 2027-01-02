@@ -3,7 +3,9 @@
         "base_path": null,
         "default": null,
         "names": [],
-        "strip_prefixes": []
+        "strip_prefixes": [],
+        "cache": true,
+        "cache_dir": null
     },
     "validation": {
         "format": "auto",

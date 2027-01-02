@@ -1,4 +1,4 @@
-[OpenAPI Doctor] At least one --spec is required.
+[OpenAPI Doctor] At least one --spec is required. The project root has no openapi.yaml, openapi.yml or openapi.json to use instead.
 
 gesso doctor — check whether this package can load and enforce your contract.
 

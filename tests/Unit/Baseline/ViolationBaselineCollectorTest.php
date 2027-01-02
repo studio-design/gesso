@@ -31,30 +31,22 @@ class ViolationBaselineCollectorTest extends TestCase
     }
 
     #[Test]
-    public function the_undeclared_content_type_note_is_not_recorded(): void
+    public function an_undeclared_content_type_is_recorded_as_in_v2(): void
     {
-        // Issue #435: the note is context for the body errors, not a
-        // violation. Recording it would write an entry the enforcer never
-        // hits, which the stale-entry gate then reports on every run.
         $collector = new ViolationBaselineCollector();
         $result = OpenApiValidationResult::failure(
-            ['[/] The required properties (data) are missing', "Note: response Content-Type 'application/problem+json' is not defined …"],
+            ["Response Content-Type 'text/html' is not defined …"],
             '/v1/pets',
             '200',
-            'application/json',
-            [
-                new ValidationIssue('response.body', '[/] The required properties (data) are missing', instancePath: '', keyword: 'required', method: 'GET', path: '/v1/pets', statusCode: '200', contentType: 'application/json'),
-                new ValidationIssue('response.content_type', "Note: response Content-Type 'application/problem+json' is not defined …", method: 'GET', path: '/v1/pets', statusCode: '200', contentType: 'application/json'),
-            ],
+            issues: [new ValidationIssue('response.content_type', "Response Content-Type 'text/html' is not defined …", method: 'GET', path: '/v1/pets', statusCode: '200')],
         );
 
         $collector->recordResult('front', $result, 'GET', '/v1/pets');
 
-        $categories = array_map(
-            static fn(ViolationFingerprint $fingerprint): string => $fingerprint->category,
-            $collector->baseline()->sorted(),
+        $this->assertSame(
+            [(new ViolationFingerprint('front', 'GET', '/v1/pets', '200', null, 'response.body', null, null))->key()],
+            array_map(static fn(ViolationFingerprint $fingerprint): string => $fingerprint->key(), $collector->baseline()->sorted()),
         );
-        $this->assertSame(['response.body'], $categories);
     }
 
     #[Test]

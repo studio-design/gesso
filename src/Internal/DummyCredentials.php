@@ -71,7 +71,7 @@ final class DummyCredentials
         }
 
         try {
-            $spec = OpenApiSpecLoader::load($specName);
+            $spec = OpenApiSpecLoader::loadConfined($specName);
         } catch (RuntimeException) {
             // Broader Throwable keeps bubbling, so a programmer error is not
             // silently downgraded to "missing auth".

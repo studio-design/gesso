@@ -268,8 +268,9 @@ final class OpenApiRefResolver
      * of holding its own copy. Scoped to one {@see self::resolve()} call.
      *
      * Sound for cycle detection: a walk only completes when the target's ref
-     * closure is acyclic, and any cycle through it throws on that first walk,
-     * so a later site never needs the re-walk to detect one.
+     * closure is acyclic, and any cycle through it throws or leaves an
+     * unresolved reference on that first walk, so a later site never needs the
+     * re-walk to detect one.
      *
      * @var array<string, array<array-key, mixed>>
      */
@@ -344,6 +345,14 @@ final class OpenApiRefResolver
     private static array $originMarkers = [];
 
     /**
+     * The confined references of the resolution in progress, by message. Null
+     * when every failure throws.
+     *
+     * @var null|array<string, UnresolvedRef>
+     */
+    private static ?array $unresolved = null;
+
+    /**
      * Resolve every `$ref` entry in the spec in place and return the same
      * array. Any structural problem with a `$ref` throws
      * `InvalidOpenApiSpecException` so users get one actionable error at
@@ -377,6 +386,8 @@ final class OpenApiRefResolver
      * @param array<string, array<string, mixed>|bool> $preloadedDocuments already-verified external
      *                                                                     documents keyed by canonical identifier; seeds the
      *                                                                     per-resolution cache so refs to them never refetch
+     * @param bool $confine leave a reference with a defect of {@see UnresolvedRef::REASONS} in the
+     *                      result, confined by {@see UnresolvedRefConfinement}, instead of throwing
      *
      * @return array<string, mixed>
      *
@@ -393,6 +404,7 @@ final class OpenApiRefResolver
         array $allowedLocalRefRoots = [],
         ?RemoteAuthorization $remoteAuthorization = null,
         array $preloadedDocuments = [],
+        bool $confine = false,
     ): array {
         // OpenApiSpecLoader::configure() catches this earlier with an
         // InvalidArgumentException; this guard is for callers that
@@ -467,6 +479,7 @@ final class OpenApiRefResolver
         $outerIndexes = self::$resourceIndexes;
         $outerOriginFiles = self::$originFiles;
         $outerOriginMarkers = self::$originMarkers;
+        $outerUnresolved = self::$unresolved;
         self::$walkMemo = [];
         self::$walking = [];
         self::$recursive = [];
@@ -476,17 +489,18 @@ final class OpenApiRefResolver
         self::$resourceIndexes = [];
         self::$originFiles = [];
         self::$originMarkers = [];
+        self::$unresolved = $confine ? [] : null;
 
         try {
             self::walk($spec, $root, [], false, $context, $documentCache);
             self::markComponentSchemas($spec, $context);
             $checked = [];
             foreach (self::$recursive as $recursive) {
-                // Unnamed below an `x-` field, which no validator reads.
-                if ($recursive->name !== '') {
-                    $recursive->assertReachesAnotherValue($checked);
-                    $recursive->resolveTo(OpenApiDocumentShapeNormalizer::normalizeSchema($recursive->schema()));
-                }
+                $recursive->assertReachesAnotherValue($checked);
+                $recursive->resolveTo(OpenApiDocumentShapeNormalizer::normalizeSchema($recursive->schema()));
+            }
+            if (self::$unresolved !== null && self::$unresolved !== []) {
+                $spec = UnresolvedRefConfinement::confine($spec, self::$recursive, array_values(self::$unresolved));
             }
         } finally {
             self::$walkMemo = $outerMemo;
@@ -498,6 +512,7 @@ final class OpenApiRefResolver
             self::$resourceIndexes = $outerIndexes;
             self::$originFiles = $outerOriginFiles;
             self::$originMarkers = $outerOriginMarkers;
+            self::$unresolved = $outerUnresolved;
         }
 
         return $spec;
@@ -1527,8 +1542,20 @@ final class OpenApiRefResolver
         }
 
         if (!$insideUserNamedMap && array_key_exists('$ref', $node)) {
-            $ref = self::assertStringRef($node['$ref']);
             $siblings = $isSchema && $context->appliesRefSiblings() ? self::refSiblingsToApply($node, true) : null;
+
+            try {
+                $ref = self::assertStringRef($node['$ref']);
+                self::resolveRef($node, $ref, $root, $chain, $context, $documentCache, $isSchema, $mediaPosition);
+            } catch (InvalidOpenApiSpecException $e) {
+                $node = self::unresolved($e);
+                // For the references in them that fail too.
+                if ($siblings !== null) {
+                    self::walk($siblings, $root, $chain, false, $context, $documentCache, isSchema: true);
+                }
+
+                return;
+            }
             // Siblings narrow how the alternative validates; they do not change
             // *which* component it names, so the implicit discriminator mapping
             // has to survive them — dropping it would shrink the lowered
@@ -1536,9 +1563,10 @@ final class OpenApiRefResolver
             $implicitSchemaName = $captureImplicitSchemaName
                 ? self::implicitSchemaNameFromRef($ref)
                 : null;
-            self::resolveRef($node, $ref, $root, $chain, $context, $documentCache, $isSchema, $mediaPosition);
             if ($siblings !== null) {
                 self::walk($siblings, $root, $chain, false, $context, $documentCache, isSchema: true);
+            }
+            if ($siblings !== null && !($node[UnresolvedRefConfinement::MARK] ?? null) instanceof UnresolvedRef) {
                 $node = self::mergeRefSiblings($node, $siblings, $context->schemaDialect());
                 // The node now mixes the target with the siblings, so no
                 // single declaration names it, nor what it inherits.
@@ -1712,6 +1740,24 @@ final class OpenApiRefResolver
         return [$key === 'schema' || $key === 'itemSchema', $key === 'schemas'];
     }
 
+    /**
+     * What stays where a reference failed. Every failure caught at a site is
+     * thrown before the walk of its target begins, so it leaves no target
+     * half walked.
+     *
+     * @return array<string, UnresolvedRef>
+     *
+     * @throws InvalidOpenApiSpecException when the failure refuses the whole document
+     */
+    private static function unresolved(InvalidOpenApiSpecException $e): array
+    {
+        if (self::$unresolved === null || !in_array($e->reason, UnresolvedRef::REASONS, true)) {
+            throw $e;
+        }
+
+        return [UnresolvedRefConfinement::MARK => self::$unresolved[$e->getMessage()] ??= new UnresolvedRef($e->reason, $e->getMessage(), $e->ref)];
+    }
+
     private static function implicitSchemaNameFromRef(string $ref): ?string
     {
         $prefix = '#/components/schemas/';
@@ -1780,8 +1826,11 @@ final class OpenApiRefResolver
             // Reference Object case: an examples-map entry MAY be `{$ref: ...}`
             // per OAS 3.x to share a definition from `components.examples`.
             if (array_key_exists('$ref', $entry)) {
-                $ref = self::assertStringRef($entry['$ref']);
-                self::resolveRef($entry, $ref, $root, $chain, $context, $documentCache);
+                try {
+                    self::resolveRef($entry, self::assertStringRef($entry['$ref']), $root, $chain, $context, $documentCache);
+                } catch (InvalidOpenApiSpecException $e) {
+                    $entry = self::unresolved($e);
+                }
 
                 continue;
             }

@@ -106,13 +106,14 @@ final class ConsoleCoverageRenderer
                 $responsePct = CoverageTotals::percentage($result['responseCovered'], $result['responseTotal']);
 
                 $output .= sprintf(
-                    "\n[%s] endpoints: %d/%d fully covered (%s%%), %d partial, %d uncovered\n",
+                    "\n[%s] endpoints: %d/%d fully covered (%s%%), %d partial, %d uncovered%s\n",
                     $spec,
                     $result['endpointFullyCovered'],
                     $result['endpointTotal'],
                     $endpointPct,
                     $result['endpointPartial'],
                     $result['endpointUncovered'],
+                    CoverageTotals::unreadableSuffix([$result]),
                 );
                 $output .= sprintf(
                     "        responses: %d/%d covered (%s%%), %d skipped, %d uncovered%s%s\n",
@@ -301,11 +302,12 @@ final class ConsoleCoverageRenderer
     {
         $t = CoverageTotals::sum($results);
         $line = $results === [] ? 'Gesso coverage: HTTP not recorded' : sprintf(
-            'Gesso coverage: endpoints %d/%d (%s%%, %d uncovered), responses %d/%d (%s%%, %d uncovered, %d skipped%s%s)',
+            'Gesso coverage: endpoints %d/%d (%s%%, %d uncovered%s), responses %d/%d (%s%%, %d uncovered, %d skipped%s%s)',
             $t['endpointFullyCovered'],
             $t['endpointTotal'],
             CoverageTotals::percentage($t['endpointFullyCovered'], $t['endpointTotal']),
             $t['endpointUncovered'],
+            CoverageTotals::unreadableSuffix($results),
             $t['responseCovered'],
             $t['responseTotal'],
             CoverageTotals::percentage($t['responseCovered'], $t['responseTotal']),
@@ -453,7 +455,11 @@ final class ConsoleCoverageRenderer
             ? sprintf('%d requests skipped by #[SkipOpenApi]', $endpoint['attributeSkippedRequestCount'])
             : null;
         if ($endpoint['totalResponseCount'] === 0) {
-            $parts = $endpoint['requestReached'] ? ['request only'] : [];
+            $parts = match (true) {
+                isset($endpoint['specError']) => ['cannot be validated: ' . self::visible($endpoint['specError'])],
+                $endpoint['requestReached'] => ['request only'],
+                default => [],
+            };
             if ($skips !== null) {
                 $parts[] = $skips;
             }

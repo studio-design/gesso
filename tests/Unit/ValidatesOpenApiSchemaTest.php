@@ -298,13 +298,16 @@ class ValidatesOpenApiSchemaTest extends TestCase
     }
 
     #[Test]
-    public function vendor_json_content_type_validates(): void
+    public function an_undeclared_vendor_json_content_type_fails(): void
     {
         $body = (string) json_encode(
             ['data' => [['id' => 1, 'name' => 'Buddy', 'tag' => 'dog']]],
             JSON_THROW_ON_ERROR,
         );
         $response = $this->makeTestResponse($body, 200, ['Content-Type' => 'application/vnd.api+json']);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage("[GSO205] Response Content-Type 'application/vnd.api+json' is not defined");
 
         $this->assertOpenApiResponse(
             $response,

@@ -6,6 +6,7 @@ namespace Studio\Gesso\Validation\Support;
 
 use function count;
 use function explode;
+use function is_array;
 use function is_string;
 use function sort;
 use function str_ends_with;
@@ -28,45 +29,31 @@ final class ContentTypeMatcher
     }
 
     /**
-     * Find the JSON-compatible content type key in the spec's `content` map
-     * for a JSON-flavoured message, or for one whose Content-Type is unknown.
+     * Find the first JSON-compatible content type key in the spec's `content`
+     * map, for a message whose Content-Type is unknown.
+     * {@see findContentTypeKey()} answers for a known one.
      *
      * Resolution priority (most-specific first):
-     *   1. The media type of the message. This is what lets multi-JSON specs
-     *      (`application/json` AND `application/problem+json`) validate each
-     *      Content-Type against its own schema.
-     *   2. The first `application/json` or `+json` structured-syntax suffix (RFC 6838)
-     *   3. `application/*` — the only range that can plausibly carry JSON
+     *   1. Literal `application/json` or any `+json` structured-syntax suffix (RFC 6838)
+     *   2. `application/*` — the only range that can plausibly carry JSON
      *
      * `*&#47;*` and other `<type>/*` ranges (`text/*`, `image/*`, `multipart/*`)
      * are intentionally NOT returned: they cover non-JSON media types, and
-     * routing through JSON schema validation against them would re-introduce
-     * the silent-pass class this method is meant to eliminate. Callers that
-     * need general content-type matching (not JSON-specific) should use
-     * {@see findContentTypeKey()} instead.
+     * nothing says that this message is JSON.
      *
-     * Matching is case-insensitive and ignores media-type parameters, except
-     * between keys that differ only in them: see {@see findKey()}.
+     * Matching is case-insensitive and ignores media-type parameters.
      *
      * @param array<string, mixed> $content
-     * @param string $wireType the message's Content-Type, parameters included, when it is known
      */
-    public static function findJsonContentType(array $content, string $wireType = ''): ?string
+    public static function findJsonContentType(array $content): ?string
     {
-        if ($wireType !== '') {
-            $key = self::findKey(self::normalizeMediaType($wireType), $content, $wireType);
-            if ($key !== null) {
-                return $key;
-            }
-        }
-
         foreach ($content as $contentType => $_mediaType) {
             if (self::isJsonContentType(self::normalizeMediaType((string) $contentType))) {
                 return (string) $contentType;
             }
         }
 
-        return self::findKey('application/*', $content, $wireType);
+        return self::findKey('application/*', $content, '');
     }
 
     /**
@@ -99,6 +86,36 @@ final class ContentTypeMatcher
         }
 
         return [];
+    }
+
+    /**
+     * The keys of a response that an SDK decodes as JSON, each with the
+     * Content-Type that selects it (null for the resolver's own choice).
+     *
+     * {@see findJsonContentTypes()}, or `*&#47;*` when there is none: a generator
+     * writes it for a handler that names no media type (issue #1230). A
+     * binary one is a download, which no SDK decodes.
+     *
+     * @param array<array-key, mixed> $content
+     *
+     * @return array<string, ?string>
+     */
+    public static function decodableContentTypes(array $content): array
+    {
+        $contentTypes = [];
+        foreach (self::findJsonContentTypes($content) as $contentType) {
+            $contentTypes[$contentType] = self::normalizeMediaType($contentType) === 'application/*' ? null : $contentType;
+        }
+        $wildcard = $contentTypes === [] ? self::findContentTypeKey('application/json', $content) : null;
+        if ($wildcard !== null) {
+            // Not an array for a recursive or boolean schema.
+            $schema = is_array($content[$wildcard]) ? $content[$wildcard]['schema'] ?? null : null;
+            if (!is_array($schema) || ($schema['format'] ?? null) !== 'binary') {
+                $contentTypes[$wildcard] = 'application/json';
+            }
+        }
+
+        return $contentTypes;
     }
 
     /**

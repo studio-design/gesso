@@ -238,7 +238,7 @@ final class StrictRequiredAsserter
         }
 
         try {
-            $spec = OpenApiSpecLoader::load($specName);
+            $spec = OpenApiSpecLoader::loadConfined($specName);
         } catch (InvalidOpenApiSpecException|SpecFileNotFoundException $e) {
             // A spec file unlinked or rewritten between bootstrap and
             // ExecutionFinished is not the asserter's job to escalate

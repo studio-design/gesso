@@ -154,9 +154,9 @@ The path may be the spec template or a concrete path. See the
   `application/*` and `*/*` are sent as `application/json`; other ranges
   (`image/*`) need a concrete `$contentType` and an example. An explicit
   `$contentType` must be declared for the response, and is sent as given.
-  Bodies are generated only for the entry response validation would select (a
-  JSON media type, else `application/*`); any other entry, including `*/*`,
-  needs an example.
+  Bodies are generated only for the entry response validation would select for
+  JSON: a JSON media type, else `application/*`, or `*/*` when `$contentType`
+  names a JSON type. Any other entry needs an example.
 - **Headers**: every declared response header, from its example or its schema
   (for a header declared with `content`, its media type's example, or the
   schema of a JSON media type, sent as JSON), plus `Content-Type` when there

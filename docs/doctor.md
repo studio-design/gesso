@@ -18,6 +18,10 @@ vendor/bin/gesso doctor \
 
 The command checks file readability and parser availability, the declared OpenAPI version and JSON Schema dialect, internal and external references, schema keywords that the validator warns about, and structurally valid operations, request bodies, and response definitions. It also reports recognized features that are intentionally not enforced.
 
+Every `$ref` that cannot be resolved is reported, not only the first. The checks
+of structure, schemas and examples need the whole document, so they run once
+every reference resolves.
+
 Request-body checks share the runtime validator's structural rules for
 `requestBody`, `content`, media-type entries, `schema`, `itemSchema`, and request
 `encoding` maps and entries. Doctor reports all malformed nodes as `structure`
@@ -60,8 +64,8 @@ report means what the test suite will actually enforce:
   JSON media type also declares `schema`;
 - non-JSON media types that declare a `schema`, except form request bodies
   (`application/x-www-form-urlencoded`, `multipart/form-data`) and
-  `application/x-www-form-urlencoded` responses (an `application/*` range is
-  reported too: it validates JSON bodies only);
+  `application/x-www-form-urlencoded` responses (an `application/*` or `*/*`
+  range is reported too: it validates JSON bodies only);
 - `multipart/form-data` responses with a `schema`;
 - callbacks nested in a webhook or callback operation, which no target
   address reaches, and `webhooks` in an OpenAPI 3.0 document.

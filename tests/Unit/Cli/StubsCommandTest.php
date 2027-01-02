@@ -800,7 +800,7 @@ class StubsCommandTest extends TestCase
     }
 
     #[Test]
-    public function a_range_response_key_shadowed_by_a_json_sibling_is_reported_not_stubbed(): void
+    public function a_range_response_key_beside_a_json_sibling_is_stubbed_with_an_undeclared_json_type(): void
     {
         $spec = $this->writeInlineSpec('siblings', ['/things' => ['get' => ['responses' => ['200' => [
             'content' => [
@@ -815,29 +815,21 @@ class StubsCommandTest extends TestCase
         ]));
         $code = (string) file_get_contents($this->workDir . '/out/GetThingsTest.php');
 
-        // findJsonContentType() takes an exact match first and
-        // otherwise the first literal JSON entry, so no Content-Type can ever
-        // select the range. Stubbing it would validate the sibling's schema
-        // and leave its own tuple uncovered, so it is reported instead.
+        // A JSON type that no key declares selects the range.
         $this->assertSame(StubsCommand::EXIT_OK, $exit);
-        $this->assertSame(1, substr_count($code, 'public function test_'));
+        $this->assertSame(2, substr_count($code, 'public function test_'));
         $this->assertStringContainsString("'application/json',", $code);
-        $this->assertStringContainsString('no status code and media type select', $this->stdout);
-        $this->assertStringContainsString('GET /things  200 application/*', $this->stdout);
+        $this->assertStringContainsString("'application/vnd.gesso-stub+json',", $code);
+        $this->assertStringNotContainsString('not stubbed', $this->stdout);
 
         // Pin the resolver behaviour the decision rests on.
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure($this->workDir);
         $validator = new OpenApiResponseValidator(new StrictRequiredTracker());
-        foreach (['application/json', 'application/vnd.acme+json'] as $contentType) {
-            $this->assertTrue(
-                $validator->validate('siblings', 'GET', '/things', 200, DecodedBody::present(['exact' => 1]), $contentType)->isValid(),
-                $contentType,
-            );
-            $this->assertFalse(
-                $validator->validate('siblings', 'GET', '/things', 200, DecodedBody::present(['range' => 1]), $contentType)->isValid(),
-                $contentType,
-            );
+        foreach (['application/json' => 'exact', 'application/vnd.gesso-stub+json' => 'range'] as $contentType => $property) {
+            $validate = static fn(string $name) => $validator->validate('siblings', 'GET', '/things', 200, DecodedBody::present([$name => 1]), $contentType)->isValid();
+            $this->assertTrue($validate($property), $contentType);
+            $this->assertFalse($validate($property === 'exact' ? 'range' : 'exact'), $contentType);
         }
     }
 
@@ -848,7 +840,7 @@ class StubsCommandTest extends TestCase
             '/things' => ['get' => ['responses' => ['200' => [
                 'content' => [
                     'application/json' => ['schema' => ['type' => 'object', 'required' => ['exact'], 'properties' => ['exact' => ['type' => 'integer']]]],
-                    'application/*' => ['schema' => ['type' => 'object', 'required' => ['range'], 'properties' => ['range' => ['type' => 'integer']]]],
+                    'text/*' => ['schema' => ['type' => 'object', 'required' => ['range'], 'properties' => ['range' => ['type' => 'integer']]]],
                 ],
             ]]]],
             '/pets' => ['get' => ['responses' => ['200' => ['content' => ['application/json' => ['schema' => ['type' => 'array']]]]]]],
@@ -870,7 +862,7 @@ class StubsCommandTest extends TestCase
         $this->assertTrue($report['dry_run']);
         $this->assertSame([$this->workDir . '/out/GetPetsTest.php'], $report['written']);
         $this->assertSame([$this->workDir . '/out/GetThingsTest.php'], $report['skipped']);
-        $this->assertSame([['reason' => 'unreachable', 'detail' => 'GET /things  200 application/*']], $report['not_stubbed']);
+        $this->assertSame([['reason' => 'unreachable', 'detail' => 'GET /things  200 text/*']], $report['not_stubbed']);
         $this->assertSame(['GetThingsTest.php'], $this->generatedFiles());
     }
 
@@ -921,12 +913,12 @@ class StubsCommandTest extends TestCase
     }
 
     #[Test]
-    public function a_schema_less_range_shadowed_by_a_json_sibling_is_stubbed_as_a_non_json_type(): void
+    public function a_schema_less_range_is_stubbed_as_a_non_json_type(): void
     {
         $spec = $this->writeInlineSpec('schemaless', ['/things' => ['get' => ['responses' => ['200' => [
             'content' => [
                 'application/json' => ['schema' => ['type' => 'object', 'required' => ['exact'], 'properties' => ['exact' => ['type' => 'integer']]]],
-                'application/*' => [],
+                'text/*' => [],
             ],
         ]]]]]);
 
@@ -936,14 +928,12 @@ class StubsCommandTest extends TestCase
         ]));
         $code = (string) file_get_contents($this->workDir . '/out/GetThingsTest.php');
 
-        // The JSON resolver never selects the range past a literal JSON key,
-        // but the general one matches it in its second pass — and with no
-        // schema on the range, that route resolves cleanly instead of ending
-        // in the "schema this engine cannot evaluate" skip. So the tuple is
-        // reachable and gets a stub rather than an unreachable report.
+        // Only `application/*` is selected by a JSON type, but with no schema
+        // on a range, a non-JSON type resolves cleanly instead of ending in
+        // the "schema this engine cannot evaluate" skip.
         $this->assertSame(2, substr_count($code, 'public function test_'));
         $this->assertStringNotContainsString('not stubbed', $this->stdout);
-        $this->assertStringContainsString("'application/vnd.gesso-stub',", $code);
+        $this->assertStringContainsString("'text/vnd.gesso-stub',", $code);
 
         // Pin the resolver behaviour the decision rests on: the sent type must
         // come back as the declared key, or the stub would close the wrong
@@ -951,10 +941,10 @@ class StubsCommandTest extends TestCase
         OpenApiSpecLoader::reset();
         OpenApiSpecLoader::configure($this->workDir);
         $result = (new OpenApiResponseValidator(new StrictRequiredTracker()))
-            ->validate('schemaless', 'GET', '/things', 200, DecodedBody::present(['anything' => true]), 'application/vnd.gesso-stub');
+            ->validate('schemaless', 'GET', '/things', 200, DecodedBody::present(['anything' => true]), 'text/vnd.gesso-stub');
         $this->assertTrue($result->isValid());
         $this->assertFalse($result->isSkipped());
-        $this->assertSame('application/*', $result->matchedContentType());
+        $this->assertSame('text/*', $result->matchedContentType());
     }
 
     #[Test]
@@ -1172,9 +1162,8 @@ class StubsCommandTest extends TestCase
     public function an_unsendable_request_body_does_not_block_the_response_only_adapter(): void
     {
         $spec = $this->writeInlineSpec('unsendable', ['/things' => ['post' => [
-            // Nothing validates against `text/*`: findJsonContentType() only
-            // falls back to `application/*`, so no JSON type selects it, and
-            // the form types the non-JSON route can still check are not
+            // Nothing a client sends validates against `text/*`: JSON types
+            // are `application/…`, and the form types the non-JSON route can still check are not
             // covered by a `text` range either.
             'requestBody' => ['required' => true, 'content' => ['text/*' => ['schema' => ['type' => 'object']]]],
             'responses' => ['200' => ['content' => ['application/json' => ['schema' => ['type' => 'object']]]]],

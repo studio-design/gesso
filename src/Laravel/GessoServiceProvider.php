@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Studio\Gesso\Laravel;
 
+use const FILTER_VALIDATE_BOOLEAN;
+
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\Laravel\Commands\GessoConfigMigrateCommand;
 use Studio\Gesso\Laravel\Commands\GessoRulesCommand;
 use Studio\Gesso\Laravel\Commands\OpenApiRoutesCommand;
@@ -22,6 +25,7 @@ use function array_filter;
 use function array_is_list;
 use function array_values;
 use function ctype_digit;
+use function filter_var;
 use function in_array;
 use function is_array;
 use function is_file;
@@ -64,8 +68,9 @@ class GessoServiceProvider extends ServiceProvider
         }
 
         $path = $this->app->basePath(GessoConfig::FILENAME);
-        $shared = is_file($path) ? GessoConfig::loadAtBoot($path) : GessoConfig::defaults();
         $existing = $configuration->get(self::CONFIG_KEY, []);
+        $detectSpec = !is_array($existing['spec'] ?? null) || !GessoConfig::selectsSpec($existing['spec']);
+        $shared = is_file($path) ? GessoConfig::loadAtBoot($path, $detectSpec) : GessoConfig::unconfigured($this->app->basePath(), $detectSpec);
 
         // Values the app already set under the same key paths keep priority;
         // lists are replaced whole, never concatenated.
@@ -83,6 +88,12 @@ class GessoServiceProvider extends ServiceProvider
         // `validation.max_errors` does.
         SchemaValueValidator::configureCacheMemory(self::nonNegativeInt(LaravelConfig::get('fuzz.cache_memory_mb')));
         SchemaValidatorRunner::configureSharedBudget(self::nonNegativeInt(LaravelConfig::get('validation.schema_cache_kb')));
+
+        $cacheDirectory = LaravelConfig::get('spec.cache_dir');
+        YamlDocumentCache::configure(
+            filter_var(LaravelConfig::get('spec.cache', true), FILTER_VALIDATE_BOOLEAN),
+            is_string($cacheDirectory) && $cacheDirectory !== '' ? $cacheDirectory : null,
+        );
 
         $this->configureSpecLoader();
 
