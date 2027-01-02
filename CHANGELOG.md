@@ -10,6 +10,55 @@ the README for the full surface contract.
 
 ## Unreleased
 
+## [3.0.0-beta.9](https://github.com/studio-design/gesso/compare/v3.0.0-beta.8...v3.0.0-beta.9) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **coverage:** explore and count sdk responses declared only with */* ([#1243](https://github.com/studio-design/gesso/issues/1243))
+* **validation:** fail a json content type that the document does not declare ([#1231](https://github.com/studio-design/gesso/issues/1231))
+* **validation:** match media type keys that carry parameters ([#1229](https://github.com/studio-design/gesso/issues/1229))
+* **symfony:** validate every exchange by default ([#1225](https://github.com/studio-design/gesso/issues/1225))
+* **laravel:** validate every request and response by default ([#1221](https://github.com/studio-design/gesso/issues/1221))
+
+### Features
+
+* **config:** use the openapi document in the project root when none is set ([#1242](https://github.com/studio-design/gesso/issues/1242)) ([40949f2](https://github.com/studio-design/gesso/commit/40949f2af31cee7b16ae75e0768cb6048b27f6bb))
+* **coverage:** explore and count sdk responses declared only with */* ([#1243](https://github.com/studio-design/gesso/issues/1243)) ([26e52ce](https://github.com/studio-design/gesso/commit/26e52cedc56d75cf339253b07eb8a6b606b425fc))
+* **coverage:** report operations that cannot be validated ([#1236](https://github.com/studio-design/gesso/issues/1236)) ([f00953a](https://github.com/studio-design/gesso/commit/f00953a26bca23fdc0de3fdd06aa412861d0f039))
+* **laravel:** configure the spec loader from gesso.php without the phpunit extension ([#1217](https://github.com/studio-design/gesso/issues/1217)) ([84e0a53](https://github.com/studio-design/gesso/commit/84e0a53e8b97e07b5d1ea2c7dd2e018499da7730))
+* **laravel:** ship an agent skill that laravel boost installs ([#1195](https://github.com/studio-design/gesso/issues/1195)) ([fd13359](https://github.com/studio-design/gesso/commit/fd133593ae0233aa0b26d8b6115cddc22c0e916a))
+* **laravel:** validate every request and response by default ([#1221](https://github.com/studio-design/gesso/issues/1221)) ([096ff6c](https://github.com/studio-design/gesso/commit/096ff6c2784e7d87b4e89829f63b613ccf5660f7))
+* **spec:** confine an unresolvable $ref to the operations that reach it ([#1235](https://github.com/studio-design/gesso/issues/1235)) ([8a619f8](https://github.com/studio-design/gesso/commit/8a619f873f2678b3a69a10a293ed8173bbe4ac77))
+* **symfony:** validate every exchange by default ([#1225](https://github.com/studio-design/gesso/issues/1225)) ([fff3a04](https://github.com/studio-design/gesso/commit/fff3a04dddc93eeec5fbc39730dfe0a7b8886cc9))
+* **validation:** fail a json content type that the document does not declare ([#1231](https://github.com/studio-design/gesso/issues/1231)) ([7258722](https://github.com/studio-design/gesso/commit/725872230375214783af1afc71f4b31ea955679b))
+
+
+### Bug Fixes
+
+* **cli:** keep doctor within the default memory limit on large specs ([#1222](https://github.com/studio-design/gesso/issues/1222)) ([6e0c22a](https://github.com/studio-design/gesso/commit/6e0c22a6196d2d6466db67add0adb66e2bb6f832))
+* **config:** name the 3.0 settings in messages and docs ([#1200](https://github.com/studio-design/gesso/issues/1200)) ([1ae0076](https://github.com/studio-design/gesso/commit/1ae007613247f490c2225cbab2d628488417a649))
+* **contract:** let contract checks run with automatic validation on ([#1219](https://github.com/studio-design/gesso/issues/1219)) ([a36a9d7](https://github.com/studio-design/gesso/commit/a36a9d73bb4e23c63b31354e5720290bb55aa4d1))
+* **coverage:** let a threshold of 100 fail when one row is missing ([#1199](https://github.com/studio-design/gesso/issues/1199)) ([f2a6b28](https://github.com/studio-design/gesso/commit/f2a6b28180fdcd097d136cdbe13fa6d519ff14f9))
+* **coverage:** say when a parallel run leaves the gates unevaluated ([#1228](https://github.com/studio-design/gesso/issues/1228)) ([4910bd6](https://github.com/studio-design/gesso/commit/4910bd6001ee935ec669a2fbc597548538b44738))
+* **diagnostics:** redact sensitive JSON fields in curl reproductions ([#1224](https://github.com/studio-design/gesso/issues/1224)) ([9bb76b3](https://github.com/studio-design/gesso/commit/9bb76b3d9f2287524e438c9305346282655c1b0b))
+* **examples:** verify Scramble failures with single-line agent JSON ([#1223](https://github.com/studio-design/gesso/issues/1223)) ([288b698](https://github.com/studio-design/gesso/commit/288b6989f1eb3f98b3d382aee5779196614b80d2))
+* **laravel:** report advisory warnings instead of throwing them ([#1186](https://github.com/studio-design/gesso/issues/1186)) ([441684e](https://github.com/studio-design/gesso/commit/441684e817c2db087b535696ba171a9ef9df775f))
+* **spec:** confine an invalid path template to its own requests ([#1232](https://github.com/studio-design/gesso/issues/1232)) ([0b48ef1](https://github.com/studio-design/gesso/commit/0b48ef1a326a8c2bcf5667c07b10f3925a527fb7))
+* **spec:** name $schema when a schema's own dialect is unsupported ([#1198](https://github.com/studio-design/gesso/issues/1198)) ([7ff32eb](https://github.com/studio-design/gesso/commit/7ff32ebb4fa181eaf17bdd13f150963dd408bad1))
+* **spec:** name the phpunit extension when no base path is configured ([#1184](https://github.com/studio-design/gesso/issues/1184)) ([e59cc8c](https://github.com/studio-design/gesso/commit/e59cc8c2ae874381d566851b340052d171ad1e50))
+* **spec:** treat the value of a specification extension as data ([#1233](https://github.com/studio-design/gesso/issues/1233)) ([94ae527](https://github.com/studio-design/gesso/commit/94ae527dbf0e520c114885f3c3b2f36e22875d53))
+* **validation:** accept the names of the openapi format registry ([#1185](https://github.com/studio-design/gesso/issues/1185)) ([6c5d5dd](https://github.com/studio-design/gesso/commit/6c5d5ddbd0b4a4a53c6d146cea7f72e08e27be4e))
+* **validation:** find the operation when two paths differ only in a parameter name ([#1193](https://github.com/studio-design/gesso/issues/1193)) ([a84efca](https://github.com/studio-design/gesso/commit/a84efca5e0e6193d59932e9059b32ec21b2618bb))
+* **validation:** match media type keys that carry parameters ([#1229](https://github.com/studio-design/gesso/issues/1229)) ([f9471d3](https://github.com/studio-design/gesso/commit/f9471d325cb7181d8838583c41e6ca5da9f1f9f1))
+
+
+### Performance Improvements
+
+* **spec:** do not load the case generator to configure the loader ([#1203](https://github.com/studio-design/gesso/issues/1203)) ([6c50d4c](https://github.com/studio-design/gesso/commit/6c50d4c8543fb2bacfc74dc4af35365f936593bd))
+* **spec:** keep decoded yaml documents between processes ([#1237](https://github.com/studio-design/gesso/issues/1237)) ([b249af0](https://github.com/studio-design/gesso/commit/b249af0aad4c6923dbf24c4759b668d3e89b76ee))
+* **spec:** load large documents faster and with less memory ([#1194](https://github.com/studio-design/gesso/issues/1194)) ([31d2f63](https://github.com/studio-design/gesso/commit/31d2f636c3d492bbc7ac259470f566eee33f4922))
+
 ## [3.0.0-beta.8](https://github.com/studio-design/gesso/compare/v3.0.0-beta.7...v3.0.0-beta.8) (2026-12-28)
 
 
