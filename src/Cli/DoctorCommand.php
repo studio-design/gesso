@@ -37,6 +37,7 @@ use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\SpecPath;
 use Studio\Gesso\Internal\ToolVersion;
 use Studio\Gesso\Internal\UnreferencedEnumScanner;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
@@ -227,6 +228,7 @@ final class DoctorCommand
         try {
             $detectSpec = ($options['specs'] ?? []) === [];
             $config = $truncated ? GessoConfig::unconfigured(getcwd() ?: '.', $detectSpec) : GessoConfig::load($options['config'] ?? null, $detectSpec);
+            YamlDocumentCache::useConfig($config);
             $options = self::withSharedDefaults($options, ConfigurationBridge::phpunit($config));
         } catch (InvalidGessoConfigurationException $e) {
             return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage(), self::USAGE_PREFIX);

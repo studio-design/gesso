@@ -283,6 +283,6 @@ final class ExternalRefLoader
 
         $content = (string) file_get_contents($absolutePath);
 
-        return SpecDocumentDecoder::decodeYaml($content, $refPath, reference: true);
+        return SpecDocumentDecoder::decodeYaml($content, $refPath, reference: true, cache: true);
     }
 }

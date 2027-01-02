@@ -302,6 +302,15 @@ leaf with no v2 spelling. It takes the values of its `laravel` namesake, whose
 name it keeps, and defaults to `true` like it. It covers the automatic validation
 only: the explicit Symfony assertions never filled in credentials.
 
+Amendment, 2027-01-01: `spec.cache` and `spec.cache_dir` (#1215) are new
+leaves with no v2 spelling, default `true` and `null`. The decoded form of a
+large YAML spec is kept on disk between processes, in the system's temporary
+directory unless `spec.cache_dir` names another. They sit under `spec` by the
+2026-12-17 rule that a cache belongs to the section whose cost it bounds. They
+are two leaves, unlike `coverage.traffic_dir`, because the cache is on without a
+directory: one leaf would have to be a path or `false`, a type no other key has.
+There is no environment variable; `TMPDIR` already moves the default.
+
 `baseline` and `baseline_stale` are top-level keys rather than a `baseline`
 section with four leaves: under rule 1 the array must transcribe #502's two string
 keys, and grouping by baseline instead of by attribute would make the array and

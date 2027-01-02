@@ -279,7 +279,7 @@ final class SpecRepository
         try {
             $decoded = match ($extension) {
                 'json' => SpecDocumentDecoder::decodeJson($content, $path),
-                'yaml', 'yml' => SpecDocumentDecoder::decodeYaml($content, $path),
+                'yaml', 'yml' => SpecDocumentDecoder::decodeYaml($content, $path, cache: true),
                 default => throw new InvalidOpenApiSpecException(
                     InvalidOpenApiSpecReason::UnsupportedExtension,
                     "Unsupported spec extension: .{$extension}",

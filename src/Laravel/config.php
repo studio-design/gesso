@@ -20,6 +20,10 @@ return [
         // 'names' => ['api', 'admin'],
         // Request-path prefixes stripped before matching OpenAPI paths.
         // 'strip_prefixes' => ['/api'],
+        // Decoded YAML specs are kept in the system's temporary directory, so
+        // the next process loads them faster. Move them, or turn it off.
+        // 'cache_dir' => 'storage/framework/cache',
+        // 'cache' => false,
     ],
 
     // 'validation' => [

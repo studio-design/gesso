@@ -112,6 +112,8 @@ final class GessoConfig
             'default' => ['type' => 'string', 'default' => null],
             'names' => ['type' => 'strings', 'default' => []],
             'strip_prefixes' => ['type' => 'strings', 'default' => []],
+            'cache' => ['type' => 'bool', 'default' => true],
+            'cache_dir' => ['type' => 'path', 'default' => null],
         ],
         'validation' => [
             'format' => ['type' => 'enum', 'values' => ['text', 'json', 'agent', 'auto'], 'default' => 'auto'],

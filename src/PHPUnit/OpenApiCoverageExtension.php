@@ -52,6 +52,7 @@ use Studio\Gesso\Internal\EnumScanner;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\PartialRunDecision;
 use Studio\Gesso\Internal\RunState;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\Schema\EnumDriftReport;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
@@ -337,6 +338,11 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             }
         }
         $stripPrefixes = $parameters->has('strip_prefixes') ? $parameters->strings('strip_prefixes') : null;
+        YamlDocumentCache::configure(
+            self::resolveBooleanFlag($parameters, 'spec_cache', true),
+            $parameters->has('spec_cache_dir') ? $parameters->get('spec_cache_dir') : null,
+        );
+        $child['yamlCache'] = YamlDocumentCache::directory();
         self::configureSpecLoader($basePath, $stripPrefixes);
         $child['basePath'] = $basePath;
         $child['stripPrefixes'] = $stripPrefixes;
@@ -913,6 +919,9 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         }
         if (isset($settings['schemaCacheKb'])) {
             SchemaValidatorRunner::configureSharedBudget($settings['schemaCacheKb']);
+        }
+        if (isset($settings['yamlCache'])) {
+            YamlDocumentCache::useDirectory($settings['yamlCache']);
         }
         // The parent created the directory; each process writes its own file.
         if (isset($settings['trafficDir'])) {
