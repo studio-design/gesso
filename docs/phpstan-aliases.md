@@ -7,7 +7,7 @@ Runtime validation checks the responses your tests produce. A branch no test
 reaches, such as a conditional key, a value that is `null` only in production
 data, or an enum case added later, is never checked. `gesso phpstan:aliases`
 writes the spec's schemas as PHPStan
-[global type aliases](https://phpstan.org/writing-php-code/phpdoc-types#global-type-aliases),
+[global type aliases](https://phpstan.org/writing-php-code/type-aliases#global-type-aliases),
 so PHPStan checks every branch of the code that builds a response body.
 
 ```bash
