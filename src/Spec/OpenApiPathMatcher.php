@@ -63,6 +63,9 @@ final class OpenApiPathMatcher
      */
     private array $compiledPathsBySegmentCount;
 
+    /** @var array<string, string> spec path => why no request can be validated against it */
+    private array $refusals = [];
+
     /**
      * @param string[] $specPaths
      * @param string[] $stripPrefixes Prefixes to strip from request paths before matching (e.g., ['/api'])
@@ -113,10 +116,10 @@ final class OpenApiPathMatcher
                             // The grammar allows `{a}{b}`, but nothing decides where
                             // one value ends and the next begins. OpenAPI leaves
                             // ambiguous matching to tooling; refuse to guess a split.
-                            throw new InvalidArgumentException(sprintf(
+                            $this->refusals[$specPath] ??= sprintf(
                                 "Adjacent path placeholders with no literal between them in spec path '%s'. The boundary between their values is ambiguous.",
                                 $specPath,
-                            ));
+                            );
                         }
 
                         continue;
@@ -125,13 +128,13 @@ final class OpenApiPathMatcher
                     // OpenAPI forbids duplicate placeholder names in a single template.
                     // If we silently overwrote the earlier capture, one of the segments
                     // would skip validation depending on position — a direction-dependent
-                    // silent pass. Refuse to compile instead.
+                    // silent pass. Refuse the requests of this template instead.
                     if (in_array($piece, $paramNames, true)) {
-                        throw new InvalidArgumentException(sprintf(
+                        $this->refusals[$specPath] ??= sprintf(
                             "Duplicate path placeholder name '%s' in spec path '%s'. OpenAPI requires unique placeholder names within a single template.",
                             $piece,
                             $specPath,
-                        ));
+                        );
                     }
 
                     // A value ends at the first occurrence of the literal that
@@ -273,8 +276,7 @@ final class OpenApiPathMatcher
      * this a suite recompiles the same spec for every test (issue #720). The
      * key is the arguments themselves, in order (declaration order, prefix
      * order and base-path order all decide matches), so a changed spec or
-     * `strip_prefixes` gets its own matcher. A template that fails to compile
-     * is not remembered and throws on every call.
+     * `strip_prefixes` gets its own matcher.
      *
      * @param string[] $specPaths
      * @param string[] $stripPrefixes
@@ -304,6 +306,18 @@ final class OpenApiPathMatcher
         return $path !== '/' && str_ends_with($path, '/') ? rtrim($path, '/') : $path;
     }
 
+    /**
+     * The templates that are invalid in OpenAPI. A request that matches one
+     * throws with the reason; the other templates are not affected.
+     *
+     * @return array<string, string> spec path => reason
+     */
+    public function refusals(): array
+    {
+        return $this->refusals;
+    }
+
+    /** @throws InvalidArgumentException when the request path matches a template in {@see self::refusals()} */
     public function match(string $requestPath): ?string
     {
         return $this->matchWithVariables($requestPath)['path'] ?? null;
@@ -380,22 +394,27 @@ final class OpenApiPathMatcher
      * hazard that would arise if we decoded here.
      *
      * @return null|array{path: string, variables: array<string, string>}
+     *
+     * @throws InvalidArgumentException when the request path matches a template in {@see self::refusals()}
      */
     public function matchWithVariables(string $requestPath): ?array
     {
         $match = $this->lookup($this->normalizeRequestPath($requestPath)['path']);
-        if ($match !== null || !$this->appliesServerBasePaths()) {
-            return $match;
-        }
-
-        $served = [];
-        foreach ($this->serverBasePathCandidates($requestPath) as $candidate) {
-            if ($candidate['served']) {
-                $served[$candidate['match']['path']] ??= $candidate['match'];
+        if ($match === null && $this->appliesServerBasePaths()) {
+            $served = [];
+            foreach ($this->serverBasePathCandidates($requestPath) as $candidate) {
+                if ($candidate['served']) {
+                    $served[$candidate['match']['path']] ??= $candidate['match'];
+                }
             }
+            $match = count($served) === 1 ? reset($served) : null;
         }
 
-        return count($served) === 1 ? reset($served) : null;
+        if ($match !== null && isset($this->refusals[$match['path']])) {
+            throw new InvalidArgumentException($this->refusals[$match['path']]);
+        }
+
+        return $match;
     }
 
     /**

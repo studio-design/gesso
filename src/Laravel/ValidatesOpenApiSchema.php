@@ -1213,8 +1213,8 @@ trait ValidatesOpenApiSchema
                 ? $this->matchOperation(OpenApiSpecLoader::pathMatcher($specName), $paths, $method, $path)
                 : null;
         } catch (InvalidArgumentException) {
-            // A path template the matcher cannot compile. The validator
-            // reports it when validation runs; a skip is only counted.
+            // The path matches an invalid template. The validator reports it
+            // when validation runs; a skip is only counted.
             $matched = null;
         }
 

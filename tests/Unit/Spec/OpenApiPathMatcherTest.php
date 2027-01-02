@@ -441,16 +441,16 @@ class OpenApiPathMatcherTest extends TestCase
     }
 
     #[Test]
-    public function constructor_rejects_duplicate_placeholder_names(): void
+    public function a_request_that_matches_duplicate_placeholder_names_is_refused(): void
     {
         // OpenAPI forbids the same placeholder name appearing twice in one template.
         // Silently overwriting earlier captures would let one of the two segments bypass
         // contract validation entirely (direction-dependent silent pass), so the matcher
-        // refuses to compile such a template.
+        // refuses every request of such a template.
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage("Duplicate path placeholder name 'id' in spec path '/a/{id}/b/{id}'");
 
-        new OpenApiPathMatcher(['/a/{id}/b/{id}']);
+        (new OpenApiPathMatcher(['/a/{id}/b/{id}']))->match('/a/1/b/2');
     }
 
     /** @param ?array{path: string, variables: array<string, string>} $expected */
@@ -507,21 +507,21 @@ class OpenApiPathMatcherTest extends TestCase
     }
 
     #[Test]
-    public function constructor_rejects_adjacent_placeholders(): void
+    public function a_request_that_matches_adjacent_placeholders_is_refused(): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage("Adjacent path placeholders with no literal between them in spec path '/v/{a}{b}'");
 
-        new OpenApiPathMatcher(['/v/{a}{b}']);
+        (new OpenApiPathMatcher(['/v/{a}{b}']))->match('/v/12');
     }
 
     #[Test]
-    public function constructor_rejects_duplicate_placeholder_names_within_one_segment(): void
+    public function a_request_that_matches_duplicate_names_within_one_segment_is_refused(): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage("Duplicate path placeholder name 'id' in spec path '/v/{id}-{id}'");
 
-        new OpenApiPathMatcher(['/v/{id}-{id}']);
+        (new OpenApiPathMatcher(['/v/{id}-{id}']))->match('/v/1-2');
     }
 
     #[Test]
@@ -539,11 +539,26 @@ class OpenApiPathMatcherTest extends TestCase
     }
 
     #[Test]
-    public function shared_does_not_remember_a_template_that_fails_to_compile(): void
+    public function a_refused_template_does_not_affect_other_paths(): void
+    {
+        $matcher = new OpenApiPathMatcher(['/a', '/b/{x}/{x}', '/b/{x}/fixed', '/c/{id}', '/d/{a}{b}'], [], ['/api' => ['/c/{id}']]);
+
+        $this->assertSame(['/b/{x}/{x}', '/d/{a}{b}'], array_keys($matcher->refusals()));
+        $this->assertSame('/a', $matcher->match('/a'));
+        $this->assertSame('/b/{x}/fixed', $matcher->match('/b/1/fixed'));
+        $this->assertSame('/c/{id}', $matcher->match('/api/c/1'));
+        $this->assertNull($matcher->match('/unknown'));
+        // Not served under the base path, so not the match, and diagnostics can still name it.
+        $this->assertNull($matcher->match('/api/b/1/2'));
+        $this->assertSame('/b/{x}/{x}', $matcher->matchWithoutPrefixStripping('/b/1/2'));
+    }
+
+    #[Test]
+    public function shared_refuses_an_invalid_template_on_every_call(): void
     {
         foreach ([1, 2] as $_attempt) {
             try {
-                OpenApiPathMatcher::shared(['/v/{id}-{id}']);
+                OpenApiPathMatcher::shared(['/v/{id}-{id}'])->match('/v/1-2');
                 $this->fail('Expected the duplicate placeholder to be rejected on every call.');
             } catch (InvalidArgumentException $e) {
                 $this->assertStringContainsString('Duplicate path placeholder', $e->getMessage());

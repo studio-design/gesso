@@ -693,12 +693,15 @@ final class DoctorCommand
             }
 
             foreach ($paths as $path => $pathItem) {
-                // Runtime compiles every `paths` key into one matcher, so a template
-                // the matcher rejects breaks validation for the whole spec.
+                // Runtime fails every request that matches a refused template,
+                // and every request of the document when one does not compile.
                 try {
-                    new OpenApiPathMatcher([(string) $path]);
+                    $refusals = (new OpenApiPathMatcher([(string) $path]))->refusals();
                 } catch (InvalidArgumentException $e) {
-                    $issues[] = $this->issue('error', 'structure', $label, $e->getMessage(), 'Put a literal between adjacent placeholders (`{a}-{b}`) and give each placeholder a unique name.');
+                    $refusals = [$e->getMessage()];
+                }
+                foreach ($refusals as $reason) {
+                    $issues[] = $this->issue('error', 'structure', $label, $reason, 'Put a literal between adjacent placeholders (`{a}-{b}`) and give each placeholder a unique name.');
                 }
                 if (MalformedSpecNode::isMalformed($pathItem)) {
                     $issues[] = $this->issue('error', 'structure', $label, sprintf('Path `%s` must be an object, got %s.', (string) $path, MalformedSpecNode::describe($pathItem)), null);
