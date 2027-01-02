@@ -66,6 +66,7 @@ Each entry in `specs.<name>.endpoints` has this shape:
 | `unexpected_observations` | `array` | Observations whose `(status, content-type)` pair is not declared in the spec. See [Unexpected observation](#unexpected-observation). |
 | `attribute_skipped_requests` | `integer` | Calls to this operation whose automatic validation `#[SkipOpenApi]` suppressed. |
 | `attribute_skips` | `array` | The same calls per reason. See [Attribute skip](#attribute-skip). |
+| `spec_error` | `string` | Only on an operation that reaches a [broken `$ref`](supported-features.md): the reference error. `responses` is empty, as they cannot be read, and the operation counts as not covered. |
 
 An uncovered response belongs to an operation that only `#[SkipOpenApi]` tests
 reached when its endpoint has `endpoint_state == "uncovered"` and
@@ -252,6 +253,8 @@ Each `entries` row has:
 - The response-row `directly_validated` flag is additive within version 3. The
   current producer always writes it; reports from earlier versions do not
   carry it, so the published schema does not list it in `required`.
+- The endpoint `spec_error` is additive within version 3. It is written only for
+  an operation that cannot be validated.
 - The wire format used by paratest worker sidecars is **separate** from this schema. Coverage, strict, and SDK tracker state are versioned independently inside the sidecar envelope. Do not consume sidecar payloads as if they were the JSON report; they omit derived report fields and have a different compatibility policy.
 
 ## Generating the file

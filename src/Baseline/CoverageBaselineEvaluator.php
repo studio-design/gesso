@@ -88,7 +88,8 @@ final class CoverageBaselineEvaluator
      * `regressions` are uncovered responses the baseline does not list — the
      * gate failure. `stale` are baseline entries that are covered now (or no
      * longer declared at all): the ratchet-down signal, removable from the
-     * file.
+     * file. An entry of an operation that cannot be validated (issue #1210) is
+     * neither: whether it is covered shows once the reference is fixed.
      *
      * @param array<string, CoverageResult> $results
      *
@@ -97,6 +98,14 @@ final class CoverageBaselineEvaluator
     public static function evaluate(CoverageBaseline $baseline, array $results): array
     {
         $current = self::collect($results);
+        $unreadable = [];
+        foreach ($results as $specName => $result) {
+            foreach ($result['endpoints'] as $endpoint) {
+                if (isset($endpoint['specError'])) {
+                    $unreadable[$specName][$endpoint['method']][$endpoint['path']] = true;
+                }
+            }
+        }
 
         return [
             'regressions' => array_values(array_filter(
@@ -105,7 +114,8 @@ final class CoverageBaselineEvaluator
             )),
             'stale' => array_values(array_filter(
                 $baseline->sorted(),
-                static fn(CoverageBaselineEntry $entry): bool => !$current->contains($entry),
+                static fn(CoverageBaselineEntry $entry): bool => !$current->contains($entry) &&
+                    !isset($unreadable[$entry->spec][$entry->method][$entry->path]),
             )),
             'uncovered' => $current->count(),
         ];

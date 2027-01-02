@@ -28,6 +28,12 @@ Webhook and callback operations are rows too, with their address as the path (`P
 
 The report also breaks the coverage rate into two numbers — the strict endpoint rate (all declared responses validated) and the response-level rate (`responseCovered / responseTotal`).
 
+An operation that reaches a [broken `$ref`](supported-features.md) keeps its
+row, with `cannot be validated` and the reference error. It counts as not
+covered in the endpoint rate. Its responses cannot be read, so they are not in
+the response rate. A Path Item that is itself a broken `$ref` has no row, as its
+methods are unknown; a warning names it. The SDK figures leave both out.
+
 SDK response exploration is reported separately as **SDK exercise coverage**.
 It measures whether eligible JSON response schemas were handed to a generated
 SDK decoder; it does not change HTTP validation coverage. A response can be
