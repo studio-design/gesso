@@ -144,7 +144,9 @@ Delete the listed entries, or re-run the generation command — it rewrites the
 file to exactly the current gaps. Either way the improvement appears in the
 diff, so it cannot be forgotten the way a threshold bump can. Entries for
 responses the spec no longer declares are reported the same way, since they
-can never be covered again.
+can never be covered again. Entries of an operation that reaches a
+[broken `$ref`](supported-features.md) are not reported: its responses cannot
+be read until the reference is fixed.
 
 ## Stopping the baseline from growing
 

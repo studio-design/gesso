@@ -23,6 +23,7 @@ use Studio\Gesso\Internal\CliIo;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Internal\ToolVersion;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\OpenApiVersion;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiPathItems;
@@ -206,6 +207,7 @@ final class CoverageGateCommand
 
         try {
             $config = GessoConfig::load($options['config'] ?? null);
+            YamlDocumentCache::useConfig($config);
         } catch (InvalidGessoConfigurationException $e) {
             return $this->usageError(FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage());
         }

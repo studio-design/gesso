@@ -53,6 +53,25 @@ the name in `spec.names` when there is exactly one. `spec.strip_prefixes`
 controls matching, independently of the `--request-prefix` option used to
 generate test requests.
 
+## A document in the project root
+
+A project whose only document is `openapi.yaml`, `openapi.yml` or `openapi.json`
+in its root does not have to name it. The root is the directory of `gesso.php`,
+or the one where it would be. While `spec.base_path`, `spec.default` and
+`spec.names` are all unset, or there is no `gesso.php`, Gesso reads the file as
+though this were written:
+
+```php
+'spec' => ['base_path' => '.', 'default' => 'openapi'],
+```
+
+The PHPUnit extension, Laravel and its commands, Symfony's `gesso:routes`,
+`gesso doctor` and `coverage:merge` all follow this rule. Two of the three files
+in the root are an error that names them. Set `spec.default` when the
+document has another name or is in another directory. A test or a command that
+names another spec, for example with `--spec`, also needs `spec.base_path`:
+while the file in the root is used, other names are looked up beside it.
+
 ## Discovery and relative paths
 
 - PHPUnit resolves the `config` parameter relative to the selected PHPUnit XML
@@ -88,8 +107,10 @@ throws, each naming its `gesso.php` key. The full mapping is in
 `vendor/bin/gesso doctor --spec=… --emit-config > gesso.php`
 ([doctor](doctor.md#generate-a-gessophp)) generates a starting file.
 
-Omitted keys keep their documented defaults. There is no built-in spec name:
-with neither `spec.names` nor `spec.default` set, the PHPUnit extension,
+Omitted keys keep their documented defaults. Without
+`spec.names`, `spec.default` and `spec.base_path`,
+[the document in the project root](#a-document-in-the-project-root) is used.
+Otherwise, with neither `spec.names` nor `spec.default` set, the PHPUnit extension,
 `coverage:merge` and `doctor` stop and list the documents found in
 `spec.base_path`. An omitted `spec.base_path`
 keeps the programmatic loader setup (and `openapi/` for the Artisan commands).
@@ -144,6 +165,7 @@ require both Bearer and an API key.
 | `spec.default` | Fallback spec for assertions; the only name in `spec.names` when omitted |
 | `spec.names` | Specs PHPUnit loads and reports coverage for; `gesso:routes` default; `[spec.default]` when omitted |
 | `spec.strip_prefixes` | Request-path prefixes stripped before matching |
+| `spec.cache` / `spec.cache_dir` | [Keep decoded YAML specs between runs](#yaml-spec-cache): on by default, in the system's temporary directory |
 | `validation.format` | `auto` (default), `text`, `json`, or `agent` [failure output](setup.md#agent-failure-output) |
 | `validation.max_errors` | Errors reported per request/response (`0` = unlimited) |
 | `validation.enforce_discriminator` | Discriminator mapping enforcement |
@@ -191,6 +213,34 @@ PSR-7 and Symfony policy hooks (`openApiSpec()`, `openApiMaxErrors()`,
 default to `spec.default` and the `validation.*` values; an override still
 wins. Key names follow
 [ADR 0005](adr/0005-v3-configuration-and-cli-naming.md).
+
+## YAML spec cache
+
+Parsing is most of the time a large YAML spec takes to load, and every PHPUnit
+process and parallel worker pays it. Gesso keeps the decoded form of a local
+YAML file of 100 KB or more, `$ref` targets included, and the next process reads
+that instead. A 2.2 MB spec loads in about a fifth of the time.
+
+```php
+'spec' => [
+    'cache_dir' => 'var/cache', // default: the system's temporary directory
+    'cache' => false,           // turn it off
+],
+```
+
+- The files are in a `gesso-yaml-<user id>` directory (`gesso-yaml` on Windows)
+  that only you can read; on Windows, access follows the parent directory. They
+  hold the content of the spec. Delete them at any time.
+- A changed file is always parsed again: the cache is found by content, not by
+  path or date. Files older than 7 days are removed when a new one is written.
+- Nothing is kept of a spec fetched over HTTP, or of JSON, which loads as fast
+  without it.
+- A cache that cannot be used, for example because another user owns the
+  directory, is skipped without a message, and the spec is parsed.
+- It works for what reads `gesso.php`: the PHPUnit extension, the Laravel
+  service provider with its commands, Symfony's `gesso:routes`, and
+  `gesso doctor`, `coverage:merge`, `coverage:gate` and `traffic:check`. In
+  Laravel, `config('gesso.spec.cache')` applies when the provider boots.
 
 ## Redacted values
 

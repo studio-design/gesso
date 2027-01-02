@@ -212,7 +212,7 @@ final class ParameterWireCheck
         $this->queryValidator = new QueryParameterValidator($this->runner);
         $this->headerValidator = new HeaderParameterValidator($this->runner);
         $this->pathValidator = new PathParameterValidator($this->runner);
-        $paths = OpenApiSpecLoader::load($specName)['paths'] ?? [];
+        $paths = OpenApiSpecLoader::loadConfined($specName)['paths'] ?? [];
         $this->paths = is_array($paths) ? array_filter($paths, is_array(...)) : [];
         // Cases carry spec-relative paths: no prefix to strip, no base path to try.
         $this->matcher = OpenApiPathMatcher::shared(array_keys($this->paths));

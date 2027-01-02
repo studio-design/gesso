@@ -20,6 +20,7 @@ use Studio\Gesso\Coverage\TestIndexTracker;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
 use Studio\Gesso\Internal\LegacyIdentity;
 use Studio\Gesso\Internal\RunState;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\PHPUnit\OpenApiCoverageExtension;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Tests\Helpers\FlatExtensionSettings;
@@ -97,6 +98,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
             'redact_names' => 'X-Token',
             'fuzz_cache_memory_mb' => '7',
             'schema_cache_kb' => '64',
+            'spec_cache_dir' => '/elsewhere',
             'traffic_dir' => $this->trafficDir,
         ]);
         $parent = $this->snapshot();
@@ -167,6 +169,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
         StrictAdditionalPropertiesPerCallChecker::reset();
         SchemaValueValidator::configureCacheMemory(null);
         SchemaValidatorRunner::configureSharedBudget(null);
+        YamlDocumentCache::configure(false);
         RunState::slots()->traffic = null;
         ViolationBaselineEnforcer::resetCurrent();
         ViolationBaselineCollector::resetCurrent();
@@ -200,6 +203,7 @@ final class OpenApiCoverageExtensionChildProcessTest extends TestCase
         $traffic = RunState::slots()->traffic;
 
         return $statics + [
+            'yamlCache' => YamlDocumentCache::directory(),
             'basePath' => OpenApiSpecLoader::exportConfiguration()['basePath'] ?? null,
             'stripPrefixes' => OpenApiSpecLoader::getStripPrefixes(),
             'recording' => [

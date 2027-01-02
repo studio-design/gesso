@@ -156,7 +156,7 @@ Everything the spec pins down is filled in:
   only a dead end when it is `required` *and* no other media type is declared:
   an optional body is simply omitted, and an operation that also offers
   urlencoded is stubbed through that. A body no Content-Type resolves back to
-  at all — a `text/*` key, which no JSON type selects and no form type covers —
+  at all — a `text/*` key, which covers no JSON type a client sends and no form type —
   is the other dead end. Either way the operation is reported as not stubbable
   for the Laravel, Pest, and Symfony adapters rather than emitted as a request
   that would silently validate as skipped. The `phpunit` adapter is unaffected
@@ -187,14 +187,11 @@ Everything the spec pins down is filled in:
   type it covers — sending the range itself would make the validator read the
   body as non-JSON and skip the schema, so a violating body would pass. The
   declared key still names the test and the coverage tuple it closes. Which
-  substitute works depends on the key: the JSON resolver takes an exact match
-  first and otherwise the first JSON entry, so a range declared *alongside* a
-  literal JSON key is unreachable through a JSON Content-Type. A non-JSON one
-  reaches it — the general matcher matches `<type>/*` in its second pass — but
-  only pays off when the range declares no `schema`, since a non-JSON type that
-  lands on one is skipped as a contract this engine cannot evaluate. So a
-  schema-less range is stubbed with a concrete non-JSON type, and a range
-  carrying a schema next to a JSON sibling is reported rather than stubbed.
+  substitute works depends on the key: `application/*` and `*/*` are sent as a JSON type
+  that no other key declares. A range such as `text/*` covers non-JSON types,
+  whose `schema` is skipped as a contract this engine cannot evaluate. So it is
+  stubbed with a concrete non-JSON type when it declares no `schema`, and
+  reported otherwise.
   The substitute is searched for rather than guessed, on both halves of the
   media type: a spec is free to declare the invented type the stub would have
   reached for, and `*/*` is only matched after every `<type>/*` sibling, so a

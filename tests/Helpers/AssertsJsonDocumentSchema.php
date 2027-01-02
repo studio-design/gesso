@@ -44,7 +44,10 @@ trait AssertsJsonDocumentSchema
      * JSON pointer into the schema file) that declares them.
      */
     private const array PRODUCER_OPTIONAL_KEYS = [
-        'coverage' => ['/$defs/spec' => ['schema_branches', 'spec_digest', 'strict_required', 'strict_additional_properties', 'test_index']],
+        'coverage' => [
+            '/$defs/spec' => ['schema_branches', 'spec_digest', 'strict_required', 'strict_additional_properties', 'test_index'],
+            '/$defs/endpoint' => ['spec_error'],
+        ],
         'coverage-gate' => ['' => ['report']],
         'suggest' => ['' => ['extends']],
         'laravel-rules' => ['/properties/unanalysed/items' => ['form_request', 'field', 'rule', 'detail']],

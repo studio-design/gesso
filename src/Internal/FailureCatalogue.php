@@ -215,7 +215,7 @@ final class FailureCatalogue
             'causes' => [
                 'The path, `spec.base_path`, or the name in `spec.names` is wrong.',
                 'The document was not generated before the command ran.',
-                'The document is not valid JSON or YAML, has a `$ref` that does not resolve, or declares an unsupported OpenAPI version or schema dialect.',
+                'The document is not valid JSON or YAML, has a `$ref` that does not resolve where the whole document is needed, or declares an unsupported OpenAPI version or schema dialect.',
             ],
             'fix' => [
                 'Run `vendor/bin/gesso doctor --spec=<path>`; it names the exact place and cause.',
@@ -248,7 +248,7 @@ final class FailureCatalogue
         'GSO103' => [
             'title' => 'Request side of the spec is malformed',
             'summary' => 'A node the request validator needs (an operation, parameter, or request body) is not shaped as OpenAPI requires, so it cannot be enforced.',
-            'causes' => ['A parameter is missing `name` or `in`, or has a non-object schema.', 'A parameter declares both or neither of `schema` and `content`, or a `content` map without exactly one media type.', 'A parameter declares a `style` its location does not allow (for example `in: header` with `style: matrix`), or a non-string `style` / non-boolean `explode`.', 'In an OpenAPI 3.2 document, an array or object `in: cookie` parameter declares `explode: false`.', 'A `$ref` resolved to the wrong kind of object.'],
+            'causes' => ['A parameter is missing `name` or `in`, or has a non-object schema.', 'A parameter declares both or neither of `schema` and `content`, or a `content` map without exactly one media type.', 'A parameter declares a `style` its location does not allow (for example `in: header` with `style: matrix`), or a non-string `style` / non-boolean `explode`.', 'In an OpenAPI 3.2 document, an array or object `in: cookie` parameter declares `explode: false`.', 'The operation reaches a `$ref` that cannot be resolved, or that resolved to the wrong kind of object.'],
             'fix' => ['Run `vendor/bin/gesso doctor` for the exact node and fix the spec.'],
             'do_not' => 'Do not skip the test; a malformed spec node fails every request to this operation.',
         ],
@@ -357,7 +357,7 @@ final class FailureCatalogue
         'GSO202' => [
             'title' => 'Response side of the spec is malformed',
             'summary' => 'A node the response validator needs (`responses`, a response object, or its content) is not shaped as OpenAPI requires.',
-            'causes' => ['`responses` is not an object.', 'A `$ref` resolved to the wrong kind of object.'],
+            'causes' => ['`responses` is not an object.', 'The operation reaches a `$ref` that cannot be resolved, or that resolved to the wrong kind of object.'],
             'fix' => ['Run `vendor/bin/gesso doctor` for the exact node and fix the spec.'],
             'do_not' => 'Do not skip the test; a malformed spec node fails every response of this operation.',
         ],
@@ -377,10 +377,10 @@ final class FailureCatalogue
         ],
         'GSO205' => [
             'title' => 'Response media type is not declared',
-            'summary' => 'The response arrived as a JSON media type the spec does not declare for this status, so the body was checked against another JSON entry. Read it together with the body failure next to it.',
+            'summary' => 'The response arrived with a `Content-Type` the spec does not declare for this status, so there is no schema to check the body against.',
             'causes' => ['The application returns `application/problem+json` but the spec only declares `application/json`, or the reverse.'],
             'fix' => ['Spec wrong: declare the media type.', 'Implementation wrong: send the documented `Content-Type`.'],
-            'do_not' => 'Do not delete the `content` entry to make the body check go away.',
+            'do_not' => 'Do not delete the `content` entry to make this check go away.',
         ],
         'GSO210' => [
             'title' => 'Response body does not match its schema',
@@ -468,7 +468,7 @@ final class FailureCatalogue
         ],
         'GSO305' => [
             'title' => 'Reference cannot be resolved',
-            'summary' => 'A `$ref` points to a missing target, a file outside the allowed root, a remote document that is not allowed, or forms a cycle that never reaches another value.',
+            'summary' => 'A `$ref` points to a missing target, a file outside the allowed root, a remote document that is not allowed, or forms a cycle that never reaches another value. In a test run, a missing target fails only the operations that reach it, and the PHPUnit extension prints this code as a warning when the run starts.',
             'causes' => [
                 'A typo in the pointer.',
                 'A remote `$ref` without `--allow-remote-refs`.',

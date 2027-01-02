@@ -19,6 +19,7 @@ use Studio\Gesso\Internal\RunState;
 use Studio\Gesso\Spec\OpenApiPathMatcher;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Spec\RecursiveSchema;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 use Studio\Gesso\Validation\Support\DeferredBodyPresence;
 use Studio\Gesso\Validation\Support\FormBodyDecoder;
@@ -348,7 +349,7 @@ final class TrafficRecorder
     /** @return Closure(string): bool */
     private function sensitivity(string $spec): Closure
     {
-        $passwordNames = $this->passwordNames[$spec] ??= self::passwordNames(OpenApiSpecLoader::load($spec));
+        $passwordNames = $this->passwordNames[$spec] ??= self::passwordNames(OpenApiSpecLoader::loadConfined($spec));
 
         $isSensitive = static function (string $name) use ($passwordNames): bool {
             if (CurlCommandFormatter::isSensitiveName($name)) {
@@ -372,6 +373,11 @@ final class TrafficRecorder
     /** @param array<string, mixed> $record */
     private function write(array $record): void
     {
+        // A broken `$ref` hides which names are `format: password`, and
+        // `traffic:check` refuses such a document anyway.
+        if (UnresolvedRef::in(OpenApiSpecLoader::loadConfined($record['spec'])) !== []) {
+            return;
+        }
         $line = json_encode($record, self::JSON_FLAGS);
         if ($line === false || strlen($line) > self::MAX_RECORD_BYTES) {
             if ($record['body']['present'] && !isset($record['body']['omitted'])) {

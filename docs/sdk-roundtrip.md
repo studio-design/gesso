@@ -146,7 +146,10 @@ exploration to contribute to SDK exercise coverage. Named
 does not identify a response `(method, path, status, content-type)`.
 
 The denominator is derived independently from the live spec. It contains every
-resolved JSON-compatible response media type with a schema, and excludes
+resolved JSON-compatible response media type with a schema. A range counts only
+when the response declares no JSON media type: `application/*`, or else `*/*`,
+which is generated and replayed as `application/json`. A `*/*` with
+`format: binary` is a download and does not count. The denominator excludes
 no-content responses, non-JSON media types, missing or non-JSON schemas, and
 OpenAPI 3.2 `itemSchema` streams. An attempt counts even if the decoder then
 throws: coverage answers whether the boundary was exercised, while the thrown
@@ -444,7 +447,7 @@ An excerpt, exported from Gesso's own `tests/fixtures/specs/fuzz-export.json`
   the key in the spec (`200`, `2XX`, `default`). For `default`, the wire
   status is the representative Gesso picks, which can be outside 200–599;
   filter on it if your HTTP stub rejects such statuses. `content_type` is the
-  declared media type and can be a range such as `application/*`.
+  declared media type and can be a range, `application/*` or `*/*`.
 - `seed` and `case` are the per-operation seed and the case index. With
   them, PHP regenerates the case: `OpenApiResponseExplorer::explore()` for a
   response, `OpenApiEndpointExplorer::explore()` for a `valid` request, and

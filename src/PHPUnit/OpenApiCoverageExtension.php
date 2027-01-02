@@ -29,6 +29,7 @@ use Studio\Gesso\Baseline\ViolationBaselineCollector;
 use Studio\Gesso\Baseline\ViolationBaselineEnforcer;
 use Studio\Gesso\Baseline\ViolationBaselineFile;
 use Studio\Gesso\Config\ConfigurationBridge;
+use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Coverage\CoverageSidecarWriter;
 use Studio\Gesso\Coverage\CoverageThresholdEvaluator;
@@ -51,9 +52,11 @@ use Studio\Gesso\Internal\EnumScanner;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\PartialRunDecision;
 use Studio\Gesso\Internal\RunState;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\Schema\EnumDriftAsserter;
 use Studio\Gesso\Schema\EnumDriftReport;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Request\AcknowledgedSecuritySchemes;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesMode;
 use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesPerCallChecker;
@@ -72,6 +75,7 @@ use Studio\Gesso\ValidationOutputFormat;
 
 use function array_diff_key;
 use function array_filter;
+use function array_keys;
 use function array_slice;
 use function array_unshift;
 use function array_values;
@@ -81,6 +85,7 @@ use function count;
 use function ctype_digit;
 use function debug_backtrace;
 use function dirname;
+use function escapeshellarg;
 use function explode;
 use function getcwd;
 use function getenv;
@@ -98,6 +103,8 @@ use function method_exists;
 use function mkdir;
 use function putenv;
 use function random_bytes;
+use function realpath;
+use function register_shutdown_function;
 use function rtrim;
 use function spl_autoload_call;
 use function spl_autoload_register;
@@ -331,6 +338,11 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             }
         }
         $stripPrefixes = $parameters->has('strip_prefixes') ? $parameters->strings('strip_prefixes') : null;
+        YamlDocumentCache::configure(
+            self::resolveBooleanFlag($parameters, 'spec_cache', true),
+            $parameters->has('spec_cache_dir') ? $parameters->get('spec_cache_dir') : null,
+        );
+        $child['yamlCache'] = YamlDocumentCache::directory();
         self::configureSpecLoader($basePath, $stripPrefixes);
         $child['basePath'] = $basePath;
         $child['stripPrefixes'] = $stripPrefixes;
@@ -338,7 +350,7 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         $specs = $parameters->has('specs') ? $parameters->strings('specs') : [];
         if ($specs === []) {
             $message = 'no OpenAPI spec selected: neither spec.names nor spec.default is set.';
-            $documents = ConfigurationBridge::specDocumentsSentence($basePath);
+            $documents = $basePath === null ? GessoConfig::rootSpecSentence($parameters->directory) : ConfigurationBridge::specDocumentsSentence($basePath);
             Diagnostics::stderr(
                 '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO901') . ' ' . rtrim("{$message} {$documents}") . "\n"
                 . "  Action: set 'spec' => ['default' => '<name>'] in gesso.php.\n",
@@ -357,7 +369,15 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         // where a mid-run unlink shouldn't lose the report.
         foreach ($specs as $spec) {
             try {
-                OpenApiSpecLoader::load($spec);
+                $broken = UnresolvedRef::summary(OpenApiSpecLoader::loadConfined($spec));
+                // The process that starts parallel workers prints it for them.
+                if ($broken !== null && getenv('TEST_TOKEN') === false) {
+                    Diagnostics::stderr(
+                        '[OpenAPI Coverage] WARNING: ' . FailureCatalogue::tag('GSO305') . " spec '{$spec}': {$broken}\n"
+                        . "  Action: run `vendor/bin/gesso doctor` to list every broken reference.\n",
+                        'unresolved-refs:' . $spec,
+                    );
+                }
             } catch (SpecFileNotFoundException $e) {
                 Diagnostics::stderr(
                     '[OpenAPI Coverage] FATAL: ' . FailureCatalogue::tag('GSO011') . " spec '{$spec}' from gesso.php (spec.names or spec.default) is not loadable: {$e->getMessage()}\n"
@@ -760,6 +780,17 @@ final class OpenApiCoverageExtension implements ChildProcessHook
             return;
         }
 
+        // A partial run evaluates only the additional-properties check, in parallel or not.
+        $full = $partialRun === null;
+        self::notePendingParallelGates(array_keys(array_filter([
+            'coverage.min_coverage' => $full && ($minEndpointCoverage !== null || $minResponseCoverage !== null ||
+                $minSdkExerciseCoverage !== null || $minConstrainedResponseCoverage !== null),
+            'strict.required.run' => $full && $strictRequiredMode->isEnabled(),
+            'strict.additional_properties.run' => $strictAdditionalPropertiesMode !== StrictAdditionalPropertiesMode::Off,
+            'baseline.coverage' => $full && $coverageBaseline !== null,
+            'baseline_stale.violations' => $full && ViolationBaselineEnforcer::current() !== null && $baselineStaleMode === BaselineStaleMode::Fail,
+        ])), $full, $generationRequested, $parameters->configFile);
+
         // Issue #402: on enforcement runs, verify that every planned test
         // finished with no defects — the stale gate must not report unhit
         // entries as removable when later assertions never ran (truncated
@@ -889,6 +920,9 @@ final class OpenApiCoverageExtension implements ChildProcessHook
         if (isset($settings['schemaCacheKb'])) {
             SchemaValidatorRunner::configureSharedBudget($settings['schemaCacheKb']);
         }
+        if (isset($settings['yamlCache'])) {
+            YamlDocumentCache::useDirectory($settings['yamlCache']);
+        }
         // The parent created the directory; each process writes its own file.
         if (isset($settings['trafficDir'])) {
             TrafficRecorder::setCurrent(new TrafficRecorder($settings['trafficDir']));
@@ -939,10 +973,43 @@ final class OpenApiCoverageExtension implements ChildProcessHook
                 break;
             }
         }
-        if (!$parallel) {
-            return false;
+
+        return $parallel && self::isBootstrappedByParatest();
+    }
+
+    /**
+     * Issue #1207: no process of a parallel run evaluates a coverage gate, so
+     * the one that starts the workers says which ones wait for the merge. It
+     * does so at shutdown, below the test result, and leaves the exit code
+     * alone: CI runs the merge as its own step. A named shard is one part of a
+     * merge that its workflow already has.
+     *
+     * @param list<string> $gates `gesso.php` keys
+     */
+    private static function notePendingParallelGates(array $gates, bool $full, bool $generating, ?string $configFile): void
+    {
+        if ($gates === [] || trim((string) getenv('GESSO_SIDECAR_TOKEN')) !== '' || !self::isBootstrappedByParatest()) {
+            return;
         }
 
+        // Without --config the merge reads ./gesso.php, which may not be the file of this run.
+        $config = $configFile === null || realpath($configFile) === realpath(GessoConfig::FILENAME)
+            ? ''
+            : ' --config=' . escapeshellarg($configFile);
+        // The merge of a generating run has to generate too, or it refuses the staged baseline.
+        $environment = $generating ? 'GESSO_BASELINE_GENERATE=1 ' : '';
+        // Merging a partial run would hold a part of the suite to the threshold of the whole.
+        $action = $full
+            ? "Run `{$environment}vendor/bin/gesso coverage:merge{$config}` to get the coverage report and the result."
+            : 'Run the same selection without the parallel option to evaluate it.';
+        register_shutdown_function(static function () use ($gates, $action): void {
+            Diagnostics::stderr(sprintf("[Gesso] NOTE: this parallel run did not evaluate %s. %s\n", implode(', ', $gates), $action));
+        });
+    }
+
+    /** Whether paratest's SuiteLoader, which runs only in the process that starts the workers, is on the stack. */
+    private static function isBootstrappedByParatest(): bool
+    {
         foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
             if (($frame['class'] ?? null) === 'ParaTest\WrapperRunner\SuiteLoader') {
                 return true;

@@ -67,4 +67,8 @@ it('lists pets as documented', function () {
 [petstore] endpoints: 1/1 fully covered (100%), 0 partial, 0 uncovered
 ```
 
+`vendor/bin/pest --parallel` neither prints that report nor checks a coverage
+threshold. Run `vendor/bin/gesso coverage:merge` after it; see
+[Parallel test runners](../parallel.md).
+
 The runnable [`examples/pest`](https://github.com/studio-design/gesso/tree/main/examples/pest) project includes response and request expectations and is executed in CI. See the [Pest guide](../pest-plugin.md) for the supported expectation arguments.

@@ -23,6 +23,7 @@ const CI_ARGS = [
     'sequential-item-streams' => ['1000'],
     'shared-schema-cache' => ['100', '200'],
     'spec-load-shared-schema' => ['400', '128'],
+    'spec-load-yaml' => ['1000', '3'],
     'test-index' => ['2000'],
 ];
 

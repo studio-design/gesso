@@ -469,15 +469,14 @@ final class OpenApiResponseSpecExploration
                     $initialResolution->throwIfMalformed();
 
                     $content = $initialResolution->responseSpec['content'] ?? null;
-                    $contentTypes = is_array($content) ? ContentTypeMatcher::findJsonContentTypes($content) : [];
+                    $contentTypes = is_array($content) ? ContentTypeMatcher::decodableContentTypes($content) : [];
                     if ($contentTypes === []) {
                         yield self::unsupportedSkip($operation, $target['selector'], $initialResolution);
 
                         continue;
                     }
 
-                    foreach ($contentTypes as $contentType) {
-                        $requested = ContentTypeMatcher::normalizeMediaType($contentType) === 'application/*' ? null : $contentType;
+                    foreach ($contentTypes as $requested) {
                         $resolution = $resolver->resolveResponseSchema(
                             $operationResolution,
                             $target['wireStatus'],

@@ -120,7 +120,7 @@ class OpenApiCoverageExtensionTest extends TestCase
     }
 
     #[Test]
-    public function bootstrap_throws_invalid_spec_exception_when_ref_unresolvable(): void
+    public function bootstrap_warns_and_continues_when_a_ref_is_unresolvable(): void
     {
         $extension = new OpenApiCoverageExtension();
         $parameters = FlatExtensionSettings::parameters([
@@ -128,10 +128,12 @@ class OpenApiCoverageExtensionTest extends TestCase
             'specs' => 'refs-unresolvable',
         ]);
 
-        $this->expectException(InvalidOpenApiSpecException::class);
-        $this->expectExceptionMessage('Unresolvable $ref');
-
         $extension->setupExtension(null, $parameters, null);
+
+        $stderr = $this->readStderr();
+        $this->assertStringContainsString("WARNING: [GSO305] spec 'refs-unresolvable': 1 unresolvable \$ref, 1 operation cannot be validated.", $stderr);
+        $this->assertStringContainsString('#/components/schemas/DoesNotExist', $stderr);
+        $this->assertStringContainsString('gesso doctor', $stderr);
     }
 
     #[Test]
@@ -186,7 +188,7 @@ class OpenApiCoverageExtensionTest extends TestCase
         $extension = new OpenApiCoverageExtension();
         $parameters = FlatExtensionSettings::parameters([
             'spec_base_path' => __DIR__ . '/../../fixtures/specs',
-            'specs' => 'refs-unresolvable',
+            'specs' => 'unsupported-version',
         ]);
 
         try {
@@ -198,8 +200,8 @@ class OpenApiCoverageExtensionTest extends TestCase
 
         $contents = (string) file_get_contents($tmp);
         $this->assertStringContainsString('FATAL OpenAPI spec error', $contents);
-        $this->assertStringContainsString('refs-unresolvable', $contents);
-        $this->assertStringContainsString('[GSO011] Unresolvable $ref', $contents);
+        $this->assertStringContainsString('unsupported-version', $contents);
+        $this->assertStringContainsString('[GSO011] Unsupported OpenAPI version', $contents);
     }
 
     #[Test]
@@ -347,11 +349,11 @@ class OpenApiCoverageExtensionTest extends TestCase
         $extension = new OpenApiCoverageExtension();
         $parameters = FlatExtensionSettings::parameters([
             'spec_base_path' => __DIR__ . '/../../fixtures/specs',
-            'specs' => 'refs-valid,refs-unresolvable',
+            'specs' => 'refs-valid,unsupported-version',
         ]);
 
         $this->expectException(InvalidOpenApiSpecException::class);
-        $this->expectExceptionMessage('Unresolvable $ref');
+        $this->expectExceptionMessage('Unsupported OpenAPI version');
 
         $extension->setupExtension(null, $parameters, null);
     }

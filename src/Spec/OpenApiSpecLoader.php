@@ -201,10 +201,29 @@ final class OpenApiSpecLoader
         (self::$current ??= new SpecRepository())->setStripPrefixes($stripPrefixes);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * The whole document, with every `$ref` resolved. One that cannot be
+     * resolved, anywhere in the document, throws an InvalidOpenApiSpecException.
+     *
+     * @return array<string, mixed>
+     */
     public static function load(string $specName): array
     {
         return (self::$current ??= new SpecRepository())->load($specName, self::$httpClient, self::$requestFactory);
+    }
+
+    /**
+     * {@see self::load()} for code that reads single operations. A document
+     * with a broken `$ref` loads, and each operation that reaches one is an
+     * {@see UnresolvedRef}, which the reader must report.
+     *
+     * @internal
+     *
+     * @return array<string, mixed>
+     */
+    public static function loadConfined(string $specName): array
+    {
+        return (self::$current ??= new SpecRepository())->loadConfined($specName, self::$httpClient, self::$requestFactory);
     }
 
     /**

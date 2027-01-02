@@ -14,6 +14,7 @@ use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Internal\FailureCatalogue;
 use Studio\Gesso\Internal\RouteParity\RouteParityAnalyzer;
 use Studio\Gesso\Internal\RouteParity\RouteParityResult;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
 use Studio\Gesso\Symfony\RouteParity\SymfonyRouteInputs;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -86,6 +87,7 @@ final class GessoRoutesCommand extends Command
 
         try {
             $config = $this->config($input);
+            YamlDocumentCache::useConfig($config);
             $specNames = $this->specNames($input, $config);
             $basePath = $config->string('spec.base_path') ?? $this->projectDir . '/openapi';
             $stripPrefixes = $config->strings('spec.strip_prefixes');
@@ -144,7 +146,7 @@ final class GessoRoutesCommand extends Command
 
         $path = $this->projectDir . '/' . GessoConfig::FILENAME;
 
-        return is_file($path) ? GessoConfig::load($path) : GessoConfig::fromArray([], $this->projectDir);
+        return is_file($path) ? GessoConfig::load($path) : GessoConfig::unconfigured($this->projectDir);
     }
 
     /** @return list<string> */
@@ -160,8 +162,11 @@ final class GessoRoutesCommand extends Command
 
         $default = trim((string) $config->string('spec.default'));
         if ($default === '') {
+            $basePath = $config->string('spec.base_path');
+
             throw new InvalidArgumentException('No OpenAPI spec selected. Pass --spec or set spec.default in gesso.php. '
-                . ConfigurationBridge::specDocumentsSentence($config->string('spec.base_path') ?? $this->projectDir . '/openapi'));
+                . ConfigurationBridge::specDocumentsSentence($basePath ?? $this->projectDir . '/openapi')
+                . ($basePath === null ? ' ' . GessoConfig::rootSpecSentence($this->projectDir) : ''));
         }
 
         return [$default];

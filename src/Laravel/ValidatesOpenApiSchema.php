@@ -796,7 +796,7 @@ trait ValidatesOpenApiSchema
 
         $specName = $this->resolveOpenApiSpec();
         if ($specName === '') {
-            CleanTraceAssert::fail(self::EMPTY_SPEC_MESSAGE);
+            CleanTraceAssert::fail(self::emptySpecMessage());
         }
 
         // Idempotency key includes the spec so that validating the same
@@ -949,7 +949,7 @@ trait ValidatesOpenApiSchema
     ): ?OpenApiValidationResult {
         $specName = $this->resolveOpenApiSpec();
         if ($specName === '') {
-            CleanTraceAssert::fail(self::EMPTY_SPEC_MESSAGE);
+            CleanTraceAssert::fail(self::emptySpecMessage());
         }
 
         $resolvedPath = $path ?? $request->getPathInfo();
@@ -1201,7 +1201,7 @@ trait ValidatesOpenApiSchema
         }
 
         try {
-            $spec = OpenApiSpecLoader::load($specName);
+            $spec = OpenApiSpecLoader::loadConfined($specName);
         } catch (RuntimeException) {
             return;
         }

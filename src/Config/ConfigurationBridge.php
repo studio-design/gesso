@@ -75,6 +75,8 @@ final class ConfigurationBridge
 
     /** Settings added in v3, which have no v2 spelling to reuse as their name. */
     public const PHPUNIT_V3 = [
+        'spec_cache' => ['spec.cache', 'bool'],
+        'spec_cache_dir' => ['spec.cache_dir', 'string'],
         'redact_names' => ['validation.redact_names', 'strings'],
         'fuzz_cache_memory_mb' => ['fuzz.cache_memory_mb', 'int'],
         'schema_cache_kb' => ['validation.schema_cache_kb', 'int'],

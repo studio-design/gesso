@@ -17,6 +17,7 @@ use ReflectionProperty;
 use Studio\Gesso\Config\GessoConfig;
 use Studio\Gesso\Config\InvalidGessoConfigurationException;
 use Studio\Gesso\Fuzz\SchemaValueValidator;
+use Studio\Gesso\Internal\YamlDocumentCache;
 use Studio\Gesso\Laravel\GessoServiceProvider;
 use Studio\Gesso\Laravel\LaravelConfig;
 use Studio\Gesso\Validation\Support\SchemaValidatorRunner;
@@ -39,6 +40,7 @@ final class GessoServiceProviderIntegrationTest extends TestCase
     {
         SchemaValueValidator::configureCacheMemory(null);
         SchemaValidatorRunner::configureSharedBudget(null);
+        YamlDocumentCache::configure(false);
         parent::tearDown();
     }
 
@@ -205,6 +207,23 @@ final class GessoServiceProviderIntegrationTest extends TestCase
         $this->provider()->boot();
 
         $this->assertSame(SchemaValidatorRunner::DEFAULT_MAX_SHARED_BYTES, self::sharedSchemaBudget());
+    }
+
+    #[Test]
+    public function provider_applies_the_yaml_spec_cache_settings(): void
+    {
+        $this->provider()->register();
+        $this->provider()->boot();
+        $this->assertStringStartsWith(sys_get_temp_dir() . '/gesso-yaml', (string) YamlDocumentCache::directory());
+
+        config()->set('gesso.spec.cache_dir', '/elsewhere');
+        $this->provider()->boot();
+        $this->assertStringStartsWith('/elsewhere/gesso-yaml', (string) YamlDocumentCache::directory());
+
+        // As an environment variable would deliver it.
+        config()->set('gesso.spec.cache', 'false');
+        $this->provider()->boot();
+        $this->assertNull(YamlDocumentCache::directory());
     }
 
     #[Test]

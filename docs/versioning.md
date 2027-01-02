@@ -209,6 +209,12 @@ What still holds for them: a key, flag, or failure code is never reused for
 another meaning; `gesso explain` explains a code for as long as it exists; a
 published JSON Schema file stays published.
 
+### YAML spec cache
+
+The `spec.cache` and `spec.cache_dir` keys are covered. The files in the cache,
+their names and format, and the minimum size are internal and may change in any
+release.
+
 ### Versioned sidecar compatibility
 
 The PHP methods that produce and consume sidecar state (`exportState()` and

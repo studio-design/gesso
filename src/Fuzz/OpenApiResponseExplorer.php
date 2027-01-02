@@ -127,7 +127,7 @@ final class OpenApiResponseExplorer
             ));
         }
 
-        $spec = OpenApiSpecLoader::load($specName);
+        $spec = OpenApiSpecLoader::loadConfined($specName);
         $components = array_key_exists('components', $spec) ? $spec['components'] : [];
         self::assertComponentNode($components, 'components', $specName);
 

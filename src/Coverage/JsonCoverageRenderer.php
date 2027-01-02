@@ -98,6 +98,7 @@ use function sprintf;
  *     unexpected_observations: list<JsonUnexpected>,
  *     attribute_skipped_requests: int,
  *     attribute_skips: list<JsonAttributeSkip>,
+ *     spec_error?: string,
  * }
  * @phpstan-type JsonSpec array{
  *     aggregates: JsonAggregate,
@@ -445,7 +446,7 @@ final class JsonCoverageRenderer
                 'unexpected_observations' => self::serialiseUnexpected($endpoint['unexpectedObservations']),
                 'attribute_skipped_requests' => $endpoint['attributeSkippedRequestCount'],
                 'attribute_skips' => $endpoint['attributeSkips'],
-            ];
+            ] + (isset($endpoint['specError']) ? ['spec_error' => $endpoint['specError']] : []);
         }
 
         return $rows;

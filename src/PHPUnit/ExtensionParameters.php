@@ -13,6 +13,7 @@ use Studio\Gesso\Internal\Diagnostics;
 use Studio\Gesso\Internal\FailureCatalogue;
 
 use function array_key_exists;
+use function dirname;
 use function getcwd;
 use function implode;
 use function is_array;
@@ -39,8 +40,11 @@ final readonly class ExtensionParameters
         'enum_spec_base_path' => 'delete it; enum bindings resolve against components.schemas of the configured specs',
     ];
 
-    /** @param array<string, bool|float|int|list<string>|string> $shared */
-    private function __construct(private array $shared) {}
+    /**
+     * @param array<string, bool|float|int|list<string>|string> $shared
+     * @param null|string $configFile the file {@see load()} read, null when it found none
+     */
+    private function __construct(private array $shared, public string $directory = '.', public ?string $configFile = null) {}
 
     public static function load(ParameterCollection $parameters, ?string $directory = null): self
     {
@@ -56,14 +60,15 @@ final readonly class ExtensionParameters
             if (preg_match('~^(?:/|[A-Za-z]:[/\\\\]|\\\\\\\\)~', $path) !== 1) {
                 $path = rtrim($directory, '/\\') . '/' . $path;
             }
-            $config = $explicit || is_file($path) ? GessoConfig::load($path) : GessoConfig::defaults();
+            $configFile = $explicit || is_file($path) ? $path : null;
+            $config = $configFile !== null ? GessoConfig::load($configFile) : GessoConfig::unconfigured(dirname($path));
         } catch (InvalidGessoConfigurationException $e) {
             Diagnostics::stderr('[Gesso] FATAL: ' . FailureCatalogue::tag($e->failureCode) . ' ' . $e->getMessage() . "\n");
 
             throw $e;
         }
 
-        return new self(ConfigurationBridge::phpunit($config));
+        return new self(ConfigurationBridge::phpunit($config), dirname($path), $configFile);
     }
 
     /** @internal Test seam: settings from an already-validated configuration. */
