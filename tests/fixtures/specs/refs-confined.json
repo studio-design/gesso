@@ -1,0 +1,500 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Broken references confined to the operations that reach them",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/a": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Ok"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/b": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Nope"
+                    }
+                }
+            }
+        },
+        "/request": {
+            "post": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Ok"
+                                }
+                            }
+                        }
+                    }
+                },
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Missing"
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "pin",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "password"
+                        }
+                    }
+                ]
+            }
+        },
+        "/shared-one": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Shared"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/shared-two": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/Shared"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Ok"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/path-level": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/Nope"
+                }
+            ],
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Ok"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Ok"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/path-item": {
+            "$ref": "#/components/pathItems/Nope"
+        },
+        "/recursive": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Tree"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/recursive-other": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Leaf"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/recursive-fine": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Fine"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/alias": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Alias",
+                                    "properties": {
+                                        "y": {
+                                            "$ref": "#/components/schemas/OnlyAliasSibling"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/sibling": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Missing",
+                                    "type": "object",
+                                    "description": "with siblings",
+                                    "properties": {
+                                        "y": {
+                                            "$ref": "#/components/schemas/OnlySibling"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/file": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "./not-there.json"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/circle": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/One"
+                    }
+                }
+            }
+        },
+        "/callback": {
+            "post": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Ok"
+                                }
+                            }
+                        }
+                    }
+                },
+                "callbacks": {
+                    "done": {
+                        "{$request.body#/url}": {
+                            "post": {
+                                "responses": {
+                                    "200": {
+                                        "description": "ok",
+                                        "content": {
+                                            "application/json": {
+                                                "schema": {
+                                                    "$ref": "#/components/schemas/Missing"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/mapping": {
+            "post": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Ok"
+                                }
+                            }
+                        }
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Pet"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/scheme": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Ok"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "broken": []
+                    }
+                ]
+            }
+        }
+    },
+    "webhooks": {
+        "fine": {
+            "post": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Ok"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "broken": {
+            "post": {
+                "responses": {
+                    "200": {
+                        "description": "ok",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Missing"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "responses": {
+            "One": {
+                "$ref": "#/components/responses/Two"
+            },
+            "Two": {
+                "$ref": "#/components/responses/One"
+            }
+        },
+        "securitySchemes": {
+            "broken": {
+                "$ref": "#/components/securitySchemes/Nope"
+            }
+        },
+        "schemas": {
+            "Ok": {
+                "type": "object",
+                "required": [
+                    "id"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "Shared": {
+                "type": "object",
+                "properties": {
+                    "deep": {
+                        "type": "object",
+                        "properties": {
+                            "x": {
+                                "$ref": "#/components/schemas/Missing"
+                            }
+                        }
+                    }
+                }
+            },
+            "Unused": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "$ref": "#/components/schemas/OnlyUnused"
+                    }
+                }
+            },
+            "Tree": {
+                "type": "object",
+                "properties": {
+                    "leaf": {
+                        "$ref": "#/components/schemas/Leaf"
+                    }
+                }
+            },
+            "Leaf": {
+                "type": "object",
+                "properties": {
+                    "tree": {
+                        "$ref": "#/components/schemas/Tree"
+                    },
+                    "bad": {
+                        "$ref": "#/components/schemas/Missing"
+                    }
+                }
+            },
+            "Fine": {
+                "type": "object",
+                "properties": {
+                    "next": {
+                        "$ref": "#/components/schemas/Fine"
+                    },
+                    "id": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "Alias": {
+                "$ref": "#/components/schemas/AliasTwo"
+            },
+            "AliasTwo": {
+                "$ref": "#/components/schemas/Missing"
+            },
+            "Pet": {
+                "type": "object",
+                "required": [
+                    "kind"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    }
+                },
+                "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                        "cat": "#/components/schemas/Cat"
+                    }
+                }
+            },
+            "Cat": {
+                "type": "object",
+                "properties": {
+                    "claws": {
+                        "$ref": "#/components/schemas/Missing"
+                    }
+                }
+            }
+        }
+    }
+}

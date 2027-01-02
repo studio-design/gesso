@@ -455,21 +455,15 @@ class OpenApiSpecLoaderTest extends TestCase
     #[Test]
     public function load_preserves_previous_chain_when_attaching_spec_name(): void
     {
-        // The loader re-wraps resolver-originated throws via
+        // The loader re-wraps throws via
         // InvalidOpenApiSpecException::withSpecName(). The wrap must
         // not drop the original exception (or its own $previous), or
-        // operators lose the underlying decoder diagnostic when an
-        // external $ref target has malformed JSON.
+        // operators lose the underlying decoder diagnostic of malformed JSON.
         $tempDir = sys_get_temp_dir() . '/oct-spec-loader-prev-' . uniqid();
         mkdir($tempDir);
 
         try {
-            file_put_contents($tempDir . '/root.json', json_encode([
-                'openapi' => '3.0.3',
-                'info' => ['title' => 'Prev', 'version' => '1.0.0'],
-                'components' => ['schemas' => ['Bad' => ['$ref' => './bad.json']]],
-            ]));
-            file_put_contents($tempDir . '/bad.json', '{ not valid json');
+            file_put_contents($tempDir . '/root.json', '{ not valid json');
 
             OpenApiSpecLoader::configure($tempDir);
 
@@ -487,7 +481,6 @@ class OpenApiSpecLoaderTest extends TestCase
                 $this->assertNotNull($original->getPrevious());
             }
         } finally {
-            @unlink($tempDir . '/bad.json');
             @unlink($tempDir . '/root.json');
             @rmdir($tempDir);
         }

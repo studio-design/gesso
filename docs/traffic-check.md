@@ -83,6 +83,9 @@ The summary counts these exchanges. None of them fails the command.
   treated as passing.
 - **The base spec does not declare the operation or status.** The exchange
   belongs to an operation this branch adds, so there is nothing to break.
+- **The spec has a broken `$ref`.** Nothing is recorded for it: the recorder
+  cannot tell every `format: password` name, and this command does not load
+  such a spec. `gesso doctor` lists the references to fix.
 - **A failure at a redacted value.** The recorder replaces credential-like
   values with `<redacted>`. A validation failure at such a value, such as a
   `format: uuid` token, says nothing about the real value, so it is ignored.

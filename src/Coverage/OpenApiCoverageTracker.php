@@ -584,7 +584,7 @@ final class OpenApiCoverageTracker
      */
     public function computeCoverageOn(string $specName): array
     {
-        $spec = OpenApiSpecLoader::load($specName);
+        $spec = OpenApiSpecLoader::loadConfined($specName);
         $recordedEndpoints = $this->covered[$specName] ?? [];
         $endpoints = [];
 
@@ -1024,7 +1024,7 @@ final class OpenApiCoverageTracker
         foreach ($pathItems->withPaths($spec) as $path => $methods) {
             $path = (string) $path;
             if (!is_array($methods)) {
-                self::warnMalformed($specName, sprintf('path %s is not an object (got %s); omitted from coverage', (string) $path, get_debug_type($methods)));
+                self::warnMalformed($specName, sprintf('path %s is not an object (got %s); omitted from coverage', (string) $path, MalformedSpecNode::describe($methods)));
 
                 continue;
             }

@@ -9,6 +9,7 @@ use Studio\Gesso\Fuzz\SpecPathsPreflight;
 use Studio\Gesso\Internal\SpecDigest;
 use Studio\Gesso\Spec\OpenApiOperationResolver;
 use Studio\Gesso\Spec\OpenApiSpecLoader;
+use Studio\Gesso\Spec\UnresolvedRef;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolutionOutcome;
 use Studio\Gesso\Validation\Response\ResponseSchemaResolver;
 use Studio\Gesso\Validation\Response\ResponseStatusTargetEnumerator;
@@ -16,6 +17,7 @@ use Studio\Gesso\Validation\Strict\StrictAdditionalPropertiesReport;
 use Studio\Gesso\Validation\Strict\StrictRequiredReport;
 use Studio\Gesso\Validation\Support\ContentTypeMatcher;
 
+use function array_filter;
 use function count;
 use function is_array;
 use function is_string;
@@ -69,7 +71,7 @@ final class SdkExerciseCoverageReportBuilder
     /** @return SdkExerciseCoverageResult */
     public static function build(string $specName, SdkExerciseCoverageTracker $tracker): array
     {
-        $spec = OpenApiSpecLoader::load($specName);
+        $spec = self::withoutUnresolved(OpenApiSpecLoader::loadConfined($specName));
         $paths = SpecPathsPreflight::validatedPaths($specName, $spec);
         $resolver = new ResponseSchemaResolver();
         $remaining = $tracker->observationsForSpecOn($specName);
@@ -170,6 +172,35 @@ final class SdkExerciseCoverageReportBuilder
             'responseUnexercised' => $responseTotal - $responseExercised,
             'unexpectedObservations' => $unexpected,
         ];
+    }
+
+    /**
+     * An operation that reaches a broken `$ref` has no schema to exercise. The
+     * PHPUnit extension warns about it when it starts.
+     *
+     * @param array<string, mixed> $spec
+     *
+     * @return array<string, mixed>
+     */
+    private static function withoutUnresolved(array $spec): array
+    {
+        if (UnresolvedRef::in($spec) === [] || !is_array($spec['paths'] ?? null)) {
+            return $spec;
+        }
+        $resolved = static fn(mixed $node): bool => !$node instanceof UnresolvedRef;
+        $spec['paths'] = array_filter($spec['paths'], $resolved);
+        foreach ($spec['paths'] as $path => $pathItem) {
+            if (!is_array($pathItem)) {
+                continue;
+            }
+            $pathItem = array_filter($pathItem, $resolved);
+            if (is_array($pathItem['additionalOperations'] ?? null)) {
+                $pathItem['additionalOperations'] = array_filter($pathItem['additionalOperations'], $resolved);
+            }
+            $spec['paths'][$path] = $pathItem;
+        }
+
+        return $spec;
     }
 
     /**

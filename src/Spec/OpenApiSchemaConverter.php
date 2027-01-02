@@ -464,7 +464,7 @@ final class OpenApiSchemaConverter
         // constrain nothing.
         if (isset($schema['dependencies']) && is_array($schema['dependencies'])) {
             foreach ($schema['dependencies'] as &$sub) {
-                if ($sub === [] || (is_array($sub) && !array_is_list($sub))) {
+                if ($sub === [] || $sub instanceof UnresolvedRef || (is_array($sub) && !array_is_list($sub))) {
                     self::convertSubschemaInPlace($sub, $version, $context, $discriminator, $dialect);
                 }
             }
@@ -480,7 +480,7 @@ final class OpenApiSchemaConverter
                 // silently routed through schema lowering — the same
                 // silent-defect class the rest of this method exists to
                 // surface. An *empty* array is the empty Schema Object.
-                if ($sub === [] || (is_array($sub) && !array_is_list($sub))) {
+                if ($sub === [] || $sub instanceof UnresolvedRef || (is_array($sub) && !array_is_list($sub))) {
                     self::convertSubschemaInPlace($sub, $version, $context, $discriminator, $dialect);
                 }
             }
@@ -622,6 +622,12 @@ final class OpenApiSchemaConverter
         bool $isDefinition = false,
     ): void {
         if (!is_array($slot)) {
+            // Only a schema that a discriminator names is read without the
+            // `$ref` that would have confined it to its operations.
+            if ($slot instanceof UnresolvedRef) {
+                throw new MalformedDiscriminatorException($slot->message);
+            }
+
             return;
         }
 
@@ -1153,7 +1159,7 @@ final class OpenApiSchemaConverter
                 $field,
                 $value,
                 $pointer,
-                get_debug_type($target),
+                MalformedSpecNode::describe($target),
             ));
         }
 
